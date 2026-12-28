@@ -267,8 +267,9 @@ def spy(
     >>> fig.save("spy_laplacian_sparsity.svg")
     """
     prec = float(precision)
-    if hasattr(Z, "tocoo"):
-        coo = Z.tocoo()
+    tocoo_fn = getattr(Z, "tocoo", None)
+    if callable(tocoo_fn):
+        coo: Any = tocoo_fn()
         nrows, ncols = int(coo.shape[0]), int(coo.shape[1])
         mask = np.abs(np.asarray(coo.data, dtype=np.float64)) > prec
         rows = np.asarray(coo.row, dtype=np.float64)[mask]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 
 from ._typing import ColorLike, ColorSequence
 
@@ -50,7 +50,7 @@ class _LegendRef:
     ) -> None:
         self._owner = owner
         self.legend_id: int | None = None if legend_id is None else int(legend_id)
-        self._flushed_eids: dict[Any, int] | None = None
+        self._flushed_eids: dict[object, int] | None = None
         self._slot = slot
         self._target_key = target_key
         self._figure = figure
@@ -70,8 +70,12 @@ class _LegendRef:
                 reg.append(self)
                 try:
                     figure._queued_legend_refs = reg
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as _exc:
+                    _LOGGER.debug(
+                        "_legends_proxies.__init__: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             ref = self
 
             def _on_flush(emitted_idx: int, _slot: dict[str, Any] = slot) -> None:
@@ -288,7 +292,7 @@ class _LegendRef:
         self.legend_id = None
         return removed
 
-    def effective_item_color(self, info: Mapping[str, Any], i: int) -> Any:
+    def effective_item_color(self, info: Mapping[str, Any], i: int) -> object:
         tcs = info.get("text_colors") or ()
         c = tcs[i] if i < len(tcs) else None
         return c if c is not None else info.get("label_color")
@@ -298,19 +302,19 @@ class _LegendRef:
         if info is None:
             return None
         cls = proxy_cls or _LegendTextProxy
-        out: list[Any] = []
+        out = []
         queued = self.is_queued()
         tokens = _entry_tokens(info)
         eids = list(info.get("entry_ids") or ())
         for i, lbl in enumerate(info.get("labels") or ()):
             eid = eids[i] if i < len(eids) else None
-            key: tuple[Any, ...] = (
+            key = (
                 ("tok", tokens[i], _token_generation(self._figure, tokens[i]))
                 if queued or eid is None
                 else ("eid", int(eid))
             )
 
-            def _cb(c: str, _key: tuple[Any, ...] = key) -> None:
+            def _cb(c: str, _key: tuple[object, ...] = key) -> None:
                 self.set_entry_color(_key, c)
 
             prox = cls(str(lbl))
@@ -326,7 +330,7 @@ class _LegendRef:
         return _LegendTextProxy(
             info.get("title") or "",
             color=info.get("title_color") or info.get("label_color"),
-            on_color_change=lambda c: self.set_text_color(c, is_title=True),
+            on_color_change=lambda c: (self.set_text_color(c, is_title=True), None)[1],
         )
 
 
@@ -376,7 +380,7 @@ def _legend_ref_for(owner: Any) -> _LegendRef | None:
 
 
 def _queued_slots_for(
-    owner: Any, fig: Figure | _FigureMixinHost
+    owner: object, fig: Figure | _FigureMixinHost | None
 ) -> list[tuple[int, Any, Any, Any]]:
     """`(seq, target_key, norm_loc, slot)` of every queued legend slot targeting `owner`, in
     queue order."""
@@ -400,7 +404,7 @@ def _queued_slots_for(
 
 def _ref_for_slot(
     owner: Any,
-    fig: Figure | _FigureMixinHost,
+    fig: Figure | _FigureMixinHost | None,
     target_key: Any,
     norm_loc: Any,
     slot: Any,
@@ -449,7 +453,7 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
         fc_rgba = parse_color_rgba(entry.color) if entry.color else (0.0, 0.0, 0.0, 0.0)
     except (KeyError, TypeError, ValueError):
         fc_rgba = (0.12, 0.47, 0.71, 1.0)
-    ec_rgba: Any = "none"
+    ec_rgba = "none"
     if entry.edgecolor is not None:
         try:
             ec_rgba = parse_color_rgba(entry.edgecolor)
@@ -460,7 +464,7 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
             facecolor=fc_rgba,
             edgecolor=ec_rgba,
             linewidth=entry.linewidth if entry.linewidth is not None else 1.0,
-            linestyle=entry.linestyle or "-",
+            linestyle=cast(Any, entry.linestyle or "-"),
             hatch=entry.hatch,
             alpha=entry.alpha,
             label=entry.label,
@@ -471,9 +475,12 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
         color=fc_rgba,
         marker=entry.marker,
         markersize=entry.markersize if entry.markersize is not None else 6.0,
-        linestyle=entry.linestyle
-        if entry.linestyle is not None
-        else ("None" if entry.kind == "marker" else "-"),
+        linestyle=cast(
+            Any,
+            entry.linestyle
+            if entry.linestyle is not None
+            else ("None" if entry.kind == "marker" else "-"),
+        ),
         linewidth=entry.linewidth if entry.linewidth is not None else 1.5,
         alpha=entry.alpha,
         label=entry.label,
@@ -489,7 +496,7 @@ class _LegendProxy:
 
     def __init__(
         self,
-        target: Any,
+        target: object,
         entries: Sequence[LegendEntry],
         ref: _LegendRef | None = None,
         title: str | None = None,
@@ -526,16 +533,16 @@ class _LegendProxy:
             return
         removed = ref.remove()
         if getattr(self._target, "_last_legend_ref", None) is ref:
-            self._target._last_legend_ref = None
+            setattr(self._target, "_last_legend_ref", None)
             if removed:
-                self._target._last_legend_entries = None
+                setattr(self._target, "_last_legend_entries", None)
         self._ref = None
 
-    def get_lines(self) -> list[Any]:
+    def get_lines(self) -> list[object]:
         return [h for h in self.legend_handles if not hasattr(h, "get_facecolor")]
 
-    def get_patches(self) -> list[Any]:
+    def get_patches(self) -> list[object]:
         return [h for h in self.legend_handles if hasattr(h, "get_facecolor")]
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         return getattr(self._target, name)

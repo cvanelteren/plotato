@@ -65,7 +65,7 @@ _ARROWSTYLE_HEADS: dict[str, tuple[bool, bool]] = {
 
 
 def _find_axes_layout(
-    layout: Mapping[str, Any], axes_id: int
+    layout: Mapping[str, object], axes_id: int
 ) -> Mapping[str, Any] | None:
     """Recursively locate the layout dictionary for ``axes_id``, inheriting host ``plot_box`` for twins."""
     from ._spec_tree import find_axes_layout
@@ -84,7 +84,7 @@ def _get_axes_bounds(
     if callable(get_xlim):
         with contextlib.suppress(TypeError, ValueError, AttributeError, RuntimeError):
             raw_x = get_xlim()
-            if raw_x is not None and len(raw_x) == 2:
+            if isinstance(raw_x, (list, tuple)) and len(raw_x) == 2:
                 x0, x1 = float(raw_x[0]), float(raw_x[1])
                 if math.isfinite(x0) and math.isfinite(x1) and x0 != x1:
                     xlim = (x0, x1)
@@ -93,7 +93,7 @@ def _get_axes_bounds(
     if callable(get_ylim):
         with contextlib.suppress(TypeError, ValueError, AttributeError, RuntimeError):
             raw_y = get_ylim()
-            if raw_y is not None and len(raw_y) == 2:
+            if isinstance(raw_y, (list, tuple)) and len(raw_y) == 2:
                 y0, y1 = float(raw_y[0]), float(raw_y[1])
                 if math.isfinite(y0) and math.isfinite(y1) and y0 != y1:
                     ylim = (y0, y1)
@@ -169,7 +169,7 @@ def _get_layout_metrics_pt(
         if callable(get_size):
             with contextlib.suppress(TypeError, ValueError, AttributeError):
                 sz = get_size()
-                if sz is not None and len(sz) == 2:
+                if isinstance(sz, (list, tuple)) and len(sz) == 2:
                     w_in, h_in = float(sz[0]), float(sz[1])
                     if fig_w_pt is None and math.isfinite(w_in) and w_in > 0.0:
                         fig_w_pt = w_in * 72.0
@@ -226,7 +226,7 @@ def _get_axes_metrics_pt(ax: Axes | _AxesMixinHost) -> tuple[float, float, float
     return (width_pt, height_pt, dpi)
 
 
-def _normalize_coord_name(name: Any) -> str:
+def _normalize_coord_name(name: object) -> str:
     return " ".join(str(name).strip().lower().replace("_", " ").split())
 
 
@@ -292,7 +292,7 @@ def _frac_to_data_coord(
     frac: float,
     lo: float,
     hi: float,
-    scale_spec: Any = None,
+    scale_spec: object = None,
     inverted: bool = False,
 ) -> float:
     """Convert axes fraction ``frac`` to data coordinate, respecting log/symlog/power/logit scales."""
@@ -323,7 +323,7 @@ def _resolve_axis_coord(
     *,
     box_origin_pt: float = 0.0,
     fig_span_pt: float | None = None,
-    scale_spec: Any = None,
+    scale_spec: object = None,
     inverted: bool = False,
 ) -> float:
     key = _normalize_coord_name(coord)
@@ -393,7 +393,7 @@ def _data_to_axes_frac(
     val: float,
     lo: float,
     hi: float,
-    scale_spec: Any = None,
+    scale_spec: object = None,
     inverted: bool = False,
 ) -> float:
     """Convert a data coordinate ``val`` on ``[lo, hi]`` to axes fraction ``[0, 1]``."""

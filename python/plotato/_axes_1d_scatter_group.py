@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -18,7 +18,7 @@ from .data import (
 )
 
 if TYPE_CHECKING:
-    pass
+    from ._typing import SizeLike
 
 
 if TYPE_CHECKING:
@@ -50,16 +50,16 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         inbounds: bool | None,
         raw_cmap: Any,
         cmap_kw: dict[str, Any] | None,
-        norm: Any,
+        norm: object,
         vmin: float | None,
         vmax: float | None,
         zorder: int | None,
         sc_cycle_prop: Any,
         scatter_mappable: Any,
-        colorbar: Any,
-        colorbar_kw: dict[str, Any] | None,
-        legend: Any,
-        legend_kw: dict[str, Any] | None,
+        colorbar: object,
+        colorbar_kw: dict[str, object] | None,
+        legend: object,
+        legend_kw: dict[str, object] | None,
     ) -> Mappable | _ArtistHandle:
         """Emit 1D / grouped hue scatter points with RGB(A), string-color, inbounds, and NaN support."""
         groups = extract_grouped_hue(data=data, x=x, y=y, hue=hue, by=by)
@@ -87,7 +87,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         if eff_s is not None and not np.isscalar(eff_s) and hue_masks is not None:
             s_full = _to_float_array(eff_s).ravel()
             if s_full.size == hue_masks[0].size:
-                s_slices: list[Any] = [s_full[m] for m in hue_masks]
+                s_slices = [s_full[m] for m in hue_masks]
             else:
                 s_slices = [eff_s] * len(groups)
         else:
@@ -283,9 +283,9 @@ class _Axes1DScatterGroupMixin(_MixinBase):
 
             if eff_grp_c is not None:
                 mappable = scatter_mappable(c_for_style)
-                use_cmap = mappable.colormap
-                use_vmin = mappable.vmin
-                use_vmax = mappable.vmax
+                use_cmap = mappable.colormap if mappable is not None else None
+                use_vmin = mappable.vmin if mappable is not None else None
+                use_vmax = mappable.vmax if mappable is not None else None
             else:
                 use_cmap = (
                     self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
@@ -369,7 +369,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
             else str(eff_label),
             color=last_color,
             edgecolor=resolved_ec,
-            sizes=eff_s,
+            sizes=cast("SizeLike | None", eff_s),
             alpha=eff_alpha,
             series_idx=last_series_idx,
             offsets=last_offsets,

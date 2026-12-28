@@ -23,7 +23,7 @@ import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,8 +48,8 @@ def _find_native_viewer_binary() -> str | None:
 
 
 def _invoke_control_callback(
-    callback: Callable[..., Any], value: Any, event: dict[str, Any]
-) -> Any:
+    callback: Callable[..., object], value: object, event: dict[str, object]
+) -> object:
     """Invoke a user `on_change` callback with `(value)` or `(value, event)`."""
     try:
         sig = inspect.signature(callback)
@@ -67,8 +67,12 @@ def _invoke_control_callback(
         )
         if has_varargs or len(positional) >= 2:
             return callback(value, event)
-    except (TypeError, ValueError):
-        pass
+    except (TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "viewer._invoke_control_callback: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return callback(value)
 
 
@@ -82,9 +86,10 @@ class LiveViewerSession:
         title: str | None = None,
         *,
         ipc: bool = False,
-        control_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-        selection_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-        on_event: Callable[[dict[str, Any]], Any] | None = None,
+        control_callbacks: Mapping[str, Sequence[Callable[..., object]]] | None = None,
+        selection_callbacks: Mapping[str, Sequence[Callable[..., object]]]
+        | None = None,
+        on_event: Callable[[dict[str, object]], object] | None = None,
     ) -> None:
         self.proc: subprocess.Popen[bytes] = proc
         self.spec_path: Path = Path(spec_path)
@@ -95,13 +100,13 @@ class LiveViewerSession:
         self._lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._stop_event = threading.Event()
-        self._control_callbacks: dict[str, list[Callable[..., Any]]] = {
+        self._control_callbacks: dict[str, list[Callable[..., object]]] = {
             str(k): list(v) for k, v in (control_callbacks or {}).items()
         }
-        self._selection_callbacks: dict[str, list[Callable[..., Any]]] = {
+        self._selection_callbacks: dict[str, list[Callable[..., object]]] = {
             str(k): list(v) for k, v in (selection_callbacks or {}).items()
         }
-        self._event_callbacks: list[Callable[[dict[str, Any]], Any]] = (
+        self._event_callbacks: list[Callable[[dict[str, object]], object]] = (
             [on_event] if on_event is not None else []
         )
         self._reader_thread: threading.Thread | None = None
@@ -115,7 +120,7 @@ class LiveViewerSession:
             self._reader_thread.start()
 
     def on_control_change(
-        self, control_id: str, callback: Callable[..., Any]
+        self, control_id: str, callback: Callable[..., object]
     ) -> LiveViewerSession:
         """Register a callback invoked when `control_id` emits a `control_change` IPC event.
 
@@ -149,7 +154,7 @@ class LiveViewerSession:
         return self
 
     def on_selection(
-        self, callback: Callable[..., Any], *, brush_id: str = "brush_0"
+        self, callback: Callable[..., object], *, brush_id: str = "brush_0"
     ) -> LiveViewerSession:
         """Register a callback invoked when `brush_id` emits a `selection` IPC event.
 
@@ -179,7 +184,9 @@ class LiveViewerSession:
             self._selection_callbacks.setdefault(str(brush_id), []).append(callback)
         return self
 
-    def on_event(self, callback: Callable[[dict[str, Any]], Any]) -> LiveViewerSession:
+    def on_event(
+        self, callback: Callable[[dict[str, object]], object]
+    ) -> LiveViewerSession:
         """Register a listener invoked for every incoming `--stdio-ipc` JSON event.
 
         Parameters
@@ -216,12 +223,12 @@ class LiveViewerSession:
         """
         return self.proc.poll() is None
 
-    def send_command(self, command: Mapping[str, Any]) -> bool:
+    def send_command(self, command: Mapping[str, object]) -> bool:
         """Write a single JSONL command to the viewer's `stdin` when `--stdio-ipc` is active.
 
         Parameters
         ----------
-        command : Mapping[str, Any]
+        command : Mapping[str, object]
             JSON-serializable host command mapping containing a ``"type"`` key
             recognized by the viewer IPC protocol (for example ``"patch"``,
             ``"stream_delta"``, ``"replace_spec"``, ``"set_control"``, or
@@ -252,7 +259,7 @@ class LiveViewerSession:
 
     def send_patch(
         self,
-        ops: Sequence[Mapping[str, Any]],
+        ops: Sequence[Mapping[str, object]],
         *,
         layout_invariant: bool = False,
     ) -> bool:
@@ -260,7 +267,7 @@ class LiveViewerSession:
 
         Parameters
         ----------
-        ops : Sequence[Mapping[str, Any]]
+        ops : Sequence[Mapping[str, object]]
             Sequence of RFC 6902 JSON Patch operation mappings (each specifying
             ``"op"``, ``"path"``, and optional ``"value"`` or ``"from"`` fields)
             to apply to the live ``FigureSpec``.
@@ -282,12 +289,12 @@ class LiveViewerSession:
             }
         )
 
-    def send_stream_delta(self, batch: Mapping[str, Any]) -> bool:
+    def send_stream_delta(self, batch: Mapping[str, object]) -> bool:
         """Push a `StreamDeltaBatch` payload directly over `--stdio-ipc`.
 
         Parameters
         ----------
-        batch : Mapping[str, Any]
+        batch : Mapping[str, object]
             Serialized ``StreamDeltaBatch`` mapping containing keys such as
             ``protocol_version``, ``generation``, ``layout_dirty``, and
             ``streams`` for incremental series updates.
@@ -300,7 +307,7 @@ class LiveViewerSession:
         """
         return self.send_command({"type": "stream_delta", "batch": dict(batch)})
 
-    def set_control(self, control_id: str, value: Any) -> bool:
+    def set_control(self, control_id: str, value: object) -> bool:
         """Programmatically set a reactive control value in the live viewer over `--stdio-ipc`.
 
         Parameters
@@ -357,17 +364,19 @@ class LiveViewerSession:
         except OSError:
             try:
                 tmp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.update: suppressed %s: %s", type(_exc).__name__, _exc
+                )
             return False
         return True
 
-    def _dispatch_event(self, event: dict[str, Any]) -> None:
+    def _dispatch_event(self, event: dict[str, object]) -> None:
         with self._lock:
             generic = list(self._event_callbacks)
             kind = event.get("type")
-            ctrl_cbs: list[Callable[..., Any]] = []
-            sel_cbs: list[Callable[..., Any]] = []
+            ctrl_cbs: list[Callable[..., object]] = []
+            sel_cbs: list[Callable[..., object]] = []
             if kind == "control_change":
                 cid = str(event.get("id", ""))
                 ctrl_cbs = list(self._control_callbacks.get(cid, ())) + list(
@@ -416,7 +425,12 @@ class LiveViewerSession:
                 continue
             try:
                 parsed = json.loads(text)
-            except ValueError:
+            except ValueError as _exc:
+                _LOGGER.debug(
+                    "viewer._read_ipc_events: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
                 continue
             if isinstance(parsed, dict):
                 self._dispatch_event(parsed)
@@ -430,8 +444,10 @@ class LiveViewerSession:
             if stdin is not None:
                 try:
                     stdin.close()
-                except OSError:
-                    pass
+                except OSError as _exc:
+                    _LOGGER.debug(
+                        "viewer.close: suppressed %s: %s", type(_exc).__name__, _exc
+                    )
         if self.is_alive():
             try:
                 self.proc.terminate()
@@ -439,15 +455,19 @@ class LiveViewerSession:
                     self.proc.wait(timeout=1.0)
                 except (subprocess.TimeoutExpired, OSError):
                     self.proc.kill()
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.close: suppressed %s: %s", type(_exc).__name__, _exc
+                )
         if self._reader_thread is not None and self._reader_thread.is_alive():
             self._reader_thread.join(timeout=0.5)
         for path in (self.spec_path, self.spec_path.with_suffix(".json.tmp")):
             try:
                 path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.close: suppressed %s: %s", type(_exc).__name__, _exc
+                )
 
 
 def launch_detached_window(
@@ -500,9 +520,9 @@ def launch_live_window(
     *,
     detached: bool = True,
     ipc: bool = False,
-    control_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-    selection_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-    on_event: Callable[[dict[str, Any]], Any] | None = None,
+    control_callbacks: Mapping[str, Sequence[Callable[..., object]]] | None = None,
+    selection_callbacks: Mapping[str, Sequence[Callable[..., object]]] | None = None,
+    on_event: Callable[[dict[str, object]], object] | None = None,
 ) -> LiveViewerSession:
     """Serialize `spec_json` to a watched temp file and spawn a live-updating GPUI viewer.
 
@@ -570,7 +590,7 @@ def launch_live_window(
 
     proc = subprocess.Popen(cmd, **popen_kwargs)
     return LiveViewerSession(
-        proc=proc,
+        proc=cast("subprocess.Popen[bytes]", proc),
         spec_path=Path(tmp_path),
         title=title,
         ipc=use_ipc,
@@ -627,14 +647,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.delete and not args.watch:
         try:
             path.unlink()
-        except OSError:
-            pass
+        except OSError as _exc:
+            _LOGGER.debug("viewer.main: suppressed %s: %s", type(_exc).__name__, _exc)
 
     # Restore default SIGINT so Ctrl+C immediately closes the viewer process cleanly.
     try:
         signal.signal(signal.SIGINT, signal.SIG_DFL)
-    except (ValueError, OSError):
-        pass
+    except (ValueError, OSError) as _exc:
+        _LOGGER.debug("viewer.main: suppressed %s: %s", type(_exc).__name__, _exc)
 
     from ._plotato import FigureHandle
 
@@ -645,8 +665,10 @@ def main(argv: list[str] | None = None) -> None:
         if args.cleanup_on_exit:
             try:
                 path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.main: suppressed %s: %s", type(_exc).__name__, _exc
+                )
 
 
 if __name__ == "__main__":

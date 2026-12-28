@@ -45,7 +45,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
         loc: str = "r",
         side: str | None = None,
         cmap: ColormapLike | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         label: str | None = None,
@@ -84,10 +84,10 @@ class _AxesGuidesColorbarMixin(_MixinBase):
         norm: NormLike | None = None,
         locator: LocatorLike | None = None,
         formatter: FormatterLike | None = None,
-        format: Any = None,
+        format: object = None,
         align: str | None = None,
         queue: bool = False,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         """Add an outer or inset axes-level colorbar (auto-discrete for ``contourf``).
 
@@ -294,7 +294,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
             )
         if isinstance(mappable, str) or hasattr(mappable, "to_plotato_name"):
             if cmap is None:
-                cmap = mappable
+                cmap = cast("ColormapLike", mappable)
             m = None
         elif isinstance(mappable, _ArtistHandle):
             if cmap is None and getattr(mappable, "_color", None) is not None:
@@ -335,14 +335,14 @@ class _AxesGuidesColorbarMixin(_MixinBase):
         )
         eff_frame = frameon if frameon is not None else frame
 
-        cb_norm: Any = _unwrap_plotato_spec(norm) if norm is not None else None
+        cb_norm = _unwrap_plotato_spec(norm) if norm is not None else None
         eff_ticks = ticks
         if cb_norm is None:
             if values is not None:
                 val_seq = (
-                    list(values)
-                    if not isinstance(values, np.ndarray)
-                    else values.ravel().tolist()
+                    values.ravel().tolist()
+                    if isinstance(values, np.ndarray)
+                    else np.asarray(values, dtype=object).ravel().tolist()
                 )
                 if len(val_seq) > 0 and any(isinstance(v, str) for v in val_seq):
                     if ticklabels is None:
@@ -435,7 +435,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
                     0.5 * (float(b[i]) + float(b[i + 1])) for i in range(len(b) - 1)
                 ]
 
-        cb_locator: Any = None
+        cb_locator = None
         if locator is not None:
             cb_locator, cb_loc_obj = _extract_locator_spec(locator)
             if cb_locator is None and cb_loc_obj is not None and eff_ticks is None:
@@ -445,7 +445,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
                 ]
 
         raw_formatter = formatter if formatter is not None else format
-        cb_formatter: Any = None
+        cb_formatter: object = None
         if raw_formatter is not None:
             cb_formatter, _ = _extract_formatter_spec(raw_formatter)
         elif ticklabels is not None:
@@ -463,7 +463,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
                 getattr(mappable, "cbar_label", None) if mappable is not None else None
             )
         )
-        cb_kw: dict[str, Any] = {
+        cb_kw = {
             "side": eff_side,
             "colormap": resolved_cmap,
             "vmin": resolved_vmin,
@@ -524,7 +524,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
                     explicit_vmax=(vmax is not None),
                     explicit_norm=(norm is not None or levels is not None),
                 )
-            return proxy
+            return cast("Axes", proxy)
         self._handle.add_colorbar(
             target_kind="axes",
             axes_id=self._id,

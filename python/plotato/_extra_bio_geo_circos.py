@@ -100,7 +100,7 @@ def circos(
     gap_deg: float = 3.0,
     colors: ColorLike | ColorSequence | None = None,
     fontsize: float = 8.0,
-) -> Any:
+) -> object:
     """Draw a circular multi-sector genomic Circos plot with ideogram, tracks, and Bezier links.
 
     Renders an outer colored chromosome/sector ideogram ring, stacks optional

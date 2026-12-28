@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from numbers import Integral, Real
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from .axes import Axes
@@ -129,8 +129,9 @@ def units(
     )
 
     use_width = width if isinstance(width, bool) else False
-    if axes is not None and hasattr(axes, "_get_size_inches"):
-        unit_dict["ax"] = float(axes._get_size_inches()[1 - int(use_width)])
+    if axes is not None and callable(get_sz := getattr(axes, "_get_size_inches", None)):
+        sz_pair = cast("tuple[float, float]", get_sz())
+        unit_dict["ax"] = float(sz_pair[1 - int(use_width)])
     if figure is None and axes is not None:
         figure = getattr(axes, "figure", None)
     if figure is not None and hasattr(figure, "get_size_inches"):
@@ -171,8 +172,12 @@ def units(
         or isinstance(value, (str, Real, np.number))
         or not isinstance(value, (Sequence, np.ndarray))
     )
-    items = (value,) if is_scalar else value
-    out: list[Any] = []
+    items: Iterable[object] = (
+        (value,)
+        if is_scalar or not isinstance(value, (Sequence, np.ndarray))
+        else value
+    )
+    out = []
     for item in items:
         if item is None:
             out.append(None)

@@ -109,7 +109,7 @@ def _render_bipartite_ribbon(
     *,
     source_order: Sequence[str] | None,
     target_order: Sequence[str] | None,
-    colors: ColorLike | ColorSequence,
+    colors: ColorLike | ColorSequence | None,
     alpha: float,
     gap: float,
     smooth_steps: int,
@@ -118,7 +118,7 @@ def _render_bipartite_ribbon(
     edgewidth: float,
     flow_curvature: float,
     bar_width: float,
-) -> Any:
+) -> object:
     from .plot_types import _cubic_bezier
 
     if not flows:

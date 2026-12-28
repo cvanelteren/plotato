@@ -50,7 +50,7 @@ class _Axes2DStyleMixin(_MixinBase):
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
         colors: ColorLike | ColorSequence | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
@@ -87,7 +87,7 @@ class _Axes2DStyleMixin(_MixinBase):
             elif isinstance(colors, (list, tuple, np.ndarray)):
                 raw_cmap = Colormap(list(colors))
 
-        eff_norm: Any = norm
+        eff_norm = norm
         if eff_norm is not None and norm_kw:
             eff_norm = _resolve_norm(eff_norm, **norm_kw)
         elif eff_norm is not None and (
@@ -123,10 +123,12 @@ class _Axes2DStyleMixin(_MixinBase):
         lo: float | None = float(vmin) if vmin is not None else None
         hi: float | None = float(vmax) if vmax is not None else None
         if eff_norm is not None:
-            if lo is None and getattr(eff_norm, "vmin", None) is not None:
-                lo = float(getattr(eff_norm, "vmin", None))
-            if hi is None and getattr(eff_norm, "vmax", None) is not None:
-                hi = float(getattr(eff_norm, "vmax", None))
+            norm_vmin = getattr(eff_norm, "vmin", None)
+            if lo is None and norm_vmin is not None:
+                lo = float(norm_vmin)
+            norm_vmax = getattr(eff_norm, "vmax", None)
+            if hi is None and norm_vmax is not None:
+                hi = float(norm_vmax)
 
         arr = np.asarray(values, dtype=np.float64)
         finite = arr[np.isfinite(arr)]
@@ -293,8 +295,8 @@ class _Axes2DStyleMixin(_MixinBase):
         alpha: float = 1.0,
         fmt: Any = None,
         default_fontsize: float = 7.5,
-        labels: LabelLike = True,
-        labels_kw: Mapping[str, Any] | None = None,
+        labels: bool | LabelLike = True,
+        labels_kw: Mapping[str, object] | None = None,
     ) -> None:
         """Emit per-cell numeric labels on 2D plots with automatic dark/light contrast."""
         from .tickers import SimpleFormatter

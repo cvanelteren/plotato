@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 import math
 from collections.abc import Callable, Sequence
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesGuidesSecondaryMixin(_MixinBase):
@@ -76,7 +80,12 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
                         v = float(fwd(float(s)))
                         if math.isfinite(v):
                             sec_vals.append(v)
-                    except (ArithmeticError, TypeError, ValueError):
+                    except (ArithmeticError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_axes_guides_secondary._secondary_axis_impl: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                         continue
                 if not sec_vals:
                     raise ValueError(
@@ -97,7 +106,12 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
             for idx, s_val in enumerate(sec_ticks):
                 try:
                     h_val = float(inv(float(s_val)))
-                except (ArithmeticError, TypeError, ValueError):
+                except (ArithmeticError, TypeError, ValueError) as _exc:
+                    _LOGGER.debug(
+                        "_axes_guides_secondary._secondary_axis_impl: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
                     continue
                 if not math.isfinite(h_val):
                     continue
@@ -128,7 +142,8 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
         self,
         location: str = "top",
         *,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -171,7 +186,8 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
         self,
         location: str = "right",
         *,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -213,10 +229,11 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
 
     def dualx(
         self,
-        funcscale: Any = "top",
+        funcscale: object = "top",
         *,
         location: str | None = None,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -277,10 +294,11 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
 
     def dualy(
         self,
-        funcscale: Any = "right",
+        funcscale: object = "right",
         *,
         location: str | None = None,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -439,7 +457,7 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.align_text(self, texts_or_points, **kwargs)
 
-    def indicate_inset_zoom(self, inset_ax: Any = None, **kwargs: Any) -> Axes:
+    def indicate_inset_zoom(self, inset_ax: object = None, **kwargs: object) -> Axes:
         """Return ``self`` (zoom indicators are rendered natively by ``inset(..., zoom=True)``).
 
         Parameters

@@ -131,8 +131,8 @@ class _AxesGeoBioInsetMixin(_MixinBase):
 
     def fixed_points(
         self,
-        x: Any,
-        y: Any,
+        x: ArrayLike,
+        y: ArrayLike,
         stability: StabilityKind | Sequence[StabilityKind] | Any,
         *,
         labels: Sequence[str | None] | None = None,
@@ -149,7 +149,7 @@ class _AxesGeoBioInsetMixin(_MixinBase):
         bifurcation_label: str = "Bifurcation",
         zorder: int | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Axes:
         """Plot Strogatz-style equilibrium and bifurcation markers on a phase portrait.
 
@@ -270,7 +270,7 @@ class _AxesGeoBioInsetMixin(_MixinBase):
         alpha: float = 1.0,
         zorder: int | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Axes:
         """Plot a bifurcation diagram branch split into solid (stable) and dashed (unstable) curves.
 
@@ -385,14 +385,14 @@ class _AxesGeoBioInsetMixin(_MixinBase):
         alpha: float = 0.9,
         arrows: int = 3,
         n_arrows: int | None = None,
-        arrow_positions: Any = None,
+        arrow_positions: object = None,
         arrow_size: float = 7.0,
         start_marker: bool = False,
         end_marker: bool = False,
         label: str | None = None,
         zorder: int | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Axes:
         """Plot a NaN-safe phase-space trajectory with arc-length-spaced directional arrows.
 
@@ -479,7 +479,7 @@ class _AxesGeoBioInsetMixin(_MixinBase):
 
     def choropleth(
         self,
-        geometries: Any,
+        geometries: object,
         values: ArrayLike | None = None,
         **kwargs: Any,
     ) -> Mappable:

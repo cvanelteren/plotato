@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ._grammar import Grammar
@@ -444,7 +444,7 @@ class _GrammarGeomsMixin(_MixinBase):
         """
         m = str(method).strip().lower()
         if m == "loess":
-            method_spec: dict[str, Any] = {"kind": "loess", "span": float(span)}
+            method_spec: dict[str, object] = {"kind": "loess", "span": float(span)}
         elif m == "rolling":
             method_spec = {"kind": "rolling", "window": int(window)}
         elif m in ("ols", "lm", "linear"):

@@ -69,8 +69,12 @@ def _fallback_cartesian_state(
             if math.isfinite(fw) and math.isfinite(fh) and fw > 0.0 and fh > 0.0:
                 w_pt = max(36.0, float(fw) * 72.0 * 0.78)
                 h_pt = max(36.0, float(fh) * 72.0 * 0.78)
-        except (AttributeError, TypeError, ValueError):
-            pass
+        except (AttributeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_patches_draw_arrow._fallback_cartesian_state: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     lo_x, hi_x = min(x0, x1), max(x0, x1)
     lo_y, hi_y = min(y0, y1), max(y0, y1)
     return {
@@ -226,7 +230,7 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
         return
 
     # Inspect live Cartesian transform state (falls back cleanly for non-Cartesian axes)
-    state: dict[str, Any] | None = None
+    state = None
     is_live_cartesian = False
     patch_count_before: int | None = None
     handle = getattr(ax, "_handle", None)
@@ -536,7 +540,7 @@ def _draw_line2d(ax: Axes | _AxesMixinHost, line: Any) -> None:
 
     get_lw = getattr(line, "get_linewidth", None)
     raw_lw = get_lw() if callable(get_lw) else getattr(line, "linewidth", None)
-    lw = None if raw_lw is None else float(raw_lw)
+    lw = None if raw_lw is None else float(np.asarray(raw_lw, dtype=np.float64))
 
     get_ls = getattr(line, "get_linestyle", None)
     ls = _normalize_linestyle(
@@ -550,7 +554,7 @@ def _draw_line2d(ax: Axes | _AxesMixinHost, line: Any) -> None:
 
     get_ms = getattr(line, "get_markersize", None)
     raw_ms = get_ms() if callable(get_ms) else getattr(line, "markersize", None)
-    ms = None if raw_ms is None else float(raw_ms)
+    ms = None if raw_ms is None else float(np.asarray(raw_ms, dtype=np.float64))
 
     get_mfc = getattr(line, "get_markerfacecolor", None)
     mfc = _coerce_color(
@@ -564,7 +568,7 @@ def _draw_line2d(ax: Axes | _AxesMixinHost, line: Any) -> None:
 
     get_mew = getattr(line, "get_markeredgewidth", None)
     raw_mew = get_mew() if callable(get_mew) else getattr(line, "markeredgewidth", None)
-    mew = None if raw_mew is None else float(raw_mew)
+    mew = None if raw_mew is None else float(np.asarray(raw_mew, dtype=np.float64))
 
     get_ds = getattr(line, "get_drawstyle", None)
     raw_ds = get_ds() if callable(get_ds) else getattr(line, "drawstyle", None)
@@ -572,7 +576,11 @@ def _draw_line2d(ax: Axes | _AxesMixinHost, line: Any) -> None:
 
     get_alpha = getattr(line, "get_alpha", None)
     raw_alpha = get_alpha() if callable(get_alpha) else getattr(line, "alpha", 1.0)
-    alpha = 1.0 if raw_alpha is None else float(np.clip(raw_alpha, 0.0, 1.0))
+    alpha = (
+        1.0
+        if raw_alpha is None
+        else float(np.clip(float(np.asarray(raw_alpha, dtype=np.float64)), 0.0, 1.0))
+    )
 
     get_z = getattr(line, "get_zorder", None)
     raw_z = get_z() if callable(get_z) else getattr(line, "zorder", None)

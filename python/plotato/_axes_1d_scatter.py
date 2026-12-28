@@ -55,12 +55,12 @@ class _Axes1DScatterMixin(_MixinBase):
         facecolors: ColorLike | ColorSequence | None = None,
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         levels: LevelsLike | None = None,
         values: LevelsLike | None = None,
         discrete: bool | None = None,
@@ -113,13 +113,13 @@ class _Axes1DScatterMixin(_MixinBase):
         shadepctile: bool | float | Sequence[float] | None = None,
         fadepctile: bool | float | Sequence[float] | None = None,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
         rasterize: bool = False,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Mappable | _ArtistHandle:
         r"""Draw a 2D (or ternary barycentric) scatter plot with color, size, and group mapping.
 
@@ -392,7 +392,7 @@ class _Axes1DScatterMixin(_MixinBase):
         sc_cycle_info = self._resolve_call_cycle_entries(
             cycle, cycle_kw, n_items=sc_n_hint
         )
-        sc_call_entries: list[dict[str, Any]] | None = (
+        sc_call_entries: list[dict[str, object]] | None = (
             sc_cycle_info[0] if sc_cycle_info is not None else None
         )
         sc_call_offset: int = sc_cycle_info[1] if sc_cycle_info is not None else 0
@@ -402,7 +402,7 @@ class _Axes1DScatterMixin(_MixinBase):
             else None
         ) or None
 
-        def _sc_cycle_prop(idx_i: int, *keys: str) -> Any:
+        def _sc_cycle_prop(idx_i: int, *keys: str) -> object:
             if sc_call_entries is None:
                 return None
             ent = sc_call_entries[(sc_call_offset + idx_i) % len(sc_call_entries)]
@@ -428,7 +428,7 @@ class _Axes1DScatterMixin(_MixinBase):
             a_arr = np.asarray(alpha, dtype=np.float64).ravel()
             eff_alpha = float(np.nanmean(a_arr)) if a_arr.size > 0 else 1.0
         else:
-            eff_alpha = float(alpha)
+            eff_alpha = float(np.asarray(alpha, dtype=np.float64))
 
         resolved_color, c_values, per_point_str_colors = self._scatter_resolve_colors(
             data=data, c=c, color=color, eff_fc=eff_fc
@@ -445,7 +445,7 @@ class _Axes1DScatterMixin(_MixinBase):
         eff_shadepctiles = shadepctiles if shadepctiles is not None else shadepctile
         eff_fadepctiles = fadepctiles if fadepctiles is not None else fadepctile
 
-        def _scatter_mappable(vals: Any) -> Mappable:
+        def _scatter_mappable(vals: object) -> Mappable:
             m_obj = self._resolve_2d_style(
                 vals,
                 cmap=raw_cmap,

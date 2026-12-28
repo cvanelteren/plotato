@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import sys
 import math
 from collections.abc import Sequence
@@ -19,8 +21,10 @@ from ._axes_helpers import (
 if TYPE_CHECKING:
     pass
 
+_LOGGER = logging.getLogger("plotato")
 
-def _coerce_single_color(val: Any) -> str | None:
+
+def _coerce_single_color(val: object) -> str | None:
     """Resolve ``_coerce_single_color`` via the ``_axes_format`` facade so monkeypatching works."""
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
@@ -176,8 +180,12 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_xt = [_mp_data.coerce_coord_scalar(v) for v in eff_xticks]
                 eff_xticks = coerced_xt
                 self._format_meta["xticks"] = coerced_xt
-            except (OverflowError, TypeError, ValueError):
-                pass
+            except (OverflowError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         if eff_yticks is not None and not isinstance(
             eff_yticks, (int, float, np.number)
         ):
@@ -185,8 +193,12 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_yt = [_mp_data.coerce_coord_scalar(v) for v in eff_yticks]
                 eff_yticks = coerced_yt
                 self._format_meta["yticks"] = coerced_yt
-            except (OverflowError, TypeError, ValueError):
-                pass
+            except (OverflowError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         if eff_xticklabels is not None:
             self._format_meta["xticklabels"] = list(eff_xticklabels)
         if eff_yticklabels is not None:
@@ -232,10 +244,10 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         extra_titles: dict[str, str | None],
         xlabel: str | None,
         ylabel: str | None,
-        xticklabelloc: Any,
-        yticklabelloc: Any,
-        xtickloc: Any,
-        ytickloc: Any,
+        xticklabelloc: object,
+        yticklabelloc: object,
+        xtickloc: object,
+        ytickloc: object,
         eff_xlim: tuple[float, float] | None,
         eff_ylim: tuple[float, float] | None,
         ix: bool | None,
@@ -333,7 +345,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         eff_axes_lw_pt: float | None,
         eff_lw_pt: float | None,
         extra_format_kwargs: dict[str, Any],
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Apply theme/text-mode overrides and coerce extra color/pad/width styling kwargs."""
         eff_facecolor = _coerce_single_color(
             facecolor if facecolor is not None else extra_format_kwargs.get("fc")
@@ -386,7 +398,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
             else None
         )
 
-        ax_theme_ov: dict[str, Any] = {}
+        ax_theme_ov: dict[str, object] = {}
         if extra_format_kwargs.get("titlesize") is not None:
             ts_pt = _coerce_fontsize_pt(extra_format_kwargs.get("titlesize"))
             if ts_pt is not None:
@@ -411,7 +423,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         if extra_format_kwargs.get("text_mode") is not None:
             tm = extra_format_kwargs.get("text_mode")
             if self._figure is not None:
-                self._figure.set_text_mode(tm)
+                self._figure.set_text_mode(str(tm))
             else:
                 self._handle.set_text_mode(str(tm))
         if extra_format_kwargs.get("typst_preamble") is not None:

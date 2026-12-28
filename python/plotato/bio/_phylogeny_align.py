@@ -69,7 +69,7 @@ def _unpack_tip_coords(
 
 def _resolve_row_tips(
     row_tips: list[str] | None,
-    tips: Sequence[str] | NDArray[Any] | None,
+    tips: Sequence[str] | np.ndarray | None,
     n_rows: int,
     ordered_tips: list[str],
     *,
@@ -99,8 +99,8 @@ def align_tip_values(
     tips: Sequence[str] | NDArray[Any] | None = None,
     tip_col: str | None = None,
     value_col: str | None = None,
-    fill_value: Any = float("nan"),
-) -> tuple[list[str], NDArray[np.float64], NDArray[np.float64], NDArray[Any]]:
+    fill_value: object = float("nan"),
+) -> tuple[list[str], NDArray[np.float64], NDArray[np.float64], np.ndarray]:
     """Align a 1D NumPy/Pandas/Polars metadata vector to ``phylo_tree`` tip coordinates.
 
     Reorders trait values, genome sizes, or categorical metadata to match the
@@ -189,7 +189,7 @@ def align_tip_values(
 
     vals = [lookup.get(tip, fill_value) for tip in ordered_tips]
     try:
-        aligned: NDArray[Any] = np.asarray(vals, dtype=np.float64)
+        aligned: np.ndarray = np.asarray(vals, dtype=np.float64)
     except (TypeError, ValueError):
         aligned = np.asarray(vals)
     return ordered_tips, xs, ys, aligned
@@ -197,9 +197,9 @@ def align_tip_values(
 
 def align_tip_matrix(
     tip_coords: Mapping[str, tuple[float, float]],
-    matrix: Any,
+    matrix: object,
     *,
-    tips: Sequence[str] | NDArray[Any] | None = None,
+    tips: Sequence[str] | np.ndarray | None = None,
     tip_col: str | None = None,
     value_cols: Sequence[str] | None = None,
     fill_value: float = float("nan"),

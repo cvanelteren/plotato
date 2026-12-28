@@ -150,9 +150,9 @@ def _configure_grid_broken_axes(
 
 def _snapshot_axes_annotations(
     bridge: FigureBridge, axs: AxesGrid
-) -> dict[int, list[dict[str, Any]]]:
+) -> dict[int, list[dict[str, object]]]:
     spec_doc = bridge.spec_meta()
-    out: dict[int, list[dict[str, Any]]] = {}
+    out: dict[int, list[dict[str, object]]] = {}
     for ax in axs.flat:
         ax_doc = _find_ax_spec_by_id(spec_doc, ax._id)
         anns = ax_doc.get("annotations") if isinstance(ax_doc, dict) else None
@@ -161,7 +161,7 @@ def _snapshot_axes_annotations(
 
 
 def _configure_broken_grid_with_options(
-    bridge_or_owner: Any,
+    bridge_or_owner: object,
     axs: AxesGrid,
     x_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
     y_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
@@ -170,7 +170,7 @@ def _configure_broken_grid_with_options(
     tilt: float | None,
     despine: bool | None,
     apply_ratios: bool,
-) -> dict[int, list[dict[str, Any]]]:
+) -> dict[int, list[dict[str, object]]]:
     bridge = figure_bridge(bridge_or_owner)
     _apply_despine_to_grid(axs, despine)
     pre_counts: dict[int, int] | None = None
@@ -207,7 +207,7 @@ def _configure_broken_grid_with_options(
     }
 
 
-def _is_tabular_data_obj(obj: Any) -> bool:
+def _is_tabular_data_obj(obj: object) -> bool:
     return obj is not None and (
         hasattr(obj, "data_vars")
         or (
@@ -229,7 +229,7 @@ def _resolve_2d_labels(raw_y: Any, eff_label: Any, n_cols: int) -> list[str | No
 
 
 def _resolve_scatter_sizes(
-    eff_s: Any,
+    eff_s: object,
     *,
     area_size: bool | None,
     absolute_size: bool | None,

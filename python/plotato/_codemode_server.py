@@ -202,7 +202,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
 )
 
 
-def _is_valid_mcp_request_id(val: Any) -> bool:
+def _is_valid_mcp_request_id(val: object) -> bool:
     return isinstance(val, str) or (isinstance(val, int) and not isinstance(val, bool))
 
 
@@ -319,7 +319,7 @@ class CodeModeServer:
 
     def call_tool(
         self, name: str, arguments: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Dispatch a single Plotato Code Mode tool call by name.
 
         Parameters
@@ -567,7 +567,7 @@ class CodeModeServer:
 
         raise _UnknownToolError(f"Unknown tool: {name!r}")
 
-    def handle_request(self, request: Any) -> dict[str, Any] | None:
+    def handle_request(self, request: object) -> dict[str, object] | None:
         """Process a single JSON-RPC 2.0 request dict and return a response dict (or ``None`` for notifications).
 
         Parameters
@@ -696,7 +696,7 @@ class CodeModeServer:
                     "error": {"code": -32602, "message": str(exc)},
                 }
             except Exception as exc:  # plotato-broad-except: MCP tool boundary
-                err_payload: dict[str, Any] = {
+                err_payload: dict[str, object] = {
                     "error": str(exc),
                     "error_type": getattr(exc, "error_type", type(exc).__name__),
                 }
@@ -718,7 +718,7 @@ class CodeModeServer:
                     },
                 }
 
-            content: list[dict[str, Any]] = []
+            content = []
             if (
                 tool_name == "plotato_exec"
                 and tool_res.get("output_format") == "png"
@@ -744,8 +744,8 @@ class CodeModeServer:
         }
 
     def handle_payload(
-        self, payload: Any
-    ) -> dict[str, Any] | list[dict[str, Any]] | None:
+        self, payload: object
+    ) -> dict[str, object] | list[dict[str, object]] | None:
         """Handle a decoded JSON-RPC message or batch (per negotiated MCP version).
 
         Parameters
@@ -770,7 +770,7 @@ class CodeModeServer:
                         "message": "Invalid Request: JSON-RPC batching is not supported for this message or protocol version.",
                     },
                 }
-            replies: list[dict[str, Any]] = []
+            replies: list[dict[str, object]] = []
             for item in payload:
                 reply = self.handle_request(item)
                 if reply is not None:

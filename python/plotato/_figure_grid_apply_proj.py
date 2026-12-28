@@ -207,7 +207,7 @@ def _apply_axes_projection(
             rlim_v = kw["rlim"]
             if isinstance(rlim_v, (Sequence, np.ndarray)) and len(rlim_v) == 2:
                 std_max_val = rlim_v[1]
-        taylor_extra: dict[str, Any] = {}
+        taylor_extra = {}
         ct = kw.get("corr_ticks", kw.get("corrticks"))
         if ct is not None:
             taylor_extra["corr_ticks"] = [float(v) for v in ct]
@@ -246,7 +246,7 @@ def _apply_axes_projection(
         return
     if p == "polar":
         handle.set_axes_projection_polar(ax._id)
-        polar_kw: dict[str, Any] = {}
+        polar_kw = {}
         t0 = kw.get("theta0_deg", kw.get("theta0", kw.get("theta_zero_location")))
         if t0 is not None:
             polar_kw["theta0_deg"] = _parse_polar_theta0(t0)
@@ -294,7 +294,7 @@ def _apply_axes_projection(
         )
         return
     if p in _GEO_PROJECTION_ALIASES:
-        geo_extra: dict[str, Any] = {}
+        geo_extra = {}
         if kw.get("std_parallels") is not None:
             geo_extra["std_parallels"] = _coerce_f64_pair(
                 kw["std_parallels"], "std_parallels"

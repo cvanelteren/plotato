@@ -36,7 +36,7 @@ class _RcConfiguratorThemeMixin(_MixinBase):
         from .colors import resolve_cmap_name, resolve_cycle_spec
         from .units import units
 
-        out: dict[str, Any] = {}
+        out: dict[str, object] = {}
 
         base_fs = self.get("font.size", 9.0)
         base_fs_pt = (
@@ -83,7 +83,7 @@ class _RcConfiguratorThemeMixin(_MixinBase):
         # generic `text.color`; `text.color` also tints titles unless they are set directly.
         from .colors import _normalize_color_string
 
-        def _norm_text_color(val: Any) -> str | None:
+        def _norm_text_color(val: object) -> str | None:
             if val is None:
                 return None
             if isinstance(val, str) and val.strip().lower() in ("none", ""):
@@ -245,7 +245,7 @@ class _RcConfiguratorThemeMixin(_MixinBase):
         object.__setattr__(self, "_theme_override_cache", dict(out))
         return out
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Return a plain ``dict`` snapshot of the current configuration.
 
         Returns

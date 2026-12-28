@@ -24,7 +24,7 @@ class BackendSpec:
     ----------
     name : str
         Canonical lowercase backend identifier (for example ``"cpu"`` or ``"svg"``).
-    renderer : Callable[..., Any]
+    renderer : Callable[..., object]
         Callable accepting ``(fig, **kwargs)`` and returning rendered output
         (bytes, markup string, or interactive handle).
     mime_type : str, default: "application/octet-stream"
@@ -39,7 +39,7 @@ class BackendSpec:
     """
 
     name: str
-    renderer: Callable[..., Any]
+    renderer: Callable[..., object]
     mime_type: str = "application/octet-stream"
     file_ext: str | None = None
     interactive: bool = False
@@ -97,19 +97,19 @@ def _render_typst(fig: Figure | _FigureMixinHost, **kwargs: Any) -> str:
     return fig.to_typst(**kwargs)
 
 
-def _render_html(fig: Figure | _FigureMixinHost, **kwargs: Any) -> str:
+def _render_html(fig: Figure | _FigureMixinHost, **kwargs: object) -> str:
     """Render a figure to standalone interactive HTML/WASM."""
     return fig.to_html(**kwargs)
 
 
-def _render_gpui(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
+def _render_gpui(fig: Figure | _FigureMixinHost, **kwargs: Any) -> object:
     """Display a figure in an interactive native Zed GPUI 0.3 window."""
     kw = dict(kwargs)
     kw.setdefault("window", True)
     return fig.show(**kw)
 
 
-def _render_matplotlib(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
+def _render_matplotlib(fig: Figure | _FigureMixinHost, **kwargs: Any) -> object:
     """Render a figure through the Matplotlib Agg/vector escape-hatch bridge."""
     try:
         from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -127,7 +127,7 @@ def _render_matplotlib(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
     if isinstance(fig, MplFigure) or (
         hasattr(fig, "savefig") and not hasattr(fig, "to_rgba")
     ):
-        mpl_fig = fig
+        mpl_fig: Any = fig
         if mpl_fig.canvas is None:
             FigureCanvasAgg(mpl_fig)
         if return_figure:
@@ -151,7 +151,7 @@ def _render_matplotlib(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
 
     mpl_fig = MplFigure(figsize=(w_in, h_in), dpi=eff_dpi)
     FigureCanvasAgg(mpl_fig)
-    ax = mpl_fig.add_axes([0.0, 0.0, 1.0, 1.0])
+    ax = mpl_fig.add_axes((0.0, 0.0, 1.0, 1.0))
     ax.imshow(rgba)
     ax.set_axis_off()
 
@@ -200,7 +200,7 @@ def _resolve_backend_name(name: str) -> str:
 
 def register_backend(
     name: str,
-    renderer: Callable[..., Any],
+    renderer: Callable[..., object],
     *,
     mime_type: str = "application/octet-stream",
     file_ext: str | None = None,
@@ -213,7 +213,7 @@ def register_backend(
     ----------
     name : str
         Backend name (normalized to stripped lowercase).
-    renderer : Callable[..., Any]
+    renderer : Callable[..., object]
         Callable accepting ``(fig, **kwargs)`` that produces the rendered output.
     mime_type : str, default: "application/octet-stream"
         MIME media type for the rendered payload.
@@ -294,7 +294,7 @@ def unregister_backend(name: str) -> None:
 
             _fig_mod = _sys.modules.get("plotato.figure")
             if _fig_mod is not None:
-                _fig_mod._CURRENT_BACKEND = "wgpu"
+                setattr(_fig_mod, "_CURRENT_BACKEND", "wgpu")
 
 
 def list_backends() -> list[str]:
@@ -358,7 +358,7 @@ def set_backend(name: str) -> str:
 
     _fig_mod = _sys.modules.get("plotato.figure")
     if _fig_mod is not None:
-        _fig_mod._CURRENT_BACKEND = canonical
+        setattr(_fig_mod, "_CURRENT_BACKEND", canonical)
     return canonical
 
 
@@ -429,12 +429,12 @@ def backend_context(name: str) -> Iterator[str]:
         set_backend(prev)
         _fig_mod_after = _sys.modules.get("plotato.figure")
         if prev_fig_backend is not None and _fig_mod_after is not None:
-            _fig_mod_after._CURRENT_BACKEND = prev_fig_backend
+            setattr(_fig_mod_after, "_CURRENT_BACKEND", prev_fig_backend)
         if not prev_explicit:
             rc._explicit.discard("backend")
 
 
-def render_figure(fig: Figure, backend: str | None = None, **kwargs: Any) -> Any:
+def render_figure(fig: Figure, backend: str | None = None, **kwargs: object) -> Any:
     """Dispatch rendering of ``fig`` to ``backend`` (or the active backend if ``None``).
 
     Parameters

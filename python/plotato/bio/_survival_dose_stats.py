@@ -24,7 +24,7 @@ from ._survival_dose_types import (
 )
 
 
-def _is_km_group_sequence(obj: Any) -> bool:
+def _is_km_group_sequence(obj: object) -> bool:
     if isinstance(obj, (str, bytes, Mapping)) or _is_tabular(obj):
         return False
     if not isinstance(obj, Sequence) or not obj:
@@ -42,7 +42,7 @@ def _is_km_group_sequence(obj: Any) -> bool:
     )
 
 
-def _is_km_group_mapping(obj: Any) -> bool:
+def _is_km_group_mapping(obj: object) -> bool:
     if not isinstance(obj, Mapping) or not obj:
         return False
     first_val = next(iter(obj.values()))
@@ -58,16 +58,16 @@ def _is_km_group_mapping(obj: Any) -> bool:
 
 
 def _extract_km_groups(
-    pos_args: tuple[Any, ...],
+    pos_args: tuple[object, ...],
     *,
     data: DataContainer | None = None,
-    time: Any = None,
-    event: Any = None,
-    group: Any = None,
+    time: object = None,
+    event: object = None,
+    group: object = None,
     groups: DataKeyOrArray | None = None,
     label: str | None = None,
-    labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
+    labels: str | Sequence[str] | Mapping[object, str] | None = None,
+    colors: str | Sequence[object] | Mapping[object, object] | None = None,
 ) -> list[dict[str, Any]]:
     if groups is not None:
         return _parse_km_groups_container(groups, labels=labels, colors=colors)
@@ -171,9 +171,9 @@ def _parse_km_groups_container(
     container: Any,
     *,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
+    colors: str | Sequence[object] | Mapping[Any, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    items: list[tuple[Any, Any, Any, Any]] = []
+    items = []
     if isinstance(container, Mapping):
         for key, val in container.items():
             if isinstance(val, Mapping):
@@ -228,7 +228,7 @@ def _parse_km_groups_container(
         raise ValueError("kaplan_meier() requires at least one survival group")
 
     n_groups = len(items)
-    parsed: list[dict[str, Any]] = []
+    parsed = []
     for idx, (raw_key, base_lbl, (t_raw, e_raw), entry_col) in enumerate(items):
         lbl = _resolve_label_override(labels, idx, raw_key, str(base_lbl))
         t_clean, e_clean = _clean_survival_pair(t_raw, e_raw, label=lbl)
@@ -255,7 +255,7 @@ def _build_km_groups_from_vectors(
     *,
     label: str | None = None,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
+    colors: str | Sequence[object] | Mapping[Any, Any] | None = None,
 ) -> list[dict[str, Any]]:
     t_arr = _coerce_float_1d(t_raw, "times")
     e_arr, e_valid = _coerce_events_and_mask(e_raw)
@@ -297,7 +297,7 @@ def _build_km_groups_from_vectors(
         raise ValueError("group column contains no non-missing group labels")
 
     n_groups = len(g_buckets)
-    parsed: list[dict[str, Any]] = []
+    parsed = []
     for idx, (raw_key, idxs) in enumerate(g_buckets):
         valid = np.isfinite(t_arr[idxs]) & e_valid[idxs]
         sub_t, sub_e = t_arr[idxs][valid], e_arr[idxs][valid]
@@ -332,7 +332,7 @@ def _build_km_groups_from_vectors(
 
 def compute_kaplan_meier(
     times: ArrayLike, events: ArrayLike, *, alpha_ci: float = 0.05
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compute a Kaplan-Meier survival curve with Greenwood log-log confidence bounds.
 
     Parameters
@@ -370,7 +370,7 @@ def compute_kaplan_meier(
 
 
 def logrank_test(
-    groups: Sequence[tuple[Any, Any]] | Mapping[Any, tuple[Any, Any]],
+    groups: Sequence[tuple[object, object]] | Mapping[object, tuple[object, object]],
 ) -> tuple[float, float] | None:
     """Compute the k-sample Mantel-Cox log-rank test ``(chi2, p_value)``.
 
@@ -414,7 +414,7 @@ def logrank_test(
     return _native.log_rank_test_py(cleaned)
 
 
-def compute_number_at_risk(times: ArrayLike, eval_times: Any) -> list[int]:
+def compute_number_at_risk(times: ArrayLike, eval_times: object) -> list[int]:
     """Count subjects still at risk (``time >= t``) at each finite evaluation time ``t``.
 
     Parameters

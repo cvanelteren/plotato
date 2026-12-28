@@ -12,7 +12,7 @@ import numpy as np
 
 def _apply_array_or_scalar(
     x: NumericScalar | ArrayLike, fn: Callable[[np.ndarray], np.ndarray]
-) -> Any:
+) -> object:
     is_scalar = np.isscalar(x)
     res = fn(np.asarray(x, dtype=np.float64))
     return float(res.item()) if is_scalar else res
@@ -540,7 +540,7 @@ class PowerScale(BaseScale):
             Dictionary containing ``kind="power"``, ``gamma``, and optionally
             ``inverse=True``.
         """
-        spec: dict[str, Any] = {"kind": "power", "gamma": self.gamma}
+        spec: dict[str, object] = {"kind": "power", "gamma": self.gamma}
         if self.inverse_mode:
             spec["inverse"] = True
         return spec

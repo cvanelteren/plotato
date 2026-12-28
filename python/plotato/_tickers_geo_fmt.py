@@ -271,12 +271,12 @@ class IndexFormatter(BaseFormatter):
 
     Parameters
     ----------
-    labels : Sequence[Any]
+    labels : Sequence[object]
         Ordered sequence of labels (converted to ``str``) indexed by rounded
         integer tick coordinates ``0, 1, ..., len(labels) - 1``.
     """
 
-    def __init__(self, labels: Sequence[Any]) -> None:
+    def __init__(self, labels: Sequence[object]) -> None:
         self.labels = [str(lbl) for lbl in labels]
 
     def format_data(self, val: float, pos: int | None = None) -> str:

@@ -21,7 +21,7 @@ from ._axes_helpers_mappable import Mappable
 _LOGGER = logging.getLogger("plotato")
 
 
-def _coerce_mpl_rotation_to_svg_deg(rotation: float | str) -> float:
+def _coerce_mpl_rotation_to_svg_deg(rotation: object) -> float:
     """Convert Matplotlib CCW-positive ``rotation`` (or ``'vertical'``/``'horizontal'``)
     to Plotato's screen-space CW-positive ``rotation_deg`` (matching SVG ``rotate()``)."""
     if isinstance(rotation, str):
@@ -33,7 +33,7 @@ def _coerce_mpl_rotation_to_svg_deg(rotation: float | str) -> float:
         else:
             val = float(s)
     else:
-        val = float(rotation)
+        val = float(np.asarray(rotation, dtype=np.float64))
     return 0.0 if val == 0.0 else -val
 
 
@@ -121,7 +121,12 @@ def _resolve_text_style(
                     k_s, v_s = item.split("=", 1)
                     try:
                         bs_params[k_s.strip().lower()] = float(v_s.strip())
-                    except ValueError:
+                    except ValueError as _exc:
+                        _LOGGER.debug(
+                            "_axes_helpers_text._resolve_text_style: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                         continue
 
         if raw_pad is not None:
@@ -157,8 +162,12 @@ def _resolve_text_style(
             fc = rgba_to_hex(
                 (r, g, b, max(0.0, min(1.0, float(ba)))), include_alpha=True
             )
-        except (KeyError, TypeError, ValueError):
-            pass
+        except (KeyError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_axes_helpers_text._resolve_text_style: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     return {
         "rotation_deg": eff_rot,
@@ -260,7 +269,7 @@ def _extract_axes_last_series_entry(
     ax: Axes,
     figure_spec_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    spec_doc: dict[str, Any] | None = None
+    spec_doc = None
     if figure_spec_cache is not None and "doc" in figure_spec_cache:
         spec_doc = figure_spec_cache["doc"]
     else:
@@ -279,7 +288,7 @@ def _extract_axes_last_series_entry(
                     last = series_list[-1]
                     if isinstance(last, dict) and len(last) == 1:
                         variant, inner = next(iter(last.items()))
-                        d: dict[str, Any] = {}
+                        d: dict[str, object] = {}
                         vlow = str(variant).lower()
                         if vlow in (
                             "fillbetween",
@@ -335,8 +344,11 @@ def _handle_to_entry_dict(
         primary["swatches"] = sub_entries
         primary["tuple_entries"] = sub_entries
         return primary
-    if hasattr(h, "to_dict") and callable(h.to_dict):
-        return dict(h.to_dict())
+    to_dict_fn = getattr(h, "to_dict", None)
+    if callable(to_dict_fn):
+        raw_d = to_dict_fn()
+        if isinstance(raw_d, Mapping):
+            return dict(raw_d)
     if isinstance(h, dict):
         return dict(h)
     if isinstance(h, Mappable):
@@ -350,7 +362,7 @@ def _handle_to_entry_dict(
     if isinstance(h, Axes):
         return _extract_axes_last_series_entry(h, figure_spec_cache=figure_spec_cache)
 
-    d: dict[str, Any] = {}
+    d = {}
     kind_val = getattr(h, "kind", None)
     if isinstance(kind_val, str):
         d["kind"] = kind_val
@@ -436,13 +448,13 @@ def _handle_to_entry_dict(
 
 
 def _build_legend_entries(
-    handles: Sequence[Any] | None = None,
-    labels: Sequence[Any] | None = None,
+    handles: Sequence[object] | None = None,
+    labels: Sequence[object] | None = None,
 ) -> list[dict[str, Any]] | None:
     if handles is None and labels is None:
         return None
-    cache: dict[str, Any] = {}
-    entries: list[dict[str, Any]] = []
+    cache: dict[str, object] = {}
+    entries = []
     if handles is not None and labels is not None:
         for h, lbl in zip(handles, labels):
             d = _handle_to_entry_dict(h, figure_spec_cache=cache)
@@ -463,8 +475,11 @@ def _build_legend_entries(
             entries.append(d)
     elif labels is not None:
         for lbl in labels:
-            if hasattr(lbl, "to_dict") and callable(lbl.to_dict):
-                entries.append(dict(lbl.to_dict()))
+            to_dict_fn = getattr(lbl, "to_dict", None)
+            if callable(to_dict_fn):
+                raw_d = to_dict_fn()
+                if isinstance(raw_d, Mapping):
+                    entries.append(dict(raw_d))
             elif isinstance(lbl, dict):
                 entries.append(dict(lbl))
             else:
@@ -472,7 +487,7 @@ def _build_legend_entries(
     return entries
 
 
-def _is_duck_xarray_dataarray(obj: Any) -> bool:
+def _is_duck_xarray_dataarray(obj: object) -> bool:
     return (
         not isinstance(obj, Mapping)
         and hasattr(obj, "dims")
@@ -482,7 +497,7 @@ def _is_duck_xarray_dataarray(obj: Any) -> bool:
     )
 
 
-def _format_xarray_label(obj: Any, fallback: str | None = None) -> str | None:
+def _format_xarray_label(obj: object, fallback: str | None = None) -> str | None:
     attrs = getattr(obj, "attrs", None)
     if not isinstance(attrs, Mapping):
         attrs = {}
@@ -523,7 +538,7 @@ def _to_float_array(obj: Any) -> np.ndarray:
     return np.asarray(obj, dtype=np.float64)
 
 
-def _format_pint_label(obj: Any) -> str | None:
+def _format_pint_label(obj: object) -> str | None:
     u = getattr(obj, "units", None)
     if u is None:
         return None

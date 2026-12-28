@@ -46,7 +46,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
         alpha: float = 1.0,
         zorder: int | None = 0,
         attribution: bool | str = True,
-        attribution_kw: Mapping[str, Any] | None = None,
+        attribution_kw: Mapping[str, object] | None = None,
     ) -> Mappable:
         """Fetch, cache, stitch, and warp a slippy web-tile basemap onto this `GeoAxes`.
 
@@ -90,7 +90,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
             Drawing layer order (default `0`).
         attribution : bool or str, default True
             Display provider attribution (`True`), custom text, or disable (`False`).
-        attribution_kw : Mapping[str, Any], optional
+        attribution_kw : Mapping[str, object], optional
             Extra keyword arguments passed to `ax.text(...)` for attribution styling.
 
         Returns
@@ -139,8 +139,8 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
 
     def geo_stipple(
         self,
-        *args: Any,
-        mask: Any = None,
+        *args: object,
+        mask: object = None,
         pvalues: ArrayLike | None = None,
         alpha_level: float | None = None,
         pole_safe: bool = True,
@@ -152,8 +152,8 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
         min_spacing_deg: float | None = None,
         zorder: int | float | None = None,
         label: str | None = None,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
+        **kwargs: object,
+    ) -> dict[str, object]:
         """Render pole-safe statistical significance stippling on a geographic axes.
 
         Applies latitude-cosine (`cos(lat)`) or equal-area spherical thinning when
@@ -237,7 +237,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
     def pressure_section(
         self,
         x: DataKeyOrArray,
-        pressure_hpa: Any = None,
+        pressure_hpa: object = None,
         data: DataContainer | None = None,
         *,
         kind: str = "contourf",
@@ -247,7 +247,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        contours: Any = None,
+        contours: object = None,
         contour_levels: int | Sequence[float] = 8,
         contour_color: str = "#111111",
         contour_linewidth: float = 0.8,
@@ -269,8 +269,8 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
         ylabel: str = "Pressure ($p$, hPa)",
         title: str | None = None,
         colorbar: GuidePlacement = "b",
-        colorbar_kw: Mapping[str, Any] | None = None,
-        **kwargs: Any,
+        colorbar_kw: Mapping[str, object] | None = None,
+        **kwargs: object,
     ) -> Mappable:
         """Plot a vertical atmospheric log-pressure cross-section with altitude axis.
 
@@ -337,7 +337,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
             Optional axes title.
         colorbar : bool or str, default "b"
             Colorbar placement side (`"b"`, `"r"`, `"t"`, `"l"`), `True` for default side, or `False` to omit.
-        colorbar_kw : Mapping[str, Any], optional
+        colorbar_kw : Mapping[str, object], optional
             Extra keyword arguments passed to `colorbar(...)`.
         **kwargs : Any
             Additional keyword arguments forwarded to `contourf` or `pcolormesh`.
@@ -404,7 +404,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
     def hovmoller(
         self,
         x: DataKeyOrArray,
-        time: Any = None,
+        time: object = None,
         data: DataContainer | None = None,
         *,
         orientation: str = "vertical",
@@ -416,7 +416,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
         vcenter: float | None = None,
         diverging: bool | None = None,
         norm: NormLike | None = None,
-        contours: Any = None,
+        contours: object = None,
         contour_levels: int | Sequence[float] = 6,
         contour_color: str = "#111111",
         contour_linewidth: float = 0.75,
@@ -424,8 +424,8 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
         ylabel: str | None = None,
         title: str | None = None,
         colorbar: GuidePlacement = "r",
-        colorbar_kw: Mapping[str, Any] | None = None,
-        **kwargs: Any,
+        colorbar_kw: Mapping[str, object] | None = None,
+        **kwargs: object,
     ) -> Mappable:
         """Plot a longitude-time or latitude-time Hovmoller wave-propagation diagram.
 
@@ -470,7 +470,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
             Optional axes title.
         colorbar : bool or str, default "r"
             Colorbar placement side (`"r"`, `"b"`, `"t"`, `"l"`), `True` for default side, or `False` to omit.
-        colorbar_kw : Mapping[str, Any], optional
+        colorbar_kw : Mapping[str, object], optional
             Extra keyword arguments forwarded to `colorbar(...)`.
         **kwargs : Any
             Additional keyword arguments forwarded to `contourf` or `pcolormesh`.
@@ -536,7 +536,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
         smooth: bool = True,
         label: str | None = None,
         zorder: int | float | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         """Draw a synoptic meteorological front curve with WMO front symbols.
 

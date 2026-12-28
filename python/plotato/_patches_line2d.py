@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
 from ._typing import ColorLike, ColorSequence, LabelLike, LineStyleLike, TransformLike
 
 import numpy as np
@@ -106,7 +105,7 @@ class Line2D:
         zorder: float | None = None,
         transform: TransformLike | None = None,
         visible: bool = True,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> None:
         if color is None and c is not None:
             color = c
@@ -127,15 +126,15 @@ class Line2D:
 
         self._xdata: np.ndarray = np.asarray(xdata, dtype=np.float64).ravel()
         self._ydata: np.ndarray = np.asarray(ydata, dtype=np.float64).ravel()
-        self._color: Any = color
+        self._color: object = color
         self._linewidth: float | None = None if linewidth is None else float(linewidth)
-        self._linestyle: Any = linestyle
+        self._linestyle: object = linestyle
         self._marker: str | None = marker
         self._markersize: float | None = (
             None if markersize is None else float(markersize)
         )
-        self._markerfacecolor: Any = markerfacecolor
-        self._markeredgecolor: Any = markeredgecolor
+        self._markerfacecolor: object = markerfacecolor
+        self._markeredgecolor: object = markeredgecolor
         self._markeredgewidth: float | None = (
             None if markeredgewidth is None else float(markeredgewidth)
         )
@@ -143,9 +142,9 @@ class Line2D:
         self._alpha: float | None = None if alpha is None else float(alpha)
         self._label: str = "" if label is None else str(label)
         self._zorder: float | None = 2.0 if zorder is None else float(zorder)
-        self._transform: Any = transform
+        self._transform: object = transform
         self._visible: bool = bool(visible)
-        self._extra_kwargs: dict[str, Any] = dict(extra_kwargs)
+        self._extra_kwargs: dict[str, object] = dict(extra_kwargs)
 
     def get_xdata(self) -> np.ndarray:
         """Return a copy of the 1D x-coordinate array.
@@ -214,7 +213,7 @@ class Line2D:
         self.set_xdata(xdata)
         self.set_ydata(ydata)
 
-    def get_color(self) -> Any:
+    def get_color(self) -> object:
         """Return the line stroke color specification.
 
         Returns
@@ -256,7 +255,7 @@ class Line2D:
 
     set_lw = set_linewidth
 
-    def get_linestyle(self) -> Any:
+    def get_linestyle(self) -> object:
         """Return the line dash style specification.
 
         Returns
@@ -320,7 +319,7 @@ class Line2D:
 
     set_ms = set_markersize
 
-    def get_markerfacecolor(self) -> Any:
+    def get_markerfacecolor(self) -> object:
         """Return the marker interior fill color specification.
 
         Returns
@@ -343,7 +342,7 @@ class Line2D:
     get_mfc = get_markerfacecolor
     set_mfc = set_markerfacecolor
 
-    def get_markeredgecolor(self) -> Any:
+    def get_markeredgecolor(self) -> object:
         """Return the marker outline color specification.
 
         Returns
@@ -473,7 +472,7 @@ class Line2D:
         """
         self._zorder = None if zorder is None else float(zorder)
 
-    def get_transform(self) -> Any:
+    def get_transform(self) -> object:
         """Return the coordinate transform associated with this line.
 
         Returns
@@ -513,7 +512,7 @@ class Line2D:
         """
         self._visible = bool(visible)
 
-    def set(self, **kwargs: Any) -> None:
+    def set(self, **kwargs: object) -> None:
         """Apply multiple property setters via ``set_<key>(val)``.
 
         Parameters

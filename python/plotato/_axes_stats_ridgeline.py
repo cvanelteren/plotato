@@ -46,7 +46,7 @@ class _AxesStatsRidgelineMixin(_MixinBase):
         baseline_step: float = 1.0,
         positions: Sequence[float] | None = None,
         **kwargs: Any,
-    ) -> list[Any]:
+    ) -> list[object]:
         r"""Draw a stacked overlapping KDE or histogram ridgeline ("joy") plot.
 
         Renders multiple 1D distributions offset vertically with controllable
@@ -274,7 +274,7 @@ class _AxesStatsRidgelineMixin(_MixinBase):
 
         if TYPE_CHECKING:
             self = cast("Axes", self)
-        return _extra_plots.ridgelineh(self, dataset, **kwargs)
+        return cast("Axes", _extra_plots.ridgelineh(self, dataset, **kwargs))
 
     def bxp(self, bxpstats: Any, **kwargs: Any) -> Axes:
         r"""Draw box-and-whisker plots directly from precomputed summary statistics dicts.
@@ -358,7 +358,7 @@ class _AxesStatsRidgelineMixin(_MixinBase):
 
     chord_diagram = chord
 
-    def graph(self, edges_or_adj: Any, **kwargs: Any) -> Axes:
+    def graph(self, edges_or_adj: object, **kwargs: Any) -> Axes:
         r"""Draw a network graph with spring, circular, grid, or spectral layout.
 
         Convenience method delegating to :func:`plotato.extra_plots.graph`.
@@ -392,7 +392,7 @@ class _AxesStatsRidgelineMixin(_MixinBase):
 
         if TYPE_CHECKING:
             self = cast("Axes", self)
-        return _extra_plots.graph(self, edges_or_adj, **kwargs)
+        return cast("Axes", _extra_plots.graph(self, edges_or_adj, **kwargs))
 
     def phylogeny(self, tree: Any, **kwargs: Any) -> Axes:
         r"""Draw a rectangular or circular phylogenetic tree from Newick, dict, or linkage data.
@@ -430,7 +430,7 @@ class _AxesStatsRidgelineMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.phylogeny(self, tree, **kwargs)
 
-    def circos(self, chromosomes: Any, **kwargs: Any) -> Any:
+    def circos(self, chromosomes: object, **kwargs: Any) -> object:
         r"""Render a circular genomic Circos ideogram with concentric tracks and synteny ribbons.
 
         Dispatches automatically between :func:`plotato.bio.cytometry_circos.circos`

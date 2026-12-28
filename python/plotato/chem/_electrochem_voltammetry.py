@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from .._typing import ArrayLike, DataContainer
 
 from ._common import (
@@ -79,7 +79,7 @@ def cyclic_voltammetry(
     fontsize: float | None = None,
     zorder: int | None = None,
     legend: bool | str | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> CyclicVoltammetryResult:
     r"""Plot a cyclic voltammogram ($I$ vs $E$) with scan arrows and redox peak metrics.
 
@@ -307,7 +307,7 @@ def nyquist(
     fontsize: float | None = None,
     zorder: int | None = None,
     legend: bool | str | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> NyquistResult:
     r"""Plot an EIS Nyquist diagram ($-Z''$ vs $Z'$) with forced 1:1 aspect ratio.
 

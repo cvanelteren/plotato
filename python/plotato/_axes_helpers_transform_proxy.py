@@ -99,7 +99,7 @@ class _AxesTransformProxy:
         y0, y1 = self._ax.get_ylim()
         return (x0, x1, y0, y1, 0.0, 0.0, 300.0, 200.0)
 
-    def _axis_scales(self) -> tuple[Any, Any, bool, bool]:
+    def _axis_scales(self) -> tuple[object, object, bool, bool]:
         from .annotate_helpers import _get_axes_scale_and_inversion
 
         return _get_axes_scale_and_inversion(self._ax)
@@ -140,8 +140,8 @@ class _AxesTransformProxy:
         x0, x1, y0, y1, bx, by, bw, bh = self._bounds_and_box()
         x_is_data = self._coord_system in ("data", "xaxis")
         y_is_data = self._coord_system in ("data", "yaxis")
-        xscale: Any = "Linear"
-        yscale: Any = "Linear"
+        xscale: object = "Linear"
+        yscale: object = "Linear"
         inv_x = x0 > x1
         inv_y = y0 > y1
         if x_is_data or y_is_data:
@@ -152,7 +152,7 @@ class _AxesTransformProxy:
         out = np.empty_like(pts, dtype=np.float64)
 
         def _data_to_frac_arr(
-            vals: np.ndarray, lo: float, hi: float, sc: Any, inv: bool
+            vals: np.ndarray, lo: float, hi: float, sc: object, inv: bool
         ) -> np.ndarray:
             if sc is None or sc == "Linear":
                 s_lo, s_hi = (hi, lo) if (inv and lo < hi) else (lo, hi)
@@ -174,7 +174,7 @@ class _AxesTransformProxy:
             return (1.0 - u) if inv else u
 
         def _frac_to_data_arr(
-            fracs: np.ndarray, lo: float, hi: float, sc: Any, inv: bool
+            fracs: np.ndarray, lo: float, hi: float, sc: object, inv: bool
         ) -> np.ndarray:
             if sc is None or sc == "Linear":
                 s_lo, s_hi = (hi, lo) if (inv and lo < hi) else (lo, hi)
@@ -302,12 +302,12 @@ class _AxesTransformProxy:
             self._ax, coord_system=self._coord_system, inverse=not self._inverse
         )
 
-    def __add__(self, other: Any) -> Any:
+    def __add__(self, other: object) -> Any:
         if hasattr(other, "transform"):
             return _CompositeTransform(self, other)
         return NotImplemented
 
-    def __radd__(self, other: Any) -> Any:
+    def __radd__(self, other: object) -> object:
         if hasattr(other, "transform"):
             return _CompositeTransform(other, self)
         return NotImplemented

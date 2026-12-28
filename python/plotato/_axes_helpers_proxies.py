@@ -27,17 +27,17 @@ class _TickLabelProxy:
         self._visible = bool(visible)
         self._ax = ax
         self._axis = axis
-        self._rotation: Any = 0.0
+        self._rotation: object = 0.0
         self._ha: str = "center"
         self._va: str = "baseline"
-        self._color: Any = None
-        self._fontsize: Any = 8.5
-        self._fontweight: Any = "normal"
+        self._color: object = None
+        self._fontsize: object = 8.5
+        self._fontweight: object = "normal"
 
     def get_text(self) -> str:
         return self._text
 
-    def set_text(self, s: Any) -> None:
+    def set_text(self, s: object) -> None:
         self._text = str(s)
 
     def get_visible(self) -> bool:
@@ -46,7 +46,7 @@ class _TickLabelProxy:
     def set_visible(self, b: bool) -> None:
         self._visible = bool(b)
 
-    def get_children(self) -> list[Any]:
+    def get_children(self) -> list[object]:
         return []
 
     def set_rotation(self, angle: Any) -> None:
@@ -62,7 +62,7 @@ class _TickLabelProxy:
             else:
                 self._ax._handle.format_axes(self._ax._id, tick_rotation_y=rot_val)
 
-    def get_rotation(self) -> Any:
+    def get_rotation(self) -> object:
         return self._rotation
 
     def set_horizontalalignment(self, ha: str) -> None:
@@ -85,7 +85,7 @@ class _TickLabelProxy:
 
     get_va = get_verticalalignment
 
-    def set_fontweight(self, weight: Any) -> None:
+    def set_fontweight(self, weight: object) -> None:
         self._fontweight = weight
         if self._ax is not None and self._axis in ("x", "y") and weight is not None:
             w_str = str(weight)
@@ -98,7 +98,7 @@ class _TickLabelProxy:
 
     set_weight = set_fontweight
 
-    def get_fontweight(self) -> Any:
+    def get_fontweight(self) -> object:
         return self._fontweight
 
     get_weight = get_fontweight
@@ -114,7 +114,7 @@ class _TickLabelProxy:
                 self._ax._format_meta["yticklabelcolor"] = col_str
                 self._ax._handle.format_axes(self._ax._id, tick_label_color_y=col_str)
 
-    def get_color(self) -> Any:
+    def get_color(self) -> object:
         return self._color
 
     def set_fontsize(self, size: SizeLike) -> None:
@@ -131,21 +131,21 @@ class _TickLabelProxy:
 
     set_size = set_fontsize
 
-    def get_fontsize(self) -> Any:
+    def get_fontsize(self) -> object:
         return self._fontsize
 
     get_size = get_fontsize
 
-    def update(self, props: Mapping[str, Any]) -> None:
+    def update(self, props: Mapping[str, object]) -> None:
         for k, v in props.items():
             setter = getattr(self, f"set_{k}", None)
             if callable(setter):
                 setter(v)
 
-    def set(self, **kwargs: Any) -> None:
+    def set(self, **kwargs: object) -> None:
         self.update(kwargs)
 
-    def get_window_extent(self, renderer: Any = None) -> _Bbox:
+    def get_window_extent(self, renderer: object = None) -> _Bbox:
         return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
 
     def __str__(self) -> str:
@@ -154,7 +154,7 @@ class _TickLabelProxy:
     def __repr__(self) -> str:
         return f"Text({self._text!r})"
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, _TickLabelProxy):
             return self._text == other._text
         if isinstance(other, str):
@@ -169,7 +169,7 @@ class _TextProxy:
         self,
         text: str,
         position: tuple[float, float] = (0.0, 0.0),
-        fontfamily: Any = None,
+        fontfamily: object = None,
         fontname: str | None = None,
         visible: bool = True,
     ) -> None:
@@ -183,19 +183,19 @@ class _TextProxy:
             self._fontfamily = [str(fontname)] if fontname else ["sans-serif"]
         self._fontname = str(fontname) if fontname else self._fontfamily[0]
         self._visible = bool(visible)
-        self._rotation: Any = 0.0
+        self._rotation: object = 0.0
         self._ha: str = "center"
         self._va: str = "baseline"
-        self._color: Any = None
-        self._fontsize: Any = 8.5
-        self._fontweight: Any = "normal"
+        self._color: object = None
+        self._fontsize: object = 8.5
+        self._fontweight: object = "normal"
         # Optional persistence hook (e.g. live legend label proxies from `ax.get_texts()`).
-        self._on_color_change: Any = None
+        self._on_color_change: object = None
 
     def get_text(self) -> str:
         return self._text
 
-    def set_text(self, s: Any) -> None:
+    def set_text(self, s: object) -> None:
         self._text = str(s)
 
     def get_fontfamily(self) -> list[str]:
@@ -213,13 +213,13 @@ class _TextProxy:
     def set_visible(self, b: bool) -> None:
         self._visible = bool(b)
 
-    def get_children(self) -> list[Any]:
+    def get_children(self) -> list[object]:
         return []
 
-    def set_rotation(self, angle: Any) -> None:
+    def set_rotation(self, angle: object) -> None:
         self._rotation = angle
 
-    def get_rotation(self) -> Any:
+    def get_rotation(self) -> object:
         return self._rotation
 
     def set_horizontalalignment(self, ha: str) -> None:
@@ -242,12 +242,12 @@ class _TextProxy:
 
     get_va = get_verticalalignment
 
-    def set_fontweight(self, weight: Any) -> None:
+    def set_fontweight(self, weight: object) -> None:
         self._fontweight = weight
 
     set_weight = set_fontweight
 
-    def get_fontweight(self) -> Any:
+    def get_fontweight(self) -> object:
         return self._fontweight
 
     get_weight = get_fontweight
@@ -263,7 +263,7 @@ class _TextProxy:
         self._color = norm
         cb(norm)
 
-    def get_color(self) -> Any:
+    def get_color(self) -> object:
         return self._color
 
     def set_fontsize(self, size: SizeLike) -> None:
@@ -271,21 +271,21 @@ class _TextProxy:
 
     set_size = set_fontsize
 
-    def get_fontsize(self) -> Any:
+    def get_fontsize(self) -> object:
         return self._fontsize
 
     get_size = get_fontsize
 
-    def update(self, props: Mapping[str, Any]) -> None:
+    def update(self, props: Mapping[str, object]) -> None:
         for k, v in props.items():
             setter = getattr(self, f"set_{k}", None)
             if callable(setter):
                 setter(v)
 
-    def set(self, **kwargs: Any) -> None:
+    def set(self, **kwargs: object) -> None:
         self.update(kwargs)
 
-    def get_window_extent(self, renderer: Any = None) -> _Bbox:
+    def get_window_extent(self, renderer: object = None) -> _Bbox:
         return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
 
     def __str__(self) -> str:
@@ -305,7 +305,7 @@ class _AxisLabelProxy:
     def get_text(self) -> str:
         return self._ax.get_xlabel() if self._which == "x" else self._ax.get_ylabel()
 
-    def set_text(self, s: Any) -> None:
+    def set_text(self, s: object) -> None:
         if self._which == "x":
             self._ax.set_xlabel(str(s))
         else:

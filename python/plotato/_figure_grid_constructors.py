@@ -17,15 +17,15 @@ if TYPE_CHECKING:
 
 def figure(
     *,
-    figsize: tuple[Any, Any] | None = None,
-    size_in: tuple[Any, Any] | None = None,
+    figsize: tuple[object, object] | None = None,
+    size_in: tuple[object, object] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
     facecolor: ColorLike | ColorSequence | None = None,
     backend: BackendName | str | None = None,
     suptitle: str | None = None,
     figtitle: str | None = None,
-    suptitlesize: Any = None,
+    suptitlesize: object = None,
     journal: str | None = None,
     columns: float = 1.0,
     figwidth: float | str | None = None,
@@ -47,10 +47,10 @@ def figure(
     wspace: float | str | Sequence[float | str] | None = None,
     hspace: float | str | Sequence[float | str] | None = None,
     space: float | str | Sequence[float | str] | None = None,
-    left: Any = None,
-    right: Any = None,
-    top: Any = None,
-    bottom: Any = None,
+    left: object = None,
+    right: object = None,
+    top: object = None,
+    bottom: object = None,
     leftlabels: LabelLike | None = None,
     rightlabels: LabelLike | None = None,
     toplabels: LabelLike | None = None,
@@ -72,10 +72,10 @@ def figure(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     tight: bool | None = None,
-    outerpad: Any = None,
-    innerpad: Any = None,
-    panelpad: Any = None,
-    pad: Any = None,
+    outerpad: object = None,
+    innerpad: object = None,
+    panelpad: object = None,
+    pad: object = None,
     wequal: bool | None = None,
     hequal: bool | None = None,
     abc: bool | int | str | None = None,
@@ -84,7 +84,7 @@ def figure(
     align_row_titles: bool = False,
     text_mode: str | None = None,
     typst_preamble: str | None = None,
-    **kwargs: Any,
+    **kwargs: object,
 ) -> Figure:
     """Create a standalone :class:`Figure` storing UltraPlot layout defaults for later subplots.
 
@@ -254,8 +254,8 @@ def figure(
         _normalize_figure_facecolor(facecolor) if facecolor is not None else None
     )
 
-    stored_defaults: dict[str, Any] = {}
-    candidate_defaults: dict[str, Any] = {
+    stored_defaults: dict[str, object] = {}
+    candidate_defaults: dict[str, object] = {
         "figsize": figsize,
         "size_in": size_in,
         "dpi": dpi,

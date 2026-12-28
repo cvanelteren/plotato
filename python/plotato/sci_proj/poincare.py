@@ -71,7 +71,7 @@ def poincare_grid(
     grid_alpha: float = 0.38,
     grid_linestyle: str = "--",
     horocycles: Sequence[HorocycleLike]
-    | Mapping[str, Any]
+    | Mapping[str, object]
     | npt.NDArray[Any]
     | Any
     | None = None,

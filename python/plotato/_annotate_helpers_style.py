@@ -23,7 +23,7 @@ from .colors import parse_color_rgba, rgba_to_hex
 _LOGGER = logging.getLogger("plotato")
 
 
-def _coerce_color_str(value: Any) -> str | None:
+def _coerce_color_str(value: object) -> str | None:
     if value is None:
         return None
     if isinstance(value, str):
@@ -53,7 +53,7 @@ def _coerce_fontsize_pt(value: Any) -> float | None:
     return float(value)
 
 
-def _parse_style_spec(spec: Any, default_name: str) -> tuple[str, dict[str, float]]:
+def _parse_style_spec(spec: object, default_name: str) -> tuple[str, dict[str, float]]:
     """Parse Matplotlib style strings like ``'arc3,rad=0.25'`` or ``'->,head_length=8'``."""
     if spec is None:
         return default_name, {}
@@ -72,7 +72,12 @@ def _parse_style_spec(spec: Any, default_name: str) -> tuple[str, dict[str, floa
         k_norm = k.strip().lower()
         try:
             params[k_norm] = float(v.strip())
-        except ValueError:
+        except ValueError as _exc:
+            _LOGGER.debug(
+                "_annotate_helpers_style._parse_style_spec: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
             continue
     return name, params
 
@@ -86,7 +91,7 @@ _BBOX_VISUAL_KEYS = (
 )
 
 
-def _has_visual_bbox(norm_bbox: Mapping[str, Any]) -> bool:
+def _has_visual_bbox(norm_bbox: Mapping[str, object]) -> bool:
     return any(norm_bbox.get(k) is not None for k in _BBOX_VISUAL_KEYS)
 
 
@@ -96,7 +101,7 @@ def _normalize_bbox_kw(
     """Normalize either Plotato ``add_annotation`` style kwargs or Matplotlib ``bbox`` dicts."""
     if not bbox_kw:
         return {}
-    out: dict[str, Any] = {}
+    out = {}
 
     for direct_key in (
         "rotation_deg",
@@ -289,7 +294,7 @@ def _default_text_align(dx_pt: float) -> str:
     return "center"
 
 
-def _is_bold_font_weight(weight: Any) -> bool:
+def _is_bold_font_weight(weight: object) -> bool:
     if weight is None:
         return False
     s = str(weight).strip().lower()
@@ -374,7 +379,7 @@ def _estimate_rust_text_size_pt(
 
 
 def _active_font_family_for_axes(
-    ax: Axes | _AxesMixinHost, spec_doc: Mapping[str, Any] | None = None
+    ax: Axes | _AxesMixinHost, spec_doc: Mapping[str, object] | None = None
 ) -> str:
     """Resolve the active font family stack for `ax` (`theme_override.font_family` -> rc -> base theme)."""
     doc = spec_doc
@@ -410,7 +415,7 @@ def _active_font_family_for_axes(
 
 
 def _active_text_mode_for_axes(
-    ax: Axes | _AxesMixinHost, spec_doc: Mapping[str, Any] | None = None
+    ax: Axes | _AxesMixinHost, spec_doc: Mapping[str, object] | None = None
 ) -> str:
     """Resolve the active `text_mode` (`"mathtext"`, `"typst"`, or `"plain"`) for `ax`."""
     if isinstance(spec_doc, Mapping):

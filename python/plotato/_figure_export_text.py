@@ -256,11 +256,9 @@ class _FigureExportTextMixin(_MixinBase):
         elif (
             tf_kind is None
             and transform is not None
-            and callable(getattr(transform, "transform", None))
+            and callable(tf_fn := getattr(transform, "transform", None))
         ):
-            px_pt = np.asarray(
-                transform.transform((pos_x, pos_y)), dtype=np.float64
-            ).ravel()
+            px_pt = np.asarray(tf_fn((pos_x, pos_y)), dtype=np.float64).ravel()
             fig_pt = np.asarray(
                 self.transFigure.inverted().transform(px_pt[:2]), dtype=np.float64
             ).ravel()
@@ -311,6 +309,6 @@ class _FigureExportTextMixin(_MixinBase):
                 rotation_deg if rotation_deg is not None else rotation
             )
         if not hasattr(self, "texts"):
-            self.texts: list[Any] = []
+            self.texts: list[object] = []
         self.texts.append(txt_proxy)
         return txt_proxy

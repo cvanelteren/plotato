@@ -95,7 +95,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
-            facecolor=self._facecolor,
+            facecolor=self._facecolor if isinstance(self._facecolor, str) else None,
         )
         self._resetting_state = True
         try:
@@ -107,15 +107,15 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
 
     def patch_spec(
         self,
-        patch: str | Sequence[Mapping[str, Any]],
-    ) -> Any:
+        patch: str | Sequence[Mapping[str, object]],
+    ) -> object:
         """Atomically apply an RFC 6902 JSON Patch to the widget's figure and refresh
         the rendered output incrementally without tearing down the DOM container or
         losing zoom/selection listeners.
 
         Parameters
         ----------
-        patch : str or Sequence[Mapping[str, Any]]
+        patch : str or Sequence[Mapping[str, object]]
             RFC 6902 JSON Patch array provided either as a JSON-encoded string
             or as a sequence of patch operation dictionaries (``op``, ``path``,
             and optional ``value``).
@@ -157,7 +157,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
-            facecolor=self._facecolor,
+            facecolor=self._facecolor if isinstance(self._facecolor, str) else None,
         )
         self._patch_counter += 1
         seq = self._patch_counter
@@ -178,7 +178,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
         x: ArrayLike | None = None,
         y: ArrayLike | None = None,
         z: ArrayLike | None = None,
-    ) -> Any:
+    ) -> object:
         """Fast in-place series update for 60 FPS Jupyter slider callbacks without
         full JSON round-trips or tearing down the widget container.
 
@@ -228,7 +228,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
-            facecolor=self._facecolor,
+            facecolor=self._facecolor if isinstance(self._facecolor, str) else None,
         )
         self._patch_counter += 1
         seq = self._patch_counter

@@ -39,27 +39,27 @@ ColorSpec: TypeAlias = (
 NmrIntegralInput: TypeAlias = (
     tuple[float, float]
     | tuple[float, float, str | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 NmrMultipletInput: TypeAlias = (
     tuple[float, Sequence[float]]
     | tuple[float, Sequence[float], float]
     | tuple[float, Sequence[float], float, str | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 IrBandInput: TypeAlias = (
     tuple[float, float, str]
     | tuple[float, float, str, ColorSpec | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 MsNeutralLossInput: TypeAlias = (
     tuple[float, float]
     | tuple[float, float, str | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 IrSplitScaleInput: TypeAlias = bool | float | tuple[float, float] | None
 
@@ -229,7 +229,7 @@ def _coerce_couplings_hz(raw: Any, idx: int) -> list[float]:
 def _normalize_nmr_integrals(
     integrals: Any,
 ) -> list[tuple[float, float, str | None]] | None:
-    def _m(item: Mapping[str, Any], idx: int) -> tuple[float, float, str | None]:
+    def _m(item: Mapping[str, object], idx: int) -> tuple[float, float, str | None]:
         lo, hi = (
             _mapping_get(item, "lo_ppm", "lo", "start_ppm", "start"),
             _mapping_get(item, "hi_ppm", "hi", "end_ppm", "end"),
@@ -261,7 +261,7 @@ def _normalize_nmr_multiplets(
     multiplets: Any,
 ) -> list[tuple[float, list[float], float, str | None]] | None:
     def _m(
-        item: Mapping[str, Any], idx: int
+        item: Mapping[str, object], idx: int
     ) -> tuple[float, list[float], float, str | None]:
         center = _mapping_get(item, "center_ppm", "center", "ppm", "delta")
         couplings = _mapping_get(item, "couplings_hz", "couplings", "j_hz", "J")
@@ -304,7 +304,9 @@ def _normalize_ir_regions(
     if isinstance(source, (bool, np.bool_)):
         return True, None
 
-    def _m(item: Mapping[str, Any], idx: int) -> tuple[float, float, str, str | None]:
+    def _m(
+        item: Mapping[str, object], idx: int
+    ) -> tuple[float, float, str, str | None]:
         lo, hi = (
             _mapping_get(item, "lo_cm1", "lo", "min_cm1"),
             _mapping_get(item, "hi_cm1", "hi", "max_cm1"),
@@ -372,7 +374,7 @@ def _normalize_split_scale(
 
 
 def _normalize_ms_losses(losses: Any) -> list[dict[str, Any]] | None:
-    def _m(item: Mapping[str, Any], idx: int) -> dict[str, Any]:
+    def _m(item: Mapping[str, object], idx: int) -> dict[str, Any]:
         fmz, tmz = (
             _mapping_get(item, "from_mz", "from", "precursor_mz"),
             _mapping_get(item, "to_mz", "to", "fragment_mz"),
@@ -381,7 +383,7 @@ def _normalize_ms_losses(losses: Any) -> list[dict[str, Any]] | None:
             raise ValueError(
                 f"MS neutral loss mapping at index {idx} must include 'from_mz' and 'to_mz'"
             )
-        entry: dict[str, Any] = {"from_mz": float(fmz), "to_mz": float(tmz)}
+        entry: dict[str, object] = {"from_mz": float(fmz), "to_mz": float(tmz)}
         if (lbl := _mapping_get(item, "label", "name")) is not None:
             entry["label"] = str(lbl)
         if item.get("on_query") is not None:
@@ -393,7 +395,7 @@ def _normalize_ms_losses(losses: Any) -> list[dict[str, Any]] | None:
             raise ValueError(
                 f"MS neutral loss sequence at index {idx} must have 2 or 3 elements, got {len(seq)}"
             )
-        entry: dict[str, Any] = {"from_mz": float(seq[0]), "to_mz": float(seq[1])}
+        entry: dict[str, object] = {"from_mz": float(seq[0]), "to_mz": float(seq[1])}
         if len(seq) == 3 and seq[2] is not None:
             entry["label"] = str(seq[2])
         return entry

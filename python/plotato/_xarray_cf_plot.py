@@ -99,7 +99,7 @@ def cf_plot(
     *,
     kind: str | None = None,
     proj: str | None = None,
-    proj_kw: Mapping[str, Any] | None = None,
+    proj_kw: Mapping[str, object] | None = None,
     ax: Axes | None = None,
     dataset: ArrayLike | DataContainer | None = None,
     coast: bool | None = None,
@@ -114,13 +114,13 @@ def cf_plot(
     norm: NormLike | None = None,
     levels: LevelsLike | None = None,
     colorbar: GuidePlacement = True,
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     title: str | None = None,
     figsize: tuple[float, float] | None = None,
     refwidth: float | None = None,
     autoformat: bool = True,
     **kwargs: Any,
-) -> tuple[Any, Any]:
+) -> tuple[object, object]:
     """1-line CF-Conventions auto-mapping plot helper for `xarray.DataArray`.
 
     Automatically inspects CF metadata via `extract_cf_metadata(da)` to configure:
@@ -284,6 +284,7 @@ def cf_plot(
         eff_title = title if title is not None else (meta.title if autoformat else None)
         if eff_title:
             fmt_kw["title"] = eff_title
+        assert ax is not None
         if fmt_kw:
             ax.format(**fmt_kw)
         return fig, ax
@@ -315,6 +316,7 @@ def cf_plot(
         else:
             x_vals = np.arange(y_vals.size, dtype=np.float64)
 
+        assert ax is not None
         ax.plot(x_vals, y_vals, **kwargs)
         fmt_kw = {}
         if autoformat:
@@ -334,6 +336,7 @@ def cf_plot(
             pos, lbls = _select_cftime_ticks(meta.time_numeric, meta.time_labels)
             fmt_kw["xticks"] = pos
             fmt_kw["xticklabels"] = lbls
+        assert ax is not None
         if fmt_kw:
             ax.format(**fmt_kw)
         return fig, ax
@@ -401,6 +404,7 @@ def cf_plot(
     if levels is not None and eff_kind in ("contourf", "contour"):
         plot_kw["levels"] = levels
 
+    assert ax is not None
     if eff_kind == "pcolormesh":
         m = ax.pcolormesh(
             x_arr, y_arr, z_vals, colorbar=cb_val, colorbar_kw=cb_kw or None, **plot_kw

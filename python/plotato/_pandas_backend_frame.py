@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -15,6 +17,8 @@ from .data import (
     is_datetime_scalar,
     to_numeric_or_categorical,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 _FALLBACK_CYCLE = (
     "#1f77b4",
@@ -47,7 +51,7 @@ _VALID_KINDS = frozenset(
 )
 
 
-def _is_dataframe(obj: Any) -> bool:
+def _is_dataframe(obj: object) -> bool:
     return hasattr(obj, "columns") and hasattr(obj, "iloc")
 
 
@@ -77,10 +81,10 @@ def _resolve_layout(
 
 
 def _resolve_color_for_col(
-    color: Any,
-    col_name: Any,
+    color: object,
+    col_name: object,
     idx: int,
-) -> Any:
+) -> object:
     if color is None:
         return None
     if isinstance(color, str):
@@ -100,20 +104,24 @@ def _resolve_color_for_col(
 
 def _select_df_columns(
     data: Any,
-    x: Any = None,
+    x: object = None,
     y: Any = None,
-) -> list[Any]:
+) -> list[object]:
     cols = list(data.columns)
     if y is not None:
         try:
             if y in data.columns:
                 return [y]
-        except TypeError:
-            pass
+        except TypeError as _exc:
+            _LOGGER.debug(
+                "_pandas_backend_frame._select_df_columns: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         if isinstance(y, (int, np.integer)) and not isinstance(y, bool):
             return [cols[int(y)]]
         if isinstance(y, (Sequence, np.ndarray)) and not isinstance(y, (str, bytes)):
-            resolved: list[Any] = []
+            resolved = []
             for item in y:
                 try:
                     in_cols = item in data.columns
@@ -126,7 +134,7 @@ def _select_df_columns(
                 else:
                     raise KeyError(f"Column {item!r} not found in DataFrame")
             return resolved
-        if hasattr(y, "__iter__") and not isinstance(y, (str, bytes)):
+        if isinstance(y, Iterable) and not isinstance(y, (str, bytes)):
             return list(y)
         raise KeyError(f"Column {y!r} not found in DataFrame")
 
@@ -194,11 +202,11 @@ def _apply_common_formatting(
     logx: bool = False,
     logy: bool = False,
     loglog: bool = False,
-    xticks: Sequence[Any] | None = None,
-    yticks: Sequence[Any] | None = None,
+    xticks: Sequence[object] | None = None,
+    yticks: Sequence[object] | None = None,
     rot: float | None = None,
 ) -> None:
-    fmt_kw: dict[str, Any] = {}
+    fmt_kw = {}
     if title is not None:
         fmt_kw["title"] = str(title)
     if xlabel is not None:
@@ -245,11 +253,11 @@ def _plot_single_axes(
     color: Any = None,
     alpha: float | None = None,
     stacked: bool = False,
-    cmap: Any = None,
+    cmap: object = None,
     bins: Any = 10,
     gridsize: int = 20,
-    s: Any = None,
-    c: Any = None,
+    s: object = None,
+    c: object = None,
     extra: dict[str, Any],
 ) -> bool:
     """Plot `series_items` onto `ax` and return whether default legend should be shown."""

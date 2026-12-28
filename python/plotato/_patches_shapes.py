@@ -581,7 +581,7 @@ class Arc(Ellipse):
         angle: float = 0.0,
         theta1: float = 0.0,
         theta2: float = 360.0,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> None:
         kwargs.setdefault("fill", False)
         if (

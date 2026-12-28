@@ -140,8 +140,8 @@ def _pole_safe_thin_grid(
 def _extract_stipple_inputs(
     args: tuple[Any, ...],
     *,
-    mask: Any,
-    pvalues: ArrayLike,
+    mask: object,
+    pvalues: ArrayLike | None,
     alpha_level: float | None,
     alpha: float | None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, bool, float]:
@@ -267,8 +267,8 @@ def _extract_stipple_inputs(
 
 def geo_stipple(
     ax: Axes,
-    *args: Any,
-    mask: Any = None,
+    *args: object,
+    mask: object = None,
     pvalues: ArrayLike | None = None,
     alpha_level: float | None = None,
     pole_safe: bool = True,
@@ -281,7 +281,7 @@ def geo_stipple(
     zorder: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Render pole-safe statistical significance stippling on a geographic axes.
 
     Draws stipple markers over statistically significant grid cells or stations
@@ -399,7 +399,7 @@ def geo_stipple(
             s=float(size),
             color=color,
             alpha=float(marker_alpha),
-            zorder=zorder,
+            zorder=int(zorder) if zorder is not None else None,
             label=label,
             **scatter_kw,
         )
@@ -611,7 +611,7 @@ def weather_front(
                 linewidth=float(linewidth),
                 alpha=float(alpha),
                 label=label if idx == 0 else None,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
                 **kwargs,
             )
     else:
@@ -627,7 +627,7 @@ def weather_front(
             linewidth=float(linewidth),
             alpha=float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=int(zorder) if zorder is not None else None,
             **kwargs,
         )
 
@@ -673,7 +673,7 @@ def weather_front(
             edgecolor=sym_col,
             edgewidth=0.4,
             alpha=float(alpha),
-            zorder=zorder,
+            zorder=int(zorder) if zorder is not None else None,
         )
 
     return ax

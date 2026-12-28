@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import logging
+
 import inspect
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
 from ._extra_helpers import _normalize_positions
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _parse_graph_input(
@@ -25,8 +29,8 @@ def _parse_graph_input(
 
     def _collect_edges(
         raw_iter: Any,
-        node_list: list[Any],
-        idx_map: dict[Any, int],
+        node_list: list[object],
+        idx_map: dict[object, int],
         restrict: bool,
     ) -> list[tuple[int, int, float]]:
         out: list[tuple[int, int, float]] = []
@@ -122,8 +126,9 @@ def _parse_graph_input(
             raise ValueError(f"nodes length ({len(node_list)}) != adjacency size ({n})")
         is_dir = bool(directed)
         if edges_override is not None:
-            idx_map = {nd: i for i, nd in enumerate(node_list)}
-            edges = _collect_edges(edges_override, node_list, idx_map, True)
+            nl_obj: list[object] = list(node_list)
+            idx_map: dict[object, int] = {nd: i for i, nd in enumerate(nl_obj)}
+            edges = _collect_edges(edges_override, nl_obj, idx_map, True)
         else:
             edges = []
             for i in range(n):
@@ -167,11 +172,11 @@ def _rescale_graph_coords(
 def _compute_graph_layout(
     n: int,
     edges: list[tuple[int, int, float]],
-    layout: Any,
+    layout: object,
     seed: int,
     *,
-    node_list: Sequence[Any] | None = None,
-    nx_graph: Any = None,
+    node_list: Sequence[object] | None = None,
+    nx_graph: object = None,
     layout_kw: Mapping[str, Any] | None = None,
 ) -> np.ndarray:
     if n == 0:
@@ -189,7 +194,11 @@ def _compute_graph_layout(
 
     # Try NetworkX layout if callable or named layout when nx is available
     def _build_nx_graph() -> Any:
-        if nx_graph is not None and len(nx_graph) == n:
+        if (
+            nx_graph is not None
+            and hasattr(nx_graph, "__len__")
+            and len(cast(Any, nx_graph)) == n
+        ):
             return nx_graph
         import networkx as nx
 
@@ -256,8 +265,12 @@ def _compute_graph_layout(
                     RuntimeError,
                     TypeError,
                     ValueError,
-                ):
-                    pass
+                ) as _exc:
+                    _LOGGER.debug(
+                        "_extra_network_layout._compute_graph_layout: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
 
     eff_seed = int(lkw.get("seed", seed))
 

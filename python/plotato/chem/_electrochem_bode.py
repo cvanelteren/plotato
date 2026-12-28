@@ -76,7 +76,7 @@ def bode(
     hspace: float | str | Sequence[float | str] | None = None,
     title: str | None = None,
     legend: bool | str | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> BodeResult:
     r"""Plot a two-panel EIS Bode diagram (magnitude $|Z|$ and phase vs frequency $f$).
 
@@ -313,7 +313,7 @@ def arrhenius(
     fontsize: float | None = None,
     zorder: int | None = None,
     legend: bool | str | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> ArrheniusResult:
     r"""Plot an Arrhenius or Eyring kinetics regression against inverse temperature ($1000/T$).
 

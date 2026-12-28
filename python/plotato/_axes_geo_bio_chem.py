@@ -18,7 +18,7 @@ else:
 class _AxesGeoBioChemMixin(_MixinBase):
     """Chemistry, electrochemistry, survival, and genomics GWAS methods for Plotato Axes."""
 
-    def energy_diagram(self, states_or_pathways: Any, **kwargs: Any) -> Axes:
+    def energy_diagram(self, states_or_pathways: object, **kwargs: Any) -> Axes:
         """Draw a reaction coordinate energy-level diagram.
 
         Parameters
@@ -52,8 +52,8 @@ class _AxesGeoBioChemMixin(_MixinBase):
         return _energy.energy_diagram(self, states_or_pathways, **kwargs)
 
     def spectrum(
-        self, x: ArrayLike, y: ArrayLike, kind: str = "nmr", **kwargs: Any
-    ) -> Any:
+        self, x: ArrayLike, y: ArrayLike, kind: str = "nmr", **kwargs: object
+    ) -> object:
         """Plot a chemical spectrum dispatched by ``kind`` (NMR, IR, MS, or generic).
 
         Parameters
@@ -92,7 +92,7 @@ class _AxesGeoBioChemMixin(_MixinBase):
             self = cast("Axes", self)
         return _spectroscopy.spectrum(self, x, y, kind=kind, **kwargs)
 
-    def nmr_spectrum(self, ppm: Any, intensity: ArrayLike, **kwargs: Any) -> Any:
+    def nmr_spectrum(self, ppm: object, intensity: ArrayLike, **kwargs: Any) -> Any:
         """Plot an NMR spectrum with chemical-shift axis, peaks, and integrals.
 
         Parameters
@@ -127,7 +127,7 @@ class _AxesGeoBioChemMixin(_MixinBase):
             self = cast("Axes", self)
         return _spectroscopy.nmr_spectrum(self, ppm, intensity, **kwargs)
 
-    def ir_spectrum(self, wavenumber: ArrayLike, signal: Any, **kwargs: Any) -> Any:
+    def ir_spectrum(self, wavenumber: ArrayLike, signal: object, **kwargs: Any) -> Any:
         """Plot an IR spectrum with diagnostic functional-group bands.
 
         Parameters
@@ -164,10 +164,10 @@ class _AxesGeoBioChemMixin(_MixinBase):
 
     def ms_mirror(
         self,
-        mz_top: Any,
-        int_top: Any,
-        mz_bot: Any,
-        int_bot: Any,
+        mz_top: object,
+        int_top: object,
+        mz_bot: object,
+        int_bot: object,
         **kwargs: Any,
     ) -> Any:
         """Plot a head-to-tail mass spectrum mirror comparison with cosine similarity.
@@ -211,7 +211,7 @@ class _AxesGeoBioChemMixin(_MixinBase):
 
     def cyclic_voltammetry(
         self, potential: ArrayLike, current: ArrayLike, **kwargs: Any
-    ) -> Any:
+    ) -> object:
         """Plot a cyclic voltammogram with sweep arrows and peak annotations.
 
         Parameters
@@ -248,7 +248,7 @@ class _AxesGeoBioChemMixin(_MixinBase):
             self = cast("Axes", self)
         return _electrochem.cyclic_voltammetry(self, potential, current, **kwargs)
 
-    def nyquist(self, z_real: Any, z_imag: Any = None, **kwargs: Any) -> Any:
+    def nyquist(self, z_real: object, z_imag: object = None, **kwargs: Any) -> object:
         """Plot an electrochemical impedance spectroscopy (EIS) Nyquist plot.
 
         Parameters
@@ -285,7 +285,7 @@ class _AxesGeoBioChemMixin(_MixinBase):
             self = cast("Axes", self)
         return _electrochem.nyquist(self, z_real, z_imag=z_imag, **kwargs)
 
-    def arrhenius(self, temp_k: Any, rate_k: Any, **kwargs: Any) -> Any:
+    def arrhenius(self, temp_k: object, rate_k: object, **kwargs: Any) -> object:
         """Plot an Arrhenius or Eyring kinetics fit with activation-energy badge.
 
         Parameters
@@ -321,8 +321,8 @@ class _AxesGeoBioChemMixin(_MixinBase):
         return _electrochem.arrhenius(self, temp_k, rate_k, **kwargs)
 
     def tie_line(
-        self, p1: Any, p2: Any, x0: Any = None, **kwargs: Any
-    ) -> dict[str, Any]:
+        self, p1: object, p2: object, x0: object = None, **kwargs: Any
+    ) -> dict[str, object]:
         """Draw a binary or ternary phase-diagram tie line with lever-rule fractions.
 
         Parameters
@@ -360,7 +360,9 @@ class _AxesGeoBioChemMixin(_MixinBase):
             self = cast("Axes", self)
         return _phase_mol.tie_line(self, p1, p2, x0=x0, **kwargs)
 
-    def molecule2d(self, atoms_or_preset: Any, bonds: Any = None, **kwargs: Any) -> Any:
+    def molecule2d(
+        self, atoms_or_preset: object, bonds: object = None, **kwargs: Any
+    ) -> object:
         """Render a 2D skeletal chemical structure on this axes or as an inset.
 
         Parameters
@@ -445,7 +447,7 @@ class _AxesGeoBioChemMixin(_MixinBase):
             self = cast("Axes", self)
         return _stat_brackets.stat_annotate(self, pairs, **kwargs)
 
-    def kaplan_meier(self, *args: Any, **kwargs: Any) -> Any:
+    def kaplan_meier(self, *args: Any, **kwargs: Any) -> object:
         """Plot Kaplan-Meier survival curves with Greenwood CI bands and log-rank test.
 
         Delegates to :func:`plotato.bio.kaplan_meier` targeting this axes,
@@ -497,7 +499,7 @@ class _AxesGeoBioChemMixin(_MixinBase):
         doses: ArrayLike | None = None,
         responses: ArrayLike | None = None,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Plot 4-parameter logistic (Hill) dose-response curves on a log10 dose axis.
 
         Delegates to :func:`plotato.bio.dose_response` targeting this axes,
@@ -606,8 +608,8 @@ class _AxesGeoBioChemMixin(_MixinBase):
         self,
         chroms: ArrayLike,
         positions: ArrayLike,
-        p_top: Any,
-        p_bottom: Any,
+        p_top: object,
+        p_bottom: object,
         **kwargs: Any,
     ) -> Axes:
         r"""Plot a mirrored GWAS Miami plot comparing two traits across chromosomes.

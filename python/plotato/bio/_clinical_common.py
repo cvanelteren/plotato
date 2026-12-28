@@ -293,12 +293,15 @@ _RAMA_BASIN_LABELS: tuple[tuple[str, float, float], ...] = (
 
 
 def _to_float_1d(
-    values: DataKeyOrArray, *, data: DataContainer | None = None, name: str = "values"
+    values: DataKeyOrArray | None,
+    *,
+    data: ArrayLike | DataContainer | None = None,
+    name: str = "values",
 ) -> NDArray[np.float64]:
     return _common_to_float_1d(values, data=data, name=name, blank_str_as_nan=True)
 
 
-def _table_column_values(table: Any, col_name: str) -> list[Any]:
+def _table_column_values(table: object, col_name: str) -> list[Any]:
     return column_to_list(
         _get_column(unwrap_container(table, unwrap_pint=False), col_name)
     )
@@ -307,7 +310,7 @@ def _table_column_values(table: Any, col_name: str) -> list[Any]:
 def _extract_clinical_cohort(
     primary: Any,
     *,
-    data: ArrayLike | DataContainer,
+    data: ArrayLike | DataContainer | None,
     patient_ids: Any,
     categories: Any,
     primary_name: str,

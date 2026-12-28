@@ -121,7 +121,7 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
         """
         kw = dict(kwargs)
         if data is None and x is not None and _is_tabular_data_obj(x):
-            data, x = x, None
+            data, x = cast("DataContainer | None", x), None
 
         eff_alpha = 0.35 if alpha is None else float(alpha)
         eff_ew = _pop_alias(kw, "edgewidth", "linewidth", "lw")
@@ -135,7 +135,7 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
             kw.pop("cycle", None), kw.pop("cycle_kw", None)
         )
 
-        resolved_color: Any = color
+        resolved_color: object = color
         if resolved_color is None:
             eff_fc = _pop_alias(kw, "facecolor", "fc")
             if (
@@ -207,7 +207,7 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
             *,
             band_color: str | None,
             band_label: str | None,
-            where_arr: Any = None,
+            where_arr: object = None,
         ) -> None:
             if not (x_arr.size and y1_arr.size and y2_arr.size):
                 return

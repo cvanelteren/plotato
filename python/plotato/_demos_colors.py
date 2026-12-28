@@ -96,7 +96,7 @@ def _render_color_swatches(
 
 
 def show_colors(
-    colors: Mapping[str, Any] | Sequence[Any] | None = None,
+    colors: Mapping[str, object] | Sequence[object] | None = None,
     *,
     nhues: int = 17,
     minsat: float = 10.0,

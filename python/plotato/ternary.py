@@ -29,9 +29,9 @@ SQRT3_OVER_2: float = math.sqrt(3.0) / 2.0
 
 
 def barycentric_to_cartesian(
-    t: Any,
-    l: Any,
-    r: ArrayLike,
+    t: object,
+    l: object,
+    r: object,
     *,
     scale: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -118,8 +118,8 @@ def barycentric_to_cartesian(
 
 
 def cartesian_to_barycentric(
-    x: Any,
-    y: Any,
+    x: object,
+    y: object,
     *,
     scale: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -199,14 +199,9 @@ def _fmt_tick(val: float, scale: float) -> str:
 
 
 def _is_dark_axes(ax: Axes | _AxesMixinHost) -> bool:
-    try:
-        fig = getattr(ax, "_figure", None)
-        theme = getattr(fig, "_theme", None)
-        if isinstance(theme, str) and "dark" in theme.lower():
-            return True
-    except (AttributeError, TypeError):
-        pass
-    return False
+    fig = getattr(ax, "_figure", None)
+    theme = getattr(fig, "_theme", None)
+    return isinstance(theme, str) and "dark" in theme.lower()
 
 
 def init_ternary_axes(

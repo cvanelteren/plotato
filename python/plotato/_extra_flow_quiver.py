@@ -29,24 +29,24 @@ def curved_quiver(
     density: float = 1.2,
     color: ColorLike | ColorSequence | None = None,
     cmap: str | Colormap | None = None,
-    linewidth: Any = 1.6,
+    linewidth: object = 1.6,
     arrow_size: float = 6.5,
     alpha: float = 1.0,
     label: str | None = None,
     *,
-    C: Any = None,
+    C: object = None,
     c: ColorLike | ColorSequence | None = None,
     grains: int | tuple[int, int] | None = None,
     scale: float = 1.0,
     uniform_length: bool = False,
-    start_points: Any = None,
+    start_points: object = None,
     arrow_at_end: bool = True,
     n_steps: int = 16,
     norm: NormLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     colorbar: GuidePlacement | None = None,
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     zorder: int | None = None,
 ) -> Any:
     r"""Draw curved vector arrows using 4th-order Runge-Kutta (RK4) streamline integration.
@@ -254,7 +254,11 @@ def curved_quiver(
         and np.asarray(linewidth).ndim >= 2
     )
     lw_field = np.asarray(linewidth, dtype=np.float64) if lw_is_array else None
-    scalar_lw = 1.1 if lw_is_array else float(linewidth)
+    scalar_lw = (
+        1.1
+        if lw_is_array or linewidth is None
+        else float(np.asarray(linewidth, dtype=np.float64))
+    )
     rk_steps = max(4, int(n_steps))
 
     trajectories: list[np.ndarray] = []
@@ -349,7 +353,8 @@ def curved_quiver(
             and len(color) in (3, 4)
             and all(isinstance(el, (int, float, np.number)) for el in color)
         ):
-            fixed_col = to_hex(tuple(float(el) for el in color))
+            nums = tuple(float(np.asarray(el, dtype=np.float64)) for el in color)
+            fixed_col = to_hex(nums)
         else:
             fixed_col = "#2b5b84"
         traj_colors = [fixed_col] * len(trajectories)

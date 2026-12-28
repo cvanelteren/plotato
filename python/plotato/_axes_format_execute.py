@@ -47,7 +47,7 @@ class _AxesFormatExecuteMixin(_MixinBase):
 
     def _format_execute(
         self,
-        extra_format_kwargs: dict[str, Any],
+        extra_format_kwargs: dict[str, object],
         *,
         title: str | None = None,
         centertitle: str | None = None,
@@ -256,7 +256,7 @@ class _AxesFormatExecuteMixin(_MixinBase):
         round_boundary: bool | None = None,
         basemap: BasemapName | str | None = None,
     ) -> Axes:
-        extra_kw: dict[str, Any] = dict(extra_format_kwargs)
+        extra_kw: dict[str, object] = dict(extra_format_kwargs)
         self._format_record_extra_meta(
             titleabove=titleabove,
             abcpad=abcpad,
@@ -368,9 +368,9 @@ class _AxesFormatExecuteMixin(_MixinBase):
         resolved_cycle = resolve_cycle_spec(cycle)
 
         # Lazy layout lookup only when needed for partial xlim/ylim, xmin/xmax/ymin/ymax, or fallback locator/formatter
-        cached_layout: dict[str, Any] | None = None
+        cached_layout: dict[str, object] | None = None
 
-        def _get_ax_layout() -> dict[str, Any] | None:
+        def _get_ax_layout() -> dict[str, object] | None:
             nonlocal cached_layout
             if cached_layout is None:
                 try:
@@ -538,7 +538,14 @@ class _AxesFormatExecuteMixin(_MixinBase):
             zlabel=zlabel,
             xlim=eff_xlim,
             ylim=eff_ylim,
-            zlim=(float(zlim[0]), float(zlim[1])) if zlim is not None else None,
+            zlim=(
+                (
+                    float(zlim[0]) if zlim[0] is not None else 0.0,
+                    float(zlim[1]) if zlim[1] is not None else 1.0,
+                )
+                if zlim is not None and zlim[0] is not None and zlim[1] is not None
+                else None
+            ),
             xscale=scale_info["resolved_xscale"],
             yscale=scale_info["resolved_yscale"],
             zscale=scale_info["resolved_zscale"],

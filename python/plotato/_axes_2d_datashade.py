@@ -52,9 +52,9 @@ class _Axes2DDatashadeMixin(_MixinBase):
         alpha: float = 1.0,
         min_alpha: float = 0.15,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: Mapping[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: Mapping[str, object] | None = None,
         zorder: int | None = None,
         label: str | None = None,
     ) -> Mappable:
@@ -168,8 +168,8 @@ class _Axes2DDatashadeMixin(_MixinBase):
         def _resolve_res(
             nx_v: int | None,
             ny_v: int | None,
-            bins_v: Any,
-            res_v: Any,
+            bins_v: object,
+            res_v: object,
         ) -> tuple[int, int]:
             if bins_v is not None and res_v is not None:
                 raise ValueError("specify at most one of 'bins' or 'resolution'")

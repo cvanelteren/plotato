@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger("plotato")
 
 
-def _coerce_single_color(val: Any) -> str | None:
+def _coerce_single_color(val: object) -> str | None:
     """Resolve ``_coerce_single_color`` via the ``_axes_format`` facade so monkeypatching works."""
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
@@ -50,7 +50,7 @@ class _AxesFormatSettersMixin(_MixinBase):
         fontsize: float | str | None = None,
         size: float | str | None = None,
         pad: float | str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         """Set the left, center, or right outer title of this axes.
 
@@ -92,7 +92,7 @@ class _AxesFormatSettersMixin(_MixinBase):
             fs_pt = _coerce_fontsize_pt(eff_fs)
             if fs_pt is not None:
                 self._handle.set_theme_override({"title_size": fs_pt})
-        style_kw: dict[str, Any] = {}
+        style_kw = {}
         if eff_wt is not None:
             style_kw["title_weight"] = str(eff_wt)
         if color is not None:
@@ -158,7 +158,7 @@ class _AxesFormatSettersMixin(_MixinBase):
         size: float | str | None = None,
         color: str | None = None,
         rotation: float | str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         """Set the horizontal x-axis label and optional typography overrides.
 
@@ -224,7 +224,7 @@ class _AxesFormatSettersMixin(_MixinBase):
         size: float | str | None = None,
         color: str | None = None,
         rotation: float | str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         """Set the vertical y-axis label and optional typography overrides.
 
@@ -298,7 +298,7 @@ class _AxesFormatSettersMixin(_MixinBase):
         return cast("Axes", self)
 
     def _project_ternary(
-        self, t: Any, l: Any, r: ArrayLike
+        self, t: object, l: object, r: ArrayLike
     ) -> tuple[np.ndarray, np.ndarray]:
         """Project barycentric `(t, l, r)` simplex coordinates onto 2D equilateral triangle `(x, y)`."""
         from .ternary import barycentric_to_cartesian
@@ -391,8 +391,8 @@ class _AxesFormatSettersMixin(_MixinBase):
 
     def set_xlim(
         self,
-        left: Any = None,
-        right: Any = None,
+        left: object = None,
+        right: object = None,
         *,
         emit: bool = True,
         auto: bool | None = None,
@@ -445,7 +445,7 @@ class _AxesFormatSettersMixin(_MixinBase):
         else:
             lo = _mp_data.coerce_coord_scalar(raw_lo)
             hi = _mp_data.coerce_coord_scalar(raw_hi)
-        fmt_kw: dict[str, Any] = {}
+        fmt_kw = {}
         if has_dt:
             self._is_datetime_x = True
             fmt_kw["xscale"] = "datetime"
@@ -506,8 +506,8 @@ class _AxesFormatSettersMixin(_MixinBase):
 
     def set_ylim(
         self,
-        bottom: Any = None,
-        top: Any = None,
+        bottom: object = None,
+        top: object = None,
         *,
         emit: bool = True,
         auto: bool | None = None,
@@ -560,7 +560,7 @@ class _AxesFormatSettersMixin(_MixinBase):
         else:
             lo = _mp_data.coerce_coord_scalar(raw_lo)
             hi = _mp_data.coerce_coord_scalar(raw_hi)
-        fmt_kw: dict[str, Any] = {}
+        fmt_kw = {}
         if has_dt:
             self._is_datetime_y = True
             fmt_kw["yscale"] = "datetime"

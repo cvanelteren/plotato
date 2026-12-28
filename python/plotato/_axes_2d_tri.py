@@ -40,7 +40,7 @@ class _Axes2DTriMixin(_MixinBase):
         self,
         args: tuple[Any, ...],
         *,
-        z: Any = None,
+        z: object = None,
         triangles: DataKeyOrArray | None = None,
         data: DataContainer | None = None,
         facecolors: ColorLike | ColorSequence | None = None,
@@ -53,7 +53,7 @@ class _Axes2DTriMixin(_MixinBase):
         if z is not None and isinstance(z, str) and data is not None and z in data:
             z = data[z]
 
-        pos_levels: Any = None
+        pos_levels = None
         if (
             len(eff) >= 1
             and hasattr(eff[0], "x")
@@ -61,8 +61,10 @@ class _Axes2DTriMixin(_MixinBase):
             and hasattr(eff[0], "triangles")
         ):
             tri_obj = eff[0]
-            x_val, y_val = tri_obj.x, tri_obj.y
-            triangles = tri_obj.triangles if triangles is None else triangles
+            x_val, y_val = getattr(tri_obj, "x"), getattr(tri_obj, "y")
+            triangles = (
+                getattr(tri_obj, "triangles") if triangles is None else triangles
+            )
             if len(eff) >= 2:
                 z_val = eff[1]
                 if allow_levels_pos and len(eff) >= 3:
@@ -109,7 +111,7 @@ class _Axes2DTriMixin(_MixinBase):
 
     def tripcolor(
         self,
-        *args: Any,
+        *args: object,
         z: DataKeyOrArray | None = None,
         triangles: DataKeyOrArray | None = None,
         data: DataContainer | None = None,
@@ -151,7 +153,7 @@ class _Axes2DTriMixin(_MixinBase):
         colorbar_kw: dict[str, Any] | None = None,
         legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Plot a pseudocolor shading of an unstructured 2D triangular mesh.
 
@@ -334,7 +336,7 @@ class _Axes2DTriMixin(_MixinBase):
 
     def tricontour(
         self,
-        *args: Any,
+        *args: object,
         z: DataKeyOrArray | None = None,
         levels: LevelsLike | None = None,
         triangles: DataKeyOrArray | None = None,
@@ -377,7 +379,7 @@ class _Axes2DTriMixin(_MixinBase):
         colorbar_kw: dict[str, Any] | None = None,
         legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Draw isoline contours on an unstructured 2D triangular mesh.
 

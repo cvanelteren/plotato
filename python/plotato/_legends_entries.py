@@ -7,7 +7,7 @@ import logging
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from ._typing import ColorLike, ColorSequence
 
@@ -213,7 +213,7 @@ class LegendEntry:
             alpha=alpha,
         )
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize this ``LegendEntry`` to a schema dict accepted by Rust ``parse_legend_entries``.
 
         Returns
@@ -237,7 +237,7 @@ class LegendEntry:
         }
 
 
-def _is_single_color_sequence(obj: Any) -> bool:
+def _is_single_color_sequence(obj: object) -> bool:
     if isinstance(obj, (tuple, list)) and len(obj) in (3, 4):
         return all(
             isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
@@ -246,10 +246,10 @@ def _is_single_color_sequence(obj: Any) -> bool:
     return False
 
 
-def _color_to_hex(color: ColorLike | ColorSequence) -> str:
+def _color_to_hex(color: object) -> str:
     if isinstance(color, str):
         return color
-    return rgba_to_hex(parse_color_rgba(color), include_alpha=True)
+    return rgba_to_hex(parse_color_rgba(cast(Any, color)), include_alpha=True)
 
 
 def _resolve_entry_color_with_alpha(
@@ -261,7 +261,7 @@ def _resolve_entry_color_with_alpha(
     return rgba_to_hex((r, g, b, min(1.0, max(0.0, a * alpha))), include_alpha=True)
 
 
-def _resolve_target_cycle(target: Any, axes_id: int | None = None) -> Cycle:
+def _resolve_target_cycle(target: object, axes_id: int | None = None) -> Cycle:
     """Resolve the active color cycle for `target` (respecting axes/theme overrides)."""
     handle = getattr(target, "_handle", None)
     if handle is not None and (
@@ -302,9 +302,9 @@ def _resolve_target_cycle(target: Any, axes_id: int | None = None) -> Cycle:
 
 
 def _resolve_colors_for_count(
-    colors: Sequence[Any] | str | Cycle | Colormap | None,
+    colors: ColorLike | ColorSequence | Cycle | Colormap | None,
     count: int,
-    target: Any,
+    target: object,
     axes_id: int | None = None,
 ) -> list[str]:
     if count <= 0:
@@ -333,8 +333,12 @@ def _resolve_colors_for_count(
             try:
                 cyc = Cycle(s)
                 return [cyc.color_at(i) for i in range(count)]
-            except (KeyError, TypeError, ValueError):
-                pass
+            except (KeyError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_legends_entries._resolve_colors_for_count: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         # Validate single color (including matplotlib named colors)
         parse_color_rgba(s)
         return [s] * count
@@ -366,7 +370,8 @@ def _format_numeric_value(val: float, fmt: str | Callable[[float], str]) -> str:
 
 
 def _coerce_entry(
-    item: LegendEntry | Mapping[str, Any] | tuple[str, Any], default_kind: str = "line"
+    item: LegendEntry | Mapping[str, Any] | str | tuple[str, Any],
+    default_kind: str = "line",
 ) -> LegendEntry:
     if isinstance(item, LegendEntry):
         return item
@@ -402,7 +407,7 @@ def _normalize_entries(
 
 def _resolve_target(
     target: Any,
-    span_kwargs: dict[str, Any],
+    span_kwargs: Mapping[str, object],
 ) -> tuple[Any, str, int | None, int | None, int | None, int | None, int | None]:
     """Return `(handle, target_kind, axes_id, r0, r1, c0, c1)` for an `Axes` or `Figure`."""
     handle = getattr(target, "_handle", None)
@@ -463,11 +468,11 @@ _LEGEND_STYLE_KEYS = frozenset(
 
 
 def _split_entry_and_legend_kwargs(
-    kwargs: dict[str, Any],
+    kwargs: dict[str, object],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    span_kwargs: dict[str, Any] = {}
-    entry_kwargs: dict[str, Any] = {}
-    legend_kwargs: dict[str, Any] = {}
+    span_kwargs: dict[str, object] = {}
+    entry_kwargs: dict[str, object] = {}
+    legend_kwargs: dict[str, object] = {}
 
     for key, val in kwargs.items():
         if key in _TARGET_SPAN_KEYS:
@@ -497,7 +502,7 @@ def _split_entry_and_legend_kwargs(
 
 
 def _resolve_per_label_style(
-    spec: Any, label: str, idx: int, default: Any = None
+    spec: object, label: str, idx: int, default: object = None
 ) -> Any:
     if spec is None:
         return default

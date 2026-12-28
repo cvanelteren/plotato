@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -41,6 +43,8 @@ if TYPE_CHECKING:
 else:
     _MixinBase = object
 
+_LOGGER = logging.getLogger("plotato")
+
 
 class _FacetGridCoreMixin(_MixinBase):
     """Mixin providing methods for ``FacetGrid``."""
@@ -70,10 +74,10 @@ class _FacetGridCoreMixin(_MixinBase):
         axwidth: float | str | None = None,
         axheight: float | str | None = None,
         aspect: float | None = None,
-        subplot_kw: dict[str, Any] | None = None,
-        gridspec_kw: dict[str, Any] | None = None,
+        subplot_kw: Mapping[str, object] | None = None,
+        gridspec_kw: Mapping[str, object] | None = None,
         _preextracted: tuple[dict[Any, np.ndarray], int, Any] | None = None,
-        **figure_kwargs: Any,
+        **figure_kwargs: object,
     ) -> None:
         # Validate col_wrap combinations.
         if col_wrap is not None:
@@ -172,7 +176,7 @@ class _FacetGridCoreMixin(_MixinBase):
         # Compute grid geometry.
         if row is None and col is None:
             self.nrows, self.ncols = 1, 1
-            facet_keys: list[tuple[Any, Any]] = [(None, None)]
+            facet_keys = [(None, None)]
         elif row is None and col is not None:
             n_cols_total = len(self.col_names)
             if col_wrap is not None:
@@ -192,7 +196,7 @@ class _FacetGridCoreMixin(_MixinBase):
             facet_keys = [(r, c) for r in self.row_names for c in self.col_names]
 
         # Build Plotato figure + SubplotGrid.
-        sp_kwargs: dict[str, Any] = dict(figure_kwargs)
+        sp_kwargs = dict(figure_kwargs)
         if share is not None:
             sp_kwargs["share"] = share
         if sharex is not None:
@@ -319,7 +323,7 @@ class _FacetGridCoreMixin(_MixinBase):
         col_miss = _missing_mask(col_arr)
         valid_rows = set(self.row_names)
         valid_cols = set(self.col_names)
-        buckets: dict[tuple[Any, Any], list[int]] = {
+        buckets: dict[tuple[object, object], list[int]] = {
             (r, c): [] for r in self.row_names for c in self.col_names
         }
         for idx, (rv, cv) in enumerate(
@@ -328,13 +332,13 @@ class _FacetGridCoreMixin(_MixinBase):
             if row_miss[idx]:
                 if self.dropna:
                     continue
-                rk: Any = _NA_LABEL
+                rk: object = _NA_LABEL
             else:
                 rk = _to_python_scalar(rv)
             if col_miss[idx]:
                 if self.dropna:
                     continue
-                ck: Any = _NA_LABEL
+                ck: object = _NA_LABEL
             else:
                 ck = _to_python_scalar(cv)
             if rk in valid_rows and ck in valid_cols:
@@ -351,7 +355,7 @@ class _FacetGridCoreMixin(_MixinBase):
         }
 
     def _subset_indices(
-        self, facet_key: tuple[Any, Any], hue_val: Any = None
+        self, facet_key: tuple[object, object], hue_val: object = None
     ) -> np.ndarray:
         """Return sorted row indices belonging to `facet_key` (and optionally `hue_val`)."""
         f_idx = self._facet_indices[facet_key]
@@ -364,7 +368,9 @@ class _FacetGridCoreMixin(_MixinBase):
 
     def _active_row_indices(self) -> np.ndarray:
         """Return sorted union of all row indices participating in active facets and hues."""
-        hue_iter: Sequence[Any] = self.hue_names if self.hue_var is not None else [None]
+        hue_iter: Sequence[object] = (
+            self.hue_names if self.hue_var is not None else [None]
+        )
         parts: list[np.ndarray] = []
         for facet_key in self.axes_map:
             for hue_val in hue_iter:
@@ -391,7 +397,7 @@ class _FacetGridCoreMixin(_MixinBase):
     def _drop_missing_indices(
         self,
         indices: np.ndarray,
-        col_names: Sequence[Any],
+        col_names: Sequence[object],
     ) -> np.ndarray:
         """Filter `indices` to rows with no missing values in `col_names` when `self.dropna` is True."""
         if not self.dropna or indices.size == 0 or not col_names:
@@ -430,13 +436,13 @@ class _FacetGridCoreMixin(_MixinBase):
         return {None: self.axes_map[(None, None)]}
 
     @property
-    def hue_colors(self) -> dict[Any, str]:
+    def hue_colors(self) -> dict[object, str]:
         """Copy of the active `{hue_level: hex_color}` mapping."""
         return dict(self.palette)
 
     def facet_data(
         self,
-    ) -> Iterator[tuple[tuple[Any, Any], Any, Axes, dict[Any, np.ndarray]]]:
+    ) -> Iterator[tuple[tuple[object, object], object, Axes, dict[object, np.ndarray]]]:
         """Iterate over ``(facet_key, hue_val, ax, subset_dict)`` across all active panels.
 
         Yields
@@ -455,7 +461,9 @@ class _FacetGridCoreMixin(_MixinBase):
         >>> subsets = list(g.facet_data())
         >>> assert len(subsets) == 2
         """
-        hue_iter: Sequence[Any] = self.hue_names if self.hue_var is not None else [None]
+        hue_iter: Sequence[object] = (
+            self.hue_names if self.hue_var is not None else [None]
+        )
         for facet_key, ax in self.axes_map.items():
             for hue_val in hue_iter:
                 idx = self._subset_indices(facet_key, hue_val)
@@ -482,8 +490,12 @@ class _FacetGridCoreMixin(_MixinBase):
         if "alpha" in kwargs and kwargs["alpha"] is not None:
             try:
                 self._legend_alpha = float(kwargs["alpha"])
-            except (TypeError, ValueError):
-                pass
+            except (TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_facet_grid_core._update_legend_meta: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         explicit_c = kwargs.get("color", kwargs.get("c"))
         if isinstance(explicit_c, str):
             try:
@@ -551,7 +563,7 @@ class _FacetGridCoreMixin(_MixinBase):
     def _validate_hue_conflicts(
         self,
         func_name: str | None,
-        kwargs: Mapping[str, Any],
+        kwargs: Mapping[str, object],
     ) -> None:
         """Raise ValueError if `hue` conflicts with `hexbin` or explicit `color`/`c`."""
         if self.hue_var is None:

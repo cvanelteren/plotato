@@ -108,7 +108,7 @@ def moment_tensor_from_sdr(
     )
 
 
-def _coerce_moment_tensor(focal_mechanism: Any) -> np.ndarray:
+def _coerce_moment_tensor(focal_mechanism: object) -> np.ndarray:
     arr = np.asarray(focal_mechanism, dtype=np.float64)
     if arr.shape == (3, 3):
         return 0.5 * (arr + arr.T)
@@ -341,7 +341,7 @@ def beachball(
     aspect_corr: float | None = None,
     zorder: float | None = None,
     label: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Render a lower-hemisphere seismic focal-mechanism beachball on `ax`.
 
     Supports both double-couple `(strike_deg, dip_deg, rake_deg)` focal
@@ -468,7 +468,7 @@ def beachballs(
     radii: float | Sequence[float] = 1.0,
     facecolors: str | Sequence[str] = "#1F2937",
     **kwargs: Any,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Render multiple seismic focal-mechanism beachballs at `(xs, ys)` locations.
 
     Convenience vectorized wrapper around `beachball(...)` for plotting earthquake

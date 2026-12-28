@@ -32,7 +32,7 @@ def vlines(
     alpha: float = 1.0,
     label: str | None = None,
     *,
-    where: Any = None,
+    where: object = None,
     negpos: bool = False,
     negcolor: str | None = None,
     poscolor: str | None = None,
@@ -41,7 +41,7 @@ def vlines(
     ls: str | Sequence[str] | None = None,
     zorder: float | None = None,
     clip_on: bool | None = None,
-    **extra_kwargs: Any,
+    **extra_kwargs: object,
 ) -> Any:
     r"""Plot vertical line segments at each ``x`` from ``ymin`` to ``ymax``.
 
@@ -162,7 +162,7 @@ def vlines(
         xi, y0, y1 = float(x_arr[i]), float(y0_arr[i]), float(y1_arr[i])
         if not (math.isfinite(xi) and math.isfinite(y0) and math.isfinite(y1)):
             continue
-        plot_kw: dict[str, Any] = {
+        plot_kw = {
             "color": col_list[i],
             "linestyle": ls_list[i],
             "linewidth": eff_lw,

@@ -37,7 +37,7 @@ def manhattan(
     genome_wide_p: float = 5e-8,
     suggestive_p: float | None = 1e-5,
     show_thresholds: bool = True,
-    colors: Sequence[Any] | None = None,
+    colors: Sequence[object] | None = None,
     highlight_significant: bool = True,
     highlight_color: Any = None,
     marker_size: float = 12.0,
@@ -54,7 +54,7 @@ def manhattan(
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
     legend: bool | str | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> Axes:
     r"""Plot a GWAS Manhattan diagram of genomic association significance.
 
@@ -222,13 +222,13 @@ def miami(
     ax: Axes,
     chroms: ArrayLike,
     positions: DataKeyOrArray,
-    p_top: Any,
-    p_bottom: Any,
+    p_top: object,
+    p_bottom: object,
     *,
-    chroms_bottom: Any = None,
-    positions_bottom: Any = None,
-    labels_top: Any = None,
-    labels_bottom: Any = None,
+    chroms_bottom: object = None,
+    positions_bottom: object = None,
+    labels_top: object = None,
+    labels_bottom: object = None,
     data: ArrayLike | DataContainer | None = None,
     chrom_order: Sequence[str | int] | None = None,
     chrom_gap: float | None = None,
@@ -238,8 +238,8 @@ def miami(
     genome_wide_p: float = 5e-8,
     suggestive_p: float | None = 1e-5,
     show_thresholds: bool = True,
-    top_colors: Sequence[Any] | None = None,
-    bottom_colors: Sequence[Any] | None = None,
+    top_colors: Sequence[object] | None = None,
+    bottom_colors: Sequence[object] | None = None,
     highlight_significant: bool = True,
     top_highlight_color: Any = None,
     bottom_highlight_color: Any = None,
@@ -259,7 +259,7 @@ def miami(
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
     legend: bool | str | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> Axes:
     r"""Plot a mirrored two-trait GWAS Miami diagram.
 

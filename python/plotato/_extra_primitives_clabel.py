@@ -24,7 +24,7 @@ from .data import to_numeric_or_categorical
 _LOGGER = logging.getLogger("plotato")
 
 
-def _format_bar_value(val: float, fmt: Any) -> str:
+def _format_bar_value(val: float, fmt: object) -> str:
     clean = 0.0 if abs(val) < 1e-12 else float(val)
     if fmt is None:
         from .tickers import SimpleFormatter
@@ -46,7 +46,7 @@ def bar_label(
     xs: ArrayLike,
     heights: ArrayLike,
     *,
-    fmt: Any = None,
+    fmt: object = None,
     padding: float | None = None,
     fontsize: float = 7.5,
     color: str | None = None,
@@ -355,7 +355,7 @@ def clabel(
     cs_or_data: Any = None,
     *,
     levels: LevelsLike | None = None,
-    fmt: Any = None,
+    fmt: object = None,
     fontsize: float | str = 7.5,
     size: float | str | None = None,
     colors: ColorLike | ColorSequence | None = None,

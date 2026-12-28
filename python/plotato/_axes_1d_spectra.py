@@ -99,7 +99,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.specgram(self, x, **kwargs)
 
-    def psd(self, x: ArrayLike, **kwargs: Any) -> Any:
+    def psd(self, x: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the Welch power spectral density (dB) of a 1D signal ``x``.
 
         Convenience method delegating to :func:`plotato.extra_plots.psd`.
@@ -137,7 +137,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.psd(self, x, **kwargs)
 
-    def csd(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> Any:
+    def csd(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the Welch cross-spectral density magnitude (dB) between ``x`` and ``y``.
 
         Convenience method delegating to :func:`plotato.extra_plots.csd`.
@@ -179,7 +179,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.csd(self, x, y, **kwargs)
 
-    def cohere(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> Any:
+    def cohere(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the magnitude-squared coherence between two 1D signals ``x`` and ``y``.
 
         Convenience method delegating to :func:`plotato.extra_plots.cohere`.
@@ -221,7 +221,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.cohere(self, x, y, **kwargs)
 
-    def acorr(self, x: ArrayLike, **kwargs: Any) -> Any:
+    def acorr(self, x: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the autocorrelation of a 1D signal ``x`` across symmetric lags.
 
         Convenience method delegating to :func:`plotato.extra_plots.acorr`.
@@ -257,7 +257,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.acorr(self, x, **kwargs)
 
-    def xcorr(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> Any:
+    def xcorr(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the cross-correlation between two equal-length 1D signals ``x`` and ``y``.
 
         Convenience method delegating to :func:`plotato.extra_plots.xcorr`.
@@ -296,7 +296,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.xcorr(self, x, y, **kwargs)
 
-    def magnitude_spectrum(self, x: ArrayLike, **kwargs: Any) -> Any:
+    def magnitude_spectrum(self, x: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the FFT amplitude (magnitude) spectrum of a 1D signal ``x``.
 
         Convenience method delegating to
@@ -335,7 +335,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.magnitude_spectrum(self, x, **kwargs)
 
-    def phase_spectrum(self, x: ArrayLike, **kwargs: Any) -> Any:
+    def phase_spectrum(self, x: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the unwrapped FFT phase spectrum (radians) of a 1D signal ``x``.
 
         Convenience method delegating to
@@ -373,7 +373,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.phase_spectrum(self, x, **kwargs)
 
-    def angle_spectrum(self, x: ArrayLike, **kwargs: Any) -> Any:
+    def angle_spectrum(self, x: ArrayLike, **kwargs: Any) -> object:
         r"""Plot the wrapped FFT phase angle spectrum (radians in ``[-pi, pi]``) of ``x``.
 
         Convenience method delegating to
@@ -411,7 +411,7 @@ class _Axes1DSpectraMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.angle_spectrum(self, x, **kwargs)
 
-    def correlation_to_angle(self, corr: Any) -> float | np.ndarray:
+    def correlation_to_angle(self, corr: object) -> float | np.ndarray:
         r"""Convert Pearson correlation coefficient(s) in ``[-1, 1]`` to Taylor polar angle(s).
 
         Computes ``arccos(clip(corr, -1, 1))`` in radians for placing models on
@@ -634,7 +634,7 @@ class _Axes1DSpectraMixin(_MixinBase):
         eff_lw = linewidth if linewidth is not None else lw
         eff_ls = linestyle if linestyle is not None else ls
         if eff_ls is not None:
-            eff_ls, _ = _normalize_linestyle_and_dashes(eff_ls)
+            eff_ls, _, _ = _normalize_linestyle_and_dashes(eff_ls)
 
         norm_labels: list[str | None] | None = None
         if labels is not None:
@@ -676,7 +676,8 @@ class _Axes1DSpectraMixin(_MixinBase):
             downsample=str(downsample),
             max_points=int(max_points),
         )
-        self._figure._has_streams = True
+        if self._figure is not None:
+            self._figure._has_streams = True
         if TYPE_CHECKING:
             self = cast("Axes", self)
         return StreamPlot(

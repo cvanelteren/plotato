@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import Any, TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast
 from ._typing import ColorLike, LabelLike
 import numpy as np
 from . import axes as _axes_mod
@@ -49,53 +49,53 @@ class _FigureCoreFormatMixin(_MixinBase):
     def format(
         self,
         *,
-        axs: Any = None,
+        axs: object = None,
         suptitle: str | None = None,
         figtitle: str | None = None,
-        suptitlesize: Any = None,
-        suptitleweight: Any = None,
-        suptitlepad: Any = None,
+        suptitlesize: object = None,
+        suptitleweight: object = None,
+        suptitlepad: object = None,
         suptitlecolor: ColorLike | None = None,
         abc: bool | int | str | None = None,
         abcloc: str | None = None,
         abc_loc: str | None = None,
-        abcborder: Any = None,
-        abcbbox: Any = None,
-        abcsize: Any = None,
-        abcweight: Any = None,
+        abcborder: object = None,
+        abcbbox: object = None,
+        abcsize: object = None,
+        abcweight: object = None,
         abccolor: ColorLike | None = None,
-        abcpad: Any = None,
+        abcpad: object = None,
         align_row_titles: bool | None = None,
         theme: str | None = None,
         dpi: float | None = None,
-        size_in: tuple[Any, Any] | None = None,
-        figsize: tuple[Any, Any] | None = None,
+        size_in: tuple[object, object] | None = None,
+        figsize: tuple[object, object] | None = None,
         leftlabels: LabelLike | None = None,
         rightlabels: LabelLike | None = None,
         toplabels: LabelLike | None = None,
         bottomlabels: LabelLike | None = None,
         collabels: LabelLike | None = None,
         rowlabels: LabelLike | None = None,
-        toplabelweight: Any = None,
-        leftlabelweight: Any = None,
-        rightlabelweight: Any = None,
-        bottomlabelweight: Any = None,
-        toplabelsize: Any = None,
-        leftlabelsize: Any = None,
-        rightlabelsize: Any = None,
-        bottomlabelsize: Any = None,
+        toplabelweight: object = None,
+        leftlabelweight: object = None,
+        rightlabelweight: object = None,
+        bottomlabelweight: object = None,
+        toplabelsize: object = None,
+        leftlabelsize: object = None,
+        rightlabelsize: object = None,
+        bottomlabelsize: object = None,
         wspace: float | str | Sequence[float | str] | None = None,
         hspace: float | str | Sequence[float | str] | None = None,
         space: float | str | Sequence[float | str] | None = None,
-        left: Any = None,
-        right: Any = None,
-        top: Any = None,
-        bottom: Any = None,
-        outerpad: Any = None,
-        innerpad: Any = None,
-        panelpad: Any = None,
+        left: object = None,
+        right: object = None,
+        top: object = None,
+        bottom: object = None,
+        outerpad: object = None,
+        innerpad: object = None,
+        panelpad: object = None,
         tight: bool | None = None,
-        includepanels: Any = None,
+        includepanels: object = None,
         text_mode: str | None = None,
         typst_preamble: str | None = None,
         **axes_kwargs: Unpack[_FigureAxesBroadcastKwargs],
@@ -259,7 +259,7 @@ class _FigureCoreFormatMixin(_MixinBase):
             if _abc_v is not None and _abc_k not in axes_kwargs:
                 axes_kwargs[_abc_k] = _abc_v
 
-        theme_ov: dict[str, Any] = {}
+        theme_ov: dict[str, object] = {}
         if suptitlesize is not None:
             st_fs = _axes_mod._coerce_fontsize_pt(suptitlesize)
             if st_fs is not None:

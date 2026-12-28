@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import base64
 import io
 import os
@@ -22,8 +24,10 @@ from ._animation_runtime import _YUV420P_CODECS
 from ._bridge import figure_bridge, has_figure_handle
 from ._plotato import encode_rgba_gif as _rust_encode_rgba_gif
 
+_LOGGER = logging.getLogger("plotato")
 
-def _is_native_figure(obj: Any) -> bool:
+
+def _is_native_figure(obj: object) -> bool:
     return (
         has_figure_handle(obj)
         and hasattr(obj, "_flush_guide_queue")
@@ -120,7 +124,7 @@ def _write_gif_from_rgba_pillow(
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     duration_ms = max(1, round(1000.0 / float(fps)))
-    save_kwargs: dict[str, Any] = {
+    save_kwargs = {
         "format": "GIF",
         "save_all": True,
         "append_images": pil_frames[1:],
@@ -162,7 +166,7 @@ def _stream_rgba_to_ffmpeg(
     bitrate_str: str | None,
     extra_list: list[str],
     total: int | None = None,
-    progress_callback: Callable[[int, int], Any] | None = None,
+    progress_callback: Callable[[int, int], object] | None = None,
 ) -> Path:
     it = iter(rgba_iter)
     try:
@@ -231,16 +235,24 @@ def _stream_rgba_to_ffmpeg(
         except BaseException:
             try:
                 proc.stdin.close()
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "_animation_encode._stream_rgba_to_ffmpeg: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
             proc.kill()
             proc.wait()
             raise
         finally:
             try:
                 proc.stdin.close()
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "_animation_encode._stream_rgba_to_ffmpeg: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
 
         rc = proc.wait()
         if pipe_error is not None or rc != 0:

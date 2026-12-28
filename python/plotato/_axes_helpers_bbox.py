@@ -20,7 +20,7 @@ class _Bbox:
 
     __slots__ = ("_points",)
 
-    def __init__(self, points: Any) -> None:
+    def __init__(self, points: object) -> None:
         arr = np.asarray(points, dtype=np.float64)
         if arr.shape != (2, 2):
             raise ValueError(f"_Bbox expects shape (2, 2), got {arr.shape}")
@@ -136,7 +136,10 @@ class _Bbox:
             ],
             dtype=np.float64,
         )
-        t_pts = np.asarray(transform.transform(corners), dtype=np.float64)
+        tf_fn = getattr(transform, "transform", None)
+        if not callable(tf_fn):
+            raise TypeError(f"Transform {transform!r} has no callable .transform()")
+        t_pts = np.asarray(tf_fn(corners), dtype=np.float64)
         return _Bbox.from_extents(
             float(np.min(t_pts[:, 0])),
             float(np.min(t_pts[:, 1])),
@@ -144,7 +147,7 @@ class _Bbox:
             float(np.max(t_pts[:, 1])),
         )
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, _Bbox):
             return bool(np.array_equal(self._points, other._points))
         return NotImplemented
@@ -159,8 +162,8 @@ class _CompositeTransform:
     __slots__ = ("_first", "_second")
 
     def __init__(self, first: Any, second: Any) -> None:
-        self._first = first
-        self._second = second
+        self._first: Any = first
+        self._second: Any = second
 
     def transform(self, values: ArrayLike) -> np.ndarray:
         return np.asarray(
@@ -175,7 +178,7 @@ class _CompositeTransform:
     def inverted(self) -> _CompositeTransform:
         return _CompositeTransform(self._second.inverted(), self._first.inverted())
 
-    def __add__(self, other: Any) -> _CompositeTransform:
+    def __add__(self, other: object) -> _CompositeTransform:
         if hasattr(other, "transform"):
             return _CompositeTransform(self, other)
         return NotImplemented
@@ -258,7 +261,7 @@ class _Affine2D:
     def transform_bbox(self, bbox: _Bbox) -> _Bbox:
         return bbox.transformed(self)
 
-    def __add__(self, other: Any) -> Any:
+    def __add__(self, other: object) -> Any:
         if isinstance(other, _Affine2D):
             return _Affine2D(other._mtx @ self._mtx)
         get_mtx = getattr(other, "get_matrix", None)
@@ -270,7 +273,7 @@ class _Affine2D:
             return _CompositeTransform(self, other)
         return NotImplemented
 
-    def __radd__(self, other: Any) -> Any:
+    def __radd__(self, other: object) -> object:
         get_mtx = getattr(other, "get_matrix", None)
         if callable(get_mtx):
             other_mtx = np.asarray(get_mtx(), dtype=np.float64)
@@ -285,10 +288,10 @@ class _Affine2D:
 
 
 def _classify_transform(
-    transform: TransformLike,
+    transform: TransformLike | None,
     *,
-    target_ax: Any = None,
-    target_fig: Any = None,
+    target_ax: object = None,
+    target_fig: object = None,
 ) -> tuple[str | None, Any]:
     """Classify a coordinate transform spec into ``(kind, owner)``.
 
@@ -334,10 +337,10 @@ def _classify_transform(
 
 def _validate_transform_owner(
     kind: str | None,
-    owner: Any,
+    owner: object,
     *,
-    target_ax: Any = None,
-    target_fig: Any = None,
+    target_ax: object = None,
+    target_fig: object = None,
 ) -> None:
     """Raise ``ValueError`` if ``owner`` belongs to a different ``Figure``."""
     if owner is None or kind is None:
@@ -377,10 +380,10 @@ def _validate_transform_owner(
 
 
 def _validate_transform_object(
-    transform: TransformLike,
+    transform: TransformLike | None,
     *,
-    target_ax: Any = None,
-    target_fig: Any = None,
+    target_ax: object = None,
+    target_fig: object = None,
     _seen: set[int] | None = None,
 ) -> None:
     """Recursively validate that a transform (including ``_CompositeTransform``) belongs to the same Figure."""

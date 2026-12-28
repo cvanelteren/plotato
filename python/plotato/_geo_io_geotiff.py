@@ -183,7 +183,7 @@ def load_geotiff_rust(
     *,
     band: int | None = None,
     allow_projected: bool = False,
-) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, Any]]:
+) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, object]]:
     """Load an uncompressed or Deflate-compressed GeoTIFF directly in pure Rust.
 
     Parameters
@@ -374,8 +374,12 @@ def load_geotiff(
                         "is_geographic": is_geo,
                     },
                 )
-        except ImportError:
-            pass
+        except ImportError as _exc:
+            _LOGGER.debug(
+                "_geo_io_geotiff.load_geotiff: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     return _load_geotiff_pure_python(p, band=band, allow_projected=allow_projected)
 

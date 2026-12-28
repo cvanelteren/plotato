@@ -244,7 +244,7 @@ def fill(
 
 def table(
     ax: Axes,
-    cellText: Sequence[Sequence[Any]] | None = None,
+    cellText: Sequence[Sequence[object]] | None = None,
     *,
     rowLabels: Sequence[str] | None = None,
     colLabels: Sequence[str] | None = None,

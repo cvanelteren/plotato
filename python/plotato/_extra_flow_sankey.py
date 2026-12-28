@@ -35,7 +35,7 @@ def sankey(
     links: Any = None,
     layers: Mapping[Any, int] | None = None,
     layer_order: Sequence[int] | None = None,
-    node_order: Sequence[Any] | Mapping[int, Sequence[Any]] | None = None,
+    node_order: Sequence[object] | Mapping[int, Sequence[object]] | None = None,
     style: str | None = None,
     colors: ColorLike | ColorSequence | None = None,
     flow_cycle: Sequence[str] | None = None,
@@ -54,7 +54,7 @@ def sankey(
     value_format: Any = "{:.1f}",
     node_label_outside: bool | str = "auto",
     node_label_offset: float = 0.015,
-    node_label_box: bool | Mapping[str, Any] = False,
+    node_label_box: bool | Mapping[str, object] = False,
     flow_other: float | None = None,
     other_label: str = "Other",
     show_values: bool = False,
@@ -239,7 +239,7 @@ def sankey(
         raise ValueError("Flows are required to draw a sankey diagram.")
 
     # Normalize flows
-    norm_flows: list[dict[str, Any]] = []
+    norm_flows = []
     raw_iter = (
         [(k[0], k[1], v) for k, v in eff_flows_src.items()]
         if isinstance(eff_flows_src, Mapping)
@@ -281,8 +281,8 @@ def sankey(
 
     if flow_other is not None and float(flow_other) > 0.0:
         thresh = float(flow_other)
-        kept: list[dict[str, Any]] = []
-        agg: dict[Any, float] = {}
+        kept = []
+        agg = {}
         for fl in norm_flows:
             if fl["value"] < thresh:
                 agg[fl["source"]] = agg.get(fl["source"], 0.0) + fl["value"]
@@ -303,8 +303,8 @@ def sankey(
         norm_flows = kept
 
     # Normalize nodes
-    node_meta: dict[Any, dict[str, Any]] = {}
-    node_ids: list[Any] = []
+    node_meta = {}
+    node_ids = []
     if nodes is not None:
         n_iter = (
             [{"id": k, **v} for k, v in nodes.items()]
@@ -339,8 +339,8 @@ def sankey(
         if missing:
             raise ValueError(f"Missing layer assignments for nodes: {missing}")
     else:
-        succs: dict[Any, set[Any]] = {nd: set() for nd in node_ids}
-        preds: dict[Any, set[Any]] = {nd: set() for nd in node_ids}
+        succs = {nd: set() for nd in node_ids}
+        preds = {nd: set() for nd in node_ids}
         for fl in norm_flows:
             succs[fl["source"]].add(fl["target"])
             preds[fl["target"]].add(fl["source"])
@@ -366,7 +366,7 @@ def sankey(
         unique_layers = list(layer_order)
     layer_rank = {l: idx for idx, l in enumerate(unique_layers)}
 
-    layer_groups: list[list[Any]] = [[] for _ in unique_layers]
+    layer_groups = [[] for _ in unique_layers]
     for nd in node_ids:
         layer_groups[layer_rank[layer_map[nd]]].append(nd)
 
@@ -392,7 +392,7 @@ def sankey(
     # Style resolution
     eff_alpha = float(alpha) if alpha is not None else float(flow_alpha)
     eff_node_fc = node_facecolor
-    eff_cycle: Any = colors if colors is not None else flow_cycle
+    eff_cycle = colors if colors is not None else flow_cycle
     if style is not None:
         s_key = str(style).strip().lower()
         if s_key not in _SANKEY_STYLES:
@@ -404,7 +404,7 @@ def sankey(
             eff_cycle = st["flow_cycle"]
         eff_node_fc = st["node_facecolor"]
         if alpha is None:
-            eff_alpha = float(st["flow_alpha"])
+            eff_alpha = float(np.asarray(st["flow_alpha"], dtype=np.float64))
 
     in_sum = {nd: 0.0 for nd in node_ids}
     out_sum = {nd: 0.0 for nd in node_ids}
@@ -420,7 +420,7 @@ def sankey(
 
     palette = _pick_colors(len(node_ids), colors=eff_cycle)
     node_palette = {nd: palette[i] for i, nd in enumerate(node_ids)}
-    grp_colors: dict[Any, str] = {}
+    grp_colors = {}
     if group_cycle:
         g_pal = _pick_colors(len(norm_flows), colors=group_cycle)
         g_idx = 0
@@ -430,9 +430,9 @@ def sankey(
                 grp_colors[g] = g_pal[g_idx % len(g_pal)]
                 g_idx += 1
 
-    node_patches: dict[Any, _SankeyNodePatch] = {}
-    flow_patches: list[Any] = []
-    label_proxies: dict[Any, _SankeyLabelProxy] = {}
+    node_patches = {}
+    flow_patches = []
+    label_proxies = {}
 
     ordered_nodes = [nd for grp in layer_groups for nd in grp]
     nd_to_key = {nd: str(i) for i, nd in enumerate(ordered_nodes)}
@@ -494,7 +494,7 @@ def sankey(
                 fl_txt = (
                     fmt_s.format(val)
                     if "{" in fmt_s
-                    else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
+                    else (fmt_s % val if "%" in fmt_s else f"{val:{fmt_s}}")
                 )
             ax.text(
                 float(xm),

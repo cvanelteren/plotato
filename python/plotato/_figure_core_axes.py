@@ -55,8 +55,14 @@ class _FigureCoreAxesMixin(_MixinBase):
         """
         if h is None and isinstance(w, Sequence) and not isinstance(w, (str, bytes)):
             width_in, height_in = float(w[0]), float(w[1])
-        elif h is not None:
+        elif (
+            h is not None
+            and isinstance(w, (int, float))
+            and isinstance(h, (int, float))
+        ):
             width_in, height_in = float(w), float(h)
+        elif h is not None:
+            width_in, height_in = float(str(w)), float(str(h))
         else:
             raise TypeError("set_size_inches() expects (w, h) or a 2-element sequence")
         self._handle.set_size_in(width_in, height_in)
@@ -360,8 +366,12 @@ class _FigureCoreAxesMixin(_MixinBase):
                     ax.format(
                         lonlim=(extent[0], extent[1]), latlim=(extent[2], extent[3])
                     )
-            except (AttributeError, IndexError, TypeError, ValueError):
-                pass
+            except (AttributeError, IndexError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_figure_core_axes.add_subplot: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         if kwargs:
             ax.format(**kwargs)
         if (
@@ -433,7 +443,7 @@ class _FigureCoreAxesMixin(_MixinBase):
             self._attach_live_sync()
         return overlay
 
-    def add_patch(self, patch: Any) -> Any:
+    def add_patch(self, patch: object) -> object:
         """Render a Plotato or Matplotlib ``Patch`` in figure-fraction coordinates across the figure.
 
         Parameters
@@ -467,7 +477,7 @@ class _FigureCoreAxesMixin(_MixinBase):
         _draw_patch(overlay, patch)
         return patch
 
-    def add_artist(self, artist: Any) -> Any:
+    def add_artist(self, artist: Any) -> object:
         """Render a figure-level ``Patch``, ``Line2D``, or ``Text`` artist onto this figure.
 
         Parameters
@@ -632,7 +642,7 @@ class _FigureCoreAxesMixin(_MixinBase):
             self._attach_live_sync()
         return ax
 
-    def tight_layout(self, *args: Any, **kwargs: Any) -> Figure:
+    def tight_layout(self, *args: object, **kwargs: object) -> Figure:
         """No-op compatibility method (Plotato's layout solver is already deterministic and overlap-free).
 
         Parameters

@@ -70,7 +70,7 @@ class BoundaryNorm:
         """Upper bound given by the final entry of ``boundaries``."""
         return self.boundaries[-1]
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         edges = np.asarray(self.boundaries, dtype=np.float64)
         nbins = len(edges) - 1
 
@@ -160,7 +160,7 @@ class PowerNorm:
         self.vmax = float(vmax) if vmax is not None else None
         self.clip = bool(clip)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         def _eval(arr: np.ndarray) -> np.ndarray:
             nan_mask = np.isnan(arr)
             with np.errstate(invalid="ignore"):
@@ -196,7 +196,7 @@ class PowerNorm:
             Specification dictionary with ``kind="power"``, ``gamma``, and
             optional ``vmin``, ``vmax``, and ``clip`` entries.
         """
-        spec: dict[str, Any] = {"kind": "power", "gamma": self.gamma}
+        spec: dict[str, object] = {"kind": "power", "gamma": self.gamma}
         if self.vmin is not None:
             spec["vmin"] = self.vmin
         if self.vmax is not None:
@@ -294,7 +294,7 @@ class SymLogNorm:
         lin_part = abs_a * lin_adj
         return sign * np.where(abs_a <= lt, lin_part, log_part)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         def _eval(arr: np.ndarray) -> np.ndarray:
             lo = self.vmin if self.vmin is not None else float(np.nanmin(arr))
             hi = self.vmax if self.vmax is not None else float(np.nanmax(arr))
@@ -318,7 +318,7 @@ class SymLogNorm:
             Specification dictionary with ``kind="symlog"``, ``linthresh``,
             ``linscale``, ``base``, and optional ``vmin``, ``vmax``, ``clip``.
         """
-        spec: dict[str, Any] = {
+        spec: dict[str, object] = {
             "kind": "symlog",
             "linthresh": self.linthresh,
             "linscale": self.linscale,
@@ -368,7 +368,7 @@ class NoNorm:
         self.vmax = float(vmax) if vmax is not None else None
         self.clip = bool(clip)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         return _apply_norm_scalar_or_array(
             value, lambda arr: np.clip(arr, 0.0, 1.0) if self.clip else arr
         )

@@ -20,7 +20,7 @@ from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_and_host
 from ._spec_tree import iter_live_axes as _iter_live_axes
 
 
-def _scale_forward_scalar(v: float, scale_spec: Any) -> float:
+def _scale_forward_scalar(v: float, scale_spec: object) -> float:
     """Forward scale transform matching `plotato-core/src/scale.rs`."""
     if not math.isfinite(v):
         return math.nan
@@ -78,7 +78,7 @@ def _scale_forward_scalar(v: float, scale_spec: Any) -> float:
     return v
 
 
-def _scale_inverse_scalar(t: float, scale_spec: Any) -> float:
+def _scale_inverse_scalar(t: float, scale_spec: object) -> float:
     """Inverse scale transform matching `plotato-core/src/scale.rs`."""
     if not math.isfinite(t):
         return math.nan
@@ -298,7 +298,7 @@ def _compute_fancy_arrow_display_geometry(
     hw_half_pt: float,
     shrink_a: float,
     shrink_b: float,
-    state: dict[str, Any],
+    state: dict[str, object],
     transform: TransformLike | None = None,
     ax: Axes | _AxesMixinHost | None = None,
 ) -> dict[str, Any] | None:
@@ -492,7 +492,7 @@ def _compute_fancy_arrow_display_geometry(
 
 
 def _register_fancy_arrow_record(
-    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+    ax: Axes | _AxesMixinHost, record: dict[str, object]
 ) -> None:
     """Attach a live `FancyArrowPatch` record on `ax` and register `ax` on its parent figure."""
     if not hasattr(ax, "_fancy_arrows"):

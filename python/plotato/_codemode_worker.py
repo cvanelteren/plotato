@@ -145,8 +145,8 @@ def _is_allowed_import(name: str) -> bool:
     return True
 
 
-def _make_restricted_builtins() -> dict[str, Any]:
-    safe: dict[str, Any] = {
+def _make_restricted_builtins() -> dict[str, object]:
+    safe: dict[str, object] = {
         name: getattr(_builtins, name)
         for name in _SAFE_BUILTIN_NAMES
         if hasattr(_builtins, name)
@@ -154,11 +154,11 @@ def _make_restricted_builtins() -> dict[str, Any]:
 
     def _safe_import(
         name: str,
-        globals: dict[str, Any] | None = None,
-        locals: dict[str, Any] | None = None,
+        globals: dict[str, object] | None = None,
+        locals: dict[str, object] | None = None,
         fromlist: tuple[str, ...] = (),
         level: int = 0,
-    ) -> Any:
+    ) -> object:
         if level != 0:
             raise ImportError("Relative imports are disabled in restricted codemode.")
         if not _is_allowed_import(name):
@@ -194,7 +194,7 @@ def _render_figure(
     output_format: str,
     dpi: float,
     backend: str | None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     fmt = output_format.lower().strip()
     eff_backend = backend
     if fmt == "png":
@@ -278,7 +278,7 @@ def _apply_posix_limits(timeout_s: float) -> None:
         return
 
 
-def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
+def _run_payload(payload: dict[str, Any]) -> dict[str, object]:
     t0 = time.perf_counter()
     code: str = payload["code"]
     output_format: str = payload.get("output_format", "png")
@@ -286,7 +286,7 @@ def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
     backend: str | None = payload.get("backend")
     allow_unsafe: bool = bool(payload.get("allow_unsafe", False))
     timeout_s: float = float(payload.get("timeout_s", 15.0))
-    user_data: Any = payload.get("data")
+    user_data = payload.get("data")
 
     _apply_posix_limits(timeout_s)
 
@@ -306,7 +306,7 @@ def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
         orig_init(self, *args, **kwargs)
         created_figures.append(self)
 
-    def _blocked_save(self: Figure, *args: Any, **kwargs: Any) -> Any:
+    def _blocked_save(self: Figure, *args: object, **kwargs: object) -> None:
         raise PermissionError(
             "Direct file writes via Figure.save() are disabled in restricted codemode; "
             "pass output_path to plotato_exec instead."
@@ -329,7 +329,7 @@ def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
         Figure.save = _blocked_save  # type: ignore[method-assign]
     Figure.show = _noop_show  # type: ignore[method-assign]
 
-    exec_globals: dict[str, Any] = {
+    exec_globals: dict[str, object] = {
         "__name__": "__plotato_codemode__",
         "plt": plt,
         "plotato": plt,
@@ -425,7 +425,7 @@ def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }
 
-    out: dict[str, Any] = {
+    out: dict[str, object] = {
         "ok": True,
         **rendered,
         "spec_json": spec_json,

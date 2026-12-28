@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
 
 from ._grammar_plus_core import Aes, _coerce_mapping, _resolve_fixed_color
 from ._grammar_plus_geoms_a import GeomLayer
 
 
 def geom_histogram(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     bins: int = 0,
     binwidth: float | None = None,
@@ -81,7 +80,7 @@ def geom_histogram(
 
 
 def geom_density(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     bw_adjust: float = 1.0,
     adjust: float | None = None,
@@ -152,7 +151,7 @@ def geom_density(
 
 
 def geom_boxplot(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     width: float | None = None,
     show_fliers: bool = True,
@@ -216,7 +215,7 @@ def geom_boxplot(
 
 
 def geom_violin(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     width: float | None = None,
     show_box: bool = True,
@@ -278,7 +277,7 @@ def geom_violin(
 
 
 def geom_smooth(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     method: str = "ols",
     span: float = 0.75,

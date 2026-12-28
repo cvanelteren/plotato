@@ -171,11 +171,11 @@ class _AxesBarsPieMixin(_MixinBase):
         distance: float = 0.62,
         labeldistance: float | None = None,
         startangle: float | None = None,
-        explode: Any = None,
+        explode: object = None,
         color: str | None = None,
         fontsize: float | None = None,
         font_size: float | None = None,
-        **text_kw: Any,
+        **text_kw: object,
     ) -> Axes:
         r"""Annotate pie wedges at their mid-angles using explicit labels or formatted values.
 
@@ -368,7 +368,7 @@ class _AxesBarsPieMixin(_MixinBase):
     def stackplot(
         self,
         x: ArrayLike,
-        *args: Any,
+        *args: object,
         labels: Sequence[str] | None = None,
         colors: Sequence[str] | None = None,
         baseline: str = "zero",

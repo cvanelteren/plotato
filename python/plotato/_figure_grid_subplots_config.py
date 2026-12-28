@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING, cast
 from ._typing import LabelLike
 
 import numpy as np
@@ -35,8 +35,8 @@ def _configure_subplots_figure(
     ctx: dict[str, Any],
     *,
     squeeze: bool,
-    size_in: tuple[Any, Any] | None,
-    figsize: tuple[Any, Any] | None,
+    size_in: tuple[object, object] | None,
+    figsize: tuple[object, object] | None,
     figwidth: float | str | None,
     figheight: float | str | None,
     dpi: float | None,
@@ -281,7 +281,7 @@ def _configure_subplots_figure(
         )
 
     # Apply explicit rc defaults (`grid`, `cycle`, `facecolor`) before projection overrides.
-    rc_fmt: dict[str, Any] = {}
+    rc_fmt = {}
     if rc.is_explicit("grid"):
         rc_fmt["grid"] = bool(rc["grid"])
     if rc.is_explicit("cycle"):
@@ -312,11 +312,11 @@ def _configure_subplots_figure(
             if eff_proj_kw is None:
                 return None
             if isinstance(eff_proj_kw, dict):
-                proj_kw_map: dict[Any, Any] = eff_proj_kw
+                proj_kw_map = eff_proj_kw
                 if proj_kw_map and all(
                     isinstance(k, (int, np.integer)) for k in proj_kw_map.keys()
                 ):
-                    return proj_kw_map.get(num)
+                    return cast("Mapping[Any, Any]", proj_kw_map).get(num)
                 return proj_kw_map
             if isinstance(eff_proj_kw, Sequence) and not isinstance(
                 eff_proj_kw, (str, bytes)

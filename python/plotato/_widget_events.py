@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Mapping
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost
@@ -50,12 +50,12 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         self._dpi = float(dpi)
         self._interactive = bool(interactive)
         self._linked_brush = bool(linked_brush)
-        self._select_callbacks: list[Callable[..., Any]] = []
-        self._selection_callbacks: list[Callable[..., Any]] = []
-        self._zoom_callbacks: list[Callable[..., Any]] = []
-        self._click_callbacks: list[Callable[..., Any]] = []
-        self._camera_callbacks: list[Callable[..., Any]] = []
-        self._control_callbacks: dict[str, list[Callable[..., Any]]] = {}
+        self._select_callbacks: list[Callable[..., object]] = []
+        self._selection_callbacks: list[Callable[..., object]] = []
+        self._zoom_callbacks: list[Callable[..., object]] = []
+        self._click_callbacks: list[Callable[..., object]] = []
+        self._camera_callbacks: list[Callable[..., object]] = []
+        self._control_callbacks: dict[str, list[Callable[..., object]]] = {}
         self._control_cmd_seq: int = 0
         self._resetting_state: bool = False
         self._in_sync_batch: bool = False
@@ -86,10 +86,10 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
 
     def _register_callback(
         self,
-        bucket: list[Callable[..., Any]],
-        callback: Callable[..., Any],
+        bucket: list[Callable[..., object]],
+        callback: Callable[..., object],
         remove: bool = False,
-    ) -> Callable[..., Any]:
+    ) -> Callable[..., object]:
         if not callable(callback):
             raise TypeError(f"callback must be callable, got {type(callback).__name__}")
         if remove:
@@ -100,8 +100,8 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         return callback
 
     def on_select(
-        self, callback: Callable[..., Any], *, remove: bool = False
-    ) -> Callable[..., Any]:
+        self, callback: Callable[..., object], *, remove: bool = False
+    ) -> Callable[..., object]:
         """Register a callback invoked with `selected_points` whenever brush/box selection updates.
 
         Exceptions raised by an individual callback are logged and warned without
@@ -137,8 +137,8 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         return self._register_callback(self._select_callbacks, callback, remove=remove)
 
     def on_selection(
-        self, callback: Callable[..., Any], *, remove: bool = False
-    ) -> Callable[..., Any]:
+        self, callback: Callable[..., object], *, remove: bool = False
+    ) -> Callable[..., object]:
         """Register a callback invoked with the full `plotato:selection` event dict
         (`{mode, axes_index, indices, linked_axes, x_range, y_range, polygon, points}`).
 
@@ -177,8 +177,8 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         )
 
     def on_zoom(
-        self, callback: Callable[..., Any], *, remove: bool = False
-    ) -> Callable[..., Any]:
+        self, callback: Callable[..., object], *, remove: bool = False
+    ) -> Callable[..., object]:
         """Register a callback invoked with `{'xlim': ..., 'ylim': ...}` once per 2D zoom/pan gesture.
 
         Exceptions raised by an individual callback are logged and warned without
@@ -214,8 +214,8 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         return self._register_callback(self._zoom_callbacks, callback, remove=remove)
 
     def on_click(
-        self, callback: Callable[..., Any], *, remove: bool = False
-    ) -> Callable[..., Any]:
+        self, callback: Callable[..., object], *, remove: bool = False
+    ) -> Callable[..., object]:
         """Register a callback invoked with `click_event` on every click inside an axes (including repeated identical clicks).
 
         Exceptions raised by an individual callback are logged and warned without
@@ -251,8 +251,8 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         return self._register_callback(self._click_callbacks, callback, remove=remove)
 
     def on_camera_change(
-        self, callback: Callable[..., Any], *, remove: bool = False
-    ) -> Callable[..., Any]:
+        self, callback: Callable[..., object], *, remove: bool = False
+    ) -> Callable[..., object]:
         """Register a callback invoked with `camera_3d` whenever 3D orbit/zoom camera state updates.
 
         Exceptions raised by an individual callback are logged and warned without
@@ -290,10 +290,10 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
     def on_control_change(
         self,
         control_id: str,
-        callback: Callable[..., Any],
+        callback: Callable[..., object],
         *,
         remove: bool = False,
-    ) -> Callable[..., Any]:
+    ) -> Callable[..., object]:
         """Register or unregister a callback invoked when declarative control `control_id` changes.
 
         Pass ``control_id="*"`` to receive the full ``control_event`` dict for
@@ -342,7 +342,7 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         bucket = self._control_callbacks.setdefault(str(control_id), [])
         return self._register_callback(bucket, callback, remove=remove)
 
-    def set_control(self, control_id: str, value: Any) -> Any:
+    def set_control(self, control_id: str, value: object) -> object:
         """Push a new value for `control_id` to the frontend widget without recreating the DOM.
 
         Parameters
@@ -385,8 +385,8 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
 
     def _invoke_callbacks(
         self,
-        bucket: list[Callable[..., Any]],
-        payload: Any,
+        bucket: list[Callable[..., object]],
+        payload: object,
         event_label: str,
     ) -> None:
         for cb in list(bucket):
@@ -400,25 +400,25 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
                     stacklevel=3,
                 )
 
-    def _fire_select(self, points: list[dict[str, Any]]) -> None:
+    def _fire_select(self, points: list[dict[str, object]]) -> None:
         self._invoke_callbacks(self._select_callbacks, list(points), "on_select")
 
-    def _fire_selection(self, event: dict[str, Any]) -> None:
+    def _fire_selection(self, event: dict[str, object]) -> None:
         self._invoke_callbacks(self._selection_callbacks, dict(event), "on_selection")
 
-    def _fire_zoom(self, xlim: dict[str, Any], ylim: dict[str, Any]) -> None:
+    def _fire_zoom(self, xlim: dict[str, object], ylim: dict[str, object]) -> None:
         payload = {"xlim": dict(xlim), "ylim": dict(ylim)}
         self._invoke_callbacks(self._zoom_callbacks, payload, "on_zoom")
 
-    def _fire_click(self, event: dict[str, Any]) -> None:
+    def _fire_click(self, event: dict[str, object]) -> None:
         self._invoke_callbacks(self._click_callbacks, dict(event), "on_click")
 
-    def _fire_camera(self, camera_3d: dict[str, Any]) -> None:
+    def _fire_camera(self, camera_3d: dict[str, object]) -> None:
         self._invoke_callbacks(
             self._camera_callbacks, dict(camera_3d), "on_camera_change"
         )
 
-    def _fire_control(self, event: dict[str, Any]) -> None:
+    def _fire_control(self, event: dict[str, object]) -> None:
         cid = event.get("control_id")
         if cid is not None:
             bucket = self._control_callbacks.get(str(cid), [])
@@ -428,7 +428,7 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         if wildcard:
             self._invoke_callbacks(wildcard, dict(event), "on_control_change")
 
-    def _dispatch_sequenced_event(self, ev: dict[str, Any]) -> None:
+    def _dispatch_sequenced_event(self, ev: dict[str, object]) -> None:
         if not isinstance(ev, dict) or not ev:
             return
         seq = ev.get("seq")

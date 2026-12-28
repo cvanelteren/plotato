@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 from collections.abc import Sequence
 from ._typing import (
     AlphaLike,
@@ -60,7 +60,7 @@ class _AxesStatsBoxMixin(_MixinBase):
         hue: DataKeyOrArray | None = None,
         by: DataKeyOrArray | None = None,
         color: ColorLike | ColorSequence | None = None,
-        fillcolor: Any = None,
+        fillcolor: object = None,
         facecolor: ColorLike | ColorSequence | None = None,
         fc: ColorLike | ColorSequence | None = None,
         edgecolor: str | None = None,
@@ -72,19 +72,19 @@ class _AxesStatsBoxMixin(_MixinBase):
         hatches: str | Sequence[str] | None = None,
         lw: float | None = None,
         linewidth: float | None = None,
-        boxlw: Any = None,
+        boxlw: object = None,
         notch: bool = False,
-        whis: Any = None,
+        whis: object = None,
         barstds: bool | float | Sequence[float] | None = None,
         boxstds: bool | float | Sequence[float] | None = None,
         shadestds: bool | float | Sequence[float] | None = None,
-        whiskerprops: Mapping[str, Any] | None = None,
-        boxprops: Mapping[str, Any] | None = None,
-        medianprops: Mapping[str, Any] | None = None,
-        meanprops: Mapping[str, Any] | None = None,
+        whiskerprops: Mapping[str, object] | None = None,
+        boxprops: Mapping[str, object] | None = None,
+        medianprops: Mapping[str, object] | None = None,
+        meanprops: Mapping[str, object] | None = None,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        cycle_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> _ArtistList:
         r"""Draw a box-and-whisker plot with quartile boxes, whiskers, and optional outliers.
 
@@ -254,7 +254,7 @@ class _AxesStatsBoxMixin(_MixinBase):
         )
         if not eff_fill and eff_color is None:
             eff_color = "#FFFFFF"
-            eff_alpha: Any = 1.0
+            eff_alpha: object = 1.0
         else:
             eff_alpha = fillalpha if fillalpha is not None else alpha
 
@@ -335,8 +335,12 @@ class _AxesStatsBoxMixin(_MixinBase):
         kwargs.pop("vert", None)
         kwargs.pop("horizontal", None)
         if "x" in kwargs or "y" in kwargs:
-            return self.boxplot(*args, data=data, vert=False, **kwargs)
-        return self.boxplot(data, *args, vert=False, **kwargs)
+            return self.boxplot(
+                *args, data=cast("DataContainer | None", data), vert=False, **kwargs
+            )
+        return self.boxplot(
+            cast("DataKeyOrArray | None", data), *args, vert=False, **kwargs
+        )
 
     boxploth = boxh
 
@@ -361,10 +365,10 @@ class _AxesStatsBoxMixin(_MixinBase):
         barstds: bool | float | Sequence[float] | None = None,
         boxstds: bool | float | Sequence[float] | None = None,
         shadestds: bool | float | Sequence[float] | None = None,
-        whiskerprops: Mapping[str, Any] | None = None,
-        boxprops: Mapping[str, Any] | None = None,
-        medianprops: Mapping[str, Any] | None = None,
-        meanprops: Mapping[str, Any] | None = None,
+        whiskerprops: Mapping[str, object] | None = None,
+        boxprops: Mapping[str, object] | None = None,
+        medianprops: Mapping[str, object] | None = None,
+        meanprops: Mapping[str, object] | None = None,
         hatch: str | Sequence[str] | None = None,
         hatches: str | Sequence[str] | None = None,
         fillalpha: AlphaLike | None = None,
@@ -376,7 +380,7 @@ class _AxesStatsBoxMixin(_MixinBase):
         hue: DataKeyOrArray | None = None,
         by: DataKeyOrArray | None = None,
         color: ColorLike | ColorSequence | None = None,
-        fillcolor: Any = None,
+        fillcolor: object = None,
         facecolor: ColorLike | ColorSequence | None = None,
         fc: ColorLike | ColorSequence | None = None,
         edgecolor: str | None = None,
@@ -385,7 +389,7 @@ class _AxesStatsBoxMixin(_MixinBase):
         labels: list[str] | None = None,
         zorder: int | None = None,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         **extra_kwargs: Unpack[ViolinPlotExtraKwargs],
     ) -> _ArtistList:
         r"""Draw a KDE violin plot with optional half/split violins and inner quartile boxes.
@@ -524,7 +528,7 @@ class _AxesStatsBoxMixin(_MixinBase):
                 or is_sequence_of_sequences(positions)
             )
         ):
-            dataset, positions = positions, dataset
+            dataset, positions = positions, cast("DataKeyOrArray | None", dataset)
 
         w = width if width is not None else (widths if widths is not None else 0.7)
         horiz = bool(horizontal) if horizontal is not None else (not bool(vert))
@@ -612,7 +616,9 @@ class _AxesStatsBoxMixin(_MixinBase):
         kwargs.pop("vert", None)
         kwargs.pop("horizontal", None)
         if "x" in kwargs or "y" in kwargs:
-            return self.violinplot(*args, data=data, vert=False, **kwargs)
+            return self.violinplot(
+                *args, data=cast("DataContainer | None", data), vert=False, **kwargs
+            )
         return self.violinplot(data, *args, vert=False, **kwargs)
 
     violinploth = violinh

@@ -144,7 +144,7 @@ class CytometryGateResult(TypedDict):
     inside_mask: NDArray[np.bool_]
 
 
-def _norm_color(color: ColorLike | ColorSequence) -> str | None:
+def _norm_color(color: ColorLike | ColorSequence | None) -> str | None:
     return normalize_color_str(color, strip_empty=True)
 
 

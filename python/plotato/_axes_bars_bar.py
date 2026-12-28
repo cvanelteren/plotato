@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 import numpy as np
 from ._axes_helpers import (
     _ArtistList,
@@ -71,19 +71,19 @@ class _AxesBarsBarMixin(_MixinBase):
         poscolor: ColorLike | None = None,
         absolute_width: bool | None = None,
         bar_labels: bool | str | Sequence[str] | None = None,
-        bar_labels_kw: Mapping[str, Any] | None = None,
+        bar_labels_kw: Mapping[str, object] | None = None,
         autoformat: bool = True,
         mean: bool = False,
         median: bool = False,
         means: bool = False,
         medians: bool = False,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> _ArtistList:
         r"""Draw vertical bars with optional dodging, stacking, error bars, and value labels.
 
@@ -283,7 +283,12 @@ class _AxesBarsBarMixin(_MixinBase):
                 np.nanmedian(arr_2d, axis=0) if use_med else np.nanmean(arr_2d, axis=0)
             )
             bar_w = (
-                float(width) if (np.isscalar(width) and float(width) != 0.8) else 0.4
+                float(width)
+                if (
+                    isinstance(width, (int, float, np.floating, np.integer))
+                    and float(width) != 0.8
+                )
+                else 0.4
             )
             res = self._bar_impl(
                 pos_arg=pos_s,
@@ -390,7 +395,7 @@ class _AxesBarsBarMixin(_MixinBase):
 
     def barh(
         self,
-        *args: Any,
+        *args: object,
         y: DataKeyOrArray | None = None,
         width: NumericScalar | ArrayLike | None = None,
         height: NumericScalar | ArrayLike | None = None,
@@ -423,20 +428,20 @@ class _AxesBarsBarMixin(_MixinBase):
         negcolor: str | None = None,
         poscolor: str | None = None,
         absolute_width: bool | None = None,
-        bar_labels: Any = None,
-        bar_labels_kw: Mapping[str, Any] | None = None,
+        bar_labels: object = None,
+        bar_labels_kw: Mapping[str, object] | None = None,
         autoformat: bool = True,
         mean: bool = False,
         median: bool = False,
         means: bool = False,
         medians: bool = False,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> _ArtistList:
         r"""Draw horizontal bars with optional dodging, stacking, error bars, and value labels.
 

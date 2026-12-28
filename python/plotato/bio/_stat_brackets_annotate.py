@@ -36,10 +36,10 @@ def _build_cat_position_map(
     ordered_cats: Sequence[Any],
     tick_label_to_x: Mapping[str, float],
     is_sequence_source: bool,
-) -> dict[Any, float]:
+) -> dict[object, float]:
     if is_sequence_source:
         return {}
-    cat_to_x: dict[Any, float] = {}
+    cat_to_x: dict[object, float] = {}
     for idx, cat in enumerate(ordered_cats):
         pos = (
             tick_label_to_x[str(cat)]
@@ -52,11 +52,11 @@ def _build_cat_position_map(
 
 
 def _resolve_x_position(
-    group_id: Any,
+    group_id: object,
     *,
     tick_label_to_x: Mapping[str, float],
-    cat_to_x: Mapping[Any, float],
-    ordered_hues: Sequence[Any],
+    cat_to_x: Mapping[object, float],
+    ordered_hues: Sequence[object],
     dodge_offsets: Sequence[float],
 ) -> float:
     if isinstance(group_id, tuple) and len(group_id) == 2 and ordered_hues:
@@ -143,10 +143,10 @@ def _resolve_samples_for_group(
 
 
 def _lookup_pair_override(
-    mapping: Mapping[tuple[Any, Any], Any] | Sequence[Any] | None,
+    mapping: Mapping[tuple[object, object], object] | Sequence[object] | None,
     index: int,
-    g1: Any,
-    g2: Any,
+    g1: object,
+    g2: object,
     total_pairs: int,
     name: str,
 ) -> Any:
@@ -173,15 +173,15 @@ def _unpack_pair(
             raise ValueError(
                 f"pair dict at index {index} must contain ('x1', 'x2') or ('group1', 'group2')"
             )
-        label = pair.get("label")
+        raw_label = pair.get("label")
         raw_p = pair.get("pvalue", pair.get("p"))
         raw_y = pair.get("y")
         return (
             g1,
             g2,
-            str(label) if label is not None else None,
-            float(raw_p) if raw_p is not None else None,
-            float(raw_y) if raw_y is not None else None,
+            str(raw_label) if raw_label is not None else None,
+            float(np.asarray(raw_p, dtype=np.float64)) if raw_p is not None else None,
+            float(np.asarray(raw_y, dtype=np.float64)) if raw_y is not None else None,
         )
 
     if isinstance(pair, (str, bytes)) or not isinstance(pair, Sequence):
@@ -418,7 +418,7 @@ def stat_annotate(
     )
 
     n_pairs = len(pair_list)
-    staged: list[dict[str, Any]] = []
+    staged = []
     raw_pvalues: list[float | None] = []
 
     for idx, pair in enumerate(pair_list):
@@ -503,7 +503,7 @@ def stat_annotate(
     alpha_eff = (
         float(alpha) if math.isfinite(float(alpha)) and float(alpha) > 0.0 else 0.05
     )
-    rust_brackets: list[dict[str, Any]] = []
+    rust_brackets = []
     results: list[StatBracketResult] = []
 
     for item, adj_p in zip(staged, adjusted):

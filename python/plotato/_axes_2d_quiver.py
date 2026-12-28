@@ -34,7 +34,7 @@ class _Axes2DQuiverMixin(_MixinBase):
 
     def quiver(
         self,
-        *args: Any,
+        *args: object,
         color: str | None = None,
         c: ColorLike | ColorSequence | None = None,
         cmap: ColormapLike | None = None,
@@ -70,9 +70,9 @@ class _Axes2DQuiverMixin(_MixinBase):
         label: str | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Mappable | Axes:
         r"""Plot a 2D vector field of straight arrows with optional scalar color mapping.
 
@@ -191,7 +191,7 @@ class _Axes2DQuiverMixin(_MixinBase):
         >>> fig.save("quiver_rotation_field.svg")
         """
         _ = (units, scale_units, angles, pivot)
-        c_arr: Any = None
+        c_arr = None
         if len(args) in (2, 3):
             u = np.asarray(args[0], dtype=np.float64)
             v = np.asarray(args[1], dtype=np.float64)
@@ -376,12 +376,12 @@ class _Axes2DQuiverMixin(_MixinBase):
 
     @staticmethod
     def _resolve_datashade_mappable_style(
-        eff_norm: Any,
+        eff_norm: object,
         eff_how: str,
         base_cmap: str,
         rust_cmap: str,
         cbar_log_scale: bool,
-    ) -> tuple[str, Any]:
+    ) -> tuple[str, object]:
         """Choose `(colormap, norm)` for a scalar datashade Mappable without double-warping."""
         how_l = str(eff_how).strip().lower()
         if eff_norm is not None and how_l != "eq_hist":

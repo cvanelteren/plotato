@@ -355,7 +355,7 @@ SCALES_PRESETS: dict[str, tuple[Any, ...]] = {
 
 
 def Scale(
-    scale: str | BaseScale | tuple[Any, ...], *args: Any, **kwargs: Any
+    scale: str | BaseScale | tuple[Any, ...], *args: object, **kwargs: object
 ) -> BaseScale:
     """Factory returning a Plotato ``BaseScale`` descriptor from a name, preset, tuple, or instance.
 

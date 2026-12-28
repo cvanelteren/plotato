@@ -20,6 +20,8 @@ Examples
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +31,8 @@ from ._plotato import (
     palette_info as _rust_palette_info,
 )
 from .colors import Colormap, Cycle
+
+_LOGGER = logging.getLogger("plotato")
 
 
 @dataclass(frozen=True)
@@ -151,7 +155,7 @@ class PaletteInfo:
         """
         return Cycle(self.name)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize palette metadata to a plain JSON-friendly dictionary.
 
         Returns
@@ -372,8 +376,10 @@ class _PaletteNamespace:
                 info = get_palette(cand)
                 if info.collection == self._collection:
                     return info
-            except ValueError:
-                pass
+            except ValueError as _exc:
+                _LOGGER.debug(
+                    "palettes.__getattr__: suppressed %s: %s", type(_exc).__name__, _exc
+                )
         raise AttributeError(
             f"no palette {key!r} in collection {self._collection!r}; available: {self.names()}"
         )

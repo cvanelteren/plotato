@@ -136,7 +136,7 @@ class CFMetadata:
     long_name: str | None = None
     standard_name: str | None = None
     grid_mapping_name: str | None = None
-    crs: Any = None
+    crs: object = None
     epsg: int | None = None
     projection_hint: str | None = None
     projection_kw: dict[str, Any] = field(default_factory=dict)
@@ -151,7 +151,7 @@ class CFMetadata:
     time_labels: tuple[str, ...] | None = None
     invert_y: bool = False
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Return a JSON-friendly dictionary summary of detected CF metadata.
 
         Returns

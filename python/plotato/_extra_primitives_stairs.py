@@ -22,10 +22,10 @@ from .rc import rc
 def stairs(
     ax: Axes,
     values: ArrayLike,
-    edges: Any = None,
+    edges: object = None,
     *,
     orientation: str = "vertical",
-    baseline: Any = 0.0,
+    baseline: object = 0.0,
     fill: bool = False,
     color: str | None = None,
     linewidth: float | None = None,

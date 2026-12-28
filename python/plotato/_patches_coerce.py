@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING
@@ -12,6 +14,8 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 import numpy as np
+
+_LOGGER = logging.getLogger("plotato")
 
 _TRANSPARENT_NAMES = frozenset({"none", "transparent"})
 
@@ -92,7 +96,7 @@ _SUPPORTED_HATCH_CHARS = frozenset({"/", "\\", "x", "+", "-", "|", ".", "o"})
 # ---------------------------------------------------------------------------
 
 
-def _coerce_color(value: Any) -> str | None:
+def _coerce_color(value: object) -> str | None:
     """Normalize a color spec (str, RGB/RGBA sequence, or None) to a Plotato color string."""
     if value is None:
         return None
@@ -149,7 +153,7 @@ def _apply_alpha_to_color(color: str | None, alpha: float) -> str | None:
         return color
 
 
-def _normalize_linestyle(ls: LineStyleLike) -> str | None:
+def _normalize_linestyle(ls: object) -> str | None:
     """Normalize Matplotlib linestyle strings or dash tuples to Plotato specs."""
     if ls is None:
         return None
@@ -175,13 +179,17 @@ def _normalize_linestyle(ls: LineStyleLike) -> str | None:
         try:
             if float(dashes[0]) <= 1.5:
                 return ":"
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_patches_coerce._normalize_linestyle: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         return "--"
     return "-"
 
 
-def _normalize_marker(marker: MarkerLike) -> str | None:
+def _normalize_marker(marker: object) -> str | None:
     """Normalize Matplotlib marker specs to Plotato's supported marker set."""
     if marker is None:
         return None
@@ -194,7 +202,7 @@ def _normalize_marker(marker: MarkerLike) -> str | None:
     return mapped
 
 
-def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
+def _normalize_hatch(hatch: object) -> str | None:
     """Normalize Matplotlib hatch strings to Plotato's supported hatch patterns."""
     if hatch is None:
         return None
@@ -261,7 +269,7 @@ def _transform_points_with_state(
     transform: TransformLike,
     *,
     state: dict[str, Any] | None = None,
-    layout_doc: dict[str, Any] | None = None,
+    layout_doc: dict[str, object] | None = None,
 ) -> list[tuple[float, float]]:
     if not _needs_point_transform(ax, transform):
         return [(float(px), float(py)) for px, py in points]
@@ -405,7 +413,10 @@ def _axes_limits(ax: Axes | _AxesMixinHost, axis: str) -> tuple[float, float]:
     getter = getattr(ax, f"get_{axis}lim", None)
     if callable(getter):
         try:
-            lo, hi = getter()
+            raw_lim = getter()
+            if not (isinstance(raw_lim, (tuple, list)) and len(raw_lim) == 2):
+                return (0.0, 1.0)
+            lo, hi = raw_lim
             lo_f, hi_f = float(lo), float(hi)
             if math.isfinite(lo_f) and math.isfinite(hi_f) and abs(hi_f - lo_f) > 1e-12:
                 return (lo_f, hi_f)

@@ -123,8 +123,8 @@ class _AxesGeoBioWcsMixin(_MixinBase):
 
     def add_beam(
         self,
-        major: Any,
-        minor: Any,
+        major: object,
+        minor: object,
         pa: float = 0.0,
         corner: str = "bottom left",
         *,
@@ -194,7 +194,7 @@ class _AxesGeoBioWcsMixin(_MixinBase):
 
     def add_scalebar(
         self,
-        length: Any,
+        length: object,
         label: str | None = None,
         corner: str = "bottom right",
         *,
@@ -355,7 +355,9 @@ class _AxesGeoBioWcsMixin(_MixinBase):
             self = cast("Axes", self)
         return _stereonet.stereonet_grid(self, kind=kind, **kwargs)
 
-    def stereonet_planes(self, strikes: Any, dips: Any = None, **kwargs: Any) -> Any:
+    def stereonet_planes(
+        self, strikes: object, dips: object = None, **kwargs: Any
+    ) -> object:
         """Plot planar features as lower-hemisphere stereonet great-circle traces.
 
         Parameters
@@ -392,11 +394,11 @@ class _AxesGeoBioWcsMixin(_MixinBase):
 
     def stereonet_poles(
         self,
-        trends_or_strikes: Any,
-        plunges_or_dips: Any = None,
+        trends_or_strikes: object,
+        plunges_or_dips: object = None,
         from_planes: bool = False,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         """Plot lower-hemisphere lineations or plane normal poles on a stereonet.
 
         Parameters
@@ -445,7 +447,7 @@ class _AxesGeoBioWcsMixin(_MixinBase):
 
     def stereonet_small_circle(
         self, trend: float, plunge: float, half_angle: float, **kwargs: Any
-    ) -> Any:
+    ) -> object:
         """Plot a conical small circle around ``(trend, plunge)`` on a stereonet.
 
         Parameters
@@ -482,7 +484,7 @@ class _AxesGeoBioWcsMixin(_MixinBase):
             self, trend, plunge, half_angle, **kwargs
         )
 
-    def ipf_triangle(self, orientations: Any = None, **kwargs: Any) -> Any:
+    def ipf_triangle(self, orientations: object = None, **kwargs: Any) -> object:
         """Configure a cubic ``[001]-[101]-[111]`` inverse pole figure (IPF) triangle.
 
         Parameters

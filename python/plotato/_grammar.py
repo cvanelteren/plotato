@@ -10,7 +10,7 @@ Narwhals containers, xarray Datasets, and dicts of arrays with zero extra depend
 from __future__ import annotations
 
 import copy
-from typing import Any
+from typing import Any, cast
 from ._typing import ArrayLike, DataContainer
 
 from ._grammar_data import _build_axis_scale as _build_axis_scale
@@ -79,7 +79,7 @@ class Grammar(_GrammarGeomsMixin, _GrammarScalesMixin, _GrammarRenderMixin):
 
     def __init__(
         self,
-        data: ArrayLike | DataContainer,
+        data: ArrayLike | DataContainer | None,
         x: str | None = None,
         y: str | None = None,
         *,
@@ -143,7 +143,7 @@ class Grammar(_GrammarGeomsMixin, _GrammarScalesMixin, _GrammarRenderMixin):
     def __add__(self, other: Any) -> Grammar:
         """Return a new `Grammar` with an additive layer, facet, scale, label, or theme applied."""
         if hasattr(other, "_apply_to") and callable(other._apply_to):
-            return other._apply_to(self)
+            return cast("Grammar", other._apply_to(self))
         if isinstance(other, (list, tuple)) and all(
             hasattr(item, "_apply_to") and callable(item._apply_to) for item in other
         ):

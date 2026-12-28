@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -12,6 +14,8 @@ from ._typing import TransformLike
 import numpy as np
 
 from ._geo_io_crs import _format_crs_label, _is_geographic_crs, parse_builtin_crs
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _unsupported_crs_error(
@@ -131,7 +135,7 @@ def reproject_coords_to_wgs84(
 
 
 def reproject_geojson_to_wgs84(
-    fc: dict[str, Any], crs: TransformLike, *, context: str = "Vector source"
+    fc: dict[str, Any], crs: TransformLike | None, *, context: str = "Vector source"
 ) -> dict[str, Any]:
     """Batch-reproject all vertices of a GeoJSON FeatureCollection from ``crs`` to WGS84.
 
@@ -161,7 +165,7 @@ def reproject_geojson_to_wgs84(
     xs_list: list[float] = []
     ys_list: list[float] = []
 
-    def _collect_coords(obj: Any) -> None:
+    def _collect_coords(obj: object) -> None:
         if not isinstance(obj, (list, tuple)) or not obj:
             return
         if isinstance(obj[0], (int, float, np.number)):
@@ -172,7 +176,7 @@ def reproject_geojson_to_wgs84(
         for item in obj:
             _collect_coords(item)
 
-    def _collect_geom(geom: Any) -> None:
+    def _collect_geom(geom: object) -> None:
         if not isinstance(geom, Mapping):
             return
         if geom.get("type") == "GeometryCollection":
@@ -197,6 +201,7 @@ def reproject_geojson_to_wgs84(
         lons_arr = np.asarray(lons_arr, dtype=np.float64)
         lats_arr = np.asarray(lats_arr, dtype=np.float64)
     else:
+        assert transformer is not None
         if x_arr.size == 1:
             lon_s, lat_s = transformer.transform(float(x_arr[0]), float(y_arr[0]))
             lons_arr = np.array([float(lon_s)], dtype=np.float64)
@@ -208,7 +213,7 @@ def reproject_geojson_to_wgs84(
 
     cursor = [0]
 
-    def _replace_coords(obj: Any) -> Any:
+    def _replace_coords(obj: object) -> object:
         if not isinstance(obj, (list, tuple)) or not obj:
             return obj
         if isinstance(obj[0], (int, float, np.number)):
@@ -219,7 +224,7 @@ def reproject_geojson_to_wgs84(
             return list(obj)
         return [_replace_coords(item) for item in obj]
 
-    def _replace_geom(geom: Any) -> Any:
+    def _replace_geom(geom: object) -> object:
         if not isinstance(geom, Mapping):
             return geom
         out_g = dict(geom)
@@ -335,8 +340,12 @@ def warp_raster_to_wgs84_pyproj(
                         lat_max = 90.0
                     else:
                         lat_min = -90.0
-        except (ArithmeticError, RuntimeError, TypeError, ValueError):
-            pass
+        except (ArithmeticError, RuntimeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_geo_io_warp.warp_raster_to_wgs84_pyproj: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     if lon_max <= lon_min or lat_max <= lat_min:
         raise ValueError(
             f"{context} with CRS {_format_crs_label(crs)!r} collapsed to degenerate WGS84 bounds"

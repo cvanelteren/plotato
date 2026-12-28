@@ -353,7 +353,7 @@ class LogFormatter(SciFormatter):
         linthresh: float | None = None,
         precision: int = 1,
         tickrange: tuple[float, float] | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> None:
         super().__init__(precision=precision)
         b = float(base)

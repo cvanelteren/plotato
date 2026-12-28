@@ -44,7 +44,7 @@ else:
 class _Axes1DScalesMixin(_MixinBase):
     """Log-scale plot shortcuts and scatter argument/style helpers for Plotato Axes."""
 
-    def semilogx(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
+    def semilogx(self, *args: object, base: float = 10.0, **kwargs: object) -> Axes:
         r"""Plot 2D lines with a logarithmic x-axis scale.
 
         Calls :meth:`plot` with ``*args`` and ``**kwargs`` and switches the
@@ -79,7 +79,7 @@ class _Axes1DScalesMixin(_MixinBase):
         self.set_xscale("log", base=float(base))
         return cast("Axes", self)
 
-    def semilogy(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
+    def semilogy(self, *args: object, base: float = 10.0, **kwargs: object) -> Axes:
         r"""Plot 2D lines with a logarithmic y-axis scale.
 
         Calls :meth:`plot` with ``*args`` and ``**kwargs`` and switches the
@@ -116,11 +116,11 @@ class _Axes1DScalesMixin(_MixinBase):
 
     def loglog(
         self,
-        *args: Any,
+        *args: object,
         basex: float | None = None,
         basey: float | None = None,
         base: float = 10.0,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         r"""Plot 2D lines with logarithmic x- and y-axis scales.
 
@@ -164,7 +164,7 @@ class _Axes1DScalesMixin(_MixinBase):
 
     def _scatter_rasterize(
         self,
-        args: tuple[Any, ...],
+        args: tuple[object, ...],
         *,
         x: DataKeyOrArray,
         y: DataKeyOrArray,
@@ -182,10 +182,10 @@ class _Axes1DScalesMixin(_MixinBase):
         labels: bool | LabelLike,
         zorder: int | None,
         colorbar: GuidePlacement,
-        colorbar_kw: dict[str, Any] | None,
+        colorbar_kw: dict[str, object] | None,
         legend: GuidePlacement,
-        legend_kw: dict[str, Any] | None,
-        extra_kwargs: dict[str, Any],
+        legend_kw: dict[str, object] | None,
+        extra_kwargs: dict[str, object],
     ) -> Mappable:
         """Delegate ``scatter(..., rasterize=True)`` to ``datashade(kind='points')``."""
         rx, ry, rc_val = x, y, c
@@ -195,7 +195,7 @@ class _Axes1DScalesMixin(_MixinBase):
             ry = args[1]
         if len(args) >= 4 and rc_val is None:
             rc_val = args[3]
-        ds_values: Any = values
+        ds_values: object = values
         if data is not None:
             rx, ry = extract_xy(data=data, x=rx, y=ry)
             if isinstance(rc_val, str) and rc_val in data:
@@ -270,8 +270,8 @@ class _Axes1DScalesMixin(_MixinBase):
                     if cs_arr.dtype.kind in ("f", "i", "u") and not from_color_kw:
                         ds_values = cs_arr
                     else:
-                        uniq_order: list[Any] = []
-                        seen_map: dict[Any, int] = {}
+                        uniq_order: list[object] = []
+                        seen_map: dict[object, int] = {}
                         codes_arr = np.empty(n_pts, dtype=np.uint32)
                         for idx_c, item in enumerate(cs_arr.tolist()):
                             ci = seen_map.get(item)
@@ -331,14 +331,14 @@ class _Axes1DScalesMixin(_MixinBase):
 
     def _scatter_parse_positional_args(
         self,
-        args: tuple[Any, ...],
+        args: tuple[object, ...],
         *,
         data: DataContainer,
-        x: Any,
-        y: Any,
-        s: Any,
+        x: object,
+        y: object,
+        s: object,
         c: ColorLike | ColorSequence,
-    ) -> tuple[Any, Any, Any, Any, bool]:
+    ) -> tuple[object, object, object, object, bool]:
         """Unpack ternary or Cartesian positional scatter arguments and 1-arg ``scatter(y)``."""
         if args:
             if (
@@ -411,7 +411,7 @@ class _Axes1DScalesMixin(_MixinBase):
         absolute_size: bool | None,
         smin: float | None,
         smax: float | None,
-        sc_call_entries: list[dict[str, Any]] | None,
+        sc_call_entries: list[dict[str, object]] | None,
     ) -> Any:
         """Resolve scatter marker sizes with UltraPlot ``area_size``/``absolute_size`` scaling."""
         eff_s = s
@@ -470,12 +470,12 @@ class _Axes1DScalesMixin(_MixinBase):
         data: ArrayLike | DataContainer,
         c: ColorLike | ColorSequence,
         color: ColorLike | ColorSequence,
-        eff_fc: Any,
-    ) -> tuple[Any, Any, list[str] | None]:
+        eff_fc: object,
+    ) -> tuple[object, object, list[str] | None]:
         """Resolve scatter ``color``/``facecolor``/``c`` into scalar color, numeric ``c_values``, or string list."""
         c_values = None
         per_point_str_colors: list[str] | None = None
-        resolved_color: Any = _coerce_single_color(
+        resolved_color: object = _coerce_single_color(
             color if color is not None else eff_fc
         )
         if (

@@ -55,12 +55,12 @@ def area(
     negcolor: str | None = None,
     poscolor: str | None = None,
     cycle: CycleLike | None = None,
-    cycle_kw: Mapping[str, Any] | None = None,
+    cycle_kw: Mapping[str, object] | None = None,
     zorder: int | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
     colorbar: GuidePlacement | None = None,
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
 ) -> Any:
     r"""Fill vertical area between ``(x, y)`` and baseline ``(x, y2)`` with optional stacking or sign splitting.
 
@@ -174,7 +174,7 @@ def area(
     is_multi = _is_multi_area_data(y)
     _apply_area_df_ticks(ax, y, x_arr.size, horizontal=False)
 
-    created_handles: list[Any] = []
+    created_handles: list[object] = []
 
     def _draw_single_area(
         xa: np.ndarray,
@@ -382,13 +382,13 @@ def areax(
     negcolor: str | None = None,
     poscolor: str | None = None,
     cycle: CycleLike | None = None,
-    cycle_kw: Mapping[str, Any] | None = None,
+    cycle_kw: Mapping[str, object] | None = None,
     zorder: int | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
     colorbar: GuidePlacement | None = None,
-    colorbar_kw: Mapping[str, Any] | None = None,
-) -> Any:
+    colorbar_kw: Mapping[str, object] | None = None,
+) -> object:
     r"""Fill horizontal area between ``(x, y)`` and baseline ``(x2, y)`` along the y-axis.
 
     Horizontal counterpart to :func:`area`, filling between x-values and a
@@ -498,12 +498,12 @@ def areax(
     is_multi = _is_multi_area_data(x)
     _apply_area_df_ticks(ax, x, y_arr.size, horizontal=True)
 
-    created_handles: list[Any] = []
+    created_handles: list[object] = []
 
     def _draw_single_areax(
         ya: np.ndarray,
         xa: np.ndarray,
-        x2a: Any,
+        x2a: object,
         col: str | None,
         lbl: str | None,
     ) -> None:

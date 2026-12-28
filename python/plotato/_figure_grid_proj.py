@@ -37,7 +37,7 @@ _GEO_2_TO_1_PROJECTIONS = frozenset(
 )
 
 
-def _default_proj_aspect(proj_item: Any) -> float:
+def _default_proj_aspect(proj_item: object) -> float:
     """Return natural width/height aspect ratio for a reference subplot projection."""
     if proj_item is None:
         return 1.0
@@ -303,7 +303,7 @@ _WCS_PROJECTION_CODES = (
 )
 
 
-def _extract_sip_matrix(sip: Any, attr: str) -> list[list[float]] | None:
+def _extract_sip_matrix(sip: object, attr: str) -> list[list[float]] | None:
     mat = getattr(sip, attr, None)
     if mat is None:
         return None
@@ -313,7 +313,7 @@ def _extract_sip_matrix(sip: Any, attr: str) -> list[list[float]] | None:
     return arr.tolist()
 
 
-def _extract_astropy_wcs_params(obj: Any) -> dict[str, Any] | None:
+def _extract_astropy_wcs_params(obj: Any) -> dict[str, object] | None:
     """Detect an `astropy.wcs.WCS` (or duck-typed WCS) and extract native FITS WCS + SIP parameters."""
     wcs_inner = getattr(obj, "wcs", None)
     if wcs_inner is None or not hasattr(wcs_inner, "ctype"):
@@ -369,7 +369,7 @@ def _extract_astropy_wcs_params(obj: Any) -> dict[str, Any] | None:
     }
 
 
-def _extract_cartopy_crs_params(obj: Any) -> tuple[str, dict[str, Any]] | None:
+def _extract_cartopy_crs_params(obj: object) -> tuple[str, dict[str, object]] | None:
     """Detect a `cartopy.crs.Projection` / `CRS` instance and extract `(proj_name, proj_kw)`."""
     if obj is None or isinstance(obj, (str, Proj, dict)):
         return None
@@ -384,7 +384,7 @@ def _extract_cartopy_crs_params(obj: Any) -> tuple[str, dict[str, Any]] | None:
         proj_name = _GEO_PROJECTION_ALIASES.get(p4_proj)
     if proj_name is None:
         proj_name = "platecarree"
-    kw: dict[str, Any] = {}
+    kw: dict[str, object] = {}
     if isinstance(p4, dict):
         if p4.get("lon_0") is not None:
             kw["center_lon"] = float(p4["lon_0"])
@@ -424,7 +424,7 @@ def _parse_mosaic_array(
         raise ValueError("mosaic array must be a non-empty 2D integer grid")
 
     if np_arr.dtype.kind in ("U", "S", "O"):
-        label_to_id: dict[Any, int] = {}
+        label_to_id: dict[object, int] = {}
         next_id = 1
         int_grid = np.zeros(np_arr.shape, dtype=np.int64)
         for r in range(np_arr.shape[0]):
@@ -540,7 +540,7 @@ _POLAR_THETA0_ALIASES: dict[str, float] = {
 }
 
 
-def _parse_taylor_quadrant(val: Any) -> int:
+def _parse_taylor_quadrant(val: object) -> int:
     if isinstance(val, bool):
         raise TypeError("Taylor quadrant must be int (1..4) or str, not bool")
     if isinstance(val, (int, np.integer)):
@@ -575,7 +575,7 @@ def _parse_polar_thetadir(val: Any) -> float:
     return float(val)
 
 
-def _parse_polar_rscale(val: Any) -> bool:
+def _parse_polar_rscale(val: object) -> bool:
     if isinstance(val, str):
         key = val.strip().lower()
         if key == "log":
@@ -586,7 +586,7 @@ def _parse_polar_rscale(val: Any) -> bool:
     return bool(val)
 
 
-def _coerce_f64_pair(val: Any, name: str) -> tuple[float, float]:
+def _coerce_f64_pair(val: object, name: str) -> tuple[float, float]:
     if (
         isinstance(val, (Sequence, np.ndarray))
         and not isinstance(val, (str, bytes))

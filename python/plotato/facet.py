@@ -137,9 +137,9 @@ def facet(
     row: str | None = None,
     kind: str = "scatter",
     col_wrap: int | None = None,
-    row_order: Sequence[Any] | None = None,
-    col_order: Sequence[Any] | None = None,
-    hue_order: Sequence[Any] | None = None,
+    row_order: Sequence[object] | None = None,
+    col_order: Sequence[object] | None = None,
+    hue_order: Sequence[object] | None = None,
     palette: Any = None,
     share: bool | int | str | None = True,
     sharex: bool | int | str | None = None,
@@ -375,7 +375,7 @@ def facet(
 
     grid._update_legend_meta(canon_kind, plot_kwargs)
     has_hue = grid.hue_var is not None
-    hue_iter: Sequence[Any] = grid.hue_names if has_hue else [None]
+    hue_iter = grid.hue_names if has_hue else [None]
     default_color = _colors.get_colors(str(rc["cycle"]), 1)[0]
 
     # Dispatch plotting by canonical kind.

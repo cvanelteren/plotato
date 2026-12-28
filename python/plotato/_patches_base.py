@@ -90,7 +90,7 @@ class Patch:
         zorder: float | None = None,
         transform: TransformLike | None = None,
         visible: bool = True,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> None:
         if facecolor is None and fc is not None:
             facecolor = fc
@@ -106,18 +106,18 @@ class Patch:
         if linestyle is None and ls is not None:
             linestyle = ls
 
-        self._facecolor: Any = facecolor
-        self._edgecolor: Any = edgecolor
+        self._facecolor: object = facecolor
+        self._edgecolor: object = edgecolor
         self._linewidth: float | None = None if linewidth is None else float(linewidth)
-        self._linestyle: Any = linestyle
+        self._linestyle: object = linestyle
         self._alpha: float | None = None if alpha is None else float(alpha)
         self._hatch: str | None = hatch
         self._fill: bool = bool(fill)
         self._label: str = "" if label is None else str(label)
         self._zorder: float | None = 1.0 if zorder is None else float(zorder)
-        self._transform: Any = transform
+        self._transform: object = transform
         self._visible: bool = bool(visible)
-        self._extra_kwargs: dict[str, Any] = dict(extra_kwargs)
+        self._extra_kwargs: dict[str, object] = dict(extra_kwargs)
 
     # Getters / setters -----------------------------------------------------
 
@@ -143,7 +143,7 @@ class Patch:
 
     set_fc = set_facecolor
 
-    def get_edgecolor(self) -> Any:
+    def get_edgecolor(self) -> object:
         """Return the border stroke color specification.
 
         Returns
@@ -198,7 +198,7 @@ class Patch:
 
     set_lw = set_linewidth
 
-    def get_linestyle(self) -> Any:
+    def get_linestyle(self) -> object:
         """Return the border line dash style specification.
 
         Returns
@@ -322,7 +322,7 @@ class Patch:
         """
         self._zorder = None if zorder is None else float(zorder)
 
-    def get_transform(self) -> Any:
+    def get_transform(self) -> object:
         """Return the coordinate transform associated with this patch.
 
         Returns
@@ -363,7 +363,7 @@ class Patch:
         """
         self._visible = bool(visible)
 
-    def set(self, **kwargs: Any) -> None:
+    def set(self, **kwargs: object) -> None:
         """Apply multiple property setters via ``set_<key>(val)``.
 
         Parameters

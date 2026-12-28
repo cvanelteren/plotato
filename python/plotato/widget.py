@@ -59,18 +59,18 @@ class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
             facecolor=facecolor,
         )
         self.html: str = ""
-        self.selected_points: list[dict[str, Any]] = []
-        self.selection_event: dict[str, Any] = {}
-        self.last_patch: dict[str, Any] = {}
+        self.selected_points: list[dict[str, object]] = []
+        self.selection_event: dict[str, object] = {}
+        self.last_patch: dict[str, object] = {}
         self.patch_seq: int = 0
         self.xlim: dict[str, list[float]] = {}
         self.ylim: dict[str, list[float]] = {}
-        self.camera_3d: dict[str, dict[str, Any]] = {}
-        self.click_event: dict[str, Any] = {}
-        self.control_values: dict[str, Any] = _extract_initial_control_values(fig)
-        self.control_event: dict[str, Any] = {}
-        self._control_cmd: dict[str, Any] = {}
-        self._event: dict[str, Any] = {}
+        self.camera_3d: dict[str, dict[str, object]] = {}
+        self.click_event: dict[str, object] = {}
+        self.control_values: dict[str, object] = _extract_initial_control_values(fig)
+        self.control_event: dict[str, object] = {}
+        self._control_cmd: dict[str, object] = {}
+        self._event: dict[str, object] = {}
         if fig is not None:
             self.update(fig)
 
@@ -151,7 +151,7 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
             interactive: bool = True,
             linked_brush: bool = False,
             facecolor: str | None = None,
-            **kwargs: Any,
+            **kwargs: object,
         ) -> None:
             self._init_widget_state(
                 fig=fig,
@@ -235,7 +235,7 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
             if new_val:
                 self._fire_selection(new_val)
 
-        def _on_lim_change(self, _change: Any) -> None:
+        def _on_lim_change(self, _change: object) -> None:
             if self._resetting_state or self._in_sync_batch:
                 return
             self._fire_zoom(self.xlim, self.ylim)
@@ -266,11 +266,11 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
     return _LivePlotatoWidget
 
 
-if HAS_ANYWIDGET:  # pragma: no cover
-    PlotatoWidget: type = _build_anywidget_class(_anywidget, _traitlets)
+if HAS_ANYWIDGET and not TYPE_CHECKING:  # pragma: no cover
+    PlotatoWidget = _build_anywidget_class(_anywidget, _traitlets)
 else:
 
-    class PlotatoWidget(_PlotatoWidgetMixin):  # type: ignore[no-redef]
+    class PlotatoWidget(_PlotatoWidgetMixin):
         """Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).
 
         Parameters
@@ -328,7 +328,7 @@ else:
             interactive: bool = True,
             linked_brush: bool = False,
             facecolor: str | None = None,
-            **kwargs: Any,
+            **kwargs: object,
         ) -> None:
             raise ImportError(
                 "PlotatoWidget requires 'anywidget' and 'traitlets' (pip install anywidget)"

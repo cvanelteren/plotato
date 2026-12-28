@@ -50,7 +50,7 @@ class _Axes1DRefsMixin(_MixinBase):
         label: str | None = None,
         zorder: float | None = None,
         clip_on: bool | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         r"""Add a horizontal reference line across the axes at ``y``.
 
@@ -152,7 +152,7 @@ class _Axes1DRefsMixin(_MixinBase):
         label: str | None = None,
         zorder: float | None = None,
         clip_on: bool | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         r"""Add a vertical reference line across the axes at ``x``.
 
@@ -316,7 +316,8 @@ class _Axes1DRefsMixin(_MixinBase):
                 and all(isinstance(v, (int, float, np.number)) for v in color)
             ):
                 hx = rgba_to_hex(
-                    tuple(float(v) for v in color), include_alpha=(len(color) == 4)
+                    tuple(float(np.asarray(v, dtype=np.float64)) for v in color),
+                    include_alpha=(len(color) == 4),
                 )
                 kwargs.setdefault("cmap", Colormap([hx, hx]))
             elif isinstance(color, (list, tuple, np.ndarray)) and len(color) > 0:
@@ -351,7 +352,7 @@ class _Axes1DRefsMixin(_MixinBase):
         x: ArrayLike,
         y: ArrayLike | None = None,
         where: StepWhere = "pre",
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         r"""Plot a piecewise-constant vertical step curve.
 
@@ -397,7 +398,7 @@ class _Axes1DRefsMixin(_MixinBase):
         y: ArrayLike,
         x: ArrayLike | None = None,
         where: str = "pre",
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         r"""Plot an axis-swapped piecewise-constant step curve along ``y``.
 

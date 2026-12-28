@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, TYPE_CHECKING
 from ._typing import ColorLike, ColorSequence
 
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
 import numpy as np
 
 from .rc import rc
+
+_LOGGER = logging.getLogger("plotato")
 
 _VALID_KINDS = frozenset({"line", "marker", "patch", "scatter", "bar"})
 
@@ -70,7 +74,7 @@ _GEO_SHORTHANDS = frozenset(
 )
 
 
-def _resolve_country_geometry(code: str) -> Any:
+def _resolve_country_geometry(code: str) -> object:
     """Resolve an ISO country code (e.g. `'AU'`) via Cartopy's local Natural Earth cache."""
     norm_code = str(code).strip().upper()
     try:
@@ -100,7 +104,7 @@ def _resolve_country_geometry(code: str) -> Any:
     raise ValueError(f"Unknown country shorthand: {code!r}")
 
 
-def _active_country_resolver() -> Callable[[str], Any]:
+def _active_country_resolver() -> Callable[[str], object]:
     mp_mod = sys.modules.get("plotato")
     leg_obj = getattr(mp_mod, "legend", None) if mp_mod is not None else None
     custom_fn = (
@@ -113,7 +117,7 @@ def _active_country_resolver() -> Callable[[str], Any]:
     return _resolve_country_geometry
 
 
-def _is_geometry_spec(val: Any) -> bool:
+def _is_geometry_spec(val: object) -> bool:
     if isinstance(val, str):
         low = val.strip().lower()
         return low in _GEO_SHORTHANDS or low.startswith("country:")
@@ -136,16 +140,16 @@ class _LegendTextProxy:
         on_color_change: Callable[[str], None] | None = None,
     ) -> None:
         self._text = str(text)
-        self._color: Any = color
+        self._color: object = color
         self._on_color_change = on_color_change
 
     def get_text(self) -> str:
         return self._text
 
-    def set_text(self, s: Any) -> None:
+    def set_text(self, s: object) -> None:
         self._text = str(s)
 
-    def get_color(self) -> Any:
+    def get_color(self) -> object:
         return self._color
 
     def set_color(self, color: ColorLike | ColorSequence) -> None:
@@ -169,7 +173,7 @@ _LABELCOLOR_SWATCH_MODES: dict[str, str] = {
 }
 
 
-def _is_rgb_tuple(obj: Any) -> bool:
+def _is_rgb_tuple(obj: object) -> bool:
     return (
         isinstance(obj, (tuple, list, np.ndarray))
         and len(obj) in (3, 4)
@@ -209,7 +213,13 @@ def _parse_labelcolor(labelcolor: ColorLike) -> tuple[Any, ...] | None:
         return ("single", _normalize_color_string(tuple(labelcolor)))
     if isinstance(labelcolor, Iterable):
         cols = [
-            _normalize_color_string(tuple(c) if _is_rgb_tuple(c) else c)
+            _normalize_color_string(
+                tuple(c)
+                if isinstance(c, Sequence)
+                and not isinstance(c, str)
+                and _is_rgb_tuple(c)
+                else c
+            )
             for c in labelcolor
         ]
         if not cols:
@@ -280,7 +290,7 @@ def _empty_text_colors() -> dict[str, Any]:
     return {"label": None, "title": None, "spec": None, "items": {}}
 
 
-def _copy_text_colors(tc: Any) -> Any:
+def _copy_text_colors(tc: object) -> Any:
     """Detached copy of a queued legend slot's pending text-color state."""
     if not isinstance(tc, Mapping):
         return tc
@@ -371,8 +381,12 @@ def _next_legend_seq(fig: Figure | _FigureMixinHost) -> int:
     seq = int(getattr(fig, "_legend_seq", 0) or 0) + 1
     try:
         fig._legend_seq = seq
-    except (AttributeError, TypeError):
-        pass
+    except (AttributeError, TypeError) as _exc:
+        _LOGGER.debug(
+            "_legends_registry._next_legend_seq: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return seq
 
 
@@ -383,12 +397,16 @@ def _legend_seq_map(fig: Figure | _FigureMixinHost) -> dict[int, int]:
         m = {}
         try:
             fig._legend_seq_by_id = m
-        except (AttributeError, TypeError):
-            pass
+        except (AttributeError, TypeError) as _exc:
+            _LOGGER.debug(
+                "_legends_registry._legend_seq_map: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return m
 
 
-def _token_axes_id(token: Any) -> int | None:
+def _token_axes_id(token: object) -> int | None:
     if isinstance(token, str) and token[:2] in ("s:", "p:"):
         try:
             return int(token.split(":", 2)[1])
@@ -397,7 +415,7 @@ def _token_axes_id(token: Any) -> int | None:
     return None
 
 
-def _token_generation(fig: Figure | _FigureMixinHost, token: Any) -> int:
+def _token_generation(fig: Figure | _FigureMixinHost, token: object) -> int:
     """Clear generation of the axes a series / patch provenance token belongs to."""
     aid = _token_axes_id(token)
     if aid is None:
