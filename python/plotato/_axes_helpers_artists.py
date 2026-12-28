@@ -156,8 +156,12 @@ class _ArtistHandle(_ArtistBase):
             arr = np.asarray(c, dtype=np.float64)
             if arr.ndim == 2 and arr.shape[1] in (3, 4):
                 return arr
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_axes_helpers_artists.get_facecolors: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         return np.empty((0, 4), dtype=np.float64)
 
     def get_datalim(self, transData: Any = None) -> _Bbox:

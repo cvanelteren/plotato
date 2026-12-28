@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 import math
 from collections.abc import Callable, Sequence
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesGuidesSecondaryMixin(_MixinBase):
@@ -76,7 +80,12 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
                         v = float(fwd(float(s)))
                         if math.isfinite(v):
                             sec_vals.append(v)
-                    except (ArithmeticError, TypeError, ValueError):
+                    except (ArithmeticError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_axes_guides_secondary._secondary_axis_impl: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                         continue
                 if not sec_vals:
                     raise ValueError(
@@ -97,7 +106,12 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
             for idx, s_val in enumerate(sec_ticks):
                 try:
                     h_val = float(inv(float(s_val)))
-                except (ArithmeticError, TypeError, ValueError):
+                except (ArithmeticError, TypeError, ValueError) as _exc:
+                    _LOGGER.debug(
+                        "_axes_guides_secondary._secondary_axis_impl: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
                     continue
                 if not math.isfinite(h_val):
                     continue

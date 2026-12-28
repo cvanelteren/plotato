@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -12,6 +14,8 @@ from ._typing import TransformLike
 import numpy as np
 
 from ._geo_io_crs import _format_crs_label, _is_geographic_crs, parse_builtin_crs
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _unsupported_crs_error(
@@ -335,8 +339,12 @@ def warp_raster_to_wgs84_pyproj(
                         lat_max = 90.0
                     else:
                         lat_min = -90.0
-        except (ArithmeticError, RuntimeError, TypeError, ValueError):
-            pass
+        except (ArithmeticError, RuntimeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_geo_io_warp.warp_raster_to_wgs84_pyproj: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     if lon_max <= lon_min or lat_max <= lat_min:
         raise ValueError(
             f"{context} with CRS {_format_crs_label(crs)!r} collapsed to degenerate WGS84 bounds"

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from typing import TYPE_CHECKING, Any
 from ._typing import FormatterLike, LocatorLike
@@ -12,6 +14,8 @@ if TYPE_CHECKING:
     from .axes import Axes
 from ._axes_helpers_bbox import _Bbox
 from ._axes_helpers_proxies import _AxisLabelProxy, _TickLabelProxy
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _GeoFormatterProxy:
@@ -247,8 +251,12 @@ class _AxisProxy:
                                 added = True
             if added:
                 self._sync_cat_ticks()
-        except (AttributeError, TypeError, ValueError):
-            pass
+        except (AttributeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_axes_helpers_axis_proxy.update_units: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         return True
 
     def convert_units(self, x: Any) -> Any:
@@ -271,8 +279,12 @@ class _AxisProxy:
                                 self._cat_map[s] = len(self._cat_map)
                             out.append(float(self._cat_map[s]))
                     return np.asarray(out, dtype=np.float64).reshape(arr.shape)
-        except (AttributeError, TypeError, ValueError):
-            pass
+        except (AttributeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_axes_helpers_axis_proxy.convert_units: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         return x
 
     def have_units(self) -> bool:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import os
 from pathlib import Path
 from typing import Any
@@ -25,6 +27,8 @@ from ._rc_defaults_mpl import _DEFAULT_RC as _DEFAULT_RC
 from ._rc_defaults_mpl import _DEFAULT_RC_MPL as _DEFAULT_RC_MPL
 from ._rc_keys import _ULTRAPLOT_RC_KEYS as _ULTRAPLOT_RC_KEYS
 from ._rc_theme import _RcConfiguratorThemeMixin as _RcConfiguratorThemeMixin
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class RcConfigurator(
@@ -162,7 +166,10 @@ def load_user_rc(
         try:
             target_rc.load(candidate)
             loaded.append(candidate)
-        except (OSError, KeyError, TypeError, ValueError):
+        except (OSError, KeyError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "rc.load_user_rc: suppressed %s: %s", type(_exc).__name__, _exc
+            )
             continue
 
     # Sync configured backend on global rc if explicitly set in any loaded rcfile
@@ -173,8 +180,10 @@ def load_user_rc(
                 from . import backends as _backends_mod
 
                 _backends_mod.set_backend(backend_val.strip())
-            except (ImportError, KeyError, RuntimeError, TypeError, ValueError):
-                pass
+            except (ImportError, KeyError, RuntimeError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "rc.load_user_rc: suppressed %s: %s", type(_exc).__name__, _exc
+                )
     return loaded
 
 

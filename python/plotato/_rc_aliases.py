@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+
 import ast
 from typing import Any
+
+_LOGGER = logging.getLogger("plotato")
 
 _MATPLOTLIB_RC_KEYS: tuple[str, ...] = (
     "agg.path.chunksize",
@@ -510,8 +514,10 @@ def _parse_rc_scalar(raw: str) -> Any:
         return False
     try:
         return ast.literal_eval(text)
-    except (SyntaxError, TypeError, ValueError):
-        pass
+    except (SyntaxError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_rc_aliases._parse_rc_scalar: suppressed %s: %s", type(_exc).__name__, _exc
+        )
     if text.startswith("[") and text.endswith("]"):
         inner = text[1:-1].strip()
         if not inner:

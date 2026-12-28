@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Sequence
 from typing import Any
@@ -19,6 +21,8 @@ from .norms import (
     SymLogNorm,
     TwoSlopeNorm,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class LinearNorm:
@@ -158,13 +162,21 @@ class DiscreteNorm:
             try:
                 if getattr(self.norm, "vmin", None) is None:
                     self.norm.vmin = self.levels[0]
-            except AttributeError:
-                pass
+            except AttributeError as _exc:
+                _LOGGER.debug(
+                    "_scales_norms.__init__: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
             try:
                 if getattr(self.norm, "vmax", None) is None:
                     self.norm.vmax = self.levels[-1]
-            except AttributeError:
-                pass
+            except AttributeError as _exc:
+                _LOGGER.debug(
+                    "_scales_norms.__init__: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
             levels_arr = np.asarray(self.levels, dtype=np.float64)
             binned_levels = np.asarray(
                 np.ma.filled(self.norm(levels_arr), np.nan), dtype=np.float64

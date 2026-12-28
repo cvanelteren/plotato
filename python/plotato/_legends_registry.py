@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, TYPE_CHECKING
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
 import numpy as np
 
 from .rc import rc
+
+_LOGGER = logging.getLogger("plotato")
 
 _VALID_KINDS = frozenset({"line", "marker", "patch", "scatter", "bar"})
 
@@ -371,8 +375,12 @@ def _next_legend_seq(fig: Figure | _FigureMixinHost) -> int:
     seq = int(getattr(fig, "_legend_seq", 0) or 0) + 1
     try:
         fig._legend_seq = seq
-    except (AttributeError, TypeError):
-        pass
+    except (AttributeError, TypeError) as _exc:
+        _LOGGER.debug(
+            "_legends_registry._next_legend_seq: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return seq
 
 
@@ -383,8 +391,12 @@ def _legend_seq_map(fig: Figure | _FigureMixinHost) -> dict[int, int]:
         m = {}
         try:
             fig._legend_seq_by_id = m
-        except (AttributeError, TypeError):
-            pass
+        except (AttributeError, TypeError) as _exc:
+            _LOGGER.debug(
+                "_legends_registry._legend_seq_map: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return m
 
 

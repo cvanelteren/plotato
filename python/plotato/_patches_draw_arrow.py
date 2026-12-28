@@ -69,8 +69,12 @@ def _fallback_cartesian_state(
             if math.isfinite(fw) and math.isfinite(fh) and fw > 0.0 and fh > 0.0:
                 w_pt = max(36.0, float(fw) * 72.0 * 0.78)
                 h_pt = max(36.0, float(fh) * 72.0 * 0.78)
-        except (AttributeError, TypeError, ValueError):
-            pass
+        except (AttributeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_patches_draw_arrow._fallback_cartesian_state: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     lo_x, hi_x = min(x0, x1), max(x0, x1)
     lo_y, hi_y = min(y0, y1), max(y0, y1)
     return {

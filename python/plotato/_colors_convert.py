@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import colorsys
 import math
 from collections.abc import Sequence
@@ -15,6 +17,8 @@ from ._colors_data import (
     _NAMED_COLORS,
     _rust_named_color_rgba8,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 _D65_REF_U = 0.19783000664283681
 _D65_REF_V = 0.468319994938791
@@ -238,8 +242,12 @@ def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, f
 
     try:
         return Colormap(raw).sample_rgba(pos)
-    except (KeyError, TypeError, ValueError):
-        pass
+    except (KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_colors_convert._resolve_color_pair: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
 
     try:
         r, g, b, _ = parse_color_rgba(raw)
@@ -312,8 +320,12 @@ def parse_color_rgba(color: Any) -> tuple[float, float, float, float]:
         gval = float(s)
         if 0.0 <= gval <= 1.0:
             return (gval, gval, gval, 1.0)
-    except ValueError:
-        pass
+    except ValueError as _exc:
+        _LOGGER.debug(
+            "_colors_convert.parse_color_rgba: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     rust_rgba = _lookup_rust_named_color(s)
     if rust_rgba is not None:
         return rust_rgba

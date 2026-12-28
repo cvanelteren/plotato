@@ -333,8 +333,12 @@ def _resolve_colors_for_count(
             try:
                 cyc = Cycle(s)
                 return [cyc.color_at(i) for i in range(count)]
-            except (KeyError, TypeError, ValueError):
-                pass
+            except (KeyError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_legends_entries._resolve_colors_for_count: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         # Validate single color (including matplotlib named colors)
         parse_color_rgba(s)
         return [s] * count

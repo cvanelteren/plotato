@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import collections
 import inspect
 import json
@@ -12,6 +14,8 @@ from plotato.axes import Axes
 from plotato.figure import Figure
 
 from ._codemode_catalog import _BARE_TOP_LEVEL_PRIORITY, _SPECIAL_TOPICS, _TOPIC_SPECS
+
+_LOGGER = logging.getLogger("plotato")
 
 # ---------------------------------------------------------------------------
 # Strict argument validation helpers
@@ -82,8 +86,12 @@ def _compact_signature(obj: Any, *, drop_self: bool = False, max_len: int = 180)
                 ret = inspect.signature(obj.fget).return_annotation
                 if ret is not inspect.Signature.empty:
                     return f"property -> {ret}"
-            except (TypeError, ValueError):
-                pass
+            except (TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_codemode_schema._compact_signature: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         return "property"
     try:
         sig = inspect.signature(obj)
@@ -139,8 +147,12 @@ def _describe_symbol(
                     p_info["default"] = repr(p.default)[:120]
                 params_out.append(p_info)
             entry["parameters"] = params_out
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_codemode_schema._describe_symbol: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return entry
 
 

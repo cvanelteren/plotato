@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import base64
 import io
 import os
@@ -21,6 +23,8 @@ from PIL import Image
 from ._animation_runtime import _YUV420P_CODECS
 from ._bridge import figure_bridge, has_figure_handle
 from ._plotato import encode_rgba_gif as _rust_encode_rgba_gif
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _is_native_figure(obj: Any) -> bool:
@@ -231,16 +235,24 @@ def _stream_rgba_to_ffmpeg(
         except BaseException:
             try:
                 proc.stdin.close()
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "_animation_encode._stream_rgba_to_ffmpeg: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
             proc.kill()
             proc.wait()
             raise
         finally:
             try:
                 proc.stdin.close()
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "_animation_encode._stream_rgba_to_ffmpeg: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
 
         rc = proc.wait()
         if pipe_error is not None or rc != 0:

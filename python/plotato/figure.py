@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 import sys
 import weakref
@@ -160,6 +162,8 @@ from ._figure_core_lifecycle import _FigureCoreLifecycleMixin
 from ._figure_core_show import _FigureCoreShowMixin
 from ._figure_core_format import _FigureCoreFormatMixin
 from ._figure_core_axes import _FigureCoreAxesMixin
+
+_LOGGER = logging.getLogger("plotato")
 
 Proj.__module__ = __name__
 
@@ -380,8 +384,10 @@ def set_backend(name: BackendName | str) -> str:
         if mapped in _backends_mod._REGISTRY:
             _backends_mod._ACTIVE_BACKEND = mapped
             rc["backend"] = mapped
-    except (ImportError, AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (ImportError, AttributeError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "figure.set_backend: suppressed %s: %s", type(_exc).__name__, _exc
+        )
     return _CURRENT_BACKEND
 
 

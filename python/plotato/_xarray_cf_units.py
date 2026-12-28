@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -11,6 +13,8 @@ from ._typing import ArrayLike, DataContainer, TransformLike
 import numpy as np
 
 from . import geo_io as _geo_io
+
+_LOGGER = logging.getLogger("plotato")
 
 _LON_NAMES = frozenset({"lon", "longitude", "lons", "nav_lon", "xlon", "rlon", "long"})
 
@@ -313,8 +317,12 @@ def _extract_epsg_from_crs(
             if crs.get(k) is not None:
                 try:
                     return int(str(crs[k]).replace("EPSG:", "").replace("epsg:", ""))
-                except (TypeError, ValueError):
-                    pass
+                except (TypeError, ValueError) as _exc:
+                    _LOGGER.debug(
+                        "_xarray_cf_units._extract_epsg_from_crs: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
     if gm_attrs:
         for k in ("epsg", "epsg_code"):
             if gm_attrs.get(k) is not None:
@@ -322,8 +330,12 @@ def _extract_epsg_from_crs(
                     return int(
                         str(gm_attrs[k]).replace("EPSG:", "").replace("epsg:", "")
                     )
-                except (TypeError, ValueError):
-                    pass
+                except (TypeError, ValueError) as _exc:
+                    _LOGGER.debug(
+                        "_xarray_cf_units._extract_epsg_from_crs: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
         gm_name = str(gm_attrs.get("grid_mapping_name", "")).strip().lower()
         if gm_name == "polar_stereographic":
             lat0 = _geo_io._finite_float_attr(gm_attrs, "latitude_of_projection_origin")
@@ -455,8 +467,12 @@ def _extract_grid_mapping(
                         sp_f = float(sp)
                         if math.isfinite(sp_f):
                             proj_kw["std_parallel"] = sp_f
-                    except (TypeError, ValueError):
-                        pass
+                    except (TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_xarray_cf_units._extract_grid_mapping: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
             if gm_name == "rotated_latitude_longitude":
                 plon = _geo_io._finite_float_attr(gm_attrs, "grid_north_pole_longitude")
                 plat = _geo_io._finite_float_attr(gm_attrs, "grid_north_pole_latitude")

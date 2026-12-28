@@ -70,8 +70,12 @@ class _LegendRef:
                 reg.append(self)
                 try:
                     figure._queued_legend_refs = reg
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as _exc:
+                    _LOGGER.debug(
+                        "_legends_proxies.__init__: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             ref = self
 
             def _on_flush(emitted_idx: int, _slot: dict[str, Any] = slot) -> None:

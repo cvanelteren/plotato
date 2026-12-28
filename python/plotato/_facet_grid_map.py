@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Callable, Sequence
 from typing import Any, TYPE_CHECKING, cast
 
@@ -30,6 +32,8 @@ if TYPE_CHECKING:
     from ._typing_hosts import _FacetGridMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FacetGridMapMixin(_MixinBase):
@@ -257,16 +261,24 @@ class _FacetGridMapMixin(_MixinBase):
                     try:
                         if a in ds.data_vars or a in ds.coords:
                             xr_candidates.append(a)
-                    except TypeError:
-                        pass
+                    except TypeError as _exc:
+                        _LOGGER.debug(
+                            "_facet_grid_map.map_dataframe: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                 for k, v in kwargs.items():
                     if k not in _DATA_BEARING_KWARGS:
                         continue
                     try:
                         if v in ds.data_vars or v in ds.coords:
                             xr_candidates.append(v)
-                    except TypeError:
-                        pass
+                    except TypeError as _exc:
+                        _LOGGER.debug(
+                            "_facet_grid_map.map_dataframe: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
 
                 if xr_candidates:
                     self._rebind_xarray_columns(xr_candidates, include_same_dims=True)

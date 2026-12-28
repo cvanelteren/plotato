@@ -39,8 +39,10 @@ def _coerce_zorder(raw_z: Any) -> int | None:
         z = float(raw_z)
         if math.isfinite(z):
             return round(z)
-    except (TypeError, ValueError):
-        pass
+    except (TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_patches_emit._coerce_zorder: suppressed %s: %s", type(_exc).__name__, _exc
+        )
     return None
 
 

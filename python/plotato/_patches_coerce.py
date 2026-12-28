@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING
@@ -12,6 +14,8 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 import numpy as np
+
+_LOGGER = logging.getLogger("plotato")
 
 _TRANSPARENT_NAMES = frozenset({"none", "transparent"})
 
@@ -175,8 +179,12 @@ def _normalize_linestyle(ls: LineStyleLike) -> str | None:
         try:
             if float(dashes[0]) <= 1.5:
                 return ":"
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_patches_coerce._normalize_linestyle: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         return "--"
     return "-"
 

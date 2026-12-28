@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import inspect
 import math
 from collections.abc import Mapping, Sequence
@@ -10,6 +12,8 @@ from typing import Any
 import numpy as np
 
 from ._extra_helpers import _normalize_positions
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _parse_graph_input(
@@ -256,8 +260,12 @@ def _compute_graph_layout(
                     RuntimeError,
                     TypeError,
                     ValueError,
-                ):
-                    pass
+                ) as _exc:
+                    _LOGGER.debug(
+                        "_extra_network_layout._compute_graph_layout: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
 
     eff_seed = int(lkw.get("seed", seed))
 

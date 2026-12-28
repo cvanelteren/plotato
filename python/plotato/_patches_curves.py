@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from typing import Any
+
+_LOGGER = logging.getLogger("plotato")
 
 # ---------------------------------------------------------------------------
 # Geometry helpers
@@ -234,8 +238,12 @@ def _parse_style_spec(spec: str) -> tuple[str, dict[str, float]]:
             k, v = token.split("=", 1)
             try:
                 params[k.strip().lower()] = float(v.strip())
-            except ValueError:
-                pass
+            except ValueError as _exc:
+                _LOGGER.debug(
+                    "_patches_curves._parse_style_spec: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
     return (name, params)
 
 

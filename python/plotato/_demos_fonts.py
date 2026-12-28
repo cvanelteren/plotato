@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import os
 import shutil
 import subprocess
@@ -14,6 +16,8 @@ from ._demos_catalog import _FALLBACK_FONTS
 from ._demos_swatches import _ensure_grid
 from .axes import Axes
 from .figure import AxesGrid, Figure, subplots
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _discover_system_fonts() -> list[str]:
@@ -39,8 +43,12 @@ def _discover_system_fonts() -> list[str]:
                             families.append(name)
                 if families:
                     return sorted(families, key=str.lower)
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pass
+        except (OSError, subprocess.SubprocessError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_demos_fonts._discover_system_fonts: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return list(_FALLBACK_FONTS)
 
 

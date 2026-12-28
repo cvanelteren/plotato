@@ -374,8 +374,12 @@ def load_geotiff(
                         "is_geographic": is_geo,
                     },
                 )
-        except ImportError:
-            pass
+        except ImportError as _exc:
+            _LOGGER.debug(
+                "_geo_io_geotiff.load_geotiff: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     return _load_geotiff_pure_python(p, band=band, allow_projected=allow_projected)
 

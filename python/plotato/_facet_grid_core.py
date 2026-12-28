@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -40,6 +42,8 @@ if TYPE_CHECKING:
     from ._typing_hosts import _FacetGridMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FacetGridCoreMixin(_MixinBase):
@@ -482,8 +486,12 @@ class _FacetGridCoreMixin(_MixinBase):
         if "alpha" in kwargs and kwargs["alpha"] is not None:
             try:
                 self._legend_alpha = float(kwargs["alpha"])
-            except (TypeError, ValueError):
-                pass
+            except (TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_facet_grid_core._update_legend_meta: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         explicit_c = kwargs.get("color", kwargs.get("c"))
         if isinstance(explicit_c, str):
             try:

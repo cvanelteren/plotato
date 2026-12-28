@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import hashlib
 import html as _html
 import json
@@ -38,6 +40,8 @@ from ._sphinx_ext_options import (
     parse_formats,
     resolve_script_path,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _sanitize_css_dimension(value: str | None) -> str | None:
@@ -511,8 +515,12 @@ def render_plotato_block(
                             runtime_emitted=emitted_now,
                             script_path=resolved_script,
                         )
-            except (OSError, ValueError, KeyError, TypeError):
-                pass  # Corrupt cache entry -> regenerate cleanly
+            except (OSError, ValueError, KeyError, TypeError) as _exc:
+                _LOGGER.debug(
+                    "_sphinx_ext_render.render_plotato_block: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )  # Corrupt cache entry -> regenerate cleanly
 
         _sphinx_mod = sys.modules.get("plotato.sphinx_ext")
         _exec_snippet = getattr(

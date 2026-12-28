@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -24,6 +26,8 @@ from .rc import rc
 
 if TYPE_CHECKING:
     from .facet import FacetGrid
+
+_LOGGER = logging.getLogger("plotato")
 
 # ── Declarative kind dispatch helpers ───────────────────────────────────────
 
@@ -248,8 +252,12 @@ def _plot_categorical_dist(
             uniq_vals = _ordered_unique_levels(raw_cat, dropna=grid.dropna)
             try:
                 uniq_vals = sorted(uniq_vals)
-            except TypeError:
-                pass
+            except TypeError as _exc:
+                _LOGGER.debug(
+                    "_facet_subsets._plot_categorical_dist: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
             cat_list = [_category_key(v) for v in uniq_vals]
     else:
         # 1D distribution (`y` only -> vertical, `x` only -> horizontal).

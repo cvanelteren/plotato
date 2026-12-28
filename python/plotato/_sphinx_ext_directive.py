@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import os
 from collections.abc import Sequence
 from pathlib import Path
@@ -24,6 +26,8 @@ from ._sphinx_ext_options import (
     nodes,
 )
 from ._sphinx_ext_render import render_plotato_block
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _sphinx_image_uri(artifact: PlotatoFigureArtifact, srcdir: Path) -> str:
@@ -307,8 +311,12 @@ def _write_runtime_js_asset(app: Any) -> Path | None:
         try:
             if dest.read_text(encoding="utf-8") == js_text:
                 return dest
-        except OSError:
-            pass
+        except OSError as _exc:
+            _LOGGER.debug(
+                "_sphinx_ext_directive._write_runtime_js_asset: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     dest.write_text(js_text, encoding="utf-8")
     return dest
 

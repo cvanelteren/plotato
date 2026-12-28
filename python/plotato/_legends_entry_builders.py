@@ -197,8 +197,12 @@ def entrylegend(
             ref.apply_labelcolor(lc_spec)
         try:
             target._last_legend_ref = ref
-        except (AttributeError, TypeError):
-            pass
+        except (AttributeError, TypeError) as _exc:
+            _LOGGER.debug(
+                "_legends_entry_builders.entrylegend: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return _LegendProxy(target, entry_list, ref=ref, title=title)
 
 

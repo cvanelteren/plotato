@@ -7,6 +7,8 @@ via :meth:`~plotato._plotato.FigureHandle.compose_tree` and
 
 from __future__ import annotations
 
+import logging
+
 import copy
 import math
 from collections.abc import Sequence
@@ -25,6 +27,8 @@ from .patches import (
     _register_fancy_arrow_record,
     _register_transformed_patch_record,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 __all__ = ["ComposeGroup", "Spacer", "compose", "spacer"]
 
@@ -319,8 +323,12 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
                 try:
                     a._last_legend_entries = ents
                     a._last_legend_ref = ref
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as _exc:
+                    _LOGGER.debug(
+                        "compose._prepare_leaf: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             fig.stale = orig_stale
             for a, recs in orig_fancy:
                 a._fancy_arrows = recs

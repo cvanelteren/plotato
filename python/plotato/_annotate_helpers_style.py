@@ -72,7 +72,12 @@ def _parse_style_spec(spec: Any, default_name: str) -> tuple[str, dict[str, floa
         k_norm = k.strip().lower()
         try:
             params[k_norm] = float(v.strip())
-        except ValueError:
+        except ValueError as _exc:
+            _LOGGER.debug(
+                "_annotate_helpers_style._parse_style_spec: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
             continue
     return name, params
 

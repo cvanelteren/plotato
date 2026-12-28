@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 import numpy as np
@@ -25,6 +27,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesBarsCoreMixin(_MixinBase):
@@ -193,8 +197,12 @@ class _AxesBarsCoreMixin(_MixinBase):
                     else:
                         pos_arg = None
                     data = None
-                except (AttributeError, KeyError, TypeError, ValueError):
-                    pass
+                except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+                    _LOGGER.debug(
+                        "_axes_bars_core._bar_impl: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
         if autoformat and auto_val_label:
             if horizontal:
                 self._apply_autoformat_labels(auto_val_label, None)
@@ -213,8 +221,12 @@ class _AxesBarsCoreMixin(_MixinBase):
                 idx_vals = list(val_arg.index)
                 if idx_vals and any(isinstance(v, str) for v in idx_vals):
                     df_index_cats = [str(v) for v in idx_vals]
-            except (AttributeError, TypeError, ValueError):
-                pass
+            except (AttributeError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_axes_bars_core._bar_impl: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
 
         # Coerce 3/4-tuple RGBA single color cleanly (e.g. from Seaborn histplot)
         if (

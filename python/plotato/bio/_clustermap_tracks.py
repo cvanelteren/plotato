@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
 
@@ -21,6 +23,8 @@ from ._common import (
     is_pandas_series,
     unwrap_container,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _render_color_tracks(
@@ -169,8 +173,12 @@ def _align_pandas_by_index(
             return obj
         if set(index_keys).issubset(set(obj_index)):
             return obj.reindex(index_keys)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_clustermap_tracks._align_pandas_by_index: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return obj
 
 
@@ -377,8 +385,12 @@ def _normalize_signed_zero_text(txt: str) -> str:
         try:
             if float(core) == 0.0:
                 return txt.replace(s[0], "", 1)
-        except ValueError:
-            pass
+        except ValueError as _exc:
+            _LOGGER.debug(
+                "_clustermap_tracks._normalize_signed_zero_text: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return txt
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import sys
 import math
 from collections.abc import Sequence
@@ -18,6 +20,8 @@ from ._axes_helpers import (
 
 if TYPE_CHECKING:
     pass
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _coerce_single_color(val: Any) -> str | None:
@@ -176,8 +180,12 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_xt = [_mp_data.coerce_coord_scalar(v) for v in eff_xticks]
                 eff_xticks = coerced_xt
                 self._format_meta["xticks"] = coerced_xt
-            except (OverflowError, TypeError, ValueError):
-                pass
+            except (OverflowError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         if eff_yticks is not None and not isinstance(
             eff_yticks, (int, float, np.number)
         ):
@@ -185,8 +193,12 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_yt = [_mp_data.coerce_coord_scalar(v) for v in eff_yticks]
                 eff_yticks = coerced_yt
                 self._format_meta["yticks"] = coerced_yt
-            except (OverflowError, TypeError, ValueError):
-                pass
+            except (OverflowError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         if eff_xticklabels is not None:
             self._format_meta["xticklabels"] = list(eff_xticklabels)
         if eff_yticklabels is not None:

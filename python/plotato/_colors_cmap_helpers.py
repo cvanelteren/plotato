@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
@@ -21,6 +23,8 @@ from ._colors_data import (
 if TYPE_CHECKING:
     from ._colors_cmap import Colormap
     from ._colors_cycle import Cycle
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _interpolate_stops(
@@ -126,8 +130,12 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
                 stops, raw_base, reverse=rev, is_builtin=False
             )
             return out_mpl.shifted(180.0) if shifted else out_mpl
-        except (ImportError, KeyError, TypeError, ValueError):
-            pass
+        except (ImportError, KeyError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_colors_cmap_helpers._lookup_custom_cmap: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         if raw_base.strip().lower() not in ("none", "transparent"):
             try:
                 mono = PerceptualColormap.from_color(
@@ -135,8 +143,12 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
                 )
                 out_mono = mono.reversed() if rev else mono
                 return out_mono.shifted(180.0) if shifted else out_mono
-            except (ValueError, TypeError):
-                pass
+            except (ValueError, TypeError) as _exc:
+                _LOGGER.debug(
+                    "_colors_cmap_helpers._lookup_custom_cmap: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
     return None
 
 

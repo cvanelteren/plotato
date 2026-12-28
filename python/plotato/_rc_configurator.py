@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import os
 import sys
 from collections.abc import Mapping
@@ -26,6 +28,8 @@ if TYPE_CHECKING:
     from ._typing_hosts import _RcConfiguratorMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _RcConfiguratorMappingMixin(_MixinBase):
@@ -440,7 +444,12 @@ class _RcConfiguratorMappingMixin(_MixinBase):
                 continue
             try:
                 self[key] = _parse_rc_scalar(v_part)
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_rc_configurator.load: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
                 continue
         return cast("RcConfigurator", self)
 

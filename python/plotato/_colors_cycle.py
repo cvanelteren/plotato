@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
@@ -24,6 +26,8 @@ from ._colors_convert import (
     rgba_to_hex,
     to_hex,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 _CYCLE_PROP_ALIASES: dict[str, str] = {
     "c": "color",
@@ -256,8 +260,12 @@ class Cycle:
                             for pk, pv in bk.items():
                                 if pk != "color" and isinstance(pv, Sequence):
                                     merged_props.setdefault(pk, []).extend(list(pv))
-                    except (AttributeError, KeyError, TypeError, ValueError):
-                        pass
+                    except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_colors_cycle.__init__: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                 elif isinstance(item, Colormap):
                     cm = Colormap(
                         item,
@@ -549,8 +557,12 @@ def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
             raw_cols = bk.get("color") or bk.get("c")
             if raw_cols is not None:
                 return [to_hex(c) for c in raw_cols]
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_colors_cycle._extract_cycler_colors: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     try:
         cols: list[str] = []
         for entry in cycle:
@@ -560,8 +572,12 @@ def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
                     cols.append(to_hex(c))
         if cols:
             return cols
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_colors_cycle._extract_cycler_colors: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return None
 
 

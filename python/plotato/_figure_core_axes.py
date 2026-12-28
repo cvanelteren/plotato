@@ -360,8 +360,12 @@ class _FigureCoreAxesMixin(_MixinBase):
                     ax.format(
                         lonlim=(extent[0], extent[1]), latlim=(extent[2], extent[3])
                     )
-            except (AttributeError, IndexError, TypeError, ValueError):
-                pass
+            except (AttributeError, IndexError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_figure_core_axes.add_subplot: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         if kwargs:
             ax.format(**kwargs)
         if (

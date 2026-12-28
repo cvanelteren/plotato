@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -19,6 +21,8 @@ from ._common import (
     FigureResultMixin,
     unwrap_container,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 # Okabe-Ito extended with Tableau muted accents for categorical annotation tracks.
 _DEFAULT_CATEGORY_PALETTE: tuple[str, ...] = (
@@ -157,8 +161,12 @@ def _is_polars_numeric_dtype(dtype: Any) -> bool:
     if callable(is_num):
         try:
             return bool(is_num())
-        except (AttributeError, TypeError, ValueError):
-            pass
+        except (AttributeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_clustermap_data._is_polars_numeric_dtype: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return str(dtype).startswith(("Int", "UInt", "Float", "Decimal"))
 
 

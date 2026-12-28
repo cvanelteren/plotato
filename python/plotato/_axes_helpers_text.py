@@ -121,7 +121,12 @@ def _resolve_text_style(
                     k_s, v_s = item.split("=", 1)
                     try:
                         bs_params[k_s.strip().lower()] = float(v_s.strip())
-                    except ValueError:
+                    except ValueError as _exc:
+                        _LOGGER.debug(
+                            "_axes_helpers_text._resolve_text_style: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                         continue
 
         if raw_pad is not None:
@@ -157,8 +162,12 @@ def _resolve_text_style(
             fc = rgba_to_hex(
                 (r, g, b, max(0.0, min(1.0, float(ba)))), include_alpha=True
             )
-        except (KeyError, TypeError, ValueError):
-            pass
+        except (KeyError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_axes_helpers_text._resolve_text_style: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     return {
         "rotation_deg": eff_rot,

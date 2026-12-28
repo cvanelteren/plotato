@@ -67,8 +67,12 @@ def _invoke_control_callback(
         )
         if has_varargs or len(positional) >= 2:
             return callback(value, event)
-    except (TypeError, ValueError):
-        pass
+    except (TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "viewer._invoke_control_callback: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return callback(value)
 
 
@@ -357,8 +361,10 @@ class LiveViewerSession:
         except OSError:
             try:
                 tmp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.update: suppressed %s: %s", type(_exc).__name__, _exc
+                )
             return False
         return True
 
@@ -416,7 +422,12 @@ class LiveViewerSession:
                 continue
             try:
                 parsed = json.loads(text)
-            except ValueError:
+            except ValueError as _exc:
+                _LOGGER.debug(
+                    "viewer._read_ipc_events: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
                 continue
             if isinstance(parsed, dict):
                 self._dispatch_event(parsed)
@@ -430,8 +441,10 @@ class LiveViewerSession:
             if stdin is not None:
                 try:
                     stdin.close()
-                except OSError:
-                    pass
+                except OSError as _exc:
+                    _LOGGER.debug(
+                        "viewer.close: suppressed %s: %s", type(_exc).__name__, _exc
+                    )
         if self.is_alive():
             try:
                 self.proc.terminate()
@@ -439,15 +452,19 @@ class LiveViewerSession:
                     self.proc.wait(timeout=1.0)
                 except (subprocess.TimeoutExpired, OSError):
                     self.proc.kill()
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.close: suppressed %s: %s", type(_exc).__name__, _exc
+                )
         if self._reader_thread is not None and self._reader_thread.is_alive():
             self._reader_thread.join(timeout=0.5)
         for path in (self.spec_path, self.spec_path.with_suffix(".json.tmp")):
             try:
                 path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.close: suppressed %s: %s", type(_exc).__name__, _exc
+                )
 
 
 def launch_detached_window(
@@ -627,14 +644,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.delete and not args.watch:
         try:
             path.unlink()
-        except OSError:
-            pass
+        except OSError as _exc:
+            _LOGGER.debug("viewer.main: suppressed %s: %s", type(_exc).__name__, _exc)
 
     # Restore default SIGINT so Ctrl+C immediately closes the viewer process cleanly.
     try:
         signal.signal(signal.SIGINT, signal.SIG_DFL)
-    except (ValueError, OSError):
-        pass
+    except (ValueError, OSError) as _exc:
+        _LOGGER.debug("viewer.main: suppressed %s: %s", type(_exc).__name__, _exc)
 
     from ._plotato import FigureHandle
 
@@ -645,8 +662,10 @@ def main(argv: list[str] | None = None) -> None:
         if args.cleanup_on_exit:
             try:
                 path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as _exc:
+                _LOGGER.debug(
+                    "viewer.main: suppressed %s: %s", type(_exc).__name__, _exc
+                )
 
 
 if __name__ == "__main__":

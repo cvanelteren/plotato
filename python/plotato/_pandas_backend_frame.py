@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -15,6 +17,8 @@ from .data import (
     is_datetime_scalar,
     to_numeric_or_categorical,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 _FALLBACK_CYCLE = (
     "#1f77b4",
@@ -108,8 +112,12 @@ def _select_df_columns(
         try:
             if y in data.columns:
                 return [y]
-        except TypeError:
-            pass
+        except TypeError as _exc:
+            _LOGGER.debug(
+                "_pandas_backend_frame._select_df_columns: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
         if isinstance(y, (int, np.integer)) and not isinstance(y, bool):
             return [cols[int(y)]]
         if isinstance(y, (Sequence, np.ndarray)) and not isinstance(y, (str, bytes)):

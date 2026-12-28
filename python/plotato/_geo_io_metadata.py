@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 import struct
 from collections.abc import Mapping, Sequence
@@ -21,6 +23,8 @@ from ._geo_io_crs import (
     _unwrap_lon_centers,
     parse_builtin_crs,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def detect_xarray_geo_metadata(
@@ -162,8 +166,19 @@ def detect_xarray_geo_metadata(
                         float(tf.e),
                     ]
                     is_rotated = True
-        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     lon_vals = _coord_1d_values(coords[lon_name]) if lon_name in coords else None
     lat_vals = _coord_1d_values(coords[lat_name]) if lat_name in coords else None
@@ -201,8 +216,19 @@ def detect_xarray_geo_metadata(
                     min(float(bottom), float(top)),
                     max(float(bottom), float(top)),
                 )
-        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     if extent is None and lon_vals is not None and lat_vals is not None:
         lon_min, lon_max = _centers_to_extent_1d(lon_vals)
@@ -218,8 +244,19 @@ def detect_xarray_geo_metadata(
             rio_nd = rio.nodata
             if rio_nd is not None and math.isfinite(float(rio_nd)):
                 nodata = float(rio_nd)
-        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     if nodata is None:
         for src_map in (attrs, encoding):
             for key in ("_FillValue", "missing_value", "nodata", "NODATA"):
@@ -229,8 +266,12 @@ def detect_xarray_geo_metadata(
                         if math.isfinite(val):
                             nodata = val
                             break
-                    except (OverflowError, TypeError, ValueError):
-                        pass
+                    except (OverflowError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
             if nodata is not None:
                 break
 
@@ -572,7 +613,11 @@ def _extract_geotiff_meta_from_tags(
             nd_val = float(str(raw_nd).strip())
             if math.isfinite(nd_val):
                 nodata = nd_val
-        except (OverflowError, TypeError, ValueError):
-            pass
+        except (OverflowError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata._extract_geotiff_meta_from_tags: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     return extent, crs, nodata, is_geographic, flip_x, flip_y, affine, is_rotated

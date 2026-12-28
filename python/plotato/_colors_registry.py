@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -16,6 +18,8 @@ from ._colors_data import (
     _CUSTOM_CYCLES,
     _CUSTOM_FONTS,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def register_cmaps(cmaps_dict_or_list: Mapping[str, Any] | Sequence[Colormap]) -> None:
@@ -115,8 +119,12 @@ def _extract_font_name(font_path: Path) -> str:
             family, _style = ImageFont.truetype(str(font_path)).getname()
             if family and family.strip():
                 return family.strip()
-    except (ImportError, OSError, AttributeError, TypeError, ValueError):
-        pass
+    except (ImportError, OSError, AttributeError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_colors_registry._extract_font_name: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return font_path.stem
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import io
 import os
 from pathlib import Path
@@ -18,6 +20,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureExportSaveMixin(_MixinBase):
@@ -287,8 +291,12 @@ class _FigureExportSaveMixin(_MixinBase):
             try:
                 o._last_legend_entries = ents
                 o._last_legend_ref = ref
-            except (AttributeError, TypeError):
-                pass
+            except (AttributeError, TypeError) as _exc:
+                _LOGGER.debug(
+                    "_figure_export_save._restore_live_guide_state: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         self.stale = stale
 
     def _iter_all_axes_for_guides(self) -> list[Any]:

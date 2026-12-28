@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 from ._typing import FormatterLike, LocatorLike
@@ -36,6 +38,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureGuidesColorbarMixin(_MixinBase):
@@ -298,8 +302,12 @@ class _FigureGuidesColorbarMixin(_MixinBase):
                 if cmap is None and hasattr(mappable, "get_cmap"):
                     try:
                         cmap = mappable.get_cmap()
-                    except (AttributeError, TypeError, ValueError):
-                        pass
+                    except (AttributeError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_figure_guides_colorbar.colorbar: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                 if (vmin is None or vmax is None) and hasattr(mappable, "get_clim"):
                     try:
                         c0_v, c1_v = mappable.get_clim()
@@ -307,8 +315,12 @@ class _FigureGuidesColorbarMixin(_MixinBase):
                             vmin = float(c0_v)
                         if vmax is None and c1_v is not None:
                             vmax = float(c1_v)
-                    except (AttributeError, TypeError, ValueError):
-                        pass
+                    except (AttributeError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_figure_guides_colorbar.colorbar: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                 mappable = None
         if mappable is None and artist_discrete_colors is None:
             for a in self._axes:

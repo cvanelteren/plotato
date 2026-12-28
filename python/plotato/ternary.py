@@ -199,14 +199,9 @@ def _fmt_tick(val: float, scale: float) -> str:
 
 
 def _is_dark_axes(ax: Axes | _AxesMixinHost) -> bool:
-    try:
-        fig = getattr(ax, "_figure", None)
-        theme = getattr(fig, "_theme", None)
-        if isinstance(theme, str) and "dark" in theme.lower():
-            return True
-    except (AttributeError, TypeError):
-        pass
-    return False
+    fig = getattr(ax, "_figure", None)
+    theme = getattr(fig, "_theme", None)
+    return isinstance(theme, str) and "dark" in theme.lower()
 
 
 def init_ternary_axes(

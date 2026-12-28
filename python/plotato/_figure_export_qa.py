@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 import math
 import os
@@ -20,6 +22,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureExportQaMixin(_MixinBase):
@@ -141,13 +145,21 @@ class _FigureExportQaMixin(_MixinBase):
             for a, le in orig_axes_last_legend:
                 try:
                     a._last_legend_entries = le
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as _exc:
+                    _LOGGER.debug(
+                        "_figure_export_qa._snapshot_flushed_handle: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             for a, r in orig_axes_refs:
                 try:
                     a._last_legend_ref = r
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as _exc:
+                    _LOGGER.debug(
+                        "_figure_export_qa._snapshot_flushed_handle: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             self._last_legend_ref = orig_fig_ref
             self.stale = orig_stale
             for a, recs in orig_fancy:

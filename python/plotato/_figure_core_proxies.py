@@ -154,8 +154,12 @@ class _FigureTransformProxy:
             try:
                 w_in, h_in = get_size()
                 return (max(1.0, float(w_in) * dpi), max(1.0, float(h_in) * dpi))
-            except (AttributeError, TypeError, ValueError):
-                pass
+            except (AttributeError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_figure_core_proxies._figure_box_px: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         return (6.4 * dpi, 4.8 * dpi)
 
     def transform(self, values: ArrayLike) -> np.ndarray:

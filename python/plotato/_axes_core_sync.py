@@ -370,8 +370,12 @@ def _axes_resolve_call_cycle_entries(
             mp_palettes = getattr(_colors_mod, "_PALETTES", None)
             if mp_palettes is not None and cycle.strip().lower() not in mp_palettes:
                 build_kw["N"] = int(n_items)
-        except (ValueError, KeyError, TypeError, AttributeError):
-            pass
+        except (ValueError, KeyError, TypeError, AttributeError) as _exc:
+            _LOGGER.debug(
+                "_axes_core_sync._axes_resolve_call_cycle_entries: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     # When passing an existing Cycle with left/right/N in cycle_kw (e.g. Cycle('Blues','Reds') + {'N':10,'left':0.3}),
     # resample the underlying colors with left/right slicing so index 0 isn't near-white.

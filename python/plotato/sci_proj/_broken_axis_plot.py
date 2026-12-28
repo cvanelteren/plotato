@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Sequence
 from typing import Any
 from .._typing import (
@@ -31,6 +33,8 @@ from ._broken_axis_segments import (
     _pop_alias,
 )
 from ._common import first_not_none
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
@@ -225,8 +229,12 @@ class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
             try:
                 if (y_pr := np.asarray(y)).ndim == 2:
                     n_cyc_hint = int(y_pr.shape[1])
-            except (TypeError, ValueError):
-                pass
+            except (TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_broken_axis_plot.plot: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         call_entries = self._resolve_call_cycle(cycle, cycle_kw, n_items=n_cyc_hint)
         created: list[_ArtistHandle] = []
 

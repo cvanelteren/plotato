@@ -140,8 +140,12 @@ def _extract_mappable_color(
                     return rgba_to_hex((r, g, b, a), include_alpha=(a < 0.999))
         try:
             return Colormap(cmap_name).sample(0.5)
-        except (KeyError, TypeError, ValueError):
-            pass
+        except (KeyError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_legends_handles._extract_mappable_color: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return "#1f77b4"
 
 
