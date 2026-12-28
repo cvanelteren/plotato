@@ -1,8 +1,8 @@
 //! 1D & categorical 2D series tessellation: lines, scatter, bars, distributions, fills, errorbars.
 
+use plotato_core::marks::lower_series;
 use plotato_core::{
-    BoxGroupData, ColorNorm, SeriesSpec, StepMode, ViolinGroupData, compute_box_stats,
-    compute_histogram, compute_violin_stats,
+    ColorNorm, SeriesSpec, StepMode, ViolinGroupData, compute_histogram, compute_violin_stats,
 };
 use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme, pt_to_px};
 
@@ -159,35 +159,6 @@ pub(super) fn tessellate_series_2d(
                 theme,
             );
         }
-        SeriesSpec::BoxPlot {
-            groups,
-            positions,
-            width,
-            horizontal,
-            show_fliers,
-            show_means,
-            color,
-            edgecolor,
-            alpha,
-            hatch,
-            ..
-        } => {
-            tessellate_boxplot(
-                &mut sb.b2,
-                groups,
-                positions,
-                *width,
-                *horizontal,
-                *show_fliers,
-                *show_means,
-                *color,
-                *edgecolor,
-                *alpha,
-                tessellate_v3::effective_hatch(*hatch, default_hatch),
-                mapper,
-                theme,
-            );
-        }
         SeriesSpec::ViolinPlot {
             groups,
             positions,
@@ -242,42 +213,16 @@ pub(super) fn tessellate_series_2d(
                 theme,
             );
         }
-        SeriesSpec::ErrorBar {
-            x,
-            y,
-            xerr,
-            yerr,
-            xerr_low,
-            yerr_low,
-            color,
-            ecolor,
-            linewidth,
-            elinewidth,
-            capsize,
-            capthick,
-            marker,
-            markersize,
-            alpha,
-            ..
-        } => {
-            tessellate_errorbar(
-                &mut sb.b2,
-                x,
-                y,
-                xerr.as_deref(),
-                yerr.as_deref(),
-                xerr_low.as_deref(),
-                yerr_low.as_deref(),
-                *color,
-                *ecolor,
-                *linewidth,
-                *elinewidth,
-                *capsize,
-                *capthick,
-                *marker,
-                *markersize,
-                *alpha,
-                mapper,
+        SeriesSpec::ErrorBar { .. } | SeriesSpec::BoxPlot { .. } => {
+            lower_series(
+                series,
+                default_hatch,
+                theme,
+                &mut super::sink::MeshSink {
+                    b2: &mut sb.b2,
+                    mapper,
+                    theme,
+                },
             );
         }
         SeriesSpec::Image {
@@ -753,9 +698,7 @@ pub(crate) fn decimate_line_minmax(
     let mut right_anchor: Option<(f64, f64)> = None;
 
     for i in 0..n {
-        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
-            return None;
-        };
+        let (px, py) = mapper.map_point(x[i], y[i])?;
         if px < pb.x {
             if px_ascending || left_anchor.is_none() {
                 left_anchor = Some((px, py));
@@ -1357,117 +1300,6 @@ fn tessellate_histogram(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn tessellate_boxplot(
-    b2: &mut MeshBuilder2D,
-    groups: &[BoxGroupData],
-    positions: &[f64],
-    width: f64,
-    horizontal: bool,
-    show_fliers: bool,
-    show_means: bool,
-    color: Color,
-    edgecolor: Color,
-    alpha: f32,
-    hatch: HatchPattern,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-) {
-    if groups.is_empty() || !width.is_finite() || width == 0.0 {
-        return;
-    }
-    let hw = 0.5 * width.abs();
-    let cw = 0.25 * width.abs();
-    let stroke_w = theme.patch_linewidth.max(0.8);
-    let median_w = (stroke_w * 1.8).max(1.3);
-    let fill_col = color_to_arr(color, alpha);
-    let edge_col = color_to_arr(edgecolor, alpha);
-    let hatch_col = tessellate_v3::resolve_hatch_color(color, Some(edgecolor), theme, alpha);
-
-    for (i, group) in groups.iter().enumerate() {
-        if !group.values.iter().any(|v| v.is_finite()) {
-            continue;
-        }
-        let pos = positions.get(i).copied().unwrap_or(i as f64);
-        if !pos.is_finite() {
-            continue;
-        }
-        let stats = compute_box_stats(&group.values);
-        let map_pv = |p: f64, v: f64| -> Option<(f64, f64)> {
-            if horizontal {
-                mapper.map_point(v, p)
-            } else {
-                mapper.map_point(p, v)
-            }
-        };
-
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos, stats.min_whisker), map_pv(pos, stats.q1))
-        {
-            b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
-        }
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos, stats.q3), map_pv(pos, stats.max_whisker))
-        {
-            b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
-        }
-        for &wval in &[stats.min_whisker, stats.max_whisker] {
-            if let (Some((x0, y0)), Some((x1, y1))) =
-                (map_pv(pos - cw, wval), map_pv(pos + cw, wval))
-            {
-                b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
-            }
-        }
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos - hw, stats.q1), map_pv(pos + hw, stats.q3))
-        {
-            let rx = x0.min(x1);
-            let ry = y0.min(y1);
-            let rw = (x1 - x0).abs();
-            let rh = (y1 - y0).abs();
-            b2.push_rect(rx, ry, rw, rh, fill_col);
-            if !hatch.is_none() {
-                tessellate_v3::push_hatch_rect(b2, rx, ry, rw, rh, hatch, hatch_col);
-            }
-            b2.push_rect_outline(rx, ry, rw, rh, stroke_w, edge_col);
-        }
-        if let (Some((x0, y0)), Some((x1, y1))) = (
-            map_pv(pos - hw, stats.median),
-            map_pv(pos + hw, stats.median),
-        ) {
-            b2.push_line_segment(x0, y0, x1, y1, median_w, edge_col);
-        }
-        if show_means && let Some((mx, my)) = map_pv(pos, stats.mean) {
-            b2.push_marker(
-                MarkerShape::Diamond,
-                mx,
-                my,
-                (theme.marker_size * 1.15).max(4.5),
-                Color::WHITE,
-                Some(edgecolor),
-                stroke_w,
-                alpha,
-            );
-        }
-        if show_fliers {
-            for &flier in &stats.fliers {
-                if let Some((fx, fy)) = map_pv(pos, flier) {
-                    b2.push_marker(
-                        MarkerShape::Circle,
-                        fx,
-                        fy,
-                        3.5,
-                        Color::TRANSPARENT,
-                        Some(edgecolor),
-                        stroke_w,
-                        alpha,
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
 fn tessellate_violinplot(
     b2: &mut MeshBuilder2D,
     groups: &[ViolinGroupData],
@@ -1659,149 +1491,4 @@ fn tessellate_fill_between(
         }
     }
     flush(b2, &mut top_run, &mut bot_run);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tessellate_errorbar(
-    b2: &mut MeshBuilder2D,
-    x: &[f64],
-    y: &[f64],
-    xerr: Option<&[f64]>,
-    yerr: Option<&[f64]>,
-    xerr_low: Option<&[f64]>,
-    yerr_low: Option<&[f64]>,
-    color: Color,
-    ecolor: Option<Color>,
-    linewidth: f64,
-    elinewidth: Option<f64>,
-    capsize: f64,
-    capthick: Option<f64>,
-    marker: MarkerShape,
-    markersize: f64,
-    alpha: f32,
-    mapper: &DataMapper2D<'_>,
-) {
-    let n = x.len().min(y.len());
-    if n == 0 {
-        return;
-    }
-    let col = color_to_arr(color, alpha);
-    let err_col = color_to_arr(ecolor.unwrap_or(color), alpha);
-    let stem_lw = elinewidth
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or_else(|| linewidth.max(0.8));
-    let cap_lw = capthick
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(stem_lw);
-
-    if linewidth > 0.0 && col[3] > 0.0 {
-        let mut run: Vec<(f64, f64)> = Vec::new();
-        for i in 0..n {
-            if let Some(p) = mapper.map_point(x[i], y[i]) {
-                run.push(p);
-            } else if run.len() >= 2 {
-                b2.push_solid_polyline(&run, linewidth, col);
-                run.clear();
-            } else {
-                run.clear();
-            }
-        }
-        if run.len() >= 2 {
-            b2.push_solid_polyline(&run, linewidth, col);
-        }
-    }
-
-    if err_col[3] > 0.0 {
-        for i in 0..n {
-            let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
-                continue;
-            };
-            let x_up = xerr
-                .and_then(|v| v.get(i).copied())
-                .filter(|v| v.is_finite() && *v >= 0.0);
-            let x_dn = match xerr_low {
-                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
-                None => x_up,
-            };
-            if (x_up.is_some() || x_dn.is_some())
-                && let (Some((x_lo, _)), Some((x_hi, _))) = (
-                    mapper.map_point(x[i] - x_dn.unwrap_or(0.0), y[i]),
-                    mapper.map_point(x[i] + x_up.unwrap_or(0.0), y[i]),
-                )
-            {
-                if stem_lw > 0.0 {
-                    b2.push_line_segment(x_lo, py, x_hi, py, stem_lw, err_col);
-                }
-                if capsize > 0.0 && cap_lw > 0.0 {
-                    if x_dn.is_some() {
-                        b2.push_line_segment(
-                            x_lo,
-                            py - capsize,
-                            x_lo,
-                            py + capsize,
-                            cap_lw,
-                            err_col,
-                        );
-                    }
-                    if x_up.is_some() {
-                        b2.push_line_segment(
-                            x_hi,
-                            py - capsize,
-                            x_hi,
-                            py + capsize,
-                            cap_lw,
-                            err_col,
-                        );
-                    }
-                }
-            }
-            let y_up = yerr
-                .and_then(|v| v.get(i).copied())
-                .filter(|v| v.is_finite() && *v >= 0.0);
-            let y_dn = match yerr_low {
-                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
-                None => y_up,
-            };
-            if (y_up.is_some() || y_dn.is_some())
-                && let (Some((_, y_lo)), Some((_, y_hi))) = (
-                    mapper.map_point(x[i], y[i] - y_dn.unwrap_or(0.0)),
-                    mapper.map_point(x[i], y[i] + y_up.unwrap_or(0.0)),
-                )
-            {
-                if stem_lw > 0.0 {
-                    b2.push_line_segment(px, y_lo, px, y_hi, stem_lw, err_col);
-                }
-                if capsize > 0.0 && cap_lw > 0.0 {
-                    if y_dn.is_some() {
-                        b2.push_line_segment(
-                            px - capsize,
-                            y_lo,
-                            px + capsize,
-                            y_lo,
-                            cap_lw,
-                            err_col,
-                        );
-                    }
-                    if y_up.is_some() {
-                        b2.push_line_segment(
-                            px - capsize,
-                            y_hi,
-                            px + capsize,
-                            y_hi,
-                            cap_lw,
-                            err_col,
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    if marker != MarkerShape::None && markersize > 0.0 {
-        for i in 0..n {
-            if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
-                b2.push_marker(marker, px, py, markersize, color, None, 0.0, alpha);
-            }
-        }
-    }
 }
