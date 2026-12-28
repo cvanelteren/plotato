@@ -53,7 +53,7 @@ def _get_pyproj_transformer(
             dst_crs = pyproj.CRS.from_cf(dict(dst_crs))
         try:
             return pyproj.Transformer.from_crs(src_crs, dst_crs, always_xy=True)
-        except Exception:
+        except (KeyError, RuntimeError, TypeError, ValueError):
             # Handle minimal PROJJSON dicts that carry an authoritative id (e.g. EPSG:2154)
             if isinstance(src_crs, Mapping):
                 cid = src_crs.get("id")
@@ -66,7 +66,7 @@ def _get_pyproj_transformer(
                         f"{cid['authority']}:{cid['code']}", dst_crs, always_xy=True
                     )
             raise
-    except Exception as exc:
+    except (KeyError, RuntimeError, TypeError, ValueError) as exc:
         raise ValueError(
             f"{context} uses unsupported or invalid projected CRS {_format_crs_label(src_crs)!r}: {exc}"
         ) from exc
@@ -335,7 +335,7 @@ def warp_raster_to_wgs84_pyproj(
                         lat_max = 90.0
                     else:
                         lat_min = -90.0
-        except Exception:
+        except (ArithmeticError, RuntimeError, TypeError, ValueError):
             pass
     if lon_max <= lon_min or lat_max <= lat_min:
         raise ValueError(

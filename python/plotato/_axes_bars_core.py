@@ -193,7 +193,7 @@ class _AxesBarsCoreMixin(_MixinBase):
                     else:
                         pos_arg = None
                     data = None
-                except Exception:
+                except (AttributeError, KeyError, TypeError, ValueError):
                     pass
         if autoformat and auto_val_label:
             if horizontal:
@@ -213,7 +213,7 @@ class _AxesBarsCoreMixin(_MixinBase):
                 idx_vals = list(val_arg.index)
                 if idx_vals and any(isinstance(v, str) for v in idx_vals):
                     df_index_cats = [str(v) for v in idx_vals]
-            except Exception:
+            except (AttributeError, TypeError, ValueError):
                 pass
 
         # Coerce 3/4-tuple RGBA single color cleanly (e.g. from Seaborn histplot)

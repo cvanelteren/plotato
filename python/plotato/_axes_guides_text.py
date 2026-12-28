@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import TransformLike
 import numpy as np
 from . import data as _mp_data
@@ -25,6 +27,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesGuidesTextMixin(_MixinBase):
@@ -321,7 +325,16 @@ class _AxesGuidesTextMixin(_MixinBase):
                     ax_sp = _find_axes_spec_entry(spec_doc, int(target_ax_obj._id))
                     if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
                         ann_idx_before = len(ax_sp["annotations"])
-                except Exception:
+                except (
+                    AttributeError,
+                    KeyError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
+                    _LOGGER.debug(
+                        "Failed to inspect annotation count before text emit: %s", exc
+                    )
                     ann_idx_before = None
             self._handle.add_annotation(
                 target_ax_obj._id,

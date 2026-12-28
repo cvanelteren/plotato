@@ -14,7 +14,7 @@ try:
         cycle_colors as _rust_cycle_colors,
         named_color_rgba8 as _rust_named_color_rgba8,
     )
-except Exception:
+except ImportError:
     _rust_colormap_lut = _rust_cycle_colors = _rust_named_color_rgba8 = None
 
 # Exact built-in colormap stops matching `crates/plotato-style/src/colormap.rs`.

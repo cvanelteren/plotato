@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from typing import TYPE_CHECKING, Any
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -21,6 +23,8 @@ from .rc import rc
 
 if TYPE_CHECKING:
     from .axes import Axes
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _axes_init(
@@ -129,11 +133,11 @@ def _axes_init(
             self._axisbelow = "line"
         else:
             ab_mode = "below"
-        if ab_mode != "below":
+        if ab_mode != "below" and hasattr(handle, "set_axes_axisbelow"):
             try:
                 handle.set_axes_axisbelow(self._id, ab_mode)
-            except Exception:
-                pass
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug("Failed to apply initial axisbelow mode: %s", exc)
     if figure is not None and hasattr(figure, "_live_axes_wrappers"):
         figure._live_axes_wrappers.add(self)
 
@@ -430,8 +434,8 @@ def _axes_get_texts(self: Axes | _AxesMixinHost) -> list[_TextProxy]:
                                     seen.add(lbl)
                                     labels_out.append(_TextProxy(lbl))
                 break
-    except Exception:
-        pass
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to inspect spec_meta_json for series labels: %s", exc)
     return labels_out
 
 
@@ -475,8 +479,8 @@ def _axes_get_window_extent(self: Axes | _AxesMixinHost, renderer: Any = None) -
                 max(1.0, pb_w * scale),
                 max(1.0, pb_h * scale),
             )
-    except Exception:
-        pass
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to compute axes bbox from layout_json: %s", exc)
     return _Bbox.from_bounds(0.0, 0.0, 300.0, 200.0)
 
 

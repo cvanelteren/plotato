@@ -229,7 +229,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
                     import matplotlib.ticker as _mticker
 
                     self._minorlocator = _mticker.MultipleLocator(float(minorticks))
-                except Exception:
+                except (ImportError, TypeError, ValueError):
                     step_m = float(minorticks)
 
                     class _SimpleMultipleLocator:

@@ -319,7 +319,7 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
                 try:
                     a._last_legend_entries = ents
                     a._last_legend_ref = ref
-                except Exception:
+                except (AttributeError, TypeError):
                     pass
             fig.stale = orig_stale
             for a, recs in orig_fancy:

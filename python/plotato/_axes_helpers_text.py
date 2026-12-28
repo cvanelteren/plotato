@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 from . import data as _mp_data
 from .colors import Colormap, parse_color_rgba, rgba_to_hex
@@ -15,6 +17,8 @@ if TYPE_CHECKING:
 from ._axes_helpers_artists import _ArtistHandle
 from ._axes_helpers_coercion import _color_obj_to_hex
 from ._axes_helpers_mappable import Mappable
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _coerce_mpl_rotation_to_svg_deg(rotation: float | str) -> float:
@@ -153,7 +157,7 @@ def _resolve_text_style(
             fc = rgba_to_hex(
                 (r, g, b, max(0.0, min(1.0, float(ba)))), include_alpha=True
             )
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             pass
 
     return {
@@ -264,7 +268,8 @@ def _extract_axes_last_series_entry(
             spec_doc = json.loads(ax._handle.to_json())
             if figure_spec_cache is not None:
                 figure_spec_cache["doc"] = spec_doc
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to decode figure spec_doc for legend lookup: %s", exc)
             spec_doc = None
     if isinstance(spec_doc, dict):
         for ax_spec in spec_doc.get("axes", ()):
@@ -337,7 +342,7 @@ def _handle_to_entry_dict(
     if isinstance(h, Mappable):
         try:
             col = Colormap(h.colormap).sample(0.5)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             col = "#1f77b4"
         return {"color": col, "kind": "patch"}
     from .axes import Axes
@@ -512,7 +517,7 @@ def _to_float_array(obj: Any) -> np.ndarray:
     ):
         try:
             arr = obj.to_numpy()
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             arr = obj.to_numpy(zero_copy_only=False)
         return np.asarray(arr, dtype=np.float64)
     return np.asarray(obj, dtype=np.float64)
@@ -530,16 +535,16 @@ def _format_pint_label(obj: Any) -> str | None:
         fmt_s = ufmt.strip()
         try:
             u_str = format(u, fmt_s)
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             try:
                 u_str = f"{u:~}"
-            except Exception:
+            except (AttributeError, TypeError, ValueError):
                 u_str = str(u)
         u_str = u_str.strip()
         return u_str if u_str else None
     try:
         u_str = f"{u:~}"
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
         u_str = str(u)
     u_str = u_str.strip()
     return f"[{u_str}]" if u_str else None

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+
 from ._typing import LabelLike, LocatorLike
 from ._axes_helpers import (
     _coerce_geo_lines,
@@ -29,6 +31,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesFormatProjectionMixin(_MixinBase):
@@ -527,7 +531,8 @@ class _AxesFormatProjectionMixin(_MixinBase):
         try:
             spec_doc = json.loads(self._handle.spec_meta_json())
             spec_axes = self._find_ax_spec_in_doc(spec_doc, self._id)
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read projection spec from spec_meta_json: %s", exc)
             spec_axes = None
         proj_obj = spec_axes.get("projection") if isinstance(spec_axes, dict) else None
         g_cfg = (

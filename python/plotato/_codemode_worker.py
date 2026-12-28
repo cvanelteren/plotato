@@ -345,7 +345,7 @@ def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
         ):
             compiled = compile(code, "<plotato_codemode>", "exec")
             exec(compiled, exec_globals, exec_globals)  # noqa: S102
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # plotato-broad-except: arbitrary user snippet execution
         tb_lines = traceback.format_exception(type(exc), exc, exc.__traceback__)
         return {
             "ok": False,
@@ -405,7 +405,7 @@ def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
         )
         spec_json = target_fig.to_json()
         layout_json = target_fig.layout_json()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # plotato-broad-except: worker user figure render
         tb_lines = traceback.format_exception(type(exc), exc, exc.__traceback__)
         return {
             "ok": False,
@@ -434,7 +434,7 @@ def main() -> int:
     try:
         payload = json.loads(raw_in)
         result = _run_payload(payload)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # plotato-broad-except: worker top-level JSON boundary
         result = {
             "ok": False,
             "error": str(exc),

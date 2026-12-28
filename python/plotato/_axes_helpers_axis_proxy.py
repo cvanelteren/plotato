@@ -88,7 +88,7 @@ class _GeoModuleProxy:
             import cartopy.crs as _ccrs
 
             return _ccrs
-        except Exception:
+        except ImportError:
 
             class _FallbackCCRS:
                 def __getattr__(self, name: str) -> Any:
@@ -247,7 +247,7 @@ class _AxisProxy:
                                 added = True
             if added:
                 self._sync_cat_ticks()
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             pass
         return True
 
@@ -271,7 +271,7 @@ class _AxisProxy:
                                 self._cat_map[s] = len(self._cat_map)
                             out.append(float(self._cat_map[s]))
                     return np.asarray(out, dtype=np.float64).reshape(arr.shape)
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             pass
         return x
 

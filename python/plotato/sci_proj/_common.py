@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
+
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, ClassVar, TYPE_CHECKING
@@ -33,6 +35,8 @@ from ..data import (
     unwrap_raw,  # noqa: F401
 )
 from ..rc import rc
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def resolve_axes_handle(
@@ -252,7 +256,7 @@ def _spec_color_to_rgba(obj: Any) -> tuple[float, float, float, float] | None:
     if isinstance(obj, str):
         try:
             return parse_color_rgba(obj)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             return None
     if isinstance(obj, Mapping) and {"r", "g", "b"}.issubset(obj):
         return (
@@ -270,7 +274,8 @@ def inspect_axes_theme(
     """Inspect ``(is_dark, axes_bg_hex, label_color_hex, xlim)`` from a figure spec."""
     try:
         doc = json.loads(handle.spec_meta_json())
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to inspect spec_meta_json for theme colors: %s", exc)
         return False, "#ffffff", "#1f2937", None
 
     theme = doc.get("theme") or {}

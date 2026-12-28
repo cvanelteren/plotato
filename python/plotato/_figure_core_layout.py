@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from typing import Any, TYPE_CHECKING, cast
 
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureCoreLayoutMixin(_MixinBase):
@@ -226,14 +229,21 @@ class _FigureCoreLayoutMixin(_MixinBase):
                 and fh_pt > 0.0
             ):
                 return (fw_pt / 72.0, fh_pt / 72.0)
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read figure size from layout_json: %s", exc)
         try:
             sz = json.loads(self._handle.spec_meta_json()).get("size_in")
             if isinstance(sz, (list, tuple)) and len(sz) == 2:
                 return (float(sz[0]), float(sz[1]))
-        except Exception:
-            pass
+        except (
+            AttributeError,
+            IndexError,
+            KeyError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            _LOGGER.debug("Failed to read figure size from spec_meta_json: %s", exc)
         return (6.4, 4.8)
 
     def _apply_subplots_adjust(self) -> None:
@@ -244,7 +254,8 @@ class _FigureCoreLayoutMixin(_MixinBase):
         layout_doc: dict[str, Any] = {}
         try:
             layout_doc = json.loads(self._handle.layout_json())
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read layout_json for figure dimensions: %s", exc)
             layout_doc = {}
         fw_pt = float(layout_doc.get("figure_width_pt", 0.0))
         fh_pt = float(layout_doc.get("figure_height_pt", 0.0))
@@ -284,8 +295,16 @@ class _FigureCoreLayoutMixin(_MixinBase):
                 layout_doc = json.loads(self._handle.layout_json())
                 fw_pt = float(layout_doc.get("figure_width_pt") or fw_pt)
                 fh_pt = float(layout_doc.get("figure_height_pt") or fh_pt)
-            except Exception:
-                pass
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug(
+                    "Failed to refresh figure dimensions from layout_json: %s", exc
+                )
 
         ax_lays = layout_doc.get("axes") or []
 

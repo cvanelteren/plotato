@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+
 from ._typing import TransformLike
 import numpy as np
 from ._axes_helpers import (
@@ -25,6 +27,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesGuidesInsetsMixin(_MixinBase):
@@ -550,10 +554,13 @@ class _AxesGuidesInsetsMixin(_MixinBase):
             self._data_insets.append((inset_ax, (raw_bx, raw_by, raw_bw, raw_bh)))
         if is_geo_host and extra_kwargs.get("proj") is None:
             # Inherit host's Geo projection on the inset in-place so handle identity is preserved
-            try:
-                self._handle.inherit_geo_projection(self._id, inset_id)
-            except Exception:
-                pass
+            if hasattr(self._handle, "inherit_geo_projection"):
+                try:
+                    self._handle.inherit_geo_projection(self._id, inset_id)
+                except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                    _LOGGER.debug(
+                        "Failed to inherit geo projection on inset axes: %s", exc
+                    )
         return inset_ax
 
     inset = inset_axes

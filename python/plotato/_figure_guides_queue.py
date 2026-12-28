@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
+
 import numpy as np
 from ._figure_grid import AxesGrid
 from ._figure_helpers import (
@@ -32,6 +34,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureGuidesQueueMixin(_MixinBase):
@@ -271,7 +275,8 @@ class _FigureGuidesQueueMixin(_MixinBase):
                     [int(aid) for aid in axes_ids]
                 )
             )
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to query axes_has_labeled_mappable_or_panel: %s", exc)
             return False
 
     def _collect_auto_entries_for_axes_ids(
@@ -282,7 +287,10 @@ class _FigureGuidesQueueMixin(_MixinBase):
         id_set = set(int(i) for i in axes_ids)
         try:
             spec_doc = json.loads(self._handle.spec_meta_json())
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug(
+                "Failed to read spec_meta_json while collecting legend entries: %s", exc
+            )
             return collected
         custom_cmaps = (
             spec_doc.get("custom_colormaps") if isinstance(spec_doc, dict) else None
@@ -452,7 +460,8 @@ class _FigureGuidesQueueMixin(_MixinBase):
         """Return `[(hex_color, label_or_None), ...]` for 1D artist series on `axes_id`."""
         try:
             return list(self._handle.axes_1d_series_colors_labels(int(axes_id)))
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to query axes_1d_series_colors_labels: %s", exc)
             return []
 
     def _register_discrete_colors_cmap(self, colors: Sequence[str]) -> str:

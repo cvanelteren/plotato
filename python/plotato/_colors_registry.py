@@ -115,7 +115,7 @@ def _extract_font_name(font_path: Path) -> str:
             family, _style = ImageFont.truetype(str(font_path)).getname()
             if family and family.strip():
                 return family.strip()
-    except Exception:
+    except (ImportError, OSError, AttributeError, TypeError, ValueError):
         pass
     return font_path.stem
 

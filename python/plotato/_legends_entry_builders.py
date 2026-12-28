@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import inspect
+import logging
 import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+
 from ._typing import ColorLike, ColorSequence, NormLike
 
 import numpy as np
@@ -28,6 +30,8 @@ from .colors import Colormap, Cycle
 if TYPE_CHECKING:
     from .axes import Axes
     from .figure import Figure
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def entrylegend(
@@ -165,7 +169,8 @@ def entrylegend(
 
     try:
         before_id = handle.last_legend_id()
-    except Exception:
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to query last_legend_id before add_legend: %s", exc)
         before_id = None
     handle.add_legend(
         target_kind=target_kind,
@@ -192,7 +197,7 @@ def entrylegend(
             ref.apply_labelcolor(lc_spec)
         try:
             target._last_legend_ref = ref
-        except Exception:
+        except (AttributeError, TypeError):
             pass
     return _LegendProxy(target, entry_list, ref=ref, title=title)
 

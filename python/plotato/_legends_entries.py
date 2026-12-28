@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+
 from ._typing import ColorLike, ColorSequence
 
 import numpy as np
@@ -19,6 +21,8 @@ from ._legends_registry import (
 )
 from .colors import _NAMED_COLORS, Colormap, Cycle, parse_color_rgba, rgba_to_hex
 from .rc import rc
+
+_LOGGER = logging.getLogger("plotato")
 
 
 @dataclass
@@ -292,8 +296,8 @@ def _resolve_target_cycle(target: Any, axes_id: int | None = None) -> Cycle:
                         for c in theme_cycle
                     ]
                 )
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read theme/axes cycle from spec metadata: %s", exc)
     return Cycle(rc["cycle"])
 
 
@@ -329,7 +333,7 @@ def _resolve_colors_for_count(
             try:
                 cyc = Cycle(s)
                 return [cyc.color_at(i) for i in range(count)]
-            except Exception:
+            except (KeyError, TypeError, ValueError):
                 pass
         # Validate single color (including matplotlib named colors)
         parse_color_rgba(s)

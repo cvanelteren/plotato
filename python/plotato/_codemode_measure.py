@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import ast
+import logging
 import math
 from typing import Any
+
 from ._typing import ArrayLike
 
 from plotato._codemode_worker import BLOCKED_SUBMODULES, SAFE_IMPORT_ROOTS
 
 from ._codemode_catalog import _BANNED_AST_ATTRS, _BANNED_AST_NAMES
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _validate_code_ast(code: str) -> None:
@@ -121,7 +125,10 @@ def _measure_text_pt(
             str(text_mode).lower(),
         )
         return float(w), float(h)
-    except Exception:  # noqa: BLE001
+    except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug(
+            "Native text measurement unavailable in codemode; using fallback: %s", exc
+        )
         return len(text) * 0.55 * font_size_pt, font_size_pt * 1.2
 
 

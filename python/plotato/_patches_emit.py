@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -21,6 +23,8 @@ from ._patches_coerce import (
     _normalize_linestyle,
 )
 from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_and_host
+
+_LOGGER = logging.getLogger("plotato")
 
 # ---------------------------------------------------------------------------
 # Style extraction and low-level backend emission
@@ -153,7 +157,8 @@ def _next_patch_idx(ax: Axes | _AxesMixinHost) -> int | None:
         ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
         if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
             return len(ax_entry["patches"])
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to count axes patches from spec metadata: %s", exc)
         return None
     return None
 
@@ -176,7 +181,8 @@ def _next_series_idx(ax: Axes | _AxesMixinHost) -> int | None:
         ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
         if ax_entry is not None and isinstance(ax_entry.get("series"), list):
             return len(ax_entry["series"])
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to count axes series from spec metadata: %s", exc)
         return None
     return None
 

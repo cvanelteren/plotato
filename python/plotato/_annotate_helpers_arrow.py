@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, TYPE_CHECKING
 from ._typing import ColorLike, ColorSequence
+
 
 if TYPE_CHECKING:
     from .axes import Axes
@@ -34,6 +36,8 @@ from ._bridge import axes_bridge
 from ._spec_tree import find_axes_spec as _find_axes_spec_entry
 from .colors import parse_color_rgba, rgba_to_hex
 from .data import coerce_coord_scalar
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def draw_styled_arrow(
@@ -368,11 +372,13 @@ def draw_styled_arrow(
 
     patch_count_before: int | None = None
     if end_head_data is not None or start_head_data is not None:
-        with contextlib.suppress(Exception):
+        try:
             cur_spec = bridge.spec_meta()
             ax_entry = _find_axes_spec_entry(cur_spec, int(ax._id))
             if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
                 patch_count_before = len(ax_entry["patches"])
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to inspect axes patches before arrow emit: %s", exc)
 
     if end_head_data is not None:
         bridge.add_polygon(

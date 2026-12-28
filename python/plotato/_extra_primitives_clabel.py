@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Mapping
 from typing import Any, TYPE_CHECKING
+
 from ._typing import ArrayLike, ColorLike, ColorSequence, LevelsLike
 
 if TYPE_CHECKING:
@@ -18,6 +20,8 @@ from ._extra_bio_geo import _emit_curved_text_item, _find_axes_display_scale
 from ._extra_helpers import _is_color_sequence
 from .axes import Mappable
 from .data import to_numeric_or_categorical
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _format_bar_value(val: float, fmt: Any) -> str:
@@ -173,7 +177,8 @@ def _find_axes_series_in_json(ax: Axes | _AxesMixinHost) -> list[dict[str, Any]]
 
     try:
         spec = axes_bridge(ax).spec_dict()
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to read axes spec_dict for contour labels: %s", exc)
         return []
     entry = find_axes_spec(spec, int(ax._id))
     return list(entry.get("series", ())) if entry is not None else []

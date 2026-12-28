@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Mapping
 from typing import Any, TYPE_CHECKING
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost, _FigureMixinHost
@@ -27,6 +29,8 @@ from ._annotate_helpers_style import (
 from ._bridge import figure_bridge
 from ._spec_tree import find_axes_spec as _find_axes_spec_entry
 from ._spec_tree import iter_live_axes as _iter_live_axes
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _collect_tracked_live_axes(
@@ -127,7 +131,8 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
         return False
     try:
         layout = json.loads(fig_handle.layout_json())
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode layout_json during arrow sync: %s", exc)
         return False
 
     from ._axes_helpers import _find_axes_layout_and_bounds
@@ -235,7 +240,8 @@ def sync_custom_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
 
     try:
         layout = figure_bridge(fig).layout()
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode figure layout during annotation sync: %s", exc)
         return False
 
     dirty = False
@@ -361,7 +367,8 @@ def sync_custom_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> 
     fig_bridge = figure_bridge(fig)
     try:
         layout = fig_bridge.layout()
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode figure layout during blended sync: %s", exc)
         return False
 
     dirty = False

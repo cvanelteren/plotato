@@ -126,7 +126,7 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
                 stops, raw_base, reverse=rev, is_builtin=False
             )
             return out_mpl.shifted(180.0) if shifted else out_mpl
-        except Exception:
+        except (ImportError, KeyError, TypeError, ValueError):
             pass
         if raw_base.strip().lower() not in ("none", "transparent"):
             try:
@@ -162,7 +162,7 @@ def _lookup_builtin_stops(
     if _rust_colormap_lut is not None:
         try:
             lut = _rust_colormap_lut(trimmed)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             return None
         stops = [(r / 255.0, g / 255.0, b / 255.0, a / 255.0) for r, g, b, a in lut]
         is_cyclic = key in {
@@ -190,7 +190,7 @@ def _resolve_cycle_colors(name: str) -> tuple[str, list[str]] | None:
     if _rust_cycle_colors is not None:
         try:
             hexes = _rust_cycle_colors(trimmed)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             return None
         return trimmed, list(hexes)
     return None

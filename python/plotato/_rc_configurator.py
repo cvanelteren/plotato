@@ -114,7 +114,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
 
                 try:
                     Cycle(value)
-                except Exception as exc:
+                except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(f"Invalid cycle specification: {value!r}") from exc
         super().__setitem__(canon, value)
         self._explicit.add(canon)
@@ -440,7 +440,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
                 continue
             try:
                 self[key] = _parse_rc_scalar(v_part)
-            except Exception:
+            except (KeyError, TypeError, ValueError):
                 continue
         return cast("RcConfigurator", self)
 

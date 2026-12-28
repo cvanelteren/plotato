@@ -458,7 +458,7 @@ def sankey(
         raw_fc = node_meta[nd]["color"] or eff_node_fc
         try:
             fc_nd = to_hex(raw_fc)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             fc_nd = str(raw_fc)
         node_patches[nd] = _SankeyNodePatch(
             float(x0), float(y0), float(n_w), float(n_h), fc_nd
