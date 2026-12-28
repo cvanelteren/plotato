@@ -7,6 +7,7 @@
 pub mod arrow;
 pub mod bars;
 pub mod contour_filled;
+mod contour_merged;
 pub mod contours;
 pub mod dispatch;
 pub mod distributions;

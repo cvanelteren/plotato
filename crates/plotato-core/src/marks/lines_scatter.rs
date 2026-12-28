@@ -74,33 +74,51 @@ pub fn lower_line<K: MarkSink>(m: &LineMark<'_>, theme: &Theme, k: &mut K) {
     }
 
     if draw_line && !k.try_line_stroke_fast(m) {
-        let mut runs: Vec<Vec<(K::S, K::S)>> = Vec::new();
-        let mut run: Vec<(K::S, K::S)> = Vec::new();
-        for i in 0..n {
-            if let Some((px, py)) = k.map(m.x[i], m.y[i]) {
-                if let Some(&(ax, ay)) = run.last() {
-                    match m.step {
-                        StepMode::None => run.push((px, py)),
-                        StepMode::Pre => {
-                            run.push((ax, py));
-                            run.push((px, py));
-                        }
-                        StepMode::Post => {
-                            run.push((px, ay));
-                            run.push((px, py));
-                        }
-                        StepMode::Mid => {
-                            let mx = (ax + px).half();
-                            run.push((mx, ay));
-                            run.push((mx, py));
-                            run.push((px, py));
-                        }
+        let mut runs: Vec<Vec<(K::S, K::S)>> = Vec::with_capacity(1);
+        let init_cap = match m.step {
+            StepMode::None => n,
+            StepMode::Pre | StepMode::Post => n.saturating_mul(2),
+            StepMode::Mid => n.saturating_mul(3),
+        };
+        let mut run: Vec<(K::S, K::S)> = Vec::with_capacity(init_cap);
+        match m.step {
+            StepMode::None => {
+                for (&xv, &yv) in m.x[..n].iter().zip(m.y[..n].iter()) {
+                    if let Some(pt) = k.map(xv, yv) {
+                        run.push(pt);
+                    } else if !run.is_empty() {
+                        runs.push(std::mem::take(&mut run));
                     }
-                } else {
-                    run.push((px, py));
                 }
-            } else if !run.is_empty() {
-                runs.push(std::mem::take(&mut run));
+            }
+            step => {
+                for (&xv, &yv) in m.x[..n].iter().zip(m.y[..n].iter()) {
+                    if let Some((px, py)) = k.map(xv, yv) {
+                        if let Some(&(ax, ay)) = run.last() {
+                            match step {
+                                StepMode::None => run.push((px, py)),
+                                StepMode::Pre => {
+                                    run.push((ax, py));
+                                    run.push((px, py));
+                                }
+                                StepMode::Post => {
+                                    run.push((px, ay));
+                                    run.push((px, py));
+                                }
+                                StepMode::Mid => {
+                                    let mx = (ax + px).half();
+                                    run.push((mx, ay));
+                                    run.push((mx, py));
+                                    run.push((px, py));
+                                }
+                            }
+                        } else {
+                            run.push((px, py));
+                        }
+                    } else if !run.is_empty() {
+                        runs.push(std::mem::take(&mut run));
+                    }
+                }
             }
         }
         if !run.is_empty() {
@@ -198,17 +216,46 @@ pub fn lower_scatter<K: MarkSink>(
     }
 
     let edge = m.edgecolor.map(|ec| (ec, m.edgewidth));
+    let uniform_diam = if m.sizes.is_empty() {
+        Some(default_area)
+    } else if m.sizes.len() == 1 {
+        Some(m.sizes[0])
+    } else {
+        None
+    }
+    .map(|area| (area.is_finite() && area > 0.0).then(|| area.sqrt()));
+
+    if let Some(diam_opt) = uniform_diam {
+        let Some(diam) = diam_opt else {
+            return Ok(());
+        };
+        if let (Some(cv), Some((cm, lo, hi))) = (m.c_values, resolved.cmap.as_ref()) {
+            for (i, (&xv, &yv)) in m.x[..n].iter().zip(m.y[..n].iter()).enumerate() {
+                let Some(c) = k.map(xv, yv) else {
+                    continue;
+                };
+                let v = cv.get(i).copied().unwrap_or(f64::NAN);
+                if !v.is_finite() {
+                    continue;
+                }
+                let pt_color = cm.sample(color_norm.normalize(v, *lo, *hi));
+                k.marker(m.marker, c, diam, pt_color, edge, m.alpha);
+            }
+        } else {
+            for (&xv, &yv) in m.x[..n].iter().zip(m.y[..n].iter()) {
+                if let Some(c) = k.map(xv, yv) {
+                    k.marker(m.marker, c, diam, m.color, edge, m.alpha);
+                }
+            }
+        }
+        return Ok(());
+    }
+
     for i in 0..n {
         let Some(c) = k.map(m.x[i], m.y[i]) else {
             continue;
         };
-        let area = if m.sizes.is_empty() {
-            default_area
-        } else if m.sizes.len() == 1 {
-            m.sizes[0]
-        } else {
-            m.sizes.get(i).copied().unwrap_or(default_area)
-        };
+        let area = m.sizes.get(i).copied().unwrap_or(default_area);
         if !area.is_finite() || area <= 0.0 {
             continue;
         }

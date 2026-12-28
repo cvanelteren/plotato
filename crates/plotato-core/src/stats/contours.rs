@@ -1,5 +1,5 @@
 use super::ContourLevel;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum EdgeKey {
@@ -66,46 +66,72 @@ pub fn compute_contours(
         }
     };
 
-    let mut out = Vec::with_capacity(levels.len());
+    let finite_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite_levels.is_empty() {
+        return Vec::new();
+    }
+    let mut sorted_levels: Vec<(f64, usize)> = finite_levels
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(idx, lvl)| (lvl, idx))
+        .collect();
+    sorted_levels.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    for &level in levels {
-        if !level.is_finite() {
+    type ContourSeg = (EdgeKey, EdgeKey, [f64; 2], [f64; 2]);
+    let mut level_segments: Vec<Vec<ContourSeg>> =
+        (0..finite_levels.len()).map(|_| Vec::new()).collect();
+
+    for r in 0..(nrows - 1) {
+        let row0 = r * ncols;
+        let row1 = (r + 1) * ncols;
+        if is_1d && (!y[r].is_finite() || !y[r + 1].is_finite()) {
             continue;
         }
-        let mut segments: Vec<(EdgeKey, EdgeKey, [f64; 2], [f64; 2])> = Vec::new();
+        for c in 0..(ncols - 1) {
+            let v0 = z[row0 + c];
+            let v1 = z[row0 + c + 1];
+            let v2 = z[row1 + c + 1];
+            let v3 = z[row1 + c];
+            if !v0.is_finite() || !v1.is_finite() || !v2.is_finite() || !v3.is_finite() {
+                continue;
+            }
+            let cmin = v0.min(v1).min(v2).min(v3);
+            let cmax = v0.max(v1).max(v2).max(v3);
+            let l_start = sorted_levels.partition_point(|&(lvl, _)| lvl <= cmin);
+            if l_start >= sorted_levels.len() || sorted_levels[l_start].0 > cmax {
+                continue;
+            }
 
-        for r in 0..(nrows - 1) {
-            for c in 0..(ncols - 1) {
-                let v0 = z[r * ncols + c];
-                let v1 = z[r * ncols + (c + 1)];
-                let v2 = z[(r + 1) * ncols + (c + 1)];
-                let v3 = z[(r + 1) * ncols + c];
-                if !v0.is_finite() || !v1.is_finite() || !v2.is_finite() || !v3.is_finite() {
+            let p0 = pt(r, c);
+            let p1 = pt(r, c + 1);
+            let p2 = pt(r + 1, c + 1);
+            let p3 = pt(r + 1, c);
+            if is_1d {
+                if !p0[0].is_finite() || !p1[0].is_finite() {
                     continue;
                 }
+            } else if !p0[0].is_finite()
+                || !p0[1].is_finite()
+                || !p1[0].is_finite()
+                || !p1[1].is_finite()
+                || !p2[0].is_finite()
+                || !p2[1].is_finite()
+                || !p3[0].is_finite()
+                || !p3[1].is_finite()
+            {
+                continue;
+            }
 
-                let p0 = pt(r, c);
-                let p1 = pt(r, c + 1);
-                let p2 = pt(r + 1, c + 1);
-                let p3 = pt(r + 1, c);
-                if !p0[0].is_finite()
-                    || !p0[1].is_finite()
-                    || !p1[0].is_finite()
-                    || !p1[1].is_finite()
-                    || !p2[0].is_finite()
-                    || !p2[1].is_finite()
-                    || !p3[0].is_finite()
-                    || !p3[1].is_finite()
-                {
-                    continue;
+            for &(level, out_idx) in &sorted_levels[l_start..] {
+                if level > cmax {
+                    break;
                 }
-
                 let b0 = (v0 >= level) as u8;
                 let b1 = (v1 >= level) as u8;
                 let b2 = (v2 >= level) as u8;
                 let b3 = (v3 >= level) as u8;
                 let mask = b0 | (b1 << 1) | (b2 << 2) | (b3 << 3);
-
                 if mask == 0 || mask == 15 {
                     continue;
                 }
@@ -129,11 +155,12 @@ pub fn compute_contours(
                     )
                 };
 
+                let segs = &mut level_segments[out_idx];
                 let mut push_pair = |e_a: u8, e_b: u8| {
                     let (ka, pa) = edge_info(e_a);
                     let (kb, pb) = edge_info(e_b);
                     if !pts_close(pa, pb, seg_tol_sq) {
-                        segments.push((ka, kb, pa, pb));
+                        segs.push((ka, kb, pa, pb));
                     }
                 };
 
@@ -168,11 +195,13 @@ pub fn compute_contours(
                 }
             }
         }
-
-        let polylines = stitch_segments(&segments);
-        out.push(ContourLevel { level, polylines });
     }
 
+    let mut out = Vec::with_capacity(finite_levels.len());
+    for (level, segs) in finite_levels.into_iter().zip(level_segments) {
+        let polylines = stitch_segments(&segs);
+        out.push(ContourLevel { level, polylines });
+    }
     out
 }
 
@@ -189,10 +218,30 @@ pub(super) fn stitch_segments<K: Copy + Ord>(
         return Vec::new();
     }
 
-    let mut adj: BTreeMap<K, Vec<usize>> = BTreeMap::new();
+    // Flat sorted adjacency index (zero BTreeMap nodes or per-edge Vec allocations)
+    // preserving exact deterministic `Ord` key order and ascending segment index order.
+    let mut entries: Vec<(K, usize)> = Vec::with_capacity(segments.len() * 2);
     for (idx, &(ka, kb, _, _)) in segments.iter().enumerate() {
-        adj.entry(ka).or_default().push(idx);
-        adj.entry(kb).or_default().push(idx);
+        entries.push((ka, idx));
+        entries.push((kb, idx));
+    }
+    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let mut keys: Vec<K> = Vec::with_capacity(entries.len() / 2 + 1);
+    let mut offsets: Vec<usize> = Vec::with_capacity(entries.len() / 2 + 2);
+    let mut seg_ids: Vec<usize> = Vec::with_capacity(entries.len());
+    offsets.push(0);
+    for (k, seg_idx) in entries {
+        if keys.last() != Some(&k) {
+            if !keys.is_empty() {
+                offsets.push(seg_ids.len());
+            }
+            keys.push(k);
+        }
+        seg_ids.push(seg_idx);
+    }
+    if !keys.is_empty() {
+        offsets.push(seg_ids.len());
     }
 
     let mut used = vec![false; segments.len()];
@@ -201,7 +250,9 @@ pub(super) fn stitch_segments<K: Copy + Ord>(
     let trace_from = |start_seg: usize,
                       start_key: K,
                       used: &mut [bool],
-                      adj: &BTreeMap<K, Vec<usize>>|
+                      keys: &[K],
+                      offsets: &[usize],
+                      seg_ids: &[usize]|
      -> (Vec<[f64; 2]>, bool) {
         used[start_seg] = true;
         let (ka, kb, pa, pb) = segments[start_seg];
@@ -210,10 +261,13 @@ pub(super) fn stitch_segments<K: Copy + Ord>(
         } else {
             (pb, ka, pa)
         };
-        let mut poly = vec![first_pt, cur_pt];
+        let mut poly = Vec::with_capacity(16);
+        poly.push(first_pt);
+        poly.push(cur_pt);
         let mut closed = false;
 
-        while let Some(neighbors) = adj.get(&cur_key) {
+        while let Ok(ki) = keys.binary_search(&cur_key) {
+            let neighbors = &seg_ids[offsets[ki]..offsets[ki + 1]];
             let next_seg = neighbors.iter().copied().find(|&s| !used[s]);
             let Some(seg_idx) = next_seg else {
                 if cur_key == start_key && poly.len() >= 3 {
@@ -241,11 +295,13 @@ pub(super) fn stitch_segments<K: Copy + Ord>(
     };
 
     // Pass 1: trace open chains starting at degree-1 boundary endpoints in deterministic key order.
-    for (&key, segs) in &adj {
-        if segs.len() == 1 {
-            let s = segs[0];
+    for (ki, &key) in keys.iter().enumerate() {
+        let start = offsets[ki];
+        let end = offsets[ki + 1];
+        if end - start == 1 {
+            let s = seg_ids[start];
             if !used[s] {
-                let (poly, _) = trace_from(s, key, &mut used, &adj);
+                let (poly, _) = trace_from(s, key, &mut used, &keys, &offsets, &seg_ids);
                 polylines.push(poly);
             }
         }
@@ -255,7 +311,7 @@ pub(super) fn stitch_segments<K: Copy + Ord>(
     for i in 0..segments.len() {
         if !used[i] {
             let start_key = segments[i].0;
-            let (mut poly, closed) = trace_from(i, start_key, &mut used, &adj);
+            let (mut poly, closed) = trace_from(i, start_key, &mut used, &keys, &offsets, &seg_ids);
             if closed
                 && let (Some(&first), Some(&last)) = (poly.first(), poly.last())
                 && !pts_close(first, last, 1e-24)

@@ -11,9 +11,11 @@ pub use solve::*;
 use subaxes::*;
 
 use crate::LayoutError;
+#[cfg(test)]
+use crate::bounds::resolve_all_bounds;
 use crate::bounds::{
     ResolvedAxesBounds, cells_overlap_cols, cells_overlap_rows, filter_ticks_to_spine_bounds,
-    hides_cartesian_ticks, is_pie_only, resolve_all_bounds,
+    hides_cartesian_ticks, is_pie_only, resolve_all_bounds_with_theme,
 };
 use crate::guides::{
     MeasuredColorbar, MeasuredLegend, is_outer_legend, layout_colorbar, layout_legend,

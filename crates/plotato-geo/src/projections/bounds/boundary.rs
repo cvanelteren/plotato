@@ -354,36 +354,54 @@ pub fn project_polyline_lonlat_shifted(
     if matches!(proj, GeoProjection::Spilhaus) {
         return crate::extra_proj::spilhaus::project_polyline(pts);
     }
+    let prep = PreparedProjection::new(proj, center_lon);
+    let bounds = projection_bounds(proj);
+    project_polyline_prepared(pts, &prep, center_lon, bounds)
+}
+
+/// Projects a `(lon_deg, lat_deg)` polyline using precomputed [`PreparedProjection`] and
+/// `bounds = projection_bounds(proj)`, avoiding per-polyline constant recomputation.
+pub fn project_polyline_prepared(
+    pts: &[(f64, f64)],
+    prep: &PreparedProjection,
+    center_lon: f64,
+    bounds: (f64, f64, f64, f64),
+) -> Vec<Vec<[f64; 2]>> {
+    let proj = prep.projection();
+    if matches!(proj, GeoProjection::Spilhaus) {
+        return crate::extra_proj::spilhaus::project_polyline(pts);
+    }
 
     if crate::clip::projection_has_meridian_cut(proj) {
         let eff_clon = proj.effective_center_lon(center_lon);
         let split_pieces = crate::clip::split_polyline_antimeridian(pts, eff_clon);
         let mut out = Vec::with_capacity(split_pieces.len());
         for piece in &split_pieces {
-            out.extend(project_polyline_lonlat_shifted_raw(piece, proj, center_lon));
+            out.extend(project_polyline_prepared_raw(piece, prep, bounds));
         }
         return out;
     }
 
-    project_polyline_lonlat_shifted_raw(pts, proj, center_lon)
+    project_polyline_prepared_raw(pts, prep, bounds)
 }
 
-fn project_polyline_lonlat_shifted_raw(
+fn project_polyline_prepared_raw(
     pts: &[(f64, f64)],
-    proj: GeoProjection,
-    center_lon: f64,
+    prep: &PreparedProjection,
+    bounds: (f64, f64, f64, f64),
 ) -> Vec<Vec<[f64; 2]>> {
-    let (xmin, xmax, ymin, ymax) = projection_bounds(proj);
+    let proj = prep.projection();
+    let (xmin, xmax, ymin, ymax) = bounds;
     let jump_threshold_x = 0.45 * (xmax - xmin);
     let jump_threshold_y = 0.45 * (ymax - ymin);
 
     let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
-    let mut current: Vec<[f64; 2]> = Vec::new();
+    let mut current: Vec<[f64; 2]> = Vec::with_capacity(pts.len().min(64));
     let mut prev_goode: Option<(bool, f64, f64)> = None;
     let mut prev_healpix: Option<(bool, isize)> = None;
 
     for &(lon, lat) in pts {
-        match project_lonlat_shifted(lon, lat, proj, center_lon) {
+        match prep.project(lon, lat) {
             Some(p) => {
                 let goode_lobe_jump = if let GeoProjection::InterruptedGoodeHomolosine {
                     center_lon: proj_clon,

@@ -1,5 +1,8 @@
 //! Bounds resolution and point/line raster aggregation.
 
+mod kernels;
+#[cfg(test)]
+mod kernels_tests;
 mod lines;
 mod points;
 

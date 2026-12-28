@@ -12,8 +12,10 @@ pub use clip_extent::{
 };
 
 use crate::{
-    GeoProjection, has_non_meridian_seam, orthographic_clip_polygon, orthographic_clip_polyline,
-    prepare_polygon_for_projection, project_lonlat_shifted, project_polyline_lonlat_shifted,
+    GeoProjection, OrthoBasis, PreparedProjection, has_non_meridian_seam,
+    orthographic_clip_polygon, orthographic_clip_polygon_arcs_with_basis,
+    orthographic_clip_polyline, orthographic_clip_polyline_with_basis,
+    prepare_polygon_for_projection, project_polyline_lonlat_shifted, project_polyline_prepared,
     project_seam_safe_polygon_rings, projection_bounds, resolve_geo_graticule_step,
     world_coastlines, world_lakes,
 };
@@ -79,28 +81,30 @@ pub fn project_geo_feature_lines(
     center_lon: f64,
     extent_clip: Option<GeoExtentClip>,
 ) -> Vec<Vec<[f64; 2]>> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(lines.len());
     if let GeoProjection::Orthographic {
         center_lon: ortho_lon,
         center_lat: ortho_lat,
     } = projection
     {
-        for &line in lines {
-            out.extend(orthographic_clip_polyline(line, ortho_lon, ortho_lat));
-        }
-    } else if let Some(clip) = extent_clip {
-        for &line in lines {
-            for piece in clip_geo_polylines_for_extent(line, projection, clip) {
-                out.extend(project_polyline_lonlat_shifted(
-                    &piece, projection, center_lon,
-                ));
+        if let Some(basis) = OrthoBasis::new(ortho_lon, ortho_lat) {
+            for &line in lines {
+                out.extend(orthographic_clip_polyline_with_basis(line, &basis));
             }
         }
     } else {
-        for &line in lines {
-            out.extend(project_polyline_lonlat_shifted(
-                line, projection, center_lon,
-            ));
+        let prep = PreparedProjection::new(projection, center_lon);
+        let bounds = projection_bounds(projection);
+        if let Some(clip) = extent_clip {
+            for &line in lines {
+                for piece in clip_geo_polylines_for_extent(line, projection, clip) {
+                    out.extend(project_polyline_prepared(&piece, &prep, center_lon, bounds));
+                }
+            }
+        } else {
+            for &line in lines {
+                out.extend(project_polyline_prepared(line, &prep, center_lon, bounds));
+            }
         }
     }
     out
@@ -113,34 +117,42 @@ pub fn project_geo_coastline_strokes(
     include_lakes: bool,
     extent_clip: Option<GeoExtentClip>,
 ) -> Vec<Vec<[f64; 2]>> {
-    let mut out = Vec::new();
+    let coastlines = world_coastlines();
+    let mut out = Vec::with_capacity(coastlines.len());
     if let GeoProjection::Orthographic {
         center_lon: ortho_lon,
         center_lat: ortho_lat,
     } = projection
     {
-        for &poly in world_coastlines() {
-            let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
-            out.extend(clipped.arcs);
+        if let Some(basis) = OrthoBasis::new(ortho_lon, ortho_lat) {
+            for &poly in coastlines {
+                out.extend(orthographic_clip_polygon_arcs_with_basis(poly, &basis));
+            }
+            if include_lakes {
+                for &lake in world_lakes() {
+                    out.extend(orthographic_clip_polyline_with_basis(lake, &basis));
+                }
+            }
         }
-    } else if let Some(clip) = extent_clip {
-        for &poly in world_coastlines() {
+        return out;
+    }
+
+    let prep = PreparedProjection::new(projection, center_lon);
+    let bounds = projection_bounds(projection);
+    if let Some(clip) = extent_clip {
+        for &poly in coastlines {
             for piece in clip_geo_polylines_for_extent(poly, projection, clip) {
-                out.extend(project_polyline_lonlat_shifted(
-                    &piece, projection, center_lon,
-                ));
+                out.extend(project_polyline_prepared(&piece, &prep, center_lon, bounds));
             }
         }
     } else {
-        for &poly in world_coastlines() {
-            out.extend(project_polyline_lonlat_shifted(
-                poly, projection, center_lon,
-            ));
+        for &poly in coastlines {
+            out.extend(project_polyline_prepared(poly, &prep, center_lon, bounds));
         }
     }
     if include_lakes {
         for &lake in world_lakes() {
-            out.extend(project_geo_polyline(lake, projection, center_lon));
+            out.extend(project_polyline_prepared(lake, &prep, center_lon, bounds));
         }
     }
     out
@@ -187,11 +199,12 @@ pub fn project_geo_polygon(
         Some(clip) => prepare_geo_polygons_clipped(poly, projection, center_lon, clip),
         None => prepare_polygon_for_projection(poly, projection, center_lon),
     };
+    let prep = PreparedProjection::new(projection, center_lon);
     let mut fills = Vec::with_capacity(pieces.len());
     for piece in pieces {
         let mut ring = Vec::with_capacity(piece.len());
         for &(lon, lat) in &piece {
-            if let Some(p) = project_lonlat_shifted(lon, lat, projection, center_lon) {
+            if let Some(p) = prep.project(lon, lat) {
                 ring.push(p);
             }
         }

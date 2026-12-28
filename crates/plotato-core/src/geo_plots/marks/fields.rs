@@ -7,8 +7,8 @@ use crate::spec::{FigureSpec, SeriesSpec};
 use crate::{CoreError, delaunay_triangulate};
 use plotato_geo::geo_marks::{geo_image_edges, geo_jump_thresholds, orient_geo_grid};
 use plotato_geo::{
-    QuadLonStrip, prepare_geo_quadmesh_strips, project_curvilinear_quad, project_lonlat_shifted,
-    project_spherical_cell,
+    PreparedProjection, QuadLonStrip, prepare_geo_quadmesh_strips, project_curvilinear_quad,
+    project_lonlat_shifted, project_spherical_cell,
 };
 use plotato_style::{Color, Theme};
 
@@ -149,14 +149,24 @@ fn lower_quadmesh_impl<S: GeoSink>(
                 ((0..=nrows).collect(), all_strips)
             };
 
+        let prep = PreparedProjection::new(geo.projection, geo.center_lon);
+        let mut prev_lat_row = r_edges_idx
+            .first()
+            .and_then(|&r0| prep.prepare_lat(y_edges[r0]));
         for ri in 0..(r_edges_idx.len() - 1) {
             let r0 = r_edges_idx[ri];
             let r1 = r_edges_idx[ri + 1];
             let lat0 = y_edges[r0];
             let lat1 = y_edges[r1];
+            let row0_lat = prev_lat_row;
+            let row1_lat = prep.prepare_lat(lat1);
+            prev_lat_row = row1_lat;
             if S::PROFILE.quadmesh_max_dim.is_some() && (!lat0.is_finite() || !lat1.is_finite()) {
                 continue;
             }
+            let (Some(rl0), Some(rl1)) = (row0_lat, row1_lat) else {
+                continue;
+            };
             let r_mid_raw = r0 + (r1 - r0) / 2;
             let r_mid = if flip_y {
                 nrows - 1 - r_mid_raw.min(nrows - 1)
@@ -169,10 +179,10 @@ fn lower_quadmesh_impl<S: GeoSink>(
                     continue;
                 }
                 let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
-                    project_lonlat_shifted(strip.lon0, lat0, geo.projection, geo.center_lon),
-                    project_lonlat_shifted(strip.lon1, lat0, geo.projection, geo.center_lon),
-                    project_lonlat_shifted(strip.lon1, lat1, geo.projection, geo.center_lon),
-                    project_lonlat_shifted(strip.lon0, lat1, geo.projection, geo.center_lon),
+                    prep.project_at_lat(strip.lon0, &rl0),
+                    prep.project_at_lat(strip.lon1, &rl0),
+                    prep.project_at_lat(strip.lon1, &rl1),
+                    prep.project_at_lat(strip.lon0, &rl1),
                 ) else {
                     continue;
                 };

@@ -1,89 +1,26 @@
 //! Filled contour lowering across all four backend dialects (`DataSpaceBands`,
 //! `MappedSpaceBands`, `MappedSpaceMergedRects`, and `MappedSpacePerCell`).
 
+use super::contour_merged::{MergedRectsParams, lower_filled_merged_rects};
 use super::contours::{ContourMark, contour_stride_indices};
 use super::{ContourFillMode, MarkSink, Scalar, ShapeStyle};
 use crate::render_math::clip_tri_to_band_stack;
 use crate::{ColorNorm, ColorbarExtend};
 use plotato_style::{Color, Colormap, HatchPattern};
 
-/// Sutherland-Hodgman triangle band clip preserving edge traversal order `(0->1, 1->2, 2->0)`
-/// so PDF path streams stay byte-identical.
-fn clip_tri_band_pdf_order(
-    tri: &[([f64; 2], f64); 3],
-    lo: f64,
-    hi: f64,
-    out: &mut [(f64, f64); 8],
-) -> usize {
-    fn halfplane(
-        poly: &[([f64; 2], f64)],
-        thresh: f64,
-        keep_ge: bool,
-        dst: &mut [([f64; 2], f64); 8],
-    ) -> usize {
-        let n = poly.len();
-        if n == 0 {
-            return 0;
-        }
-        let inside = |v: f64| if keep_ge { v >= thresh } else { v <= thresh };
-        let mut count = 0usize;
-        for i in 0..n {
-            let (pa, va) = poly[i];
-            let (pb, vb) = poly[(i + 1) % n];
-            let ina = inside(va);
-            let inb = inside(vb);
-            let interp = || -> ([f64; 2], f64) {
-                let denom = vb - va;
-                let t = if denom.abs() < 1e-15 {
-                    0.5
-                } else {
-                    ((thresh - va) / denom).clamp(0.0, 1.0)
-                };
-                (
-                    [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1])],
-                    thresh,
-                )
-            };
-            match (ina, inb) {
-                (true, true) => {
-                    if count < dst.len() {
-                        dst[count] = (pb, vb);
-                        count += 1;
-                    }
-                }
-                (true, false) => {
-                    if count < dst.len() {
-                        dst[count] = interp();
-                        count += 1;
-                    }
-                }
-                (false, true) => {
-                    if count < dst.len() {
-                        dst[count] = interp();
-                        count += 1;
-                    }
-                    if count < dst.len() {
-                        dst[count] = (pb, vb);
-                        count += 1;
-                    }
-                }
-                (false, false) => {}
-            }
-        }
-        count
+/// Narrow range of sorted bands `[blo, bhi]` whose upper bound `>= tmin` and lower bound `<= tmax`.
+#[inline]
+pub(super) fn band_overlap_range(
+    bands: &[(f64, f64, Color)],
+    tmin: f64,
+    tmax: f64,
+) -> std::ops::Range<usize> {
+    let start = bands.partition_point(|&(_, bhi, _)| bhi < tmin);
+    let mut end = start;
+    while end < bands.len() && bands[end].0 <= tmax {
+        end += 1;
     }
-
-    let mut tmp1 = [([0.0; 2], 0.0); 8];
-    let n1 = halfplane(tri, lo, true, &mut tmp1);
-    if n1 == 0 {
-        return 0;
-    }
-    let mut tmp2 = [([0.0; 2], 0.0); 8];
-    let n2 = halfplane(&tmp1[..n1], hi, false, &mut tmp2);
-    for (d, &(p, _)) in out[..n2].iter_mut().zip(tmp2[..n2].iter()) {
-        *d = (p[0], p[1]);
-    }
-    n2
+    start..end
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -128,18 +65,20 @@ pub(super) fn lower_contour_filled<K: MarkSink>(
             k,
         ),
         ContourFillMode::MappedSpaceMergedRects => lower_filled_merged_rects(
-            m,
-            is_1d,
-            cmap,
-            resolved_levels,
-            lo,
-            hi,
-            zmin,
-            zmax,
-            extend_min,
-            extend_max,
-            eff_alpha,
-            color_norm,
+            &MergedRectsParams {
+                m,
+                is_1d,
+                cmap,
+                resolved_levels,
+                lo,
+                hi,
+                zmin,
+                zmax,
+                extend_min,
+                extend_max,
+                eff_alpha,
+                color_norm,
+            },
             k,
         ),
         ContourFillMode::MappedSpacePerCell => lower_filled_per_cell(
@@ -161,7 +100,7 @@ pub(super) fn lower_contour_filled<K: MarkSink>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_bands(
+pub(super) fn build_bands(
     cmap: &Colormap,
     resolved_levels: &[f64],
     lo: f64,
@@ -237,59 +176,130 @@ fn lower_filled_bands<K: MarkSink>(
     } else {
         Vec::new()
     };
-
-    let get_pt = |r: usize, c: usize| -> ([f64; 2], f64) {
-        let idx = r * m.ncols + c;
-        let v = m.z[idx];
-        if mapped_space {
-            if is_1d {
-                ([xs_1d[c], ys_1d[r]], v)
-            } else {
+    let data_mapped_x: Vec<Option<K::S>> = if !mapped_space && is_1d {
+        m.x.iter().map(|&xv| k.map_x(xv)).collect()
+    } else {
+        Vec::new()
+    };
+    let data_mapped_y: Vec<Option<K::S>> = if !mapped_space && is_1d {
+        m.y.iter().map(|&yv| k.map_y(yv)).collect()
+    } else {
+        Vec::new()
+    };
+    let grid_2d: Vec<Option<([f64; 2], f64)>> = if !is_1d {
+        let mut g = Vec::with_capacity(m.nrows * m.ncols);
+        for idx in 0..(m.nrows * m.ncols) {
+            let v = m.z[idx];
+            if !v.is_finite() {
+                g.push(None);
+                continue;
+            }
+            let p = if mapped_space {
                 let px = k.map_x(m.x[idx]).map_or(f64::NAN, Scalar::to_f64);
                 let py = k.map_y(m.y[idx]).map_or(f64::NAN, Scalar::to_f64);
-                ([px, py], v)
+                [px, py]
+            } else {
+                [m.x[idx], m.y[idx]]
+            };
+            if p[0].is_finite() && p[1].is_finite() {
+                g.push(Some((p, v)));
+            } else {
+                g.push(None);
             }
-        } else if is_1d {
-            ([m.x[c], m.y[r]], v)
-        } else {
-            ([m.x[idx], m.y[idx]], v)
         }
+        g
+    } else {
+        Vec::new()
     };
 
     type BandPoly<S> = (u8, [(S, S); 8]);
     let zero = (K::S::from_f64(0.0), K::S::from_f64(0.0));
-    let mut band_polys: Vec<Vec<BandPoly<K::S>>> = vec![Vec::new(); bands.len()];
+    let est_per_band = (((m.nrows - 1) * (m.ncols - 1) * 2) / bands.len().max(1)).max(16);
+    let mut band_polys: Vec<Vec<BandPoly<K::S>>> = (0..bands.len())
+        .map(|_| Vec::with_capacity(est_per_band))
+        .collect();
     let mut poly_buf = [(0.0_f64, 0.0_f64); 8];
 
     for r in 0..(m.nrows - 1) {
-        for c in 0..(m.ncols - 1) {
-            let (p0, v0) = get_pt(r, c);
-            let (p1, v1) = get_pt(r, c + 1);
-            let (p2, v2) = get_pt(r + 1, c + 1);
-            let (p3, v3) = get_pt(r + 1, c);
-            if !v0.is_finite()
-                || !v1.is_finite()
-                || !v2.is_finite()
-                || !v3.is_finite()
-                || !p0[0].is_finite()
-                || !p0[1].is_finite()
-                || !p1[0].is_finite()
-                || !p1[1].is_finite()
-                || !p2[0].is_finite()
-                || !p2[1].is_finite()
-                || !p3[0].is_finite()
-                || !p3[1].is_finite()
-            {
-                continue;
+        let row0 = r * m.ncols;
+        let row1 = (r + 1) * m.ncols;
+        let (y0_1d, y1_1d) = if is_1d {
+            if mapped_space {
+                (ys_1d[r], ys_1d[r + 1])
+            } else {
+                (m.y[r], m.y[r + 1])
             }
+        } else {
+            (0.0, 0.0)
+        };
+        if is_1d && (!y0_1d.is_finite() || !y1_1d.is_finite()) {
+            continue;
+        }
+        for c in 0..(m.ncols - 1) {
+            let (p0, v0, p1, v1, p2, v2, p3, v3) = if is_1d {
+                let v0 = m.z[row0 + c];
+                let v1 = m.z[row0 + c + 1];
+                let v2 = m.z[row1 + c + 1];
+                let v3 = m.z[row1 + c];
+                if !v0.is_finite() || !v1.is_finite() || !v2.is_finite() || !v3.is_finite() {
+                    continue;
+                }
+                let (x0, x1) = if mapped_space {
+                    (xs_1d[c], xs_1d[c + 1])
+                } else {
+                    (m.x[c], m.x[c + 1])
+                };
+                if !x0.is_finite() || !x1.is_finite() {
+                    continue;
+                }
+                (
+                    [x0, y0_1d],
+                    v0,
+                    [x1, y0_1d],
+                    v1,
+                    [x1, y1_1d],
+                    v2,
+                    [x0, y1_1d],
+                    v3,
+                )
+            } else {
+                let (Some((p0, v0)), Some((p1, v1)), Some((p2, v2)), Some((p3, v3))) = (
+                    grid_2d[row0 + c],
+                    grid_2d[row0 + c + 1],
+                    grid_2d[row1 + c + 1],
+                    grid_2d[row1 + c],
+                ) else {
+                    continue;
+                };
+                (p0, v0, p1, v1, p2, v2, p3, v3)
+            };
+
             let tris = [
                 [(p0, v0), (p1, v1), (p2, v2)],
                 [(p0, v0), (p2, v2), (p3, v3)],
             ];
-            for tri in &tris {
+            let tri_1d_mapped = if !mapped_space && is_1d {
+                match (
+                    data_mapped_x[c],
+                    data_mapped_x[c + 1],
+                    data_mapped_y[r],
+                    data_mapped_y[r + 1],
+                ) {
+                    (Some(mx0), Some(mx1), Some(my0), Some(my1)) => Some([
+                        [(mx0, my0), (mx1, my0), (mx1, my1)],
+                        [(mx0, my0), (mx1, my1), (mx0, my1)],
+                    ]),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            for (ti, tri) in tris.iter().enumerate() {
                 let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                 let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
+                let brange = band_overlap_range(&bands, tmin, tmax);
+                for b in brange {
+                    let (blo, bhi, _) = bands[b];
                     if extend_min && b == 0 {
                         if tmin >= first {
                             continue;
@@ -300,6 +310,24 @@ fn lower_filled_bands<K: MarkSink>(
                         }
                     } else if tmax < blo || tmin > bhi {
                         continue;
+                    }
+                    // Fast path: unclipped triangle strictly inside [blo, bhi].
+                    if tmin >= blo && tmax <= bhi {
+                        let mut mapped = [zero; 8];
+                        if mapped_space {
+                            mapped[0] = (K::S::from_f64(tri[0].0[0]), K::S::from_f64(tri[0].0[1]));
+                            mapped[1] = (K::S::from_f64(tri[1].0[0]), K::S::from_f64(tri[1].0[1]));
+                            mapped[2] = (K::S::from_f64(tri[2].0[0]), K::S::from_f64(tri[2].0[1]));
+                            band_polys[b].push((3, mapped));
+                            continue;
+                        }
+                        if let Some(ref pre) = tri_1d_mapped {
+                            mapped[0] = pre[ti][0];
+                            mapped[1] = pre[ti][1];
+                            mapped[2] = pre[ti][2];
+                            band_polys[b].push((3, mapped));
+                            continue;
+                        }
                     }
                     let n_poly = clip_tri_to_band_stack(tri, blo, bhi, &mut poly_buf);
                     if n_poly < 3 {
@@ -340,170 +368,6 @@ fn lower_filled_bands<K: MarkSink>(
         k.contour_band_begin(col, eff_alpha);
         for (n_poly, pts) in &polys {
             k.contour_band_poly(&pts[..*n_poly as usize]);
-        }
-        k.contour_band_end(col, eff_alpha);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn lower_filled_merged_rects<K: MarkSink>(
-    m: &ContourMark<'_>,
-    is_1d: bool,
-    cmap: &Colormap,
-    resolved_levels: &[f64],
-    lo: f64,
-    hi: f64,
-    zmin: f64,
-    zmax: f64,
-    extend_min: bool,
-    extend_max: bool,
-    eff_alpha: f32,
-    color_norm: &ColorNorm,
-    k: &mut K,
-) {
-    let first = resolved_levels[0];
-    let last = resolved_levels[resolved_levels.len() - 1];
-    let mut mapped_grid: Vec<Option<([f64; 2], f64)>> = Vec::with_capacity(m.nrows * m.ncols);
-    for r in 0..m.nrows {
-        for c in 0..m.ncols {
-            let idx = r * m.ncols + c;
-            let v = m.z[idx];
-            if !v.is_finite() {
-                mapped_grid.push(None);
-                continue;
-            }
-            let (dx, dy) = if is_1d {
-                (m.x[c], m.y[r])
-            } else {
-                (m.x[idx], m.y[idx])
-            };
-            mapped_grid.push(
-                k.map(dx, dy)
-                    .map(|(px, py)| ([px.to_f64(), py.to_f64()], v)),
-            );
-        }
-    }
-
-    let bands = build_bands(
-        cmap,
-        resolved_levels,
-        lo,
-        hi,
-        zmin,
-        zmax,
-        extend_min,
-        extend_max,
-        color_norm,
-    );
-    let last_band_idx = bands.len() - 1;
-    let mut poly_buf = [(0.0_f64, 0.0_f64); 8];
-    let mut out_buf = [(K::S::from_f64(0.0), K::S::from_f64(0.0)); 8];
-
-    for (band_idx, &(b_lo, b_hi, col)) in bands.iter().enumerate() {
-        if col.a * eff_alpha <= 0.0 {
-            continue;
-        }
-        k.contour_band_begin(col, eff_alpha);
-        for r in 0..(m.nrows - 1) {
-            let row0 = r * m.ncols;
-            let row1 = (r + 1) * m.ncols;
-            let (mut rx0, mut rx1, mut ry0, mut ry1) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-            let mut in_run = false;
-
-            let flush_run = |k: &mut K, in_run: &mut bool, x0: f64, x1: f64, y0: f64, y1: f64| {
-                if *in_run {
-                    k.contour_band_rect([
-                        K::S::from_f64(x0),
-                        K::S::from_f64(y0),
-                        K::S::from_f64((x1 - x0).max(0.0)),
-                        K::S::from_f64((y1 - y0).max(0.0)),
-                    ]);
-                    *in_run = false;
-                }
-            };
-
-            for c in 0..(m.ncols - 1) {
-                let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
-                    mapped_grid[row0 + c],
-                    mapped_grid[row0 + c + 1],
-                    mapped_grid[row1 + c + 1],
-                    mapped_grid[row1 + c],
-                ) else {
-                    flush_run(k, &mut in_run, rx0, rx1, ry0, ry1);
-                    continue;
-                };
-                let cmin = p0.1.min(p1.1).min(p2.1).min(p3.1);
-                let cmax = p0.1.max(p1.1).max(p2.1).max(p3.1);
-                let outside = if extend_min && band_idx == 0 {
-                    cmin >= first
-                } else if extend_max && band_idx == last_band_idx {
-                    cmax <= last
-                } else {
-                    cmax < b_lo || cmin > b_hi
-                };
-                if outside {
-                    flush_run(k, &mut in_run, rx0, rx1, ry0, ry1);
-                    continue;
-                }
-                let inside = if extend_min && band_idx == 0 {
-                    cmax <= first
-                } else if extend_max && band_idx == last_band_idx {
-                    cmin >= last
-                } else {
-                    cmin >= b_lo && cmax <= b_hi
-                };
-                if inside {
-                    if is_1d {
-                        let cx0 = p0.0[0].min(p1.0[0]);
-                        let cx1 = p0.0[0].max(p1.0[0]);
-                        let cy0 = p0.0[1].min(p3.0[1]);
-                        let cy1 = p0.0[1].max(p3.0[1]);
-                        if !in_run {
-                            (rx0, rx1, ry0, ry1, in_run) = (cx0, cx1, cy0, cy1, true);
-                        } else {
-                            rx0 = rx0.min(cx0);
-                            rx1 = rx1.max(cx1);
-                            ry0 = ry0.min(cy0);
-                            ry1 = ry1.max(cy1);
-                        }
-                    } else {
-                        let quad = [
-                            (K::S::from_f64(p0.0[0]), K::S::from_f64(p0.0[1])),
-                            (K::S::from_f64(p1.0[0]), K::S::from_f64(p1.0[1])),
-                            (K::S::from_f64(p2.0[0]), K::S::from_f64(p2.0[1])),
-                            (K::S::from_f64(p3.0[0]), K::S::from_f64(p3.0[1])),
-                        ];
-                        k.contour_band_poly(&quad);
-                    }
-                    continue;
-                }
-                flush_run(k, &mut in_run, rx0, rx1, ry0, ry1);
-                for tri in [[p0, p1, p2], [p0, p2, p3]] {
-                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
-                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                    if extend_min && band_idx == 0 {
-                        if tmin >= first {
-                            continue;
-                        }
-                    } else if extend_max && band_idx == last_band_idx {
-                        if tmax <= last {
-                            continue;
-                        }
-                    } else if tmax < b_lo || tmin > b_hi {
-                        continue;
-                    }
-                    let n_pts = clip_tri_band_pdf_order(&tri, b_lo, b_hi, &mut poly_buf);
-                    if n_pts >= 3 {
-                        for (d, &(px, py)) in
-                            out_buf[..n_pts].iter_mut().zip(poly_buf[..n_pts].iter())
-                        {
-                            *d = (K::S::from_f64(px), K::S::from_f64(py));
-                        }
-                        k.contour_band_poly(&out_buf[..n_pts]);
-                    }
-                }
-            }
-            flush_run(k, &mut in_run, rx0, rx1, ry0, ry1);
         }
         k.contour_band_end(col, eff_alpha);
     }
@@ -610,11 +474,15 @@ fn lower_filled_per_cell<K: MarkSink>(
                         emit(k, &poly_pts[..count], &mut out_pts, under_col);
                     }
                 }
-                for (b, &col) in band_colors.iter().enumerate() {
+                let b_start = resolved_levels[1..].partition_point(|&bhi| bhi < tmin);
+                for (b, &col) in band_colors.iter().enumerate().skip(b_start) {
+                    let blo = resolved_levels[b];
+                    if blo > tmax {
+                        break;
+                    }
                     if (col.a * eff_alpha).clamp(0.0, 1.0) <= 0.0 {
                         continue;
                     }
-                    let blo = resolved_levels[b];
                     let bhi = resolved_levels[b + 1];
                     if tmax < blo || tmin > bhi {
                         continue;

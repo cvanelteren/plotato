@@ -5,14 +5,26 @@ use super::single::{
     resolve_polar_x_bounds, resolve_polar_y_bounds, resolve_single_axes_bounds, sanitize_lim,
 };
 use plotato_core::{AxesProjection, FigureSpec, ShareMode, Side, TwinKind};
+use plotato_style::Theme;
 
 /// Compute exact bounds, shared axis synchronization, and tick-label visibility for all axes.
 pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
+    if spec.axes.is_empty() {
+        return Vec::new();
+    }
+    let eff_theme = spec.effective_theme();
+    resolve_all_bounds_with_theme(spec, &eff_theme)
+}
+
+/// Compute exact bounds reusing a pre-resolved [`Theme`] to avoid duplicate theme construction.
+pub(crate) fn resolve_all_bounds_with_theme(
+    spec: &FigureSpec,
+    eff_theme: &Theme,
+) -> Vec<ResolvedAxesBounds> {
     let n = spec.axes.len();
     if n == 0 {
         return Vec::new();
     }
-    let eff_theme = spec.effective_theme();
     let share_x_lvl = spec.grid.share_x_level.map(|l| l.min(4)).unwrap_or(
         if spec.grid.share_x == ShareMode::None {
             0
@@ -356,7 +368,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         match &ax.projection {
             AxesProjection::Polar => {
                 x_bounds[i] = resolve_polar_x_bounds(ax);
-                y_bounds[i] = resolve_polar_y_bounds(ax, &raw_data[i], &eff_theme);
+                y_bounds[i] = resolve_polar_y_bounds(ax, &raw_data[i], eff_theme);
             }
             AxesProjection::Geo {
                 projection,
@@ -427,17 +439,17 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             let twin_x_bounds = ax
                 .twin_x
                 .as_deref()
-                .map(|tx| resolve_single_axes_bounds(tx, &eff_theme).y_bounds);
+                .map(|tx| resolve_single_axes_bounds(tx, eff_theme).y_bounds);
             let twin_y_bounds = ax
                 .twin_y
                 .as_deref()
-                .map(|ty| resolve_single_axes_bounds(ty, &eff_theme).x_bounds);
+                .map(|ty| resolve_single_axes_bounds(ty, eff_theme).x_bounds);
             let extra_twin_bounds = ax
                 .extra_twins
                 .iter()
                 .map(|twin| {
                     let kind = twin.twin_kind.unwrap_or(TwinKind::TwinX);
-                    let tb = resolve_single_axes_bounds(twin, &eff_theme);
+                    let tb = resolve_single_axes_bounds(twin, eff_theme);
                     let b = match kind {
                         TwinKind::TwinX => tb.y_bounds,
                         TwinKind::TwinY => tb.x_bounds,
@@ -449,7 +461,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                 .panels
                 .iter()
                 .map(|p| {
-                    let mut pb = resolve_single_axes_bounds(&p.axes, &eff_theme);
+                    let mut pb = resolve_single_axes_bounds(&p.axes, eff_theme);
                     if p.share
                         && share_x_lvl > 0
                         && matches!(p.side, Side::Top | Side::Bottom)
@@ -470,7 +482,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             let inset_bounds = ax
                 .insets
                 .iter()
-                .map(|ins| resolve_single_axes_bounds(&ins.axes, &eff_theme))
+                .map(|ins| resolve_single_axes_bounds(&ins.axes, eff_theme))
                 .collect();
             ResolvedAxesBounds {
                 axes_id: ax.id,

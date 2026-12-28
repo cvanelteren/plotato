@@ -26,7 +26,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let n_axes = spec.axes.len();
 
     // 1. Bounds & shared axis visibility
-    let resolved_bounds = resolve_all_bounds(spec);
+    let resolved_bounds = resolve_all_bounds_with_theme(spec, theme);
 
     // 2. Ticks per axes (plus twin_x / twin_y / extra_twins), sized to estimated axis length
     let (est_col_w, est_row_h) = estimate_track_sizes(spec, &width_ratios, &height_ratios);

@@ -3,7 +3,7 @@
 
 use std::f64::consts::TAU;
 
-use crate::clip::spherical_point_in_polygon;
+use crate::clip::{detect_enclosed_pole, point_in_split_pieces, split_polygon_antimeridian};
 use crate::globe::lonlat_to_sphere3d;
 use crate::projections::{GeoProjection, project_polyline_lonlat_shifted, projection_bounds};
 
@@ -83,6 +83,137 @@ pub struct ClippedOrthoPoly {
     pub arcs: Vec<Vec<[f64; 2]>>,
 }
 
+/// Fast front-hemisphere stroke-arc clip of a spherical `(lon_deg, lat_deg)` polygon under
+/// Orthographic projection, omitting horizon fill-ring closure when only coastline strokes are needed.
+pub fn orthographic_clip_polygon_arcs_with_basis(
+    poly: &[(f64, f64)],
+    basis: &OrthoBasis,
+) -> Vec<Vec<[f64; 2]>> {
+    let mut n = poly.len();
+    if n >= 2
+        && (poly[0].0 - poly[n - 1].0).abs() < 1e-9
+        && (poly[0].1 - poly[n - 1].1).abs() < 1e-9
+    {
+        n -= 1;
+    }
+    if n < 3 {
+        return Vec::new();
+    }
+
+    let mut pts3 = Vec::with_capacity(n);
+    let mut dots = Vec::with_capacity(n);
+    let mut any_front = false;
+    let mut any_back = false;
+    for &(lon, lat) in &poly[..n] {
+        let p = lonlat_to_sphere3d(lon, lat, 1.0);
+        let d = OrthoBasis::dot3(p, basis.view_dir);
+        if d >= 0.0 {
+            any_front = true;
+        } else {
+            any_back = true;
+        }
+        pts3.push(p);
+        dots.push(d);
+    }
+    if !any_front {
+        return Vec::new();
+    }
+    if !any_back {
+        let mut ring = Vec::with_capacity(n + 1);
+        for &p in &pts3 {
+            ring.push(basis.project(p));
+        }
+        ring.push(ring[0]);
+
+        let mut arcs = Vec::new();
+        let mut cur_arc: Vec<[f64; 2]> = Vec::with_capacity(n + 1);
+        for i in 0..n {
+            let j = (i + 1) % n;
+            if poly[i].1 <= -89.9 || poly[j].1 <= -89.9 {
+                if cur_arc.len() >= 2 {
+                    arcs.push(std::mem::take(&mut cur_arc));
+                } else {
+                    cur_arc.clear();
+                }
+                continue;
+            }
+            if cur_arc.is_empty() {
+                cur_arc.push(ring[i]);
+            }
+            cur_arc.push(ring[j]);
+        }
+        if cur_arc.len() >= 2 {
+            arcs.push(cur_arc);
+        }
+        return arcs;
+    }
+
+    let start = dots.iter().position(|&d| d < 0.0).unwrap_or(0);
+    let mut stroke_arcs: Vec<Vec<[f64; 2]>> = Vec::new();
+    let mut cur_stroke: Vec<[f64; 2]> = Vec::new();
+
+    for k in 0..n {
+        let i = (start + k) % n;
+        let j = (start + k + 1) % n;
+        let da = dots[i];
+        let db = dots[j];
+        let pa = pts3[i];
+        let pb = pts3[j];
+        let is_pole_cut = poly[i].1 <= -89.9 || poly[j].1 <= -89.9;
+
+        if da < 0.0 && db >= 0.0 {
+            if !is_pole_cut {
+                let q_int = basis.horizon_intersection(pa, da, pb, db);
+                let q_b = basis.project(pb);
+                cur_stroke = vec![q_int];
+                if (q_b[0] - q_int[0]).hypot(q_b[1] - q_int[1]) > 1e-9 {
+                    cur_stroke.push(q_b);
+                }
+            } else {
+                cur_stroke.clear();
+            }
+        } else if da >= 0.0 && db >= 0.0 {
+            if is_pole_cut {
+                if cur_stroke.len() >= 2 {
+                    stroke_arcs.push(std::mem::take(&mut cur_stroke));
+                } else {
+                    cur_stroke.clear();
+                }
+            } else {
+                let q_b = basis.project(pb);
+                if cur_stroke.is_empty() {
+                    cur_stroke.push(basis.project(pa));
+                }
+                if cur_stroke
+                    .last()
+                    .is_none_or(|p| (q_b[0] - p[0]).hypot(q_b[1] - p[1]) > 1e-9)
+                {
+                    cur_stroke.push(q_b);
+                }
+            }
+        } else if da >= 0.0 && db < 0.0 {
+            if !is_pole_cut {
+                let q_int = basis.horizon_intersection(pa, da, pb, db);
+                if cur_stroke.is_empty() {
+                    cur_stroke.push(basis.project(pa));
+                }
+                if cur_stroke
+                    .last()
+                    .is_none_or(|p| (q_int[0] - p[0]).hypot(q_int[1] - p[1]) > 1e-9)
+                {
+                    cur_stroke.push(q_int);
+                }
+            }
+            if cur_stroke.len() >= 2 {
+                stroke_arcs.push(std::mem::take(&mut cur_stroke));
+            } else {
+                cur_stroke.clear();
+            }
+        }
+    }
+    stroke_arcs
+}
+
 /// Exact front-hemisphere clip of a spherical `(lon_deg, lat_deg)` polygon under Orthographic
 /// projection, closing horizon crossings smoothly along the circular limb inside land.
 pub fn orthographic_clip_polygon(
@@ -96,7 +227,14 @@ pub fn orthographic_clip_polygon(
             arcs: Vec::new(),
         };
     };
+    orthographic_clip_polygon_with_basis(poly, &basis)
+}
 
+/// Exact front-hemisphere clip of a spherical polygon using a precomputed [`OrthoBasis`].
+pub fn orthographic_clip_polygon_with_basis(
+    poly: &[(f64, f64)],
+    basis: &OrthoBasis,
+) -> ClippedOrthoPoly {
     let mut n = poly.len();
     if n >= 2
         && (poly[0].0 - poly[n - 1].0).abs() < 1e-9
@@ -267,6 +405,8 @@ pub fn orthographic_clip_polygon(
     sorted.sort_by(|&a, &b| angles[a].total_cmp(&angles[b]));
 
     let ring_slice = &poly[..n];
+    let pip_pieces = split_polygon_antimeridian(ring_slice, 0.0);
+    let mut cached_pole: Option<Option<f64>> = None;
     let mut even_score = 0.0_f64;
     let mut odd_score = 0.0_f64;
     for idx in 0..k2 {
@@ -284,7 +424,12 @@ pub fn orthographic_clip_polygon(
         for &frac in &[0.25_f64, 0.50, 0.75] {
             let mid = angles[u] + frac * d_ccw;
             let (mlon, mlat) = basis.inverse_horizon_lonlat(mid.cos(), mid.sin());
-            if spherical_point_in_polygon(mlon, mlat, ring_slice) {
+            let enclosed_pole = if mlat.abs() >= 89.999 {
+                *cached_pole.get_or_insert_with(|| detect_enclosed_pole(ring_slice))
+            } else {
+                None
+            };
+            if point_in_split_pieces(mlon, mlat, &pip_pieces, enclosed_pole) {
                 hits += 1;
             }
         }
@@ -371,49 +516,60 @@ pub fn orthographic_clip_polyline(
     let Some(basis) = OrthoBasis::new(center_lon, center_lat) else {
         return Vec::new();
     };
+    orthographic_clip_polyline_with_basis(pts, &basis)
+}
+
+/// Clip a `(lon_deg, lat_deg)` polyline using a precomputed [`OrthoBasis`].
+pub fn orthographic_clip_polyline_with_basis(
+    pts: &[(f64, f64)],
+    basis: &OrthoBasis,
+) -> Vec<Vec<[f64; 2]>> {
+    if pts.len() < 2 {
+        return Vec::new();
+    }
     let mut segs: Vec<Vec<[f64; 2]>> = Vec::new();
     let mut cur: Vec<[f64; 2]> = Vec::new();
+    let mut prev_state: Option<([f64; 3], f64)> = None;
 
-    for pair in pts.windows(2) {
-        let (lon0, lat0) = pair[0];
-        let (lon1, lat1) = pair[1];
-        if !lon0.is_finite() || !lat0.is_finite() || !lon1.is_finite() || !lat1.is_finite() {
+    for &(lon, lat) in pts {
+        if !lon.is_finite() || !lat.is_finite() {
             if cur.len() >= 2 {
                 segs.push(std::mem::take(&mut cur));
             } else {
                 cur.clear();
             }
+            prev_state = None;
             continue;
         }
-        let pa = lonlat_to_sphere3d(lon0, lat0, 1.0);
-        let pb = lonlat_to_sphere3d(lon1, lat1, 1.0);
-        let da = OrthoBasis::dot3(pa, basis.view_dir);
+        let pb = lonlat_to_sphere3d(lon, lat, 1.0);
         let db = OrthoBasis::dot3(pb, basis.view_dir);
-
-        if da >= 0.0 && db >= 0.0 {
-            if cur.is_empty() {
-                cur.push(basis.project(pa));
-            }
-            cur.push(basis.project(pb));
-        } else if da >= 0.0 && db < 0.0 {
-            if cur.is_empty() {
-                cur.push(basis.project(pa));
-            }
-            cur.push(basis.horizon_intersection(pa, da, pb, db));
-            if cur.len() >= 2 {
+        if let Some((pa, da)) = prev_state {
+            if da >= 0.0 && db >= 0.0 {
+                if cur.is_empty() {
+                    cur.push(basis.project(pa));
+                }
+                cur.push(basis.project(pb));
+            } else if da >= 0.0 && db < 0.0 {
+                if cur.is_empty() {
+                    cur.push(basis.project(pa));
+                }
+                cur.push(basis.horizon_intersection(pa, da, pb, db));
+                if cur.len() >= 2 {
+                    segs.push(std::mem::take(&mut cur));
+                } else {
+                    cur.clear();
+                }
+            } else if da < 0.0 && db >= 0.0 {
+                cur.clear();
+                cur.push(basis.horizon_intersection(pa, da, pb, db));
+                cur.push(basis.project(pb));
+            } else if cur.len() >= 2 {
                 segs.push(std::mem::take(&mut cur));
             } else {
                 cur.clear();
             }
-        } else if da < 0.0 && db >= 0.0 {
-            cur.clear();
-            cur.push(basis.horizon_intersection(pa, da, pb, db));
-            cur.push(basis.project(pb));
-        } else if cur.len() >= 2 {
-            segs.push(std::mem::take(&mut cur));
-        } else {
-            cur.clear();
         }
+        prev_state = Some((pb, db));
     }
     if cur.len() >= 2 {
         segs.push(cur);
