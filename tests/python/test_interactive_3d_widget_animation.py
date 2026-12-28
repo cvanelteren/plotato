@@ -98,11 +98,11 @@ def test_3d_embed_html_payload_hud_and_static_svg_fallback() -> None:
 
 def test_3d_embed_html_bar3d_and_quiver3d_and_wireframe() -> None:
     fig, axs = plt.subplots(1, 2, proj="3d", figsize=(8.0, 3.8))
-    plt.bar3d(
-        axs[0], [0.0, 1.0], [0.0, 1.0], [0.0, 0.0], 0.6, 0.6, [1.5, 2.5], cmap="Viridis"
+    axs[0].bar3d(
+        [0.0, 1.0], [0.0, 1.0], [0.0, 0.0], 0.6, 0.6, [1.5, 2.5], cmap="Viridis"
     )
-    plt.quiver3d(
-        axs[1], [0.0, 0.5], [0.0, 0.5], [0.0, 0.5], [1.0, 0.0], [0.0, 1.0], [0.5, 0.5]
+    axs[1].quiver3d(
+        [0.0, 0.5], [0.0, 0.5], [0.0, 0.5], [1.0, 0.0], [0.0, 1.0], [0.5, 0.5]
     )
 
     html = fig.to_embed_html()

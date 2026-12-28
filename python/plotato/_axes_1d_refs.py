@@ -17,6 +17,7 @@ from . import plot_types as _plot_types
 from ._axes_helpers import (
     Mappable,
     _ArtistHandle,
+    _coerce_zorder,
 )
 from ._typing import StepWhere
 from .colors import Colormap, rgba_to_hex
@@ -121,7 +122,7 @@ class _Axes1DRefsMixin(_MixinBase):
             linestyle=eff_ls,
             alpha=float(alpha),
             label=label,
-            zorder=int(round(zorder)) if zorder is not None else None,
+            zorder=_coerce_zorder(zorder),
         )
         self.lines.append(
             _ArtistHandle(
@@ -223,7 +224,7 @@ class _Axes1DRefsMixin(_MixinBase):
             linestyle=eff_ls,
             alpha=float(alpha),
             label=label,
-            zorder=int(round(zorder)) if zorder is not None else None,
+            zorder=_coerce_zorder(zorder),
         )
         self.lines.append(
             _ArtistHandle(

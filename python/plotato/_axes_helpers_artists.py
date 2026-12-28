@@ -7,8 +7,6 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ._typing import (
-    AlphaLike,
-    ArrayLike,
     ColorLike,
     ColorSequence,
     LineStyleLike,

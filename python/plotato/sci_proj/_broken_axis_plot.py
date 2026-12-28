@@ -18,7 +18,12 @@ from .._typing import (
 import numpy as np
 
 from .._bridge import axes_bridge
-from ..axes import _ArtistHandle, _coerce_single_color, _parse_mpl_fmt, _to_float_array
+from .._axes_helpers import (
+    _ArtistHandle,
+    _coerce_single_color,
+    _parse_mpl_fmt,
+    _to_float_array,
+)
 from ..data import (
     extract_grouped_hue,
     to_numeric_or_categorical,

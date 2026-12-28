@@ -308,14 +308,11 @@ def test_typst_svg_passthrough_modes_and_optional_compile() -> None:
     )
     ax.legend(loc="ur")
 
-    frag = fig.to_typst_svg_passthrough()
+    frag = fig.to_typst(standalone=False, svg_passthrough=True)
     assert "#set page(" not in frag
     assert "#box(" in frag
     assert 'format: "svg"' in frag
     assert "<text" in frag
-
-    frag_via_flag = fig.to_typst(standalone=False, svg_passthrough=True)
-    assert frag_via_flag == frag
 
     doc = fig.to_typst(standalone=True, svg_passthrough=True)
     assert "#set page(" in doc
@@ -351,7 +348,7 @@ def test_cjk_multilingual_text_all_backends() -> None:
     svg = fig.to_svg()
     pdf = fig.to_pdf()
     typ = fig.to_typst()
-    typ_pt = fig.to_typst_svg_passthrough(standalone=False)
+    typ_pt = fig.to_typst(standalone=False, svg_passthrough=True)
     rgba_cpu = fig.to_rgba(dpi=110, backend="cpu")
     rgba_wgpu = fig.to_rgba(dpi=110, backend="wgpu")
 

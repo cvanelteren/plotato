@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _format_xarray_label,
     _is_duck_xarray_dataarray,
     _reproject_wcs_2d_grid,
@@ -65,7 +66,7 @@ class _Axes2DContourMixin(_MixinBase):
         linewidth: float,
         alpha: float,
         label: str | None,
-        zorder: int | None,
+        zorder: float | None,
         colorbar: GuidePlacement | None,
         colorbar_kw: dict[str, object] | None,
         legend: GuidePlacement | None,
@@ -185,7 +186,7 @@ class _Axes2DContourMixin(_MixinBase):
             linewidth=float(linewidth),
             alpha=1.0 if alpha is None else float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
             extend=mappable.extend,
             linestyles=linestyles,
         )
@@ -268,7 +269,7 @@ class _Axes2DContourMixin(_MixinBase):
         transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,

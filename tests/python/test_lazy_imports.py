@@ -68,11 +68,10 @@ def test_lazy_symbols_load_on_demand_and_cache() -> None:
     """Accessing lazy top-level symbols loads their defining submodule on demand and caches them."""
     cases = [
         ("rc", "plotato.rc"),
-        ("warn_deprecated", "plotato.deprecations"),
+        ("PlotatoDeprecationWarning", "plotato.deprecations"),
         ("show_cmaps", "plotato.demos"),
         ("FuncAnimation", "plotato.animation"),
         ("from_matplotlib", "plotato.external"),
-        ("bar3d", "plotato.plot3d"),
         ("barycentric_to_cartesian", "plotato.ternary"),
         ("Robinson", "plotato.figure"),
         ("LinearScale", "plotato.scales"),

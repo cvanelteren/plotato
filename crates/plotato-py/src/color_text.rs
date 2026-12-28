@@ -317,31 +317,6 @@ pub(crate) fn compute_dodged_offsets(n_groups: usize, total_width: f64) -> (Vec<
     figure::py_compute_dodged_offsets(n_groups, total_width)
 }
 
-/// Compute 2D dodged center positions for ``n_categories`` across ``n_hues`` groups.
-///
-/// Parameters
-/// ----------
-/// n_categories : int
-///     Number of primary categories along the axis.
-/// n_hues : int
-///     Number of hue subgroups per category.
-/// group_width : float, default 0.8
-///     Total width spanned by each category cluster.
-///
-/// Returns
-/// -------
-/// list of list of float
-///     Per-hue position vectors of length ``n_categories``.
-#[pyfunction]
-#[pyo3(signature = (n_categories, n_hues, group_width = 0.8))]
-pub(crate) fn compute_dodged_positions(
-    n_categories: usize,
-    n_hues: usize,
-    group_width: f64,
-) -> Vec<Vec<f64>> {
-    figure::py_compute_dodged_positions(n_categories, n_hues, group_width)
-}
-
 /// Compute a squarified treemap rectangle partition for positive area ``values``.
 ///
 /// Parameters

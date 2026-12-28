@@ -19,6 +19,7 @@ import numpy as np
 from ._axes_bars_grouped import _fill_between_fast_1d_numpy
 from ._axes_helpers import (
     _ArtistHandle,
+    _coerce_zorder,
     _ArtistList,
     _coerce_single_color,
     _contiguous_true_runs,
@@ -181,8 +182,7 @@ class _AxesBarsFillMixin(_MixinBase):
         >>> fig.save("fill_between_ci_band.svg")
         """
         # Support positional DataFrame/Dataset as first arg when hue/by or column names are used
-        if zorder is not None and not isinstance(zorder, bool):
-            zorder = round(float(zorder))
+        zorder = _coerce_zorder(zorder)
 
         if (
             type(x) is np.ndarray

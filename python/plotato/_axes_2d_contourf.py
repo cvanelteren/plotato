@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _format_xarray_label,
     _is_duck_xarray_dataarray,
     _wrap_globe_grid,
@@ -79,7 +80,7 @@ class _Axes2DContourfMixin(_MixinBase):
         transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
@@ -311,6 +312,7 @@ class _Axes2DContourfMixin(_MixinBase):
                     UserWarning,
                     stacklevel=2,
                 )
+        eff_zorder = _coerce_zorder(zorder)
         mappable = self._contour_impl(
             args=eff_args,
             filled=True,
@@ -334,7 +336,7 @@ class _Axes2DContourfMixin(_MixinBase):
             linewidth=1.0,
             alpha=alpha,
             label=label,
-            zorder=zorder,
+            zorder=eff_zorder,
             colorbar=colorbar,
             colorbar_kw=colorbar_kw,
             legend=legend,
@@ -348,7 +350,7 @@ class _Axes2DContourfMixin(_MixinBase):
         eff_lw = linewidth if linewidth is not None else lw
         if eff_ec is not None and str(eff_ec).strip().lower() != "none":
             saved_contour_data = self._last_contour_data
-            edge_zorder = (int(zorder) + 1) if zorder is not None else None
+            edge_zorder = (eff_zorder + 1) if eff_zorder is not None else None
             self.contour(
                 *eff_args,
                 levels=mappable.levels,

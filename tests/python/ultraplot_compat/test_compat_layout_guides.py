@@ -1156,12 +1156,14 @@ def test_curvedtext_and_align_text() -> None:
     pts_y = [0.5, 0.51, 0.52, -0.5, -0.49]
     ax.scatter(pts_x, pts_y, color="red6")
     ax.auto_align_text(x=pts_x, y=pts_y, labels=[f"P{i}" for i in range(5)], arrow=True)
-    uplt.align_text(ax, [(3.0, 0.0, "MidA"), (3.01, 0.01, "MidB")], pad=0.04)
+    uplt.extra_plots.align_text(
+        ax, [(3.0, 0.0, "MidA"), (3.01, 0.01, "MidB")], pad=0.04
+    )
 
     with pytest.raises(ValueError):
         ax.curvedtext([0.0], [0.0], "too short")
     with pytest.raises(ValueError):
-        uplt.align_text(ax, x=[0.0, 1.0], y=[0.0], labels=["a", "b"])
+        uplt.extra_plots.align_text(ax, x=[0.0, 1.0], y=[0.0], labels=["a", "b"])
 
     spec = _spec(fig)
     anns = spec["axes"][0]["annotations"]

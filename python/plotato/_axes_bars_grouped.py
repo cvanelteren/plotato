@@ -5,11 +5,12 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, cast
-from ._typing import ArrayLike, GuidePlacement, NumericScalar
+from ._typing import ArrayLike, NumericScalar
 from ._typing import DataContainer, LabelLike
 import numpy as np
 from ._axes_helpers import (
     _ArtistHandle,
+    _coerce_zorder,
     _ArtistList,
 )
 from .data import (
@@ -81,7 +82,7 @@ def _fill_between_fast_1d_numpy(
             edgecolor=edgecolor,
             edgewidth=f_ew,
             label=f_lbl,
-            zorder=int(zorder) if zorder is not None else None,
+            zorder=_coerce_zorder(zorder),
             hatch=hatch,
         )
     fb_handle = _ArtistHandle(

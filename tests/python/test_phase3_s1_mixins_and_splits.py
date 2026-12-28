@@ -230,8 +230,9 @@ def test_format_plot_scatter_decomposition_preserves_behavior() -> None:
     assert isinstance(m_line, Mappable)
     assert isinstance(m_pts, Mappable)
 
-    with pytest.warns(plt.PlotatoDeprecationWarning, match="totally_unknown_fmt_key"):
+    with pytest.raises(TypeError, match="totally_unknown_fmt_key"):
         axs[0].format(title="Decomposed", xlim=(0.0, 2.0), totally_unknown_fmt_key=True)
+    axs[0].format(title="Decomposed", xlim=(0.0, 2.0))
     assert axs[0].get_title() == "Decomposed"
     assert "<svg" in fig.to_svg()
 

@@ -13,13 +13,13 @@ pub(super) fn assert_v02_series_patches_and_rgba(
     let (hvmin, hvmax) = h
         .add_hexbin(
             3,
-            &x,
-            &y,
+            x,
+            y,
             8,
             Some("Fire".into()),
             None,
             None,
-            Some(&log_norm),
+            Some(log_norm),
             0.9,
             Some("Hex".into()),
             None,
@@ -37,8 +37,8 @@ pub(super) fn assert_v02_series_patches_and_rgba(
 
     h.add_stem(
         3,
-        &x,
-        &y,
+        x,
+        y,
         0.0,
         Some("#2b5b84"),
         None,

@@ -659,7 +659,6 @@ def get_colors(
 
     if isinstance(cmap_or_cycle, str):
         raw = cmap_or_cycle.strip()
-        key = raw.lower()
         if (
             (
                 _lookup_custom_cycle(raw) is not None

@@ -363,8 +363,7 @@ impl FigureHandle {
         self.impl_set_legend_text_color(color, &q, item_index, entry_id, is_title)
     }
 
-    /// Stable ids of the legends on `axes_id` at `loc` (same matching as
-    /// `remove_axes_legend_at`), in guide order.
+    /// Stable ids of the legends on `axes_id` at `loc`, in guide order.
     pub fn axes_legend_ids_at(&self, axes_id: usize, loc: &str) -> Vec<u64> {
         let Ok(want_loc) = parse_legend_location(loc) else {
             return Vec::new();

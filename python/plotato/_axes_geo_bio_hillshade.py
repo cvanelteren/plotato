@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 from ._typing import ArrayLike, ColormapLike, GuidePlacement, NormLike, TransformLike
 import numpy as np
-from ._axes_helpers import Mappable, _format_xarray_label
+from ._axes_helpers import Mappable, _coerce_zorder, _format_xarray_label
 
 if TYPE_CHECKING:
     pass
@@ -52,7 +52,7 @@ class _AxesGeoBioHillshadeMixin(_MixinBase):
         colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
     ) -> Mappable:
         """Render pure-Rust single-source or Swiss multi-directional terrain hillshading.
 
@@ -283,7 +283,7 @@ class _AxesGeoBioHillshadeMixin(_MixinBase):
             out_cols=out_cols,
             alpha=float(alpha),
             label=label,
-            zorder=int(zorder) if zorder is not None else None,
+            zorder=_coerce_zorder(zorder),
             source_crs=rust_source_crs,
             affine=eff_affine,
             hsv_min_val=hsv_min_val,

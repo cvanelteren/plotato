@@ -53,23 +53,6 @@ pub(crate) fn topojson_object_names(topojson: &str) -> PyResult<Vec<String>> {
     plotato_geo::topojson_object_names(topojson).map_err(PyValueError::new_err)
 }
 
-/// Decode a single Well-Known Binary (WKB/EWKB) geometry byte buffer into GeoJSON.
-///
-/// Parameters
-/// ----------
-/// data : bytes
-///     Raw WKB or EWKB geometry bytes.
-///
-/// Returns
-/// -------
-/// str
-///     Serialized GeoJSON geometry object.
-#[pyfunction]
-pub(crate) fn parse_wkb_geojson(data: &[u8]) -> PyResult<String> {
-    let val = plotato_geo::parse_wkb_to_geojson_value(data).map_err(PyValueError::new_err)?;
-    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
-}
-
 /// Decode a sequence of WKB/EWKB geometry buffers into a GeoJSON ``FeatureCollection``.
 ///
 /// Parameters
@@ -172,34 +155,6 @@ pub(crate) fn read_geopackage(py: Python<'_>, path: &str, layer: Option<&str>) -
                 layer_owned.as_deref(),
             )
         })
-        .map_err(PyValueError::new_err)?;
-    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
-}
-
-/// Parse a vector layer from in-memory OGC GeoPackage bytes into a GeoJSON ``FeatureCollection``.
-///
-/// Parameters
-/// ----------
-/// data : bytes
-///     Raw ``.gpkg`` file bytes.
-/// layer : str, optional
-///     Specific feature table name (defaults to the first vector layer).
-///
-/// Returns
-/// -------
-/// str
-///     Serialized GeoJSON ``FeatureCollection`` string.
-#[pyfunction]
-#[pyo3(signature = (data, layer = None))]
-pub(crate) fn read_geopackage_bytes(
-    py: Python<'_>,
-    data: &[u8],
-    layer: Option<&str>,
-) -> PyResult<String> {
-    let data_owned = data.to_vec();
-    let layer_owned = layer.map(ToString::to_string);
-    let val = py
-        .detach(|| plotato_geo::read_geopackage_bytes(&data_owned, layer_owned.as_deref()))
         .map_err(PyValueError::new_err)?;
     serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
 }

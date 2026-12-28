@@ -36,8 +36,6 @@ from ._plotato import (
 __all__ = [
     "CheckFinding",
     "CheckReport",
-    "QaIssue",
-    "QaReport",
     "check_palette",
     "figure_spec_schema",
     "journal_qa_presets",
@@ -448,10 +446,6 @@ class CheckReport:
         )
 
 
-QaIssue = CheckFinding
-QaReport = CheckReport
-
-
 def figure_spec_schema() -> dict[str, object]:
     """Return the formal JSON Schema (Draft 2020-12) document for ``FigureSpec`` 1.0.
 
@@ -497,7 +491,7 @@ def validate_figure_spec(spec: str | Mapping[str, object] | Any) -> dict[str, ob
     from .figure import Figure
 
     if isinstance(spec, Figure):
-        raw = spec.to_spec_json()
+        raw = spec.to_json()
     elif isinstance(spec, str):
         raw = spec
     elif isinstance(spec, Mapping):

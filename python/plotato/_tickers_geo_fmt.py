@@ -87,9 +87,7 @@ class FracFormatter(BaseFormatter):
         if p == 0:
             return "0"
         sym_map = {
-            "\\pi": "π",
             r"\pi": "π",
-            "\\tau": "τ",
             r"\tau": "τ",
         }
         sym = sym_map.get(self.symbol, self.symbol)

@@ -4,7 +4,6 @@ use super::geometry::{
 };
 use super::{CameraState3D, GeoCoord, Orbit3DEvent, PlotatoEngine, TaylorReadout, ViewportEvent};
 use crate::WasmError;
-use crate::datashade::{DatashadeBufferOutput, datashade_scatter_with_options_json};
 use plotato_core::reactive::{resolve_axis_link_peers, resolve_camera_link_peers};
 use plotato_core::{AxesProjection, AxesSpec, scale_forward, scale_inverse};
 use plotato_export_svg::render_svg_with_layout;
@@ -421,34 +420,6 @@ impl PlotatoEngine {
         };
         let (dx, dy) = svg_to_data(ax, al, x_pt, y_pt);
         Ok(compute_taylor_readout(dx, dy, *ref_std))
-    }
-
-    /// Aggregate a point cloud into an RGBA8 Datashader pixel buffer using the axes' current
-    /// viewport bounds unless explicit `x_range` / `y_range` are supplied in `options_json`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn datashade_on_axes(
-        &self,
-        axes_id: usize,
-        xs: &[f64],
-        ys: &[f64],
-        width: usize,
-        height: usize,
-        colormap: &str,
-        options_json: Option<&str>,
-    ) -> Result<DatashadeBufferOutput, WasmError> {
-        let al = find_layout_axes(&self.layout, axes_id).ok_or(WasmError::InvalidAxes(axes_id))?;
-        let mut opts = match options_json.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(raw) => serde_json::from_str::<crate::datashade::ClientDatashadeOptions>(raw)?,
-            None => crate::datashade::ClientDatashadeOptions::default(),
-        };
-        if opts.x_range.is_none() {
-            opts.x_range = Some([al.x_bounds.0, al.x_bounds.1]);
-        }
-        if opts.y_range.is_none() {
-            opts.y_range = Some([al.y_bounds.0, al.y_bounds.1]);
-        }
-        let merged = serde_json::to_string(&opts)?;
-        datashade_scatter_with_options_json(xs, ys, width, height, colormap, Some(&merged))
     }
 
     pub(super) fn find_axes_at(&self, x_pt: f64, y_pt: f64) -> Option<(&AxesSpec, &AxesLayout)> {

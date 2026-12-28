@@ -202,7 +202,7 @@ def _resolve_color_pair(
         return Colormap(list(first)).sample_rgba(pos)
 
     if not isinstance(first, str):
-        raise ValueError(f"Color sequence must have length 3 or 4, got 2")
+        raise ValueError("Color sequence must have length 3 or 4, got 2")
 
     raw = first.strip()
     key = raw.lower()

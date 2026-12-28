@@ -60,11 +60,11 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const has2d = all2dAxes.length > 0;
     const has3d = all3dAxes.length > 0;
     if (has2d && has3d) {
-      defaultHint = "Pinch: zoom · Drag: pan/orbit · Tap: inspect · Double-tap: reset";
+      defaultHint = "Pinch: zoom | Drag: pan/orbit | Tap: inspect | Double-tap: reset";
     } else if (has3d) {
-      defaultHint = "Drag: orbit 3D · Pinch: zoom · Double-tap: reset";
+      defaultHint = "Drag: orbit 3D | Pinch: zoom | Double-tap: reset";
     } else if (has2d) {
-      defaultHint = "Pinch: zoom · Drag: pan · Tap: inspect · Double-tap: reset";
+      defaultHint = "Pinch: zoom | Drag: pan | Tap: inspect | Double-tap: reset";
     }
     if (statusEl && defaultHint) statusEl.textContent = defaultHint;
   }

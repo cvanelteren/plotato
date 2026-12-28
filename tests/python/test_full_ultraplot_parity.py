@@ -195,7 +195,9 @@ def test_chord_graph_phylogeny_circos_bed_choropleth_hawkeye_text() -> None:
     axs[2, 3].auto_align_text(
         x=[0.3, 0.32, 0.35], y=[0.5, 0.51, 0.52], labels=["P1", "P2", "P3"]
     )
-    mp.align_text(axs[2, 3], x=[1.2, 1.22], y=[0.2, 0.21], labels=["Q1", "Q2"])
+    mp.extra_plots.align_text(
+        axs[2, 3], x=[1.2, 1.22], y=[0.2, 0.21], labels=["Q1", "Q2"]
+    )
 
     assert isinstance(m_ch, mp.Mappable)
     _assert_valid_svg(fig.to_svg())

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import difflib
-import warnings
 from collections.abc import Iterable
 
 
@@ -120,38 +119,4 @@ def rosti_warning(kind: str, technical: str) -> str:
     return f"Rösti noticed: {technical}"
 
 
-def rosti_warn(
-    message: str,
-    category: type[Warning] = UserWarning,
-    stacklevel: int = 2,
-) -> None:
-    """Emit a warning with an optional Rösti prefix controlled by ``rc['rosti_messages']``.
-
-    Parameters
-    ----------
-    message : str
-        Technical warning text to emit through Python's :mod:`warnings` subsystem.
-    category : type of Warning, default UserWarning
-        Warning subclass passed to :func:`warnings.warn`.
-    stacklevel : int, default 2
-        Caller stack depth reported by :func:`warnings.warn` (incremented internally by 1).
-
-    Returns
-    -------
-    None
-        Emits a warning side effect and returns ``None``.
-
-    Examples
-    --------
-    >>> import warnings
-    >>> from plotato.rosti import rosti_warn
-    >>> with warnings.catch_warnings(record=True) as caught:
-    ...     warnings.simplefilter("always")
-    ...     rosti_warn("Fallback tick spacing applied.")
-    >>> assert len(caught) == 1 and "Fallback tick spacing applied." in str(caught[0].message)
-    """
-    text = rosti_warning("general", message)
-    warnings.warn(text, category=category, stacklevel=stacklevel + 1)
-
-
-__all__ = ["rosti_error", "rosti_warn", "rosti_warning"]
+__all__ = ["rosti_error", "rosti_warning"]

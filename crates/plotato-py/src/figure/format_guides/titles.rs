@@ -56,48 +56,6 @@ impl FigureHandle {
         Ok(())
     }
 
-    #[pyo3(signature = (
-        axes_id,
-        clear_facecolor = false,
-        clear_xticks = false,
-        clear_yticks = false,
-        clear_grid = false,
-        clear_minor_ticks = false
-    ))]
-    pub fn clear_axes_overrides(
-        &mut self,
-        axes_id: usize,
-        clear_facecolor: bool,
-        clear_xticks: bool,
-        clear_yticks: bool,
-        clear_grid: bool,
-        clear_minor_ticks: bool,
-    ) -> PyResult<()> {
-        let ax = self.axes_mut(axes_id)?;
-        if clear_facecolor {
-            ax.config.facecolor = None;
-        }
-        if clear_xticks {
-            ax.config.xticks = None;
-            ax.config.xticklabels = None;
-        }
-        if clear_yticks {
-            ax.config.yticks = None;
-            ax.config.yticklabels = None;
-        }
-        if clear_grid {
-            ax.config.grid_x = None;
-            ax.config.grid_y = None;
-            ax.config.grid_minor_x = None;
-            ax.config.grid_minor_y = None;
-        }
-        if clear_minor_ticks {
-            ax.config.minor_ticks_x = None;
-            ax.config.minor_ticks_y = None;
-        }
-        Ok(())
-    }
-
     #[pyo3(signature = (axes_id, axis_on = None, frame_on = None, internal_backing_canvas = None))]
     pub fn set_axes_visibility(
         &mut self,

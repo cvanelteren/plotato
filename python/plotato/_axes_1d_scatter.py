@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _ArtistHandle,
     _coerce_single_color,
 )
@@ -91,7 +92,7 @@ class _Axes1DScatterMixin(_MixinBase):
         label: LabelLike | None = None,
         labels: Sequence[str] | None = None,
         transform: TransformLike | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         means: bool = False,
         medians: bool = False,
         mean: bool = False,
@@ -324,8 +325,7 @@ class _Axes1DScatterMixin(_MixinBase):
         >>> ax.format(xlabel="Component 1 ($x_1$)", ylabel="Component 2 ($x_2$)")
         >>> fig.save("scatter_radial_field.svg")
         """
-        if zorder is not None and not isinstance(zorder, bool):
-            zorder = round(float(zorder))
+        zorder = _coerce_zorder(zorder)
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
         if rasterize:

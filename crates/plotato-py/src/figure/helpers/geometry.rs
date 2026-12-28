@@ -464,12 +464,3 @@ pub fn py_compute_beeswarm_offsets_elliptical(
 pub fn py_compute_dodged_offsets(n_groups: usize, total_width: f64) -> (Vec<f64>, f64) {
     core_compute_dodged_offsets(n_groups, total_width)
 }
-
-/// Compute dodged `[hue_idx][cat_idx]` positions via `plotato-core`.
-pub fn py_compute_dodged_positions(
-    n_categories: usize,
-    n_hues: usize,
-    group_width: f64,
-) -> Vec<Vec<f64>> {
-    core_compute_dodged_positions(n_categories, n_hues, group_width)
-}
