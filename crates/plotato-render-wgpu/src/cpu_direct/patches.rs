@@ -1,11 +1,11 @@
 //! Direct CPU rasterization of reference lines/spans, shape patches, and annotations.
 
 use plotato_core::marks::try_lower_patch;
-use plotato_core::{AnnotationSpec, AxesSpec, FigureSpec, PatchSpec, ScaleKind};
+use plotato_core::{AnnotationSpec, AxesSpec, FigureSpec, PatchSpec};
 use plotato_layout::AxesLayout;
 use plotato_style::{
-    DEFAULT_LINESPACING, FontWeight, HatchPattern, TextAlign, Theme,
-    measure_text_size_for_mode_styled, valign_center_y_with_linespacing,
+    DEFAULT_LINESPACING, FontWeight, HatchPattern, TextAlign, measure_text_size_for_mode_styled,
+    valign_center_y_with_linespacing,
 };
 use resvg::tiny_skia::{FillRule, Mask, Pixmap, Stroke, Transform};
 
@@ -17,96 +17,72 @@ use super::primitives::{
 };
 use super::series_1d::{is_bg_raster_series, render_single_series_direct};
 use super::sink::CpuSink;
+use super::{ClipCtx, RenderCtx};
 
 fn render_single_ref_patch_direct(
     pixmap: &mut Pixmap,
     patch: &PatchSpec,
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    scale: f32,
+    ctx: &RenderCtx<'_>,
     clip_mask: &Mask,
 ) {
-    let mut sink = CpuSink::new(
-        pixmap,
-        mapper,
-        theme,
-        scale,
-        96.0,
-        "",
-        (0.0, 0.0, 0.0, 0.0),
-        clip_mask,
-        false,
-    );
-    try_lower_patch(patch, HatchPattern::None, theme, &mut sink);
+    let ref_ctx = RenderCtx {
+        dpi: 96.0,
+        font_stack: "",
+        decimate_lines: false,
+        ..*ctx
+    };
+    let clip = ClipCtx {
+        box_px: (0.0, 0.0, 0.0, 0.0),
+        mask: clip_mask,
+    };
+    let mut sink = CpuSink::new(pixmap, mapper, &ref_ctx, clip);
+    try_lower_patch(patch, HatchPattern::None, ctx.theme, &mut sink);
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_single_shape_patch_direct(
     pixmap: &mut Pixmap,
     patch: &PatchSpec,
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    _sx: f64,
-    _sy: f64,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
+    ctx: &RenderCtx<'_>,
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
-    let mut sink = CpuSink::new(
-        pixmap,
-        mapper,
-        theme,
-        scale,
-        dpi,
-        font_stack,
-        (0.0, 0.0, 0.0, 0.0),
-        clip_mask,
-        false,
-    );
-    try_lower_patch(patch, HatchPattern::None, theme, &mut sink);
+    let shape_ctx = RenderCtx {
+        decimate_lines: false,
+        ..*ctx
+    };
+    let clip = ClipCtx {
+        box_px: (0.0, 0.0, 0.0, 0.0),
+        mask: clip_mask,
+    };
+    let mut sink = CpuSink::new(pixmap, mapper, &shape_ctx, clip);
+    try_lower_patch(patch, HatchPattern::None, ctx.theme, &mut sink);
     sink.take_error()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_shape_patches_direct(
     pixmap: &mut Pixmap,
     patches: &[PatchSpec],
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
+    ctx: &RenderCtx<'_>,
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
     for patch in patches {
         if patch.zorder().is_some() || patch.is_reference() {
             continue;
         }
-        render_single_shape_patch_direct(
-            pixmap, patch, mapper, theme, sx, sy, scale, dpi, font_stack, clip_mask,
-        )?;
+        render_single_shape_patch_direct(pixmap, patch, mapper, ctx, clip_mask)?;
     }
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_series_and_patches_direct_with_grid<F>(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
     ax: &AxesSpec,
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
-    decimate_lines: bool,
+    ctx: &RenderCtx<'_>,
+    clip: ClipCtx<'_>,
     mut mid_grid: Option<F>,
 ) -> Result<(), WgpuError>
 where
@@ -130,7 +106,7 @@ where
             patch.is_reference()
         };
         if draw_underlay {
-            render_single_ref_patch_direct(pixmap, patch, mapper, theme, scale, clip_mask);
+            render_single_ref_patch_direct(pixmap, patch, mapper, ctx, clip.mask);
         }
     }
 
@@ -164,13 +140,8 @@ where
                     &ax.series[idx],
                     ax.config.hatch,
                     mapper,
-                    theme,
-                    scale,
-                    dpi,
-                    font_stack,
-                    clip_box_px,
-                    clip_mask,
-                    decimate_lines,
+                    ctx,
+                    clip,
                 )?;
             }
             4 => {
@@ -179,99 +150,50 @@ where
                 }
             }
             3 => {
-                render_single_shape_patch_direct(
-                    pixmap,
-                    &ax.patches[idx],
-                    mapper,
-                    theme,
-                    sx,
-                    sy,
-                    scale,
-                    dpi,
-                    font_stack,
-                    clip_mask,
-                )?;
+                render_single_shape_patch_direct(pixmap, &ax.patches[idx], mapper, ctx, clip.mask)?;
             }
             _ => {
-                render_single_ref_patch_direct(
-                    pixmap,
-                    &ax.patches[idx],
-                    mapper,
-                    theme,
-                    scale,
-                    clip_mask,
-                );
+                render_single_ref_patch_direct(pixmap, &ax.patches[idx], mapper, ctx, clip.mask);
             }
         }
     }
 
     // 3. Default-zorder shape patches drawn on top of series
-    render_shape_patches_direct(
-        pixmap,
-        &ax.patches,
-        mapper,
-        theme,
-        sx,
-        sy,
-        scale,
-        dpi,
-        font_stack,
-        clip_mask,
-    )?;
+    render_shape_patches_direct(pixmap, &ax.patches, mapper, ctx, clip.mask)?;
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_series_and_patches_direct(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
     ax: &AxesSpec,
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
-    decimate_lines: bool,
+    ctx: &RenderCtx<'_>,
+    clip: ClipCtx<'_>,
 ) -> Result<(), WgpuError> {
     render_axes_series_and_patches_direct_with_grid(
         pixmap,
         spec,
         ax,
         mapper,
-        theme,
-        sx,
-        sy,
-        scale,
-        dpi,
-        font_stack,
-        clip_box_px,
-        clip_mask,
-        decimate_lines,
+        ctx,
+        clip,
         None::<fn(&mut Pixmap)>,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_single_annotation_direct(
     pixmap: &mut Pixmap,
     labels: &mut Vec<TextLabel>,
     ann: &AnnotationSpec,
-    px: f64,
-    py: f64,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
+    pos: (f64, f64),
+    ctx: &RenderCtx<'_>,
 ) -> Result<(), WgpuError> {
+    let (px, py) = pos;
     if ann.text.is_empty() || !px.is_finite() || !py.is_finite() {
         return Ok(());
     }
+    let theme = ctx.theme;
     let fs = ann.font_size.unwrap_or(theme.font_size);
     let col = ann.color.unwrap_or(theme.label_color);
     let rot = if ann.rotation_deg.abs() > 1e-6 && ann.rotation_deg.is_finite() {
@@ -290,7 +212,7 @@ pub(super) fn render_single_annotation_direct(
     if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
         // Flush earlier labels onto pixmap so opaque/semi-transparent annotation boxes
         // strictly occlude previously painted text in painter's order.
-        flush_labels_to_pixmap(pixmap, labels, dpi, font_stack)?;
+        flush_labels_to_pixmap(pixmap, labels, ctx.dpi, ctx.font_stack)?;
 
         let (tw, th) = measure_text_size_for_mode_styled(
             &ann.text,
@@ -319,14 +241,14 @@ pub(super) fn render_single_annotation_direct(
             Some(r) => r.min(0.5 * rw.min(rh)),
         };
         if let Some(path) = build_rounded_rect_path(
-            (rx * sx) as f32,
-            (ry * sy) as f32,
-            (rw * sx) as f32,
-            (rh * sy) as f32,
-            (corner_r_pt as f32) * scale,
+            (rx * ctx.sx) as f32,
+            (ry * ctx.sy) as f32,
+            (rw * ctx.sx) as f32,
+            (rh * ctx.sy) as f32,
+            (corner_r_pt as f32) * ctx.scale,
         ) {
             let ts = if rot != 0.0 {
-                Transform::from_rotate_at(rot as f32, (px * sx) as f32, (py * sy) as f32)
+                Transform::from_rotate_at(rot as f32, (px * ctx.sx) as f32, (py * ctx.sy) as f32)
             } else {
                 Transform::identity()
             };
@@ -346,7 +268,7 @@ pub(super) fn render_single_annotation_direct(
             {
                 let paint = solid_paint(ec, 1.0, true);
                 let stroke = Stroke {
-                    width: (bbox_lw as f32) * scale,
+                    width: (bbox_lw as f32) * ctx.scale,
                     ..Stroke::default()
                 };
                 pixmap.stroke_path(&path, &paint, &stroke, ts, None);
@@ -386,40 +308,17 @@ pub(super) fn render_single_annotation_direct(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_annotations_direct(
     pixmap: &mut Pixmap,
     labels: &mut Vec<TextLabel>,
     ax: &AxesSpec,
     al: &AxesLayout,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    xscale: &ScaleKind,
-    yscale: &ScaleKind,
-    invert_x: bool,
-    invert_y: bool,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
+    mapper: &DirectMapper<'_>,
+    ctx: &RenderCtx<'_>,
 ) -> Result<(), WgpuError> {
     if ax.annotations.is_empty() {
         return Ok(());
     }
-    let mapper = DirectMapper::new(
-        al.plot_box,
-        x_bounds,
-        y_bounds,
-        xscale,
-        yscale,
-        invert_x,
-        invert_y,
-        &ax.config.color_norm,
-        sx,
-        sy,
-    );
     for ann in &ax.annotations {
         let pos = if ann.in_axes_fraction {
             Some((
@@ -429,10 +328,8 @@ pub(super) fn render_axes_annotations_direct(
         } else {
             mapper.map_point_pt(ann.x, ann.y)
         };
-        if let Some((px, py)) = pos {
-            render_single_annotation_direct(
-                pixmap, labels, ann, px, py, theme, sx, sy, scale, dpi, font_stack,
-            )?;
+        if let Some(pt) = pos {
+            render_single_annotation_direct(pixmap, labels, ann, pt, ctx)?;
         }
     }
     Ok(())

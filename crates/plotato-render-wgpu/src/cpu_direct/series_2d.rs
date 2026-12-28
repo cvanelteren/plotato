@@ -1,7 +1,7 @@
 //! Direct CPU rasterization of 2D raster/field series: images, geo rasters, quadmesh.
 
+use plotato_core::marks::{ImageMark, QuadMeshMark};
 use plotato_core::{ColorNorm, FigureSpec, Interpolation};
-use plotato_style::Color;
 use resvg::tiny_skia::{
     BlendMode, ColorU8, FilterQuality, Mask, PathBuilder, Pixmap, PixmapPaint, Rect as SkiaRect,
     Stroke, Transform,
@@ -9,34 +9,39 @@ use resvg::tiny_skia::{
 
 use crate::WgpuError;
 
-use super::primitives::{DirectMapper, fill_and_stroke_rect_px, resolve_vmin_vmax, solid_paint};
+use super::primitives::{
+    DirectMapper, RectPaint, fill_and_stroke_rect_px, resolve_vmin_vmax, solid_paint,
+};
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy)]
+pub(super) struct GeoRasterDraw<'a> {
+    pub(super) buf: &'a [u8],
+    pub(super) nrows: usize,
+    pub(super) ncols: usize,
+    pub(super) x_bounds: (f64, f64),
+    pub(super) y_bounds: (f64, f64),
+    pub(super) interpolation: Interpolation,
+    pub(super) alpha: f32,
+}
+
 pub(super) fn render_image_direct(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
-    data: &[f64],
-    nrows: usize,
-    ncols: usize,
-    extent: Option<[f64; 4]>,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    origin_lower: bool,
-    interpolation: Interpolation,
-    alpha: f32,
+    m: &ImageMark<'_>,
     mapper: &DirectMapper<'_>,
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
+    let (nrows, ncols, data) = (m.nrows, m.ncols, m.data);
     if nrows == 0 || ncols == 0 || data.len() != nrows * ncols {
         return Ok(());
     }
     let cmap = spec
-        .resolve_colormap(colormap)
+        .resolve_colormap(m.colormap)
         .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
-    let (lo, hi) = resolve_vmin_vmax(data, vmin, vmax);
+    let (lo, hi) = resolve_vmin_vmax(data, m.vmin, m.vmax);
     let [xmin, xmax, ymin, ymax] =
-        extent.unwrap_or([-0.5, ncols as f64 - 0.5, -0.5, nrows as f64 - 0.5]);
+        m.extent
+            .unwrap_or([-0.5, ncols as f64 - 0.5, -0.5, nrows as f64 - 0.5]);
 
     let Some((cx0, cy0)) = mapper.map_point_px(xmin, ymin) else {
         return Ok(());
@@ -54,8 +59,8 @@ pub(super) fn render_image_direct(
     }
 
     let flip_x = cx0 > cx1;
-    let flip_y = origin_lower ^ (cy0 < cy1);
-    let eff_alpha = alpha.clamp(0.0, 1.0);
+    let flip_y = m.origin_lower ^ (cy0 < cy1);
+    let eff_alpha = m.alpha.clamp(0.0, 1.0);
 
     // Precompute a 256-entry premultiplied RGBA8 lookup table once per image.
     let mut premul_lut = [[0u8; 4]; 256];
@@ -149,7 +154,7 @@ pub(super) fn render_image_direct(
     let paint = PixmapPaint {
         opacity: 1.0,
         blend_mode: BlendMode::SourceOver,
-        quality: match interpolation {
+        quality: match m.interpolation {
             Interpolation::Nearest => FilterQuality::Nearest,
             Interpolation::Bilinear => FilterQuality::Bilinear,
         },
@@ -217,26 +222,19 @@ pub(crate) fn downsample_rgba_coverage(
     out
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_geo_raster_rgba_direct(
     pixmap: &mut Pixmap,
-    buf: &[u8],
-    nrows: usize,
-    ncols: usize,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    interpolation: Interpolation,
-    alpha: f32,
+    r: GeoRasterDraw<'_>,
     mapper: &DirectMapper<'_>,
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
-    if nrows == 0 || ncols == 0 || buf.len() != nrows * ncols * 4 {
+    if r.nrows == 0 || r.ncols == 0 || r.buf.len() != r.nrows * r.ncols * 4 {
         return Ok(());
     }
-    let Some((cx0, cy0)) = mapper.map_point_px(x_bounds.0, y_bounds.0) else {
+    let Some((cx0, cy0)) = mapper.map_point_px(r.x_bounds.0, r.y_bounds.0) else {
         return Ok(());
     };
-    let Some((cx1, cy1)) = mapper.map_point_px(x_bounds.1, y_bounds.1) else {
+    let Some((cx1, cy1)) = mapper.map_point_px(r.x_bounds.1, r.y_bounds.1) else {
         return Ok(());
     };
     let rx = cx0.min(cx1);
@@ -246,7 +244,7 @@ pub(super) fn render_geo_raster_rgba_direct(
     if rw <= 0.0 || rh <= 0.0 {
         return Ok(());
     }
-    let eff_alpha = alpha.clamp(0.0, 1.0);
+    let eff_alpha = r.alpha.clamp(0.0, 1.0);
     if eff_alpha <= 0.0 {
         return Ok(());
     }
@@ -261,13 +259,13 @@ pub(super) fn render_geo_raster_rgba_direct(
     let target_h = (rh.ceil() as usize).max(1);
     let reduced_storage: Vec<u8>;
     let (eff_buf, eff_cols, eff_rows): (&[u8], usize, usize) =
-        if ncols > target_w || nrows > target_h {
-            let dw = ncols.min(target_w);
-            let dh = nrows.min(target_h);
-            reduced_storage = downsample_rgba_coverage(buf, ncols, nrows, dw, dh);
+        if r.ncols > target_w || r.nrows > target_h {
+            let dw = r.ncols.min(target_w);
+            let dh = r.nrows.min(target_h);
+            reduced_storage = downsample_rgba_coverage(r.buf, r.ncols, r.nrows, dw, dh);
             (&reduced_storage, dw, dh)
         } else {
-            (buf, ncols, nrows)
+            (r.buf, r.ncols, r.nrows)
         };
 
     let Some(mut img_pm) = Pixmap::new(eff_cols as u32, eff_rows as u32) else {
@@ -334,7 +332,7 @@ pub(super) fn render_geo_raster_rgba_direct(
     let paint = PixmapPaint {
         opacity: 1.0,
         blend_mode: BlendMode::SourceOver,
-        quality: match interpolation {
+        quality: match r.interpolation {
             Interpolation::Nearest => FilterQuality::Nearest,
             Interpolation::Bilinear => FilterQuality::Bilinear,
         },
@@ -345,45 +343,34 @@ pub(super) fn render_geo_raster_rgba_direct(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_quadmesh_direct(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
-    x_edges: &[f64],
-    y_edges: &[f64],
-    z: &[f64],
-    nrows: usize,
-    ncols: usize,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    alpha: f32,
-    edgecolor: Option<Color>,
-    linewidth: Option<f64>,
+    m: &QuadMeshMark<'_>,
     scale: f32,
     mapper: &DirectMapper<'_>,
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
-    if nrows == 0
-        || ncols == 0
-        || x_edges.len() != ncols + 1
-        || y_edges.len() != nrows + 1
-        || z.len() != nrows * ncols
+    if m.nrows == 0
+        || m.ncols == 0
+        || m.x_edges.len() != m.ncols + 1
+        || m.y_edges.len() != m.nrows + 1
+        || m.z.len() != m.nrows * m.ncols
     {
         return Ok(());
     }
     let cmap = spec
-        .resolve_colormap(colormap)
+        .resolve_colormap(m.colormap)
         .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
-    let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
-    let eff_alpha = alpha.clamp(0.0, 1.0);
-    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
-    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
+    let (lo, hi) = resolve_vmin_vmax(m.z, m.vmin, m.vmax);
+    let eff_alpha = m.alpha.clamp(0.0, 1.0);
+    let eff_lw = m.linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
+    let active_ec = m.edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
 
-    let x_px: Vec<f32> = x_edges.iter().map(|&v| mapper.map_x_px(v)).collect();
-    let y_px: Vec<f32> = y_edges.iter().map(|&v| mapper.map_y_px(v)).collect();
+    let x_px: Vec<f32> = m.x_edges.iter().map(|&v| mapper.map_x_px(v)).collect();
+    let y_px: Vec<f32> = m.y_edges.iter().map(|&v| mapper.map_y_px(v)).collect();
 
-    for r in 0..nrows {
+    for r in 0..m.nrows {
         let cy0 = y_px[r];
         let cy1 = y_px[r + 1];
         if !cy0.is_finite() || !cy1.is_finite() {
@@ -394,8 +381,8 @@ pub(super) fn render_quadmesh_direct(
         if rh <= 0.0 {
             continue;
         }
-        for c in 0..ncols {
-            let val = z[r * ncols + c];
+        for c in 0..m.ncols {
+            let val = m.z[r * m.ncols + c];
             if !val.is_finite() {
                 continue;
             }
@@ -414,16 +401,15 @@ pub(super) fn render_quadmesh_direct(
             if fill_alpha > 0.0 {
                 fill_and_stroke_rect_px(
                     pixmap,
-                    rx,
-                    ry,
-                    rw,
-                    rh,
-                    col,
-                    fill_alpha,
-                    None,
-                    0.0,
-                    eff_alpha,
-                    false,
+                    [rx, ry, rw, rh],
+                    RectPaint {
+                        fill: col,
+                        fill_alpha,
+                        edgecolor: None,
+                        edgewidth_px: 0.0,
+                        alpha: eff_alpha,
+                        anti_alias: false,
+                    },
                     Some(clip_mask),
                 );
             }
@@ -440,7 +426,7 @@ pub(super) fn render_quadmesh_direct(
                 ..Stroke::default()
             };
             let mut pb = PathBuilder::new();
-            for r in 0..nrows {
+            for r in 0..m.nrows {
                 let cy0 = y_px[r];
                 let cy1 = y_px[r + 1];
                 if !cy0.is_finite() || !cy1.is_finite() {
@@ -451,8 +437,8 @@ pub(super) fn render_quadmesh_direct(
                 if rh <= 0.0 {
                     continue;
                 }
-                for c in 0..ncols {
-                    let val = z[r * ncols + c];
+                for c in 0..m.ncols {
+                    let val = m.z[r * m.ncols + c];
                     if !val.is_finite() {
                         continue;
                     }

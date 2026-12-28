@@ -3,16 +3,44 @@
 pub(super) use plotato_core::marks::is_cpu_bg_raster_series as is_bg_raster_series;
 use plotato_core::marks::{LineMark, try_lower_cartesian_series};
 use plotato_core::{FigureSpec, SeriesSpec, StepMode};
-use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme};
-use resvg::tiny_skia::{LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Transform};
+use plotato_style::{Color, HatchPattern, LineStyle};
+use resvg::tiny_skia::{LineCap, LineJoin, Path, PathBuilder, Pixmap, Transform};
 
 use crate::WgpuError;
 
-use super::DENSE_BEVEL_THRESHOLD;
-use super::primitives::{
-    DirectMapper, MarkerStamp, blit_stamped_markers, draw_marker_px, make_stroke_custom,
-    solid_paint,
-};
+use super::primitives::{DashSpec, DirectMapper, make_stroke_custom, solid_paint};
+use super::{ClipCtx, DENSE_BEVEL_THRESHOLD, RenderCtx};
+
+#[derive(Clone, Copy)]
+pub(super) struct LineStroke<'a> {
+    pub(super) x: &'a [f64],
+    pub(super) y: &'a [f64],
+    pub(super) color: Color,
+    pub(super) linewidth: f64,
+    pub(super) linestyle: LineStyle,
+    pub(super) dash_pattern: Option<&'a [f64]>,
+    pub(super) dash_offset: Option<f64>,
+    pub(super) capstyle: Option<plotato_style::LineCap>,
+    pub(super) alpha: f32,
+    pub(super) step: StepMode,
+}
+
+impl<'a> From<&'a LineMark<'a>> for LineStroke<'a> {
+    fn from(m: &'a LineMark<'a>) -> Self {
+        Self {
+            x: m.x,
+            y: m.y,
+            color: m.color,
+            linewidth: m.linewidth,
+            linestyle: m.linestyle,
+            dash_pattern: m.dash_pattern,
+            dash_offset: m.dash_offset,
+            capstyle: m.capstyle,
+            alpha: m.alpha,
+            step: m.step,
+        }
+    }
+}
 
 /// Exact screen-space min/max pixel-column decimation for dense monotonic-X finite lines.
 ///
@@ -196,299 +224,207 @@ fn try_build_minmax_decimated_path(
     if started { pb.finish() } else { None }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn render_line_direct(
+pub(super) fn render_line_stroke(
     pixmap: &mut Pixmap,
-    x: &[f64],
-    y: &[f64],
-    color: Color,
-    linewidth: f64,
-    linestyle: LineStyle,
-    dash_pattern: Option<&[f64]>,
-    dash_offset: Option<f64>,
-    capstyle: Option<plotato_style::LineCap>,
-    marker: MarkerShape,
-    markersize: f64,
-    markerfacecolor: Option<Color>,
-    markeredgecolor: Option<Color>,
-    markeredgewidth: Option<f64>,
-    alpha: f32,
-    step: StepMode,
+    line: &LineStroke<'_>,
     mapper: &DirectMapper<'_>,
-    scale: f32,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
-    decimate_lines: bool,
+    ctx: &RenderCtx<'_>,
+    clip: ClipCtx<'_>,
 ) {
-    let n = x.len().min(y.len());
+    let n = line.x.len().min(line.y.len());
     if n == 0 {
         return;
     }
-    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    let (xs_px, ys_px) = mapper.project_soa_px(x, y, n);
+    let eff_alpha = (line.color.a * line.alpha).clamp(0.0, 1.0);
+    let has_custom_dash = line
+        .dash_pattern
+        .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
+    if (line.linestyle == LineStyle::None && !has_custom_dash)
+        || line.linewidth <= 0.0
+        || eff_alpha <= 0.0
+    {
+        return;
+    }
 
-    let has_custom_dash = dash_pattern.is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
-    if (linestyle != LineStyle::None || has_custom_dash) && linewidth > 0.0 && eff_alpha > 0.0 {
-        let lw_px = (linewidth as f32) * scale;
-        let stroke_pad_px = (0.5 * lw_px + 2.0).max(2.0);
-        let mut decimated_path = None;
-        if decimate_lines
-            && step == StepMode::None
-            && linestyle == LineStyle::Solid
+    let (xs_px, ys_px) = mapper.project_soa_px(line.x, line.y, n);
+    let lw_px = (line.linewidth as f32) * ctx.scale;
+    let stroke_pad_px = (0.5 * lw_px + 2.0).max(2.0);
+    let mut decimated_path = None;
+    if ctx.decimate_lines
+        && line.step == StepMode::None
+        && line.linestyle == LineStyle::Solid
+        && !has_custom_dash
+    {
+        decimated_path = try_build_minmax_decimated_path(
+            &xs_px,
+            &ys_px,
+            clip.box_px.0,
+            clip.box_px.2 - clip.box_px.0,
+            stroke_pad_px,
+        );
+    }
+
+    let built_path = if let Some(path) = decimated_path {
+        Some(path)
+    } else {
+        let mut pb = PathBuilder::new();
+        let mut has_segments = false;
+        let mut prev_pt: Option<(f32, f32)> = None;
+        let mut pending_pt: Option<(f32, f32)> = None;
+        let mut seg_len = 0usize;
+        let mut seg_start: (f32, f32) = (0.0, 0.0);
+        let thin_tol = if ctx.decimate_lines
+            && line.step == StepMode::None
+            && line.linestyle == LineStyle::Solid
             && !has_custom_dash
+            && n > 4_000
         {
-            decimated_path = try_build_minmax_decimated_path(
-                &xs_px,
-                &ys_px,
-                clip_box_px.0,
-                clip_box_px.2 - clip_box_px.0,
-                stroke_pad_px,
-            );
-        }
-
-        let built_path = if let Some(path) = decimated_path {
-            Some(path)
+            0.35_f32
         } else {
-            let mut pb = PathBuilder::new();
-            let mut has_segments = false;
-            let mut prev_pt: Option<(f32, f32)> = None;
-            let mut pending_pt: Option<(f32, f32)> = None;
-            let mut seg_len = 0usize;
-            let mut seg_start: (f32, f32) = (0.0, 0.0);
-            let thin_tol = if decimate_lines
-                && step == StepMode::None
-                && linestyle == LineStyle::Solid
-                && !has_custom_dash
-                && n > 4_000
-            {
-                0.35_f32
-            } else {
-                0.0_f32
-            };
-
-            match step {
-                StepMode::None => {
-                    for (&px, &py) in xs_px.iter().zip(ys_px.iter()) {
-                        if px.is_finite() && py.is_finite() {
-                            if let Some((ax, ay)) = prev_pt {
-                                if thin_tol > 0.0 && (px - ax).abs() + (py - ay).abs() < thin_tol {
-                                    // Preserve the latest skipped endpoint so short runs (e.g.
-                                    // 2-point NaN-separated strokes) and run endings are never dropped.
-                                    pending_pt = Some((px, py));
-                                    continue;
-                                }
-                                if seg_len == 1 {
-                                    pb.move_to(seg_start.0, seg_start.1);
-                                }
-                                pb.line_to(px, py);
-                                has_segments = true;
-                                seg_len += 1;
-                                prev_pt = Some((px, py));
-                                pending_pt = None;
-                            } else {
-                                seg_start = (px, py);
-                                seg_len = 1;
-                                prev_pt = Some((px, py));
-                                pending_pt = None;
-                            }
-                        } else {
-                            if let Some((ex, ey)) = pending_pt.take() {
-                                if seg_len == 1 {
-                                    pb.move_to(seg_start.0, seg_start.1);
-                                }
-                                pb.line_to(ex, ey);
-                                has_segments = true;
-                            }
-                            prev_pt = None;
-                            seg_len = 0;
-                        }
-                    }
-                    if let Some((ex, ey)) = pending_pt.take() {
-                        if seg_len == 1 {
-                            pb.move_to(seg_start.0, seg_start.1);
-                        }
-                        pb.line_to(ex, ey);
-                        has_segments = true;
-                    }
-                }
-                StepMode::Pre | StepMode::Post | StepMode::Mid => {
-                    for (&px, &py) in xs_px.iter().zip(ys_px.iter()) {
-                        if px.is_finite() && py.is_finite() {
-                            if let Some((ax, ay)) = prev_pt {
-                                if seg_len == 1 {
-                                    pb.move_to(seg_start.0, seg_start.1);
-                                }
-                                match step {
-                                    StepMode::Pre => {
-                                        pb.line_to(ax, py);
-                                        pb.line_to(px, py);
-                                    }
-                                    StepMode::Post => {
-                                        pb.line_to(px, ay);
-                                        pb.line_to(px, py);
-                                    }
-                                    StepMode::Mid => {
-                                        let mx = 0.5 * (ax + px);
-                                        pb.line_to(mx, ay);
-                                        pb.line_to(mx, py);
-                                        pb.line_to(px, py);
-                                    }
-                                    StepMode::None => unreachable!(),
-                                }
-                                has_segments = true;
-                                seg_len += 1;
-                                prev_pt = Some((px, py));
-                            } else {
-                                seg_start = (px, py);
-                                seg_len = 1;
-                                prev_pt = Some((px, py));
-                            }
-                        } else {
-                            prev_pt = None;
-                            seg_len = 0;
-                        }
-                    }
-                }
-            }
-
-            if has_segments { pb.finish() } else { None }
+            0.0_f32
         };
 
-        if let Some(path) = built_path {
-            let paint = solid_paint(color, alpha, true);
-            let join = if n >= DENSE_BEVEL_THRESHOLD && step == StepMode::None {
-                LineJoin::Bevel
-            } else {
-                LineJoin::Round
-            };
-            let is_dashed = has_custom_dash || !linestyle.dash_array(linewidth).is_empty();
-            let skia_cap = match capstyle {
-                Some(plotato_style::LineCap::Butt) => LineCap::Butt,
-                Some(plotato_style::LineCap::Round) => LineCap::Round,
-                Some(plotato_style::LineCap::Square) => LineCap::Square,
-                None if is_dashed => LineCap::Butt,
-                None => LineCap::Round,
-            };
-            let stroke = make_stroke_custom(
-                (linewidth as f32) * scale,
-                skia_cap,
-                join,
-                linestyle,
-                linewidth,
-                dash_pattern,
-                dash_offset,
-                scale,
-            );
-            pixmap.stroke_path(
-                &path,
-                &paint,
-                &stroke,
-                Transform::identity(),
-                Some(clip_mask),
-            );
-        }
-    }
-
-    if marker != MarkerShape::None && markersize > 0.0 {
-        let mfc = markerfacecolor.unwrap_or(color);
-        let mec = markeredgecolor;
-        let mew_pt = markeredgewidth
-            .filter(|w| w.is_finite() && *w >= 0.0)
-            .unwrap_or(if mec.is_some() { 0.8 } else { 0.0 });
-        let size_px = (markersize as f32) * scale;
-        let mew_px = (mew_pt as f32) * scale;
-
-        if n >= 8
-            && let Some(stamp) = MarkerStamp::build(marker, size_px, mfc, mec, mew_px, alpha)
-        {
-            blit_stamped_markers(pixmap, &stamp, &xs_px, &ys_px, clip_box_px, clip_mask);
-        } else {
-            for (&px, &py) in xs_px.iter().zip(ys_px.iter()) {
-                if px.is_finite() && py.is_finite() {
-                    draw_marker_px(
-                        pixmap,
-                        marker,
-                        px,
-                        py,
-                        size_px,
-                        mfc,
-                        mec,
-                        mew_px,
-                        alpha,
-                        Some(clip_mask),
-                    );
+        match line.step {
+            StepMode::None => {
+                for (&px, &py) in xs_px.iter().zip(ys_px.iter()) {
+                    if px.is_finite() && py.is_finite() {
+                        if let Some((ax, ay)) = prev_pt {
+                            if thin_tol > 0.0 && (px - ax).abs() + (py - ay).abs() < thin_tol {
+                                // Preserve the latest skipped endpoint so short runs (e.g.
+                                // 2-point NaN-separated strokes) and run endings are never dropped.
+                                pending_pt = Some((px, py));
+                                continue;
+                            }
+                            if seg_len == 1 {
+                                pb.move_to(seg_start.0, seg_start.1);
+                            }
+                            pb.line_to(px, py);
+                            has_segments = true;
+                            seg_len += 1;
+                            prev_pt = Some((px, py));
+                            pending_pt = None;
+                        } else {
+                            seg_start = (px, py);
+                            seg_len = 1;
+                            prev_pt = Some((px, py));
+                            pending_pt = None;
+                        }
+                    } else {
+                        if let Some((ex, ey)) = pending_pt.take() {
+                            if seg_len == 1 {
+                                pb.move_to(seg_start.0, seg_start.1);
+                            }
+                            pb.line_to(ex, ey);
+                            has_segments = true;
+                        }
+                        prev_pt = None;
+                        seg_len = 0;
+                    }
+                }
+                if let Some((ex, ey)) = pending_pt.take() {
+                    if seg_len == 1 {
+                        pb.move_to(seg_start.0, seg_start.1);
+                    }
+                    pb.line_to(ex, ey);
+                    has_segments = true;
+                }
+            }
+            StepMode::Pre | StepMode::Post | StepMode::Mid => {
+                for (&px, &py) in xs_px.iter().zip(ys_px.iter()) {
+                    if px.is_finite() && py.is_finite() {
+                        if let Some((ax, ay)) = prev_pt {
+                            if seg_len == 1 {
+                                pb.move_to(seg_start.0, seg_start.1);
+                            }
+                            match line.step {
+                                StepMode::Pre => {
+                                    pb.line_to(ax, py);
+                                    pb.line_to(px, py);
+                                }
+                                StepMode::Post => {
+                                    pb.line_to(px, ay);
+                                    pb.line_to(px, py);
+                                }
+                                StepMode::Mid => {
+                                    let mx = 0.5 * (ax + px);
+                                    pb.line_to(mx, ay);
+                                    pb.line_to(mx, py);
+                                    pb.line_to(px, py);
+                                }
+                                StepMode::None => unreachable!(),
+                            }
+                            has_segments = true;
+                            seg_len += 1;
+                            prev_pt = Some((px, py));
+                        } else {
+                            seg_start = (px, py);
+                            seg_len = 1;
+                            prev_pt = Some((px, py));
+                        }
+                    } else {
+                        prev_pt = None;
+                        seg_len = 0;
+                    }
                 }
             }
         }
+
+        if has_segments { pb.finish() } else { None }
+    };
+
+    if let Some(path) = built_path {
+        let paint = solid_paint(line.color, line.alpha, true);
+        let join = if n >= DENSE_BEVEL_THRESHOLD && line.step == StepMode::None {
+            LineJoin::Bevel
+        } else {
+            LineJoin::Round
+        };
+        let is_dashed = has_custom_dash || !line.linestyle.dash_array(line.linewidth).is_empty();
+        let skia_cap = match line.capstyle {
+            Some(plotato_style::LineCap::Butt) => LineCap::Butt,
+            Some(plotato_style::LineCap::Round) => LineCap::Round,
+            Some(plotato_style::LineCap::Square) => LineCap::Square,
+            None if is_dashed => LineCap::Butt,
+            None => LineCap::Round,
+        };
+        let stroke = make_stroke_custom(
+            lw_px,
+            skia_cap,
+            join,
+            DashSpec {
+                linestyle: line.linestyle,
+                linewidth_pt: line.linewidth,
+                pattern: line.dash_pattern,
+                offset: line.dash_offset,
+            },
+            ctx.scale,
+        );
+        pixmap.stroke_path(
+            &path,
+            &paint,
+            &stroke,
+            Transform::identity(),
+            Some(clip.mask),
+        );
     }
 }
 
-pub(super) fn render_line_stroke_direct(
-    pixmap: &mut Pixmap,
-    m: &LineMark<'_>,
-    mapper: &DirectMapper<'_>,
-    scale: f32,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
-    decimate_lines: bool,
-) {
-    render_line_direct(
-        pixmap,
-        m.x,
-        m.y,
-        m.color,
-        m.linewidth,
-        m.linestyle,
-        m.dash_pattern,
-        m.dash_offset,
-        m.capstyle,
-        MarkerShape::None,
-        0.0,
-        None,
-        None,
-        None,
-        m.alpha,
-        m.step,
-        mapper,
-        scale,
-        clip_box_px,
-        clip_mask,
-        decimate_lines,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_single_series_direct(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
     series: &SeriesSpec,
     axes_hatch: HatchPattern,
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
-    decimate_lines: bool,
+    ctx: &RenderCtx<'_>,
+    clip: ClipCtx<'_>,
 ) -> Result<(), WgpuError> {
-    let mut sink = super::sink::CpuSink::new(
-        pixmap,
-        mapper,
-        theme,
-        scale,
-        dpi,
-        font_stack,
-        clip_box_px,
-        clip_mask,
-        decimate_lines,
-    );
+    let mut sink = super::sink::CpuSink::new(pixmap, mapper, ctx, clip);
     try_lower_cartesian_series(
         series,
         spec,
         mapper.color_norm,
         axes_hatch,
-        theme,
+        ctx.theme,
         &mut sink,
     )
     .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
