@@ -19,6 +19,20 @@ pub(crate) struct MeshBuilder2D {
 
 impl MeshBuilder2D {
     pub(crate) fn new(fig_width_pt: f64, fig_height_pt: f64) -> Self {
+        Self::with_buffers(
+            fig_width_pt,
+            fig_height_pt,
+            Vec::with_capacity(4096),
+            Vec::with_capacity(8192),
+        )
+    }
+
+    pub(crate) fn with_buffers(
+        fig_width_pt: f64,
+        fig_height_pt: f64,
+        verts: Vec<Vertex2D>,
+        indices: Vec<u32>,
+    ) -> Self {
         let pad = 64.0;
         let w = if fig_width_pt.is_finite() && fig_width_pt > 0.0 {
             fig_width_pt
@@ -31,8 +45,8 @@ impl MeshBuilder2D {
             1000.0
         };
         Self {
-            verts: Vec::with_capacity(4096),
-            indices: Vec::with_capacity(8192),
+            verts,
+            indices,
             clip_box: (-pad, -pad, w + pad, h + pad),
         }
     }
@@ -233,18 +247,7 @@ impl MeshBuilder2D {
             self.push_solid_polyline(pts, width, col);
             return;
         }
-        let mut clean: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
-        for &p in pts {
-            if !p.0.is_finite() || !p.1.is_finite() {
-                continue;
-            }
-            if let Some(&prev) = clean.last()
-                && (p.0 - prev.0).hypot(p.1 - prev.1) < 1e-5
-            {
-                continue;
-            }
-            clean.push(p);
-        }
+        let mut clean = clean_polyline_points(pts);
         if clean.len() < 2 {
             return;
         }
@@ -262,10 +265,10 @@ impl MeshBuilder2D {
                 let l1 = d1x.hypot(d1y).max(1e-9);
                 clean[last].0 += (d1x / l1) * hw;
                 clean[last].1 += (d1y / l1) * hw;
-                self.push_solid_polyline(&clean, width, col);
+                self.push_solid_polyline_clean(&clean, width, col);
             }
             plotato_style::LineCap::Round => {
-                self.push_solid_polyline(&clean, width, col);
+                self.push_solid_polyline_clean(&clean, width, col);
                 let mut emit_semicircle_cap = |cx: f64, cy: f64, ux: f64, uy: f64| {
                     const SEGS: usize = 12;
                     let nx = -uy;
@@ -275,8 +278,7 @@ impl MeshBuilder2D {
                     for k in 1..=SEGS {
                         let theta = -std::f64::consts::FRAC_PI_2
                             + std::f64::consts::PI * (k as f64 / SEGS as f64);
-                        let c = theta.cos();
-                        let s = theta.sin();
+                        let (s, c) = theta.sin_cos();
                         let px = cx + hw * (c * ux + s * nx);
                         let py = cy + hw * (c * uy + s * ny);
                         let cur = self.push_vert(px, py, col);
@@ -295,7 +297,7 @@ impl MeshBuilder2D {
                 emit_semicircle_cap(clean[last].0, clean[last].1, d1x / l1, d1y / l1);
             }
             plotato_style::LineCap::Butt => {
-                self.push_solid_polyline(&clean, width, col);
+                self.push_solid_polyline_clean(&clean, width, col);
             }
         }
     }
@@ -325,18 +327,11 @@ impl MeshBuilder2D {
     }
 
     pub(crate) fn push_solid_polyline(&mut self, pts: &[(f64, f64)], width: f64, col: [f32; 4]) {
-        let mut clean: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
-        for &p in pts {
-            if !p.0.is_finite() || !p.1.is_finite() {
-                continue;
-            }
-            if let Some(&prev) = clean.last()
-                && (p.0 - prev.0).hypot(p.1 - prev.1) < 1e-5
-            {
-                continue;
-            }
-            clean.push(p);
-        }
+        let clean = clean_polyline_points(pts);
+        self.push_solid_polyline_clean(&clean, width, col);
+    }
+
+    fn push_solid_polyline_clean(&mut self, clean: &[(f64, f64)], width: f64, col: [f32; 4]) {
         if clean.len() < 2 {
             return;
         }
@@ -347,21 +342,23 @@ impl MeshBuilder2D {
 
         let hw = 0.5 * width;
         let n = clean.len();
-        let mut seg_dir: Vec<(f64, f64)> = Vec::with_capacity(n - 1);
-        for i in 0..(n - 1) {
-            let dx = clean[i + 1].0 - clean[i].0;
-            let dy = clean[i + 1].1 - clean[i].1;
-            let len = dx.hypot(dy).max(1e-9);
-            seg_dir.push((dx / len, dy / len));
-        }
+        self.verts.reserve(n * 2);
+        self.indices.reserve((n - 1) * 6);
 
-        let n0 = (-seg_dir[0].1, seg_dir[0].0);
+        let seg_unit = |a: (f64, f64), b: (f64, f64)| -> (f64, f64) {
+            let dx = b.0 - a.0;
+            let dy = b.1 - a.1;
+            let len = dx.hypot(dy).max(1e-9);
+            (dx / len, dy / len)
+        };
+
+        let mut d0 = seg_unit(clean[0], clean[1]);
+        let n0 = (-d0.1, d0.0);
         let mut prev_top = self.push_vert(clean[0].0 + n0.0 * hw, clean[0].1 + n0.1 * hw, col);
         let mut prev_bot = self.push_vert(clean[0].0 - n0.0 * hw, clean[0].1 - n0.1 * hw, col);
 
         for i in 1..(n - 1) {
-            let d0 = seg_dir[i - 1];
-            let d1 = seg_dir[i];
+            let d1 = seg_unit(clean[i], clean[i + 1]);
             let na = (-d0.1, d0.0);
             let nb = (-d1.1, d1.0);
             let dot = d0.0 * d1.0 + d0.1 * d1.1;
@@ -409,9 +406,10 @@ impl MeshBuilder2D {
                 prev_top = b_top;
                 prev_bot = b_bot;
             }
+            d0 = d1;
         }
 
-        let nl = (-seg_dir[n - 2].1, seg_dir[n - 2].0);
+        let nl = (-d0.1, d0.0);
         let end_top = self.push_vert(clean[n - 1].0 + nl.0 * hw, clean[n - 1].1 + nl.1 * hw, col);
         let end_bot = self.push_vert(clean[n - 1].0 - nl.0 * hw, clean[n - 1].1 - nl.1 * hw, col);
         self.push_tri(prev_top, end_top, end_bot);
@@ -589,6 +587,25 @@ impl<'a> DataMapper2D<'a> {
 /// Unified 3D coordinate frame alias retained for `tessellate/mod.rs` re-export compatibility.
 pub(crate) use plotato_core::marks::resolve_vmin_vmax;
 pub(crate) use plotato_core::scene3d::Frame3D as Mapper3D;
+
+/// Filter non-finite points and collapse consecutive points closer than `1e-5` pt.
+fn clean_polyline_points(pts: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut clean: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
+    for &p in pts {
+        if !p.0.is_finite() || !p.1.is_finite() {
+            continue;
+        }
+        if let Some(&prev) = clean.last() {
+            let dx = p.0 - prev.0;
+            let dy = p.1 - prev.1;
+            if dx.abs() < 1e-5 && dy.abs() < 1e-5 && dx.hypot(dy) < 1e-5 {
+                continue;
+            }
+        }
+        clean.push(p);
+    }
+    clean
+}
 
 /// Liang-Barsky segment clipping against `(xmin, ymin, xmax, ymax)`.
 fn clip_segment_to_box(
