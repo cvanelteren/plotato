@@ -33,41 +33,31 @@ const current = stripBase(Astro.url.pathname);
     }
 
     {
-      SIDEBAR_SECTIONS.map((section) => {
-        const items =
-          section.title === "Start"
-            ? [
-                section.items[0],
-                { label: "Why Plotato", href: "/why-plotato" },
-                ...section.items.slice(1),
-              ]
-            : section.items;
-        return (
-          <div class="plt-sidebar-group" data-tone={section.tone}>
-            <div class="plt-sidebar-heading">
-              <span>{section.title}</span>
-            </div>
-            <ul class="plt-sidebar-list">
-              {items.map((item) => {
-                const active =
-                  current === item.href ||
-                  (item.href !== "/" && current.startsWith(`${item.href}/`));
-                return (
-                  <li>
-                    <a
-                      href={withBase(item.href)}
-                      class:list={["plt-sidebar-link", { "is-active": active }]}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      <span>{item.label}</span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
+      SIDEBAR_SECTIONS.map((section) => (
+        <div class="plt-sidebar-group" data-tone={section.tone}>
+          <div class="plt-sidebar-heading">
+            <span>{section.title}</span>
           </div>
-        );
-      })
+          <ul class="plt-sidebar-list">
+            {section.items.map((item) => {
+              const active =
+                current === item.href ||
+                (item.href !== "/" && current.startsWith(`${item.href}/`));
+              return (
+                <li>
+                  <a
+                    href={withBase(item.href)}
+                    class:list={["plt-sidebar-link", { "is-active": active }]}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <span>{item.label}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))
     }
   </div>
 </aside>

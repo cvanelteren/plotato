@@ -1,0 +1,106 @@
+---
+import type { SpotlightNote, SpotlightRect } from "../data/anatomyContent";
+
+interface Props {
+  viewBox: string;
+  ariaLabel: string;
+  maskId?: string;
+  dimOpacity?: number;
+  cutouts?: SpotlightRect[];
+  notes?: SpotlightNote[];
+}
+
+const {
+  viewBox,
+  ariaLabel,
+  maskId,
+  dimOpacity = 0.78,
+  cutouts = [],
+  notes = [],
+} = Astro.props;
+
+const hasSpotlight = Boolean(maskId && cutouts.length > 0);
+---
+
+<svg
+  class="plt-an-plate-svg"
+  viewBox={viewBox}
+  xmlns="http://www.w3.org/2000/svg"
+  role="img"
+  aria-label={ariaLabel}
+>
+  <use href="#plt-anatomy-art" />
+  {
+    hasSpotlight && (
+      <>
+        <defs>
+          <mask id={maskId}>
+            <rect x="-12" y="-12" width="788" height="338" fill="#ffffff" />
+            {cutouts.map((r) => (
+              <rect
+                x={r.x}
+                y={r.y}
+                width={r.width}
+                height={r.height}
+                fill="#000000"
+              />
+            ))}
+          </mask>
+        </defs>
+        <rect
+          x="-12"
+          y="-12"
+          width="788"
+          height="338"
+          fill={`rgba(20, 16, 13, ${dimOpacity})`}
+          mask={`url(#${maskId})`}
+        />
+        {cutouts.map((r) => (
+          <>
+            <rect
+              x={r.x - 2.5}
+              y={r.y - 2.5}
+              width={r.width + 5}
+              height={r.height + 5}
+              fill="none"
+              stroke="#faf4ec"
+              stroke-width="0.5"
+              stroke-dasharray="2.4 1.8"
+              opacity="0.45"
+            />
+            <rect
+              x={r.x}
+              y={r.y}
+              width={r.width}
+              height={r.height}
+              fill="none"
+              stroke="#ebb04d"
+              stroke-width="1.05"
+              opacity="0.92"
+            />
+          </>
+        ))}
+        {notes.map((n) => (
+          <text x={n.x} y={n.y} class="plt-an-svg-note">
+            {n.text}
+          </text>
+        ))}
+      </>
+    )
+  }
+</svg>
+
+<style>
+  .plt-an-plate-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .plt-an-svg-note {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 11px;
+    fill: #ebb04d;
+  }
+</style>

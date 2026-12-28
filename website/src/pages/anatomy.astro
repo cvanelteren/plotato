@@ -1,0 +1,368 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import AnatomySpotlightPlate from "../components/AnatomySpotlightPlate.astro";
+import AnatomyCodeSnippet from "../components/AnatomyCodeSnippet.astro";
+import "../styles/anatomy.css";
+import { getPrevNext } from "../lib/navigation";
+import { withBase } from "../lib/url";
+import {
+  ANATOMY_BEATS,
+  GUIDE_CODE_STEPS,
+  MPL_SECTIONS,
+  MPL_SIDE_BY_SIDE,
+} from "../data/anatomyContent";
+import anatomySvgRaw from "../data/anatomy_figure.svg?raw";
+
+const defsMatch = anatomySvgRaw.match(/<defs>([\s\S]*?)<\/defs>/i);
+const svgDefs = defsMatch ? defsMatch[1] : "";
+const svgArt = anatomySvgRaw
+  .replace(/^<\?xml[^>]*>\s*/i, "")
+  .replace(/^<svg\b[^>]*>/i, "")
+  .replace(/<\/svg>\s*$/i, "")
+  .replace(/<defs>[\s\S]*?<\/defs>/i, "")
+  .trim();
+
+const { prev, next } = getPrevNext("/anatomy");
+
+const siteUrl = Astro.site ?? new URL("https://plotato.readthedocs.io/en/latest/");
+const canonicalUrl = new URL(withBase("/anatomy"), siteUrl).href;
+const homeUrl = new URL(withBase("/"), siteUrl).href;
+const ogImageUrl = new URL(withBase("/images/anatomy-of-a-figure.png"), siteUrl).href;
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: "Anatomy of a figure",
+    description:
+      "A visual walkthrough of every part of a scientific figure in Plotato — figure, axes, data marks, scales, colorbar, legend, and callout — plus a concise guide for Matplotlib users.",
+    url: canonicalUrl,
+    image: ogImageUrl,
+    inLanguage: "en",
+    author: {
+      "@type": "Person",
+      name: "Casper van Elteren",
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "Plotato",
+      url: homeUrl,
+      logo: {
+        "@type": "ImageObject",
+        url: new URL(withBase("/images/plotato_logo.png"), siteUrl).href,
+      },
+    },
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": canonicalUrl,
+    },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Home",
+        item: homeUrl,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Anatomy of a figure",
+        item: canonicalUrl,
+      },
+    ],
+  },
+];
+---
+
+<BaseLayout
+  title="Anatomy of a figure"
+  seoTitle="Anatomy of a figure | Plotato"
+  description="A visual walkthrough of every part of a scientific figure in Plotato — figure, axes, data marks, scales, colorbar, legend, and callout — plus a concise guide for Matplotlib users."
+  ogImage="/images/anatomy-of-a-figure.png"
+  ogImageAlt="Two-panel ocean temperature figure rendered natively by Plotato showing depth-season contours, seasonal curves, uncertainty ribbons, colorbar, legend, and summer peak callout"
+  ogType="article"
+  keywords="anatomy of a figure, plotato tutorial, scientific plotting guide, figure axes colorbar legend, matplotlib to plotato, python plotting"
+  jsonLd={jsonLd}
+  tone="start"
+>
+  <svg
+    width="0"
+    height="0"
+    style="position:absolute;overflow:hidden"
+    aria-hidden="true"
+  >
+    <defs>
+      <Fragment set:html={svgDefs} />
+      <g id="plt-anatomy-art" set:html={svgArt} />
+    </defs>
+  </svg>
+
+  <main class="plt-an">
+    <div class="plt-an-bar-wrap">
+      <div class="plt-an-bar">
+        <a class="plt-an-crumb" href="#top">Anatomy of a figure</a>
+        <div
+          class="plt-an-switch"
+          role="tablist"
+          aria-label="Reading mode"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="tab-guide"
+            aria-selected="true"
+            aria-controls="first-time-guide"
+            class="is-active"
+            data-anatomy-view="guide"
+          >
+            First-time guide
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-mpl"
+            aria-selected="false"
+            aria-controls="from-matplotlib"
+            data-anatomy-view="mpl"
+          >
+            From Matplotlib
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 1: PURE SCROLL FIRST-TIME EDITORIAL -->
+    <div
+      class="plt-an-view is-active"
+      id="first-time-guide"
+      role="tabpanel"
+      aria-labelledby="tab-guide"
+    >
+      <section class="plt-an-open" id="top">
+        <div class="plt-an-open-head">
+          <h1 class="plt-an-h1">What makes up a <em>figure?</em></h1>
+          <p class="plt-an-lead">
+            Start by reading the finished plot. Scroll down to name each part on
+            the page, then see the twenty lines that draw it.
+          </p>
+        </div>
+
+        <AnatomySpotlightPlate
+          viewBox="0 0 763.20 313.20"
+          ariaLabel="Finished two-panel Plotato ocean temperature figure showing depth-season contours on the left and seasonal depth curves on the right"
+        />
+
+        <p class="plt-an-cap">
+          Warming peaks near the surface in late summer (21.1 °C) and weakens
+          with depth.
+        </p>
+      </section>
+
+      {
+        ANATOMY_BEATS.map((beat, idx) => (
+          <section
+            class:list={["plt-an-beat-band", { "is-alt": idx % 2 === 1 }]}
+            id={beat.id}
+          >
+            <div class="plt-an-beat">
+              <div class="plt-an-beat-text">
+                <h2>{beat.title}</h2>
+                <p>{beat.description}</p>
+              </div>
+              <div class="plt-an-beat-art">
+                <AnatomySpotlightPlate
+                  viewBox={beat.viewBox}
+                  ariaLabel={beat.ariaLabel}
+                  maskId={`mask-${beat.id}`}
+                  dimOpacity={beat.dimOpacity}
+                  cutouts={beat.cutouts}
+                  notes={beat.notes}
+                />
+              </div>
+            </div>
+          </section>
+        ))
+      }
+
+      <section class="plt-an-code-wrap" id="how-this-plot-is-written">
+        <div class="plt-an-code-sec">
+          <h2>How this plot is written</h2>
+          <p class="plt-an-code-intro">
+            Every part you just saw maps onto a single short call, in the same
+            order.
+          </p>
+
+          {
+            GUIDE_CODE_STEPS.map((step) => (
+              <div class="plt-an-step" id={step.id}>
+                <p set:html={step.captionHtml} />
+                <AnatomyCodeSnippet lines={step.lines} />
+              </div>
+            ))
+          }
+        </div>
+      </section>
+    </div>
+
+    <!-- VIEW 2: TRADITIONAL FIGURE -> TEXT -> CODEBLOCK FOR MATPLOTLIB USERS -->
+    <article
+      class="plt-an-view plt-an-mpl-wrap"
+      id="from-matplotlib"
+      role="tabpanel"
+      aria-labelledby="tab-mpl"
+      hidden
+    >
+      <div class="plt-an-mpl-doc">
+        <h1>Plotato for Matplotlib users</h1>
+        <p class="plt-an-lead">
+          The figure and axes hierarchy stays identical. Repetitive{" "}
+          <code>set_*</code> calls collapse into <code>ax.format()</code>,
+          colorbars attach directly to their axes, and panel spacing works
+          without <code>subplots_adjust()</code>.
+        </p>
+
+        <figure class="plt-an-mpl-fig">
+          <AnatomySpotlightPlate
+            viewBox="0 0 763.20 313.20"
+            ariaLabel="Finished two-panel Plotato ocean temperature figure"
+          />
+          <figcaption class="plt-an-cap">
+            Generated directly from the script below.
+          </figcaption>
+        </figure>
+
+        {
+          MPL_SECTIONS.map((sec) => (
+            <section class="plt-an-mpl-sec" id={sec.id}>
+              <h2>{sec.title}</h2>
+              <p set:html={sec.bodyHtml} />
+              <AnatomyCodeSnippet lines={sec.lines} />
+            </section>
+          ))
+        }
+
+        <section class="plt-an-mpl-sec plt-an-mpl-sec-last" id="side-by-side">
+          <h2>Side by side</h2>
+          <table class="plt-an-mpl-table">
+            <thead>
+              <tr>
+                <th>Matplotlib</th>
+                <th>Plotato</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                MPL_SIDE_BY_SIDE.map((row) => (
+                  <tr>
+                    <td>
+                      {row.matplotlib.map((code, i) => (
+                        <>
+                          {i > 0 ? (row.matplotlib.length === 2 && code.startsWith("ax.text") ? " + manual " : ", ") : ""}
+                          <code>{code}</code>
+                        </>
+                      ))}
+                    </td>
+                    <td>
+                      <code>{row.plotato}</code>
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </article>
+
+    {
+      (prev || next) && (
+        <div class="plt-an-foot-wrap">
+          <nav class="plt-an-foot" aria-label="Page navigation">
+            {prev ? (
+              <a href={withBase(prev.href)} rel="prev">
+                &larr; {prev.label}
+              </a>
+            ) : (
+              <span />
+            )}
+            {next && (
+              <a href={withBase(next.href)} rel="next">
+                {next.label} &rarr;
+              </a>
+            )}
+          </nav>
+        </div>
+      )
+    }
+  </main>
+
+  <script is:inline>
+    (() => {
+      const buttons = Array.from(document.querySelectorAll("[data-anatomy-view]"));
+      const guidePanel = document.getElementById("first-time-guide");
+      const mplPanel = document.getElementById("from-matplotlib");
+      if (!buttons.length || !guidePanel || !mplPanel) return;
+
+      const mplIds = new Set([
+        "from-matplotlib",
+        "mpl-figure-axes",
+        "mpl-guides-formatting",
+        "mpl-annotations-export",
+        "side-by-side",
+      ]);
+
+      function resolveInitialView() {
+        const params = new URLSearchParams(window.location.search);
+        const queryView = (params.get("view") || "").toLowerCase();
+        if (queryView === "matplotlib" || queryView === "mpl") return "mpl";
+        if (queryView === "guide") return "guide";
+        const hash = window.location.hash.replace(/^#/, "").toLowerCase();
+        if (mplIds.has(hash)) return "mpl";
+        return "guide";
+      }
+
+      function applyView(view, updateUrl) {
+        const isMpl = view === "mpl";
+        buttons.forEach((btn) => {
+          const active = btn.getAttribute("data-anatomy-view") === view;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        guidePanel.classList.toggle("is-active", !isMpl);
+        guidePanel.hidden = isMpl;
+        mplPanel.classList.toggle("is-active", isMpl);
+        mplPanel.hidden = !isMpl;
+
+        if (updateUrl) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("view");
+          url.hash = isMpl ? "#from-matplotlib" : "";
+          window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+          window.scrollTo({ top: 0, behavior: "instant" });
+        } else {
+          const hash = window.location.hash.replace(/^#/, "").toLowerCase();
+          if (hash === "from-matplotlib" || hash === "first-time-guide") {
+            window.scrollTo({ top: 0, behavior: "instant" });
+          }
+        }
+      }
+
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const view = btn.getAttribute("data-anatomy-view") || "guide";
+          applyView(view, true);
+        });
+      });
+
+      window.addEventListener("hashchange", () => {
+        applyView(resolveInitialView(), false);
+      });
+
+      applyView(resolveInitialView(), false);
+    })();
+  </script>
+</BaseLayout>
