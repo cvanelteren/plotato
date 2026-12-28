@@ -240,10 +240,31 @@ class AxesGrid:
     ) -> AxesGrid: ...
 
     def __getitem__(self, key: object) -> Axes | AxesGrid:
-        if isinstance(key, tuple):
-            if len(key) != 2:
+        ktype = type(key)
+        if ktype is int:
+            idx_i: int = key  # type: ignore[assignment]
+            axes_list = self._axes
+            n_axes = len(axes_list)
+            if -n_axes <= idx_i < n_axes:
+                return axes_list[idx_i]
+            raise IndexError(f"index {idx_i} out of range for size {n_axes}")
+        if ktype is tuple:
+            if len(key) != 2:  # type: ignore[arg-type]
                 raise IndexError("AxesGrid expects at most 2 indices (row, col)")
-            r_key, c_key = key
+            r_key, c_key = key  # type: ignore[misc]
+            if type(r_key) is int and type(c_key) is int:
+                nr = self._nrows
+                nc = self._ncols
+                r = r_key if r_key >= 0 else r_key + nr
+                c = c_key if c_key >= 0 else c_key + nc
+                if 0 <= r < nr and 0 <= c < nc:
+                    ax = self._cell_map[r][c]
+                    if ax is None:
+                        raise IndexError(f"mosaic cell ({r}, {c}) is empty")
+                    return ax
+                raise IndexError(
+                    f"index ({r_key}, {c_key}) out of range for shape ({nr}, {nc})"
+                )
             if isinstance(r_key, (int, np.integer)) and isinstance(
                 c_key, (int, np.integer)
             ):
@@ -265,6 +286,24 @@ class AxesGrid:
                             seen.add(ax._id)
                             sub.append(ax)
                 return AxesGrid(sub, 1, len(sub), figure=self._figure)
+            rows = _slice_indices(r_key, self._nrows)
+            cols = _slice_indices(c_key, self._ncols)
+            sub = [self._grid[r][c] for r in rows for c in cols]
+            return AxesGrid(sub, len(rows), len(cols), figure=self._figure)
+
+        if isinstance(key, tuple):
+            if len(key) != 2:
+                raise IndexError("AxesGrid expects at most 2 indices (row, col)")
+            r_key, c_key = key
+            if isinstance(r_key, (int, np.integer)) and isinstance(
+                c_key, (int, np.integer)
+            ):
+                r = _norm_index(int(r_key), self._nrows)
+                c = _norm_index(int(c_key), self._ncols)
+                ax = self._cell_map[r][c]
+                if ax is None:
+                    raise IndexError(f"mosaic cell ({r}, {c}) is empty")
+                return ax
             rows = _slice_indices(r_key, self._nrows)
             cols = _slice_indices(c_key, self._ncols)
             sub = [self._grid[r][c] for r in rows for c in cols]

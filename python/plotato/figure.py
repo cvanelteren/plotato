@@ -494,7 +494,7 @@ class Figure(
             tuple[tuple[object, ...], str], dict[str, Any]
         ] = {}
         self._layout_options: dict[str, object] = {}
-        self._tight_effective: bool = bool(rc["subplots.tight"])
+        self._tight_effective: bool = bool(dict.__getitem__(rc, "subplots.tight"))
         self._wspace_explicit: bool = False
         self._hspace_explicit: bool = False
         self._wspace_derived: bool = False
@@ -506,7 +506,7 @@ class Figure(
         self._refheight_target: float | None = None
         self._refaspect_target: float = 1.0
         self._refaspect_explicit: bool = False
-        self._dpi: float = float(rc["dpi"])
+        self._dpi: float = float(dict.__getitem__(rc, "dpi"))
         self.stale: bool = False
         self._last_legend_entries: list[dict[str, Any]] | None = None
         self._last_legend_ref: Any = None

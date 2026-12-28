@@ -1,35 +1,43 @@
 //! Zero-copy NumPy and Python sequence extraction helpers.
 
-use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
+use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::{PyList, PyTuple};
 
 /// Extract a 1D vector of `f64` from a NumPy 1D array (`f64`, `f32`, `i64`, `i32`)
 /// using zero-copy slice access when contiguous, falling back to Python sequences.
 pub fn extract_1d_f64(obj: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
+    if (obj.is_instance_of::<PyList>() || obj.is_instance_of::<PyTuple>())
+        && let Ok(seq) = obj.extract::<Vec<f64>>()
+    {
+        return Ok(seq);
+    }
     if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, f64>>() {
         return Ok(match arr.as_slice() {
             Ok(slice) => slice.to_vec(),
             Err(_) => arr.as_array().iter().copied().collect(),
         });
     }
-    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, f32>>() {
-        return Ok(match arr.as_slice() {
-            Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-            Err(_) => arr.as_array().iter().map(|&v| v as f64).collect(),
-        });
-    }
-    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, i64>>() {
-        return Ok(match arr.as_slice() {
-            Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-            Err(_) => arr.as_array().iter().map(|&v| v as f64).collect(),
-        });
-    }
-    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, i32>>() {
-        return Ok(match arr.as_slice() {
-            Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-            Err(_) => arr.as_array().iter().map(|&v| v as f64).collect(),
-        });
+    if obj.is_instance_of::<PyUntypedArray>() {
+        if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, f32>>() {
+            return Ok(match arr.as_slice() {
+                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                Err(_) => arr.as_array().iter().map(|&v| v as f64).collect(),
+            });
+        }
+        if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, i64>>() {
+            return Ok(match arr.as_slice() {
+                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                Err(_) => arr.as_array().iter().map(|&v| v as f64).collect(),
+            });
+        }
+        if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, i32>>() {
+            return Ok(match arr.as_slice() {
+                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                Err(_) => arr.as_array().iter().map(|&v| v as f64).collect(),
+            });
+        }
     }
     if let Ok(seq) = obj.extract::<Vec<f64>>() {
         return Ok(seq);
@@ -50,6 +58,26 @@ pub fn extract_scalar_or_1d_f64(obj: &Bound<'_, PyAny>, len: usize) -> PyResult<
 /// Extract a 2D array into `(row_major_vec, nrows, ncols)` from a NumPy 2D array
 /// (`f64`, `f32`, `i64`, `i32`) or nested Python sequence of sequences.
 pub fn extract_2d_f64(obj: &Bound<'_, PyAny>) -> PyResult<(Vec<f64>, usize, usize)> {
+    if (obj.is_instance_of::<PyList>() || obj.is_instance_of::<PyTuple>())
+        && let Ok(rows) = obj.extract::<Vec<Vec<f64>>>()
+    {
+        let nrows = rows.len();
+        if nrows == 0 {
+            return Ok((Vec::new(), 0, 0));
+        }
+        let ncols = rows[0].len();
+        let mut flat = Vec::with_capacity(nrows * ncols);
+        for (r_idx, row) in rows.into_iter().enumerate() {
+            if row.len() != ncols {
+                return Err(PyValueError::new_err(format!(
+                    "ragged 2D sequence at row {r_idx}: expected {ncols} columns, got {}",
+                    row.len()
+                )));
+            }
+            flat.extend(row);
+        }
+        return Ok((flat, nrows, ncols));
+    }
     if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, f64>>() {
         let view = arr.as_array();
         let (nrows, ncols) = view.dim();
@@ -63,44 +91,46 @@ pub fn extract_2d_f64(obj: &Bound<'_, PyAny>) -> PyResult<(Vec<f64>, usize, usiz
         };
         return Ok((data, nrows, ncols));
     }
-    if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, f32>>() {
-        let view = arr.as_array();
-        let (nrows, ncols) = view.dim();
-        let data = if arr.is_c_contiguous() {
-            match arr.as_slice() {
-                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-                Err(_) => view.iter().map(|&v| v as f64).collect(),
-            }
-        } else {
-            view.iter().map(|&v| v as f64).collect()
-        };
-        return Ok((data, nrows, ncols));
-    }
-    if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i64>>() {
-        let view = arr.as_array();
-        let (nrows, ncols) = view.dim();
-        let data = if arr.is_c_contiguous() {
-            match arr.as_slice() {
-                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-                Err(_) => view.iter().map(|&v| v as f64).collect(),
-            }
-        } else {
-            view.iter().map(|&v| v as f64).collect()
-        };
-        return Ok((data, nrows, ncols));
-    }
-    if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i32>>() {
-        let view = arr.as_array();
-        let (nrows, ncols) = view.dim();
-        let data = if arr.is_c_contiguous() {
-            match arr.as_slice() {
-                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-                Err(_) => view.iter().map(|&v| v as f64).collect(),
-            }
-        } else {
-            view.iter().map(|&v| v as f64).collect()
-        };
-        return Ok((data, nrows, ncols));
+    if obj.is_instance_of::<PyUntypedArray>() {
+        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, f32>>() {
+            let view = arr.as_array();
+            let (nrows, ncols) = view.dim();
+            let data = if arr.is_c_contiguous() {
+                match arr.as_slice() {
+                    Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                    Err(_) => view.iter().map(|&v| v as f64).collect(),
+                }
+            } else {
+                view.iter().map(|&v| v as f64).collect()
+            };
+            return Ok((data, nrows, ncols));
+        }
+        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i64>>() {
+            let view = arr.as_array();
+            let (nrows, ncols) = view.dim();
+            let data = if arr.is_c_contiguous() {
+                match arr.as_slice() {
+                    Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                    Err(_) => view.iter().map(|&v| v as f64).collect(),
+                }
+            } else {
+                view.iter().map(|&v| v as f64).collect()
+            };
+            return Ok((data, nrows, ncols));
+        }
+        if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i32>>() {
+            let view = arr.as_array();
+            let (nrows, ncols) = view.dim();
+            let data = if arr.is_c_contiguous() {
+                match arr.as_slice() {
+                    Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                    Err(_) => view.iter().map(|&v| v as f64).collect(),
+                }
+            } else {
+                view.iter().map(|&v| v as f64).collect()
+            };
+            return Ok((data, nrows, ncols));
+        }
     }
     if let Ok(rows) = obj.extract::<Vec<Vec<f64>>>() {
         let nrows = rows.len();
@@ -127,6 +157,15 @@ pub fn extract_2d_f64(obj: &Bound<'_, PyAny>) -> PyResult<(Vec<f64>, usize, usiz
 
 /// Extract a 1D or 2D array flattened in row-major order into `Vec<f64>`.
 pub fn extract_1d_or_2d_flat_f64(obj: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
+    if let Ok(untyped) = obj.cast::<PyUntypedArray>() {
+        return match untyped.ndim() {
+            1 => extract_1d_f64(obj),
+            2 => extract_2d_f64(obj).map(|(v, _, _)| v),
+            _ => Err(PyValueError::new_err(
+                "expected a 1D or 2D NumPy array or sequence of numbers",
+            )),
+        };
+    }
     if let Ok(v) = extract_1d_f64(obj) {
         return Ok(v);
     }

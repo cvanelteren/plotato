@@ -9,13 +9,36 @@ from typing import Any, cast
 
 import numpy as np
 
+_PLAIN_NON_EXT_TYPES = (
+    np.ndarray,
+    list,
+    tuple,
+    dict,
+    int,
+    float,
+    str,
+    bytes,
+    bool,
+    type(None),
+)
+_NUMERIC_FAST_DTYPES = (
+    np.dtype(np.float64),
+    np.dtype(np.float32),
+    np.dtype(np.int64),
+    np.dtype(np.int32),
+)
+
 
 def _is_pandas_dataframe(obj: object) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     mod = getattr(type(obj), "__module__", "")
     return mod.startswith("pandas") and hasattr(obj, "columns") and hasattr(obj, "iloc")
 
 
 def _is_polars_dataframe(obj: object) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     mod = getattr(type(obj), "__module__", "")
     return (
         mod.startswith("polars")
@@ -25,6 +48,8 @@ def _is_polars_dataframe(obj: object) -> bool:
 
 
 def _is_polars_series(obj: object) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     mod = getattr(type(obj), "__module__", "")
     return (
         mod.startswith("polars")
@@ -47,11 +72,15 @@ def _is_polars_temporal_dtype(dtype: object) -> bool:
 
 
 def _is_xarray_dataset(obj: object) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     mod = getattr(type(obj), "__module__", "")
     return mod.startswith("xarray") and hasattr(obj, "data_vars")
 
 
 def _is_xarray_dataarray(obj: object) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     mod = getattr(type(obj), "__module__", "")
     return (
         mod.startswith("xarray")
@@ -62,6 +91,8 @@ def _is_xarray_dataarray(obj: object) -> bool:
 
 
 def _is_pint_quantity(obj: object) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     return (
         not isinstance(obj, Mapping)
         and hasattr(obj, "magnitude")
@@ -70,6 +101,8 @@ def _is_pint_quantity(obj: object) -> bool:
 
 
 def _is_narwhals_object(obj: Any) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     return (
         not isinstance(obj, Mapping)
         and hasattr(obj, "to_native")
@@ -78,6 +111,8 @@ def _is_narwhals_object(obj: Any) -> bool:
 
 
 def _is_pyarrow_table(obj: Any) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     return (
         not isinstance(obj, Mapping)
         and hasattr(obj, "column_names")
@@ -87,6 +122,8 @@ def _is_pyarrow_table(obj: Any) -> bool:
 
 
 def _is_duckdb_relation(obj: Any) -> bool:
+    if type(obj) in _PLAIN_NON_EXT_TYPES:
+        return False
     return (
         not isinstance(obj, Mapping)
         and hasattr(obj, "fetchnumpy")
@@ -96,6 +133,8 @@ def _is_duckdb_relation(obj: Any) -> bool:
 
 def _to_numpy_1d(val: Any) -> np.ndarray:
     """Convert a Series/DataArray/PyArrow/Narwhals/sequence/ndarray to a 1D NumPy array without unnecessary copies."""
+    if type(val) is np.ndarray:
+        return val if val.ndim == 1 else val.ravel()
     if _is_narwhals_object(val):
         native = val.to_native()
         if native is not val:
@@ -334,6 +373,11 @@ def is_cftime_array(arr: Any) -> bool:
     bool
         ``True`` if ``arr`` contains ``cftime.datetime`` values, else ``False``.
     """
+    if type(arr) is np.ndarray:
+        if arr.dtype != object or arr.size == 0:
+            return False
+        first = _first_non_null_object(arr)
+        return _is_cftime_scalar(first)
     if arr is None or isinstance(arr, (str, bytes, Mapping)):
         return False
     if _is_narwhals_object(arr):
@@ -398,6 +442,16 @@ def is_datetime_array(arr: Any) -> bool:
     bool
         ``True`` if ``arr`` contains standard datetime/date values, else ``False``.
     """
+    if type(arr) is np.ndarray:
+        kind = arr.dtype.kind
+        if kind in "fiu":
+            return False
+        if kind == "M":
+            return True
+        if arr.dtype == object and arr.size > 0:
+            first = _first_non_null_object(arr)
+            return _is_stdlib_datetime_scalar(first)
+        return False
     if arr is None or isinstance(arr, (str, bytes, Mapping)):
         return False
     if _is_narwhals_object(arr):
@@ -565,14 +619,20 @@ def to_numeric_or_categorical(
         ``category_labels`` is non-``None`` only for categorical inputs and
         ``is_datetime`` is ``True`` for standard datetime inputs.
     """
-    if _is_narwhals_object(val):
-        native = val.to_native()
-        if native is not val:
-            return to_numeric_or_categorical(native)
-    val_is_polars_dt = _is_polars_series(val) and _is_polars_temporal_dtype(
-        getattr(val, "dtype", None)
-    )
-    arr = _to_numpy_1d(val)
+    if type(val) is np.ndarray:
+        arr = val if val.ndim == 1 else val.ravel()
+        if arr.dtype in _NUMERIC_FAST_DTYPES:
+            return arr, None, False
+        val_is_polars_dt = False
+    else:
+        if _is_narwhals_object(val):
+            native = val.to_native()
+            if native is not val:
+                return to_numeric_or_categorical(native)
+        val_is_polars_dt = _is_polars_series(val) and _is_polars_temporal_dtype(
+            getattr(val, "dtype", None)
+        )
+        arr = _to_numpy_1d(val)
     if is_cftime_array(arr):
         return _cftime_array_to_day_offsets(arr), None, False
     if val_is_polars_dt or is_datetime_array(arr):

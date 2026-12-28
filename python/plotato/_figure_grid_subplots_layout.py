@@ -30,6 +30,9 @@ from .rc import rc
 if TYPE_CHECKING:
     from .figure import Figure
 
+_CACHED_FIGURE_CLS: type[Figure] | None = None
+_CACHED_GRIDSPEC_CLS: type[object] | None = None
+
 
 def _resolve_subplots_layout(
     *,
@@ -98,8 +101,7 @@ def _resolve_subplots_layout(
     aligny: bool | int | None,
 ) -> tuple[Figure, FigureHandle, dict[str, Any]]:
     """Resolve grid geometry, sizing, journal presets, and construct ``Figure`` + ``FigureHandle``."""
-    from .gridspec import GridSpec
-
+    global _CACHED_GRIDSPEC_CLS, _CACHED_FIGURE_CLS
     norm_facecolor = (
         _normalize_figure_facecolor(facecolor) if facecolor is not None else None
     )
@@ -146,29 +148,35 @@ def _resolve_subplots_layout(
         if bottom is None and "bottom" in gridspec_kw:
             bottom = gridspec_kw["bottom"]
 
-    if isinstance(nrows, GridSpec):
-        gs_kw = nrows.to_subplots_kwargs()
-        nrows = gs_kw["nrows"]
-        ncols = gs_kw["ncols"]
-        if width_ratios is None:
-            width_ratios = gs_kw.get("width_ratios")
-        if height_ratios is None:
-            height_ratios = gs_kw.get("height_ratios")
-        if wspace is None and space is None:
-            wspace = gs_kw.get("wspace")
-        if hspace is None and space is None:
-            hspace = gs_kw.get("hspace")
-        if left is None:
-            left = gs_kw.get("left")
-        if right is None:
-            right = gs_kw.get("right")
-        if top is None:
-            top = gs_kw.get("top")
-        if bottom is None:
-            bottom = gs_kw.get("bottom")
+    if type(nrows) is not int:
+        gs_cls = _CACHED_GRIDSPEC_CLS
+        if gs_cls is None:
+            from .gridspec import GridSpec as gs_cls
 
-    eff_dpi = float(dpi) if dpi is not None else float(rc["dpi"])
-    eff_theme = theme if theme is not None else str(rc["theme"])
+            _CACHED_GRIDSPEC_CLS = gs_cls
+        if isinstance(nrows, gs_cls):
+            gs_kw = nrows.to_subplots_kwargs()  # type: ignore[attr-defined]
+            nrows = gs_kw["nrows"]
+            ncols = gs_kw["ncols"]
+            if width_ratios is None:
+                width_ratios = gs_kw.get("width_ratios")
+            if height_ratios is None:
+                height_ratios = gs_kw.get("height_ratios")
+            if wspace is None and space is None:
+                wspace = gs_kw.get("wspace")
+            if hspace is None and space is None:
+                hspace = gs_kw.get("hspace")
+            if left is None:
+                left = gs_kw.get("left")
+            if right is None:
+                right = gs_kw.get("right")
+            if top is None:
+                top = gs_kw.get("top")
+            if bottom is None:
+                bottom = gs_kw.get("bottom")
+
+    eff_dpi = float(dpi) if dpi is not None else float(dict.__getitem__(rc, "dpi"))
+    eff_theme = theme if theme is not None else str(dict.__getitem__(rc, "theme"))
 
     raw_sx = (
         share_x if share_x is not None else (sharex if sharex is not None else share)
@@ -176,23 +184,24 @@ def _resolve_subplots_layout(
     raw_sy = (
         share_y if share_y is not None else (sharey if sharey is not None else share)
     )
-    if raw_sx is None and rc.is_explicit("subplots.share"):
-        raw_sx = rc["subplots.share"]
-    if raw_sy is None and rc.is_explicit("subplots.share"):
-        raw_sy = rc["subplots.share"]
+    if rc._explicit:
+        if raw_sx is None and "subplots.share" in rc._explicit:
+            raw_sx = dict.__getitem__(rc, "subplots.share")
+        if raw_sy is None and "subplots.share" in rc._explicit:
+            raw_sy = dict.__getitem__(rc, "subplots.share")
     sx_mode, sx_lvl = _parse_share_arg(raw_sx)
     sy_mode, sy_lvl = _parse_share_arg(raw_sy)
 
-    default_span = bool(rc["subplots.span"] if span is None else span)
+    default_span = bool(dict.__getitem__(rc, "subplots.span") if span is None else span)
     x_override = span_x if span_x is not None else spanx
     y_override = span_y if span_y is not None else spany
     spx = default_span if x_override is None else bool(x_override)
     spy = default_span if y_override is None else bool(y_override)
-    eff_abc = abc if abc is not None else rc["abc"]
+    eff_abc = abc if abc is not None else dict.__getitem__(rc, "abc")
     eff_abcloc = (
         abcloc
         if abcloc is not None
-        else (abc_loc if abc_loc is not None else str(rc["abcloc"]))
+        else (abc_loc if abc_loc is not None else str(dict.__getitem__(rc, "abcloc")))
     )
 
     is_mosaic = not isinstance(nrows, (int, np.integer))
@@ -291,7 +300,7 @@ def _resolve_subplots_layout(
         base_ref_w = rw_in / wr_span
         eff_ra = target_ref_aspect * span_ratio_hw
     else:
-        base_ref_w = float(rc["refwidth"]) / wr_span
+        base_ref_w = float(dict.__getitem__(rc, "refwidth")) / wr_span
         eff_ra = target_ref_aspect * span_ratio_hw
 
     sz_raw = size_in if size_in is not None else figsize
@@ -373,7 +382,12 @@ def _resolve_subplots_layout(
 
     eff_align_row_titles = bool(align_row_titles) or bool(align)
 
-    from .figure import Figure
+    Figure = _CACHED_FIGURE_CLS
+    if Figure is None:
+        from .figure import Figure as _FigCls
+
+        _CACHED_FIGURE_CLS = _FigCls
+        Figure = _FigCls
 
     if is_mosaic:
         assert mosaic_cells is not None

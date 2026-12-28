@@ -42,8 +42,40 @@ class _ArtistBase:
         return None
 
 
+_EMPTY_OFFSETS: np.ndarray = np.empty((0, 2), dtype=np.float64)
+_DEFAULT_PATH_VERTS: np.ndarray = np.zeros((2, 2), dtype=np.float64)
+
+
 class _ArtistHandle(_ArtistBase):
     """Lightweight Matplotlib-compatible artist handle for lines, bars, violins, boxes, and patches."""
+
+    if TYPE_CHECKING:
+        _ax: Axes | _AxesMixinHost
+        axes: Axes | _AxesMixinHost
+        figure: object
+        _series_idx: int | None
+        _in_draw_hook: bool
+        kind: str
+        label: str | None
+        color: ColorLike | ColorSequence | None
+        edgecolor: ColorLike | ColorSequence | None
+        linewidth: float | None
+        linestyle: str | None
+        marker: str | None
+        markersize: float | None
+        markerfacecolor: ColorLike | ColorSequence | None
+        markeredgecolor: ColorLike | ColorSequence | None
+        markeredgewidth: float | None
+        drawstyle: str | None
+        alpha: float | None
+        hatch: str | None
+        _sizes: SizeLike | None
+        _edgecolors: ColorLike | ColorSequence | None
+        _offsets: np.ndarray
+        _path_effects: list[object]
+        _paths: list[object]
+        patches: list[object]
+        _sticky_edges: _StickyEdges | None
 
     def __init__(
         self,
@@ -69,36 +101,37 @@ class _ArtistHandle(_ArtistBase):
         series_idx: int | None = None,
         offsets: object = None,
     ) -> None:
-        self._ax = ax
-        self.axes = ax
-        self.figure = getattr(ax, "_figure", None) if ax is not None else None
-        self._series_idx: int | None = series_idx
-        self._in_draw_hook: bool = False
-        self.kind = kind
-        self.label = label
-        self.color = color
-        self.edgecolor = edgecolor
-        self.linewidth = linewidth
-        self.linestyle = linestyle
-        self.marker = marker
-        self.markersize = markersize
-        self.markerfacecolor = markerfacecolor
-        self.markeredgecolor = markeredgecolor
-        self.markeredgewidth = markeredgewidth
-        self.drawstyle = drawstyle
-        self.alpha = alpha
-        self.hatch = hatch
-        self._sizes = sizes
-        self._edgecolors = edgecolors
-        self._offsets: np.ndarray = (
+        d = self.__dict__
+        d["_ax"] = ax
+        d["axes"] = ax
+        d["figure"] = getattr(ax, "_figure", None) if ax is not None else None
+        d["_series_idx"] = series_idx
+        d["_in_draw_hook"] = False
+        d["kind"] = kind
+        d["label"] = label
+        d["color"] = color
+        d["edgecolor"] = edgecolor
+        d["linewidth"] = linewidth
+        d["linestyle"] = linestyle
+        d["marker"] = marker
+        d["markersize"] = markersize
+        d["markerfacecolor"] = markerfacecolor
+        d["markeredgecolor"] = markeredgecolor
+        d["markeredgewidth"] = markeredgewidth
+        d["drawstyle"] = drawstyle
+        d["alpha"] = alpha
+        d["hatch"] = hatch
+        d["_sizes"] = sizes
+        d["_edgecolors"] = edgecolors
+        d["_offsets"] = (
             np.asarray(offsets, dtype=np.float64).reshape(-1, 2)
             if offsets is not None
-            else np.empty((0, 2), dtype=np.float64)
+            else _EMPTY_OFFSETS
         )
-        self._path_effects: list[object] = []
-        self._paths: list[object] = [np.zeros((2, 2), dtype=np.float64)]
-        self.patches: list[object] = list(patches) if patches is not None else []
-        self.sticky_edges = _StickyEdges()
+        d["_path_effects"] = []
+        d["_paths"] = [_DEFAULT_PATH_VERTS]
+        d["patches"] = list(patches) if patches is not None else []
+        d["_sticky_edges"] = None
         if (
             ax is not None
             and isinstance(label, str)
@@ -107,6 +140,18 @@ class _ArtistHandle(_ArtistBase):
             and hasattr(ax, "_labeled_handles")
         ):
             ax._labeled_handles.append(self)
+
+    @property
+    def sticky_edges(self) -> _StickyEdges:
+        se = self.__dict__.get("_sticky_edges")
+        if se is None:
+            se = _StickyEdges()
+            self.__dict__["_sticky_edges"] = se
+        return se
+
+    @sticky_edges.setter
+    def sticky_edges(self, value: _StickyEdges) -> None:
+        self.__dict__["_sticky_edges"] = value
 
     def __setattr__(self, name: str, value: object) -> None:
         object.__setattr__(self, name, value)

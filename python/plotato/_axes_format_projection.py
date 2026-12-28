@@ -114,6 +114,75 @@ class _AxesFormatProjectionMixin(_MixinBase):
         extra_format_kwargs: dict[str, Any],
     ) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
         """Delegate Ternary, Polar, Taylor, Geo, Globe3D, and basemap formatting kwargs."""
+        if (
+            not self._is_ternary
+            and rlim is None
+            and rmin is None
+            and rmax is None
+            and r0 is None
+            and rlabelpos is None
+            and rborder is None
+            and rscale is None
+            and theta0 is None
+            and thetadir is None
+            and thetalim is None
+            and thetamin is None
+            and thetamax is None
+            and thetalines is None
+            and theta_step_deg is None
+            and rlabel is None
+            and thetalabel is None
+            and corrlabel is None
+            and thetaunit is None
+            and quadrant is None
+            and corrlocator is None
+            and corr_ticks is None
+            and ref_std is None
+            and refstd is None
+            and show_rmsd is None
+            and lon0 is None
+            and center_lon is None
+            and lonlim is None
+            and latlim is None
+            and boundinglat is None
+            and extent is None
+            and lonlines is None
+            and lon_step is None
+            and latlines is None
+            and lat_step is None
+            and lonlocator is None
+            and latlocator is None
+            and coast is None
+            and borders is None
+            and innerborders is None
+            and rivers is None
+            and lakes is None
+            and land is None
+            and landcolor is None
+            and ocean is None
+            and oceancolor is None
+            and coastcolor is None
+            and bordercolor is None
+            and innerborderscolor is None
+            and rivercolor is None
+            and lakecolor is None
+            and longrid is None
+            and latgrid is None
+            and geogridminor is None
+            and gridminor is None
+            and labels is None
+            and lonlabels is None
+            and latlabels is None
+            and rotate_labels is None
+            and rotatelabels is None
+            and dms is None
+            and round is None
+            and round_boundary is None
+            and basemap is None
+            and not extra_format_kwargs
+        ):
+            return eff_xlim, eff_ylim
+
         # Route Ternary vertex labels before polar configuration
         if self._is_ternary:
             eff_tlab = tlabel if tlabel is not None else alabel

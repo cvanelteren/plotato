@@ -4,6 +4,27 @@ use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 use crate::figure::helpers::*;
 
+struct LineAddArgs<'a> {
+    label: Option<String>,
+    color: Option<&'a str>,
+    linewidth: Option<f64>,
+    linestyle: Option<&'a str>,
+    marker: Option<&'a str>,
+    markersize: Option<f64>,
+    markerfacecolor: Option<&'a str>,
+    markeredgecolor: Option<&'a str>,
+    markeredgewidth: Option<f64>,
+    alpha: f32,
+    step: Option<&'a str>,
+    zorder: Option<i32>,
+    dash_pattern: Option<Vec<f64>>,
+    dash_offset: Option<f64>,
+    capstyle: Option<&'a str>,
+    bounds_override: Option<([f64; 2], [f64; 2])>,
+    exclude_from_bounds: bool,
+    split_nonfinite: bool,
+}
+
 #[pymethods]
 impl FigureHandle {
     #[pyo3(signature = (
@@ -53,6 +74,132 @@ impl FigureHandle {
     ) -> PyResult<usize> {
         let xv = extract_1d_f64(x)?;
         let yv = extract_1d_f64(y)?;
+        self.add_line_impl(
+            axes_id,
+            xv,
+            yv,
+            LineAddArgs {
+                label,
+                color,
+                linewidth,
+                linestyle,
+                marker,
+                markersize,
+                markerfacecolor,
+                markeredgecolor,
+                markeredgewidth,
+                alpha,
+                step,
+                zorder,
+                dash_pattern,
+                dash_offset,
+                capstyle,
+                bounds_override,
+                exclude_from_bounds,
+                split_nonfinite: false,
+            },
+        )
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        label = None,
+        color = None,
+        linewidth = None,
+        linestyle = None,
+        marker = None,
+        markersize = None,
+        markerfacecolor = None,
+        markeredgecolor = None,
+        markeredgewidth = None,
+        alpha = 1.0,
+        step = None,
+        zorder = None,
+        dash_pattern = None,
+        dash_offset = None,
+        capstyle = None
+    ))]
+    pub fn add_line_split(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        label: Option<String>,
+        color: Option<&str>,
+        linewidth: Option<f64>,
+        linestyle: Option<&str>,
+        marker: Option<&str>,
+        markersize: Option<f64>,
+        markerfacecolor: Option<&str>,
+        markeredgecolor: Option<&str>,
+        markeredgewidth: Option<f64>,
+        alpha: f32,
+        step: Option<&str>,
+        zorder: Option<i32>,
+        dash_pattern: Option<Vec<f64>>,
+        dash_offset: Option<f64>,
+        capstyle: Option<&str>,
+    ) -> PyResult<usize> {
+        let xv = extract_1d_f64(x)?;
+        let yv = extract_1d_f64(y)?;
+        self.add_line_impl(
+            axes_id,
+            xv,
+            yv,
+            LineAddArgs {
+                label,
+                color,
+                linewidth,
+                linestyle,
+                marker,
+                markersize,
+                markerfacecolor,
+                markeredgecolor,
+                markeredgewidth,
+                alpha,
+                step,
+                zorder,
+                dash_pattern,
+                dash_offset,
+                capstyle,
+                bounds_override: None,
+                exclude_from_bounds: false,
+                split_nonfinite: true,
+            },
+        )
+    }
+}
+
+impl FigureHandle {
+    fn add_line_impl(
+        &mut self,
+        axes_id: usize,
+        xv: Vec<f64>,
+        yv: Vec<f64>,
+        args: LineAddArgs<'_>,
+    ) -> PyResult<usize> {
+        let LineAddArgs {
+            label,
+            color,
+            linewidth,
+            linestyle,
+            marker,
+            markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
+            alpha,
+            step,
+            zorder,
+            dash_pattern,
+            dash_offset,
+            capstyle,
+            bounds_override,
+            exclude_from_bounds,
+            split_nonfinite,
+        } = args;
         if xv.len() != yv.len() {
             return Err(PyValueError::new_err(format!(
                 "Line: x length ({}) != y length ({})",
@@ -61,31 +208,35 @@ impl FigureHandle {
             )));
         }
         let col = self.resolve_axes_color(axes_id, color)?;
-        let cycle = self
-            .axes_ref(axes_id)?
-            .config
-            .cycle
-            .as_ref()
-            .unwrap_or(&self.spec.theme.cycle)
-            .clone();
-        let parse_opt_col = |raw: Option<&str>| -> PyResult<Option<Color>> {
-            match raw {
-                None => Ok(None),
-                Some(s) => {
-                    let t = s.trim();
-                    if t.eq_ignore_ascii_case("none") || t.eq_ignore_ascii_case("transparent") {
-                        Ok(Some(Color::TRANSPARENT))
-                    } else {
-                        Ok(Some(parse_color_spec(t, Some(&cycle))?))
+        let (mfc, mec) = if markerfacecolor.is_some() || markeredgecolor.is_some() {
+            let cycle = self
+                .axes_ref(axes_id)?
+                .config
+                .cycle
+                .as_ref()
+                .unwrap_or(&self.spec.theme.cycle);
+            let parse_opt_col = |raw: Option<&str>| -> PyResult<Option<Color>> {
+                match raw {
+                    None => Ok(None),
+                    Some(s) => {
+                        let t = s.trim();
+                        if t.eq_ignore_ascii_case("none") || t.eq_ignore_ascii_case("transparent") {
+                            Ok(Some(Color::TRANSPARENT))
+                        } else {
+                            Ok(Some(parse_color_spec(t, Some(cycle))?))
+                        }
                     }
                 }
-            }
-        };
-        let mfc = parse_opt_col(markerfacecolor)?;
-        let mec = match parse_opt_col(markeredgecolor)? {
-            Some(c) => Some(c),
-            None if mfc.is_some() => Some(col),
-            None => None,
+            };
+            let parsed_mfc = parse_opt_col(markerfacecolor)?;
+            let parsed_mec = match parse_opt_col(markeredgecolor)? {
+                Some(c) => Some(c),
+                None if parsed_mfc.is_some() => Some(col),
+                None => None,
+            };
+            (parsed_mfc, parsed_mec)
+        } else {
+            (None, None)
         };
         let ls = linestyle
             .map(parse_linestyle)
@@ -118,6 +269,74 @@ impl FigureHandle {
         let ax = self.axes_mut(axes_id)?;
         let idx = ax.series.len();
         let z = zorder.unwrap_or(2);
+        if split_nonfinite
+            && !xv.is_empty()
+            && (!xv.iter().all(|v| v.is_finite()) || !yv.iter().all(|v| v.is_finite()))
+        {
+            let mut runs: Vec<(usize, usize)> = Vec::new();
+            let mut run_start: Option<usize> = None;
+            for (i, (&a, &b)) in xv.iter().zip(yv.iter()).enumerate() {
+                if a.is_finite() && b.is_finite() {
+                    if run_start.is_none() {
+                        run_start = Some(i);
+                    }
+                } else if let Some(s) = run_start.take() {
+                    runs.push((s, i));
+                }
+            }
+            if let Some(s) = run_start {
+                runs.push((s, xv.len()));
+            }
+            if runs.is_empty() {
+                ax.series.push(SeriesSpec::Line {
+                    x: Vec::new(),
+                    y: Vec::new(),
+                    label,
+                    color: col,
+                    linewidth: lw,
+                    linestyle: ls,
+                    dash_pattern,
+                    dash_offset,
+                    capstyle: parsed_capstyle,
+                    marker: mk,
+                    markersize: ms,
+                    markerfacecolor: mfc,
+                    markeredgecolor: mec,
+                    markeredgewidth,
+                    alpha,
+                    step: st,
+                    zorder: z,
+                    bounds_override,
+                    exclude_from_bounds,
+                });
+                return Ok(idx);
+            }
+            let mut first_label = label;
+            for (s, e) in runs {
+                ax.series.push(SeriesSpec::Line {
+                    x: xv[s..e].to_vec(),
+                    y: yv[s..e].to_vec(),
+                    label: first_label.take(),
+                    color: col,
+                    linewidth: lw,
+                    linestyle: ls,
+                    dash_pattern: dash_pattern.clone(),
+                    dash_offset,
+                    capstyle: parsed_capstyle,
+                    marker: mk,
+                    markersize: ms,
+                    markerfacecolor: mfc,
+                    markeredgecolor: mec,
+                    markeredgewidth,
+                    alpha,
+                    step: st,
+                    zorder: z,
+                    bounds_override,
+                    exclude_from_bounds,
+                });
+            }
+            return Ok(idx);
+        }
         ax.series.push(SeriesSpec::Line {
             x: xv,
             y: yv,
@@ -141,7 +360,10 @@ impl FigureHandle {
         });
         Ok(idx)
     }
+}
 
+#[pymethods]
+impl FigureHandle {
     pub fn set_series_step(
         &mut self,
         axes_id: usize,

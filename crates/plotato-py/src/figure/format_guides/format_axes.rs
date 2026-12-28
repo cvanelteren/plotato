@@ -5,6 +5,7 @@ use super::format_axes_types::{
     FormatColorsRaw, FormatLimitsGrid, FormatSpines, FormatTicks, FormatTitlesLabels,
 };
 use crate::figure::FigureHandle;
+use crate::figure::helpers::ensure_positive_finite;
 use crate::figure::helpers::prelude::*;
 
 #[pymethods]
@@ -240,9 +241,6 @@ impl FigureHandle {
         tick_label_color_x: Option<&str>,
         tick_label_color_y: Option<&str>,
     ) -> PyResult<()> {
-        let default_spines = self.spec.effective_theme().axes_spines;
-        let theme_cycle = self.spec.theme.cycle.clone();
-
         let titles = FormatTitlesLabels {
             title,
             title_align: title_align.map(parse_text_align).transpose()?,
@@ -381,13 +379,192 @@ impl FigureHandle {
         apply_format_axes(
             self,
             axes_id,
-            default_spines,
-            &theme_cycle,
             titles,
             limits_grid,
             ticks,
             spines_cfg,
             colors,
         )
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        title = None,
+        title_align = None,
+        xlabel = None,
+        ylabel = None,
+        zlabel = None,
+        xlim = None,
+        ylim = None,
+        invert_x = None,
+        invert_y = None,
+        grid_x = None,
+        grid_y = None,
+        minor_ticks_x = None,
+        minor_ticks_y = None,
+        grid_minor_x = None,
+        grid_minor_y = None,
+        facecolor = None,
+        margin_x = None,
+        margin_y = None,
+        tick_rotation_x = None,
+        tick_rotation_y = None,
+        xlabel_size = None,
+        ylabel_size = None,
+        tick_label_size_x = None,
+        tick_label_size_y = None,
+        abc = None,
+        abcloc = None
+    ))]
+    pub fn format_axes_basic(
+        &mut self,
+        axes_id: usize,
+        title: Option<String>,
+        title_align: Option<&str>,
+        xlabel: Option<String>,
+        ylabel: Option<String>,
+        zlabel: Option<String>,
+        xlim: Option<(f64, f64)>,
+        ylim: Option<(f64, f64)>,
+        invert_x: Option<bool>,
+        invert_y: Option<bool>,
+        grid_x: Option<bool>,
+        grid_y: Option<bool>,
+        minor_ticks_x: Option<bool>,
+        minor_ticks_y: Option<bool>,
+        grid_minor_x: Option<bool>,
+        grid_minor_y: Option<bool>,
+        facecolor: Option<&str>,
+        margin_x: Option<f64>,
+        margin_y: Option<f64>,
+        tick_rotation_x: Option<f64>,
+        tick_rotation_y: Option<f64>,
+        xlabel_size: Option<f64>,
+        ylabel_size: Option<f64>,
+        tick_label_size_x: Option<f64>,
+        tick_label_size_y: Option<f64>,
+        abc: Option<String>,
+        abcloc: Option<&str>,
+    ) -> PyResult<()> {
+        if let Some((a, b)) = xlim
+            && (!a.is_finite() || !b.is_finite())
+        {
+            return Err(PyValueError::new_err("xlim values must be finite"));
+        }
+        if let Some((a, b)) = ylim
+            && (!a.is_finite() || !b.is_finite())
+        {
+            return Err(PyValueError::new_err("ylim values must be finite"));
+        }
+        if let Some(v) = xlabel_size {
+            ensure_positive_finite(v, "xlabel_size")?;
+        }
+        if let Some(v) = ylabel_size {
+            ensure_positive_finite(v, "ylabel_size")?;
+        }
+        if let Some(v) = tick_label_size_x {
+            ensure_positive_finite(v, "tick_label_size_x")?;
+        }
+        if let Some(v) = tick_label_size_y {
+            ensure_positive_finite(v, "tick_label_size_y")?;
+        }
+        let parsed_title_align = title_align.map(parse_text_align).transpose()?;
+        let parsed_abcloc = abcloc.map(parse_abc_location).transpose()?;
+        let theme_cycle = if facecolor.is_some() {
+            Some(self.spec.theme.cycle.clone())
+        } else {
+            None
+        };
+        let ax = self.axes_mut(axes_id)?;
+        let parsed_fc = if let Some(fc_str) = facecolor {
+            let active_cycle = ax.config.cycle.as_ref().or(theme_cycle.as_ref());
+            Some(parse_color_spec(fc_str, active_cycle)?)
+        } else {
+            None
+        };
+        let cfg = &mut ax.config;
+        if let Some(v) = title {
+            cfg.title = Some(v);
+        }
+        if let Some(ta) = parsed_title_align {
+            cfg.title_align = ta;
+        }
+        if let Some(xl) = xlabel {
+            cfg.xlabel = Some(xl);
+        }
+        if let Some(yl) = ylabel {
+            cfg.ylabel = Some(yl);
+        }
+        if let Some(zl) = zlabel {
+            cfg.zlabel = Some(zl);
+        }
+        if let Some(lim) = xlim {
+            cfg.xlim = Some(lim);
+        }
+        if let Some(lim) = ylim {
+            cfg.ylim = Some(lim);
+        }
+        if let Some(ix) = invert_x {
+            cfg.invert_x = ix;
+        }
+        if let Some(iy) = invert_y {
+            cfg.invert_y = iy;
+        }
+        if let Some(gx) = grid_x {
+            cfg.grid_x = Some(gx);
+        }
+        if let Some(gy) = grid_y {
+            cfg.grid_y = Some(gy);
+        }
+        if let Some(mx) = minor_ticks_x {
+            cfg.minor_ticks_x = Some(mx);
+        }
+        if let Some(my) = minor_ticks_y {
+            cfg.minor_ticks_y = Some(my);
+        }
+        if let Some(gmx) = grid_minor_x {
+            cfg.grid_minor_x = Some(gmx);
+        }
+        if let Some(gmy) = grid_minor_y {
+            cfg.grid_minor_y = Some(gmy);
+        }
+        if let Some(fc) = parsed_fc {
+            cfg.facecolor = Some(fc);
+        }
+        if let Some(mx) = margin_x {
+            cfg.margin_x = Some(mx);
+        }
+        if let Some(my) = margin_y {
+            cfg.margin_y = Some(my);
+        }
+        if let Some(rx) = tick_rotation_x {
+            cfg.tick_rotation_x = rx;
+        }
+        if let Some(ry) = tick_rotation_y {
+            cfg.tick_rotation_y = ry;
+        }
+        if let Some(xs) = xlabel_size {
+            cfg.xlabel_size = Some(xs);
+        }
+        if let Some(ys) = ylabel_size {
+            cfg.ylabel_size = Some(ys);
+        }
+        if let Some(tlsx) = tick_label_size_x {
+            cfg.tick_label_size_x = Some(tlsx);
+        }
+        if let Some(tlsy) = tick_label_size_y {
+            cfg.tick_label_size_y = Some(tlsy);
+        }
+        if let Some(abc_str) = abc {
+            cfg.abc_override = if abc_str.is_empty() {
+                None
+            } else {
+                Some(abc_str)
+            };
+        }
+        if let Some(loc) = parsed_abcloc {
+            cfg.abc_loc_override = Some(loc);
+        }
+        Ok(())
     }
 }

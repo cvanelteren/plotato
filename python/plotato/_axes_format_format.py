@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import functools
+import inspect
 from typing import TYPE_CHECKING
+from ._axes_format_locators import _FAST_FORMAT_KEYS
 from ._typing import (
     AbcLoc,
     AxesExtraFormatKwargs,
@@ -662,3 +665,32 @@ class _AxesFormatPublicMixin(_MixinBase):
         _kw.pop("self")
         _extra = _kw.pop("extra_format_kwargs")
         return self._format_execute(_extra, **_kw)
+
+
+if not TYPE_CHECKING:
+    _ORIG_AXES_FORMAT = _AxesFormatPublicMixin.format
+    _AXES_FORMAT_SIG = inspect.signature(_ORIG_AXES_FORMAT)
+    _AXES_FORMAT_KNOWN_PARAMS: frozenset[str] = frozenset(
+        name
+        for name, p in _AXES_FORMAT_SIG.parameters.items()
+        if name != "self" and p.kind is inspect.Parameter.KEYWORD_ONLY
+    )
+
+    @functools.wraps(_ORIG_AXES_FORMAT)
+    def _fast_axes_format(self: object, **kwargs: object) -> object:
+        if not kwargs:
+            return self
+        if kwargs.keys() <= _FAST_FORMAT_KEYS and self._format_fast_apply(kwargs):  # type: ignore[attr-defined]
+            return self
+        named: dict[str, object] = {}
+        extra: dict[str, object] = {}
+        known = _AXES_FORMAT_KNOWN_PARAMS
+        for k, v in kwargs.items():
+            if k in known:
+                named[k] = v
+            else:
+                extra[k] = v
+        return self._format_execute(extra, **named)  # type: ignore[attr-defined]
+
+    _fast_axes_format.__signature__ = _AXES_FORMAT_SIG  # type: ignore[attr-defined]
+    _AxesFormatPublicMixin.format = _fast_axes_format  # type: ignore[method-assign]

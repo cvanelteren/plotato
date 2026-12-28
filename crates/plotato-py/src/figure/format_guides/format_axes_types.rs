@@ -131,6 +131,32 @@ pub(super) struct FormatColorsRaw<'a> {
     pub(super) tick_label_color_y: Option<&'a str>,
 }
 
+impl FormatColorsRaw<'_> {
+    #[inline]
+    pub(super) fn any_some(&self) -> bool {
+        self.facecolor.is_some()
+            || self.xlabel_color.is_some()
+            || self.ylabel_color.is_some()
+            || self.x_color.is_some()
+            || self.y_color.is_some()
+            || self.title_color.is_some()
+            || self.abc_color.is_some()
+            || self.grid_color_x.is_some()
+            || self.grid_color_y.is_some()
+            || self.spine_color_bottom.is_some()
+            || self.spine_color_top.is_some()
+            || self.spine_color_left.is_some()
+            || self.spine_color_right.is_some()
+            || self.tick_color_x.is_some()
+            || self.tick_color_y.is_some()
+            || self.tick_minor_color_x.is_some()
+            || self.tick_minor_color_y.is_some()
+            || self.tick_label_color_x.is_some()
+            || self.tick_label_color_y.is_some()
+    }
+}
+
+#[derive(Default)]
 pub(super) struct ParsedFormatColors {
     pub(super) facecolor: Option<Color>,
     pub(super) xlabel_color: Option<Color>,

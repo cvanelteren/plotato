@@ -38,6 +38,19 @@ from ._patches_shapes import Arc, Circle, Ellipse, Polygon, RegularPolygon, Wedg
 # ---------------------------------------------------------------------------
 
 
+_NATIVE_PATCH_DISPATCH = {
+    Rectangle: _draw_rectangle,
+    Circle: _draw_circle,
+    Polygon: _draw_polygon,
+    Ellipse: _draw_ellipse,
+    RegularPolygon: _draw_regular_polygon,
+    Wedge: _draw_wedge,
+    Arc: _draw_arc,
+    FancyBboxPatch: _draw_fancy_bbox,
+    FancyArrowPatch: _draw_fancy_arrow,
+}
+
+
 def draw_patch(ax: Axes, patch: Any) -> Any:
     """Render a Plotato ``Patch`` or duck-typed ``matplotlib.patches.*`` object onto ``ax``.
 
@@ -63,7 +76,12 @@ def draw_patch(ax: Axes, patch: Any) -> Any:
     if not _is_visible(patch):
         return patch
 
-    # Native Plotato types (ordered subclass-before-base).
+    native_fn = _NATIVE_PATCH_DISPATCH.get(type(patch))
+    if native_fn is not None:
+        native_fn(ax, patch)
+        return patch
+
+    # Native Plotato subclasses (ordered subclass-before-base).
     if isinstance(patch, FancyArrowPatch):
         _draw_fancy_arrow(ax, patch)
         return patch
