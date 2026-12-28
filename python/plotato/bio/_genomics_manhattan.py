@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from .._bridge import axes_bridge
 from ..axes import Axes
 from ._common import (
     apply_axes_post,
@@ -177,8 +178,8 @@ def manhattan(
     ... )
     >>> fig.save("gwas_manhattan.svg")
     """
-    ax._handle.add_manhattan(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_manhattan",
         _to_str_list(extract_col(data, chroms)),
         _to_float_1d(extract_col(data, positions), "positions"),
         _to_float_1d(extract_col(data, pvalues), "pvalues"),
@@ -401,8 +402,8 @@ def miami(
     ct_list = _to_str_list(extract_col(data, chroms))
     pt_arr = _to_float_1d(extract_col(data, positions), "positions")
 
-    ax._handle.add_miami(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_miami",
         ct_list,
         pt_arr,
         _to_float_1d(extract_col(data, p_top), "p_top"),

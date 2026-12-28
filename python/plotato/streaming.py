@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
+from ._bridge import figure_bridge
+
 if TYPE_CHECKING:
     from .axes import Axes
     from .figure import Figure
@@ -210,8 +212,7 @@ class StreamPlot:
         )
 
     def _raw_handle(self) -> Any:
-        handle = self._figure._handle
-        return getattr(handle, "_raw", handle)
+        return figure_bridge(self._figure).raw_handle()
 
     def _maybe_auto_refresh(self) -> None:
         if not self._auto_refresh:

@@ -16,13 +16,13 @@ primitives (SVG, PDF, PNG, TIFF, WGPU with zero rasterization blur):
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._geo_strat import LITHOLOGY_STYLES, stratigraphic_column
 
 # Marching squares directed segment table (4-bit case: bl=1, br=2, tr=4, tl=8),
@@ -292,7 +292,7 @@ def _resolve_beachball_radii(
     eff_ry = float(radius)
     if width_pt is not None:
         try:
-            layout = json.loads(ax._handle.layout_json())
+            layout = axes_bridge(ax).layout()
             ax_entry = next(
                 (it for it in layout.get("axes", []) if it.get("id") == ax._id), None
             )

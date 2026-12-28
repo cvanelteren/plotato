@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._extra_helpers import _pick_colors
 from ._extra_primitives_clabel import _find_axes_series_in_json
 from .colors import contrasting_text_color
@@ -82,8 +83,7 @@ def arrow(
     hw = float(head_width) if head_width is not None else 4.5
     hl = float(head_length) if head_length is not None else 6.5
 
-    ax._handle.add_arrow(
-        ax._id,
+    axes_bridge(ax).add_arrow(
         x1,
         y1,
         [x0, y0],

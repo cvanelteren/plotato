@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-import json
-
-from ._spec_tree import (
-    _normalize_twin_layout as _normalize_twin_layout_entry,
-)
 import math
 from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
+from ._spec_tree import (
+    _normalize_twin_layout as _normalize_twin_layout_entry,  # noqa: F401
+)
 from .colors import Colormap, Cycle, to_hex
 from .data import is_sequence_of_sequences
 from .rc import rc
@@ -242,7 +241,7 @@ def _find_axes_layout_entry(ax: Any) -> dict[str, Any] | None:
     from ._spec_tree import find_axes_layout
 
     try:
-        layout = json.loads(ax._handle.layout_json())
+        layout = axes_bridge(ax).layout()
     except Exception:
         return None
     return find_axes_layout(

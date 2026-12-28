@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
+
 _WORLD_TRANSFORM_FRAMES: frozenset[str] = frozenset(
     {"world", "galactic", "icrs", "fk5", "fk4", "ecliptic", "barycentrictrueecliptic"}
 )
@@ -134,8 +136,8 @@ class WcsTransform:
             lon_arr = _to_deg_array(lon)
             lat_arr = _to_deg_array(lat)
             frame_arg = self.frame_arg
-        px, py = self._axes._handle.wcs_world_to_pixel_batch(
-            self._axes._id, lon_arr, lat_arr, frame=frame_arg
+        px, py = axes_bridge(self._axes).wcs_world_to_pixel_batch(
+            lon_arr, lat_arr, frame=frame_arg
         )
         return np.asarray(px, dtype=np.float64), np.asarray(py, dtype=np.float64)
 
@@ -160,8 +162,8 @@ class WcsTransform:
         py_arr = np.ascontiguousarray(
             np.asarray(py, dtype=np.float64).ravel(), dtype=np.float64
         )
-        lon, lat = self._axes._handle.wcs_pixel_to_world_batch(
-            self._axes._id, px_arr, py_arr, frame=self.frame_arg
+        lon, lat = axes_bridge(self._axes).wcs_pixel_to_world_batch(
+            px_arr, py_arr, frame=self.frame_arg
         )
         return np.asarray(lon, dtype=np.float64), np.asarray(lat, dtype=np.float64)
 
@@ -180,12 +182,11 @@ class WcsAxisCoord:
         self._overlay_idx = overlay_idx
 
     def _configure(self, **kwargs: Any) -> None:
+        bridge = axes_bridge(self._axes)
         if self._overlay_idx is None:
-            self._axes._handle.configure_wcs(self._axes._id, **kwargs)
+            bridge.configure_wcs(**kwargs)
         else:
-            self._axes._handle.configure_wcs_overlay(
-                self._axes._id, self._overlay_idx, **kwargs
-            )
+            bridge.configure_wcs_overlay(self._overlay_idx, **kwargs)
 
     def set_axislabel(self, label: str, **kwargs: Any) -> WcsAxisCoord:
         """Set the coordinate axis label.
@@ -307,9 +308,8 @@ class WcsAxisCoord:
     def _estimate_axis_span_deg(self) -> float | None:
         """Estimate the world coordinate span (degrees) along this axis using the WCS transform."""
         try:
-            import json as _json
-
-            spec = _json.loads(self._axes._handle.spec_meta_json())
+            bridge = axes_bridge(self._axes)
+            spec = bridge.spec_meta()
             ax_entry = None
             for item in spec.get("axes", ()):
                 if int(item.get("id", -1)) == self._axes._id:
@@ -340,8 +340,7 @@ class WcsAxisCoord:
                 overlays = wcs.get("overlays") or []
                 if 0 <= self._overlay_idx < len(overlays):
                     frame_arg = overlays[self._overlay_idx].get("frame")
-            lon, lat = self._axes._handle.wcs_pixel_to_world_batch(
-                self._axes._id,
+            lon, lat = bridge.wcs_pixel_to_world_batch(
                 np.ascontiguousarray(gx.ravel(), dtype=np.float64),
                 np.ascontiguousarray(gy.ravel(), dtype=np.float64),
                 frame=frame_arg,
@@ -472,8 +471,7 @@ class WcsCoordsProxy:
         """
         eff_ls = linestyle if linestyle is not None else ls
         eff_lw = linewidth if linewidth is not None else lw
-        self._axes._handle.configure_wcs(
-            self._axes._id,
+        axes_bridge(self._axes).configure_wcs(
             show_grid=bool(draw_grid),
             grid_color=color,
             grid_alpha=float(alpha) if alpha is not None else None,
@@ -537,8 +535,7 @@ class WcsOverlayProxy:
         """
         eff_ls = linestyle if linestyle is not None else ls
         eff_lw = linewidth if linewidth is not None else lw
-        self._axes._handle.configure_wcs_overlay(
-            self._axes._id,
+        axes_bridge(self._axes).configure_wcs_overlay(
             self._overlay_idx,
             show_grid=bool(draw_grid),
             grid_color=color,

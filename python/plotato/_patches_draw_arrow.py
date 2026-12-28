@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._patches_coerce import (
     _apply_alpha_to_color,
     _axes_limits,
@@ -165,11 +166,11 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
         and filled
         and head_fc == col
     )
+    bridge = axes_bridge(ax)
     if use_native_arrow and shrink_a <= 0.0 and shrink_b <= 0.0 and not needs_tf:
         col_alpha = _apply_alpha_to_color(col, alpha)
         if head_b and not head_a:
-            ax._handle.add_arrow(
-                ax._id,
+            bridge.add_arrow(
                 raw_b[0],
                 raw_b[1],
                 [raw_a[0], raw_a[1]],
@@ -181,8 +182,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             )
             return
         if head_a and not head_b:
-            ax._handle.add_arrow(
-                ax._id,
+            bridge.add_arrow(
                 raw_a[0],
                 raw_a[1],
                 [raw_b[0], raw_b[1]],
@@ -195,8 +195,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             return
         mx = 0.5 * (raw_a[0] + raw_b[0])
         my = 0.5 * (raw_a[1] + raw_b[1])
-        ax._handle.add_arrow(
-            ax._id,
+        bridge.add_arrow(
             raw_b[0],
             raw_b[1],
             [mx, my],
@@ -206,8 +205,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             head_width=hw_arrow_pt,
             zorder=style["zorder"],
         )
-        ax._handle.add_arrow(
-            ax._id,
+        bridge.add_arrow(
             raw_a[0],
             raw_a[1],
             [mx, my],
@@ -299,8 +297,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
         arrow_a_idx: int | None = None
 
         if head_b and not head_a:
-            ax._handle.add_arrow(
-                ax._id,
+            bridge.add_arrow(
                 sb_d[0],
                 sb_d[1],
                 [sa_d[0], sa_d[1]],
@@ -313,8 +310,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             if patch_count_before is not None:
                 arrow_b_idx = patch_count_before
         elif head_a and not head_b:
-            ax._handle.add_arrow(
-                ax._id,
+            bridge.add_arrow(
                 sa_d[0],
                 sa_d[1],
                 [sb_d[0], sb_d[1]],
@@ -327,8 +323,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             if patch_count_before is not None:
                 arrow_a_idx = patch_count_before
         else:
-            ax._handle.add_arrow(
-                ax._id,
+            bridge.add_arrow(
                 sb_d[0],
                 sb_d[1],
                 [mid_d[0], mid_d[1]],
@@ -338,8 +333,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                 head_width=hw_arrow_pt,
                 zorder=style["zorder"],
             )
-            ax._handle.add_arrow(
-                ax._id,
+            bridge.add_arrow(
                 sa_d[0],
                 sa_d[1],
                 [mid_d[0], mid_d[1]],
@@ -358,7 +352,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                 ax,
                 {
                     "mode": "straight_arrow",
-                    "owner_handle": ax._handle,
+                    "owner_handle": bridge.current_handle(),
                     "layout_key": None,
                     "pos_a": raw_a,
                     "pos_b": raw_b,
@@ -392,8 +386,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
         )
 
     shaft_data = geom["shaft_data"]
-    shaft_series_idx = ax._handle.add_line(
-        ax._id,
+    shaft_series_idx = bridge.add_line(
         [p[0] for p in shaft_data],
         [p[1] for p in shaft_data],
         label=None,
@@ -414,8 +407,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     if head_b and geom["head_b_data"] is not None:
         hb = geom["head_b_data"]
         if filled:
-            ax._handle.add_polygon(
-                ax._id,
+            bridge.add_polygon(
                 np.asarray(hb, dtype=np.float64),
                 facecolor=head_fc,
                 edgecolor=head_ec,
@@ -428,8 +420,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                 head_b_patch_idx = patch_count_before
                 patch_count_before += 1
         else:
-            head_b_series_idx = ax._handle.add_line(
-                ax._id,
+            head_b_series_idx = bridge.add_line(
                 [p[0] for p in hb],
                 [p[1] for p in hb],
                 label=None,
@@ -444,8 +435,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     if head_a and geom["head_a_data"] is not None:
         ha = geom["head_a_data"]
         if filled:
-            ax._handle.add_polygon(
-                ax._id,
+            bridge.add_polygon(
                 np.asarray(ha, dtype=np.float64),
                 facecolor=head_fc,
                 edgecolor=head_ec,
@@ -458,8 +448,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                 head_a_patch_idx = patch_count_before
                 patch_count_before += 1
         else:
-            head_a_series_idx = ax._handle.add_line(
-                ax._id,
+            head_a_series_idx = bridge.add_line(
                 [p[0] for p in ha],
                 [p[1] for p in ha],
                 label=None,
@@ -476,7 +465,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             ax,
             {
                 "mode": "curved_poly",
-                "owner_handle": ax._handle,
+                "owner_handle": bridge.current_handle(),
                 "layout_key": None,
                 "pos_a": raw_a,
                 "pos_b": raw_b,
@@ -585,8 +574,7 @@ def _draw_line2d(ax: Any, line: Any) -> None:
         else None
     )
 
-    line_idx = ax._handle.add_line(
-        ax._id,
+    line_idx = axes_bridge(ax).add_line(
         x_arr,
         y_arr,
         label=lbl,

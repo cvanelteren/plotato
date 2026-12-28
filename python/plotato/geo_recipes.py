@@ -21,6 +21,7 @@ import numpy as np
 
 from . import xarray_cf as _xarray_cf
 from ._axes_helpers import _is_duck_xarray_dataarray
+from ._bridge import axes_bridge
 from ._geo_atmos import hovmoller, pressure_section
 
 _VALID_FRONT_KINDS = frozenset({"cold", "warm", "occluded", "stationary"})
@@ -347,7 +348,7 @@ def geo_stipple(
     >>> info = ax.geo_stipple(lon, lat, pvalues=pvals, alpha=0.05, pole_safe=True, color="#111111")
     """
     if not ax._is_geo_projection():
-        ax._handle.set_axes_projection_geo(ax._id, "plate_carree")
+        axes_bridge(ax).set_projection_geo("plate_carree")
 
     lon_arr, lat_arr, bool_mask, is_grid_2d, marker_alpha = _extract_stipple_inputs(
         args, mask=mask, pvalues=pvalues, alpha_level=alpha_level, alpha=alpha

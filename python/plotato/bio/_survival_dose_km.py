@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from .._bridge import axes_bridge, figure_bridge
 from ..axes import Axes
 from ..figure import Figure
 from ._common import create_figure_axes, is_axes
@@ -16,9 +17,9 @@ from ._survival_dose_stats import _extract_km_groups, compute_number_at_risk
 from ._survival_dose_types import KaplanMeierResult, _coerce_float_1d
 
 
-def _read_layout_dict(handle: Any) -> dict[str, Any] | None:
+def _read_layout_dict(target: Any) -> dict[str, Any] | None:
     try:
-        return json.loads(handle.layout_json())
+        return axes_bridge(target).layout()
     except (json.JSONDecodeError, RuntimeError, TypeError, ValueError):
         return None
 
@@ -26,7 +27,7 @@ def _read_layout_dict(handle: Any) -> dict[str, Any] | None:
 def _find_axes_layout_entry(ax: Axes) -> dict[str, Any] | None:
     from .._spec_tree import find_axes_layout
 
-    layout = _read_layout_dict(ax._handle)
+    layout = _read_layout_dict(ax)
     if layout is None:
         return None
     return find_axes_layout(layout, int(ax._id), normalize_twin_bounds=True)
@@ -87,8 +88,9 @@ def _ensure_risk_table_left_margin(
 ) -> None:
     if not row_labels:
         return
+    fig_bridge = figure_bridge(fig)
     try:
-        spec_doc = json.loads(fig._handle.spec_meta_json())
+        spec_doc = fig_bridge.spec_meta()
     except (json.JSONDecodeError, RuntimeError, TypeError, ValueError):
         return
     grid_doc = spec_doc.get("grid") or {}
@@ -103,7 +105,7 @@ def _ensure_risk_table_left_margin(
     outer_pad = float(grid_doc.get("outer_pad_pt") or 4.5)
     est_label_w = max(len(lbl) for lbl in row_labels) * (0.58 * tick_size) + 12.0
     if est_label_w > cur_plot_x:
-        fig._handle.set_grid_spacing(
+        fig_bridge.set_grid_spacing(
             left_pad_pt=round(est_label_w - (cur_plot_x - outer_pad) + 4.0, 2)
         )
 
@@ -388,8 +390,8 @@ def kaplan_meier(
         }
         for g in parsed_groups
     ]
-    summary = target_ax._handle.add_kaplan_meier(
-        target_ax._id,
+    summary = axes_bridge(target_ax).call_axes(
+        "add_kaplan_meier",
         rust_groups,
         alpha_ci=resolved_alpha_ci,
         show_ci=bool(ci),
@@ -444,8 +446,8 @@ def kaplan_meier(
             share=False,
         )
         assert risk_ax is not None
-        risk_ax._handle.add_risk_table(
-            risk_ax._id,
+        axes_bridge(risk_ax).call_axes(
+            "add_risk_table",
             row_labels,
             np.ascontiguousarray(eval_times, dtype=np.float64),
             at_risk_counts,

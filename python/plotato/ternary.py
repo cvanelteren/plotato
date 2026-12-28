@@ -13,6 +13,8 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
+
 try:
     from . import _plotato as _native
 except Exception:  # pragma: no cover - fallback when native extension is unavailable
@@ -303,11 +305,12 @@ def init_ternary_axes(
         "rlabel": rlabel,
     }
 
+    bridge = axes_bridge(ax)
+
     # Prefer the native Rust core ternary frame builder when available
-    native_set_ternary = getattr(ax._handle, "set_axes_projection_ternary", None)
-    if native_set_ternary is not None:
-        native_set_ternary(
-            ax._id,
+    if bridge.has_method("set_axes_projection_ternary"):
+        bridge.call_axes(
+            "set_axes_projection_ternary",
             scale=float(scale),
             nticks=int(max(2, nticks)),
             grid=bool(grid),
@@ -324,8 +327,7 @@ def init_ternary_axes(
 
     # Fallback for older compiled wheels lacking set_axes_projection_ternary
     # Hide standard rectangular box spines and Cartesian ticks
-    ax._handle.format_axes(
-        ax._id,
+    bridge.format(
         xlim=(-0.17, 1.17),
         ylim=(-0.15, SQRT3_OVER_2 + 0.14),
         aspect="equal",
@@ -348,8 +350,7 @@ def init_ternary_axes(
         for f in fracs:
             # Constant t = f: from (l=1-f, r=0) to (l=0, r=1-f)
             x1, y1 = barycentric_to_cartesian([f, f], [1.0 - f, 0.0], [0.0, 1.0 - f])
-            ax._handle.add_line(
-                ax._id,
+            bridge.add_line(
                 x1,
                 y1,
                 color=grid_col,
@@ -360,8 +361,7 @@ def init_ternary_axes(
             )
             # Constant l = f: from (t=1-f, r=0) to (t=0, r=1-f)
             x2, y2 = barycentric_to_cartesian([1.0 - f, 0.0], [f, f], [0.0, 1.0 - f])
-            ax._handle.add_line(
-                ax._id,
+            bridge.add_line(
                 x2,
                 y2,
                 color=grid_col,
@@ -372,8 +372,7 @@ def init_ternary_axes(
             )
             # Constant r = f: from (t=1-f, l=0) to (t=0, l=1-f)
             x3, y3 = barycentric_to_cartesian([1.0 - f, 0.0], [0.0, 1.0 - f], [f, f])
-            ax._handle.add_line(
-                ax._id,
+            bridge.add_line(
                 x3,
                 y3,
                 color=grid_col,
@@ -386,8 +385,7 @@ def init_ternary_axes(
     # Outer equilateral triangle border
     tri_x = [0.0, 1.0, 0.5, 0.0]
     tri_y = [0.0, 0.0, SQRT3_OVER_2, 0.0]
-    ax._handle.add_line(
-        ax._id,
+    bridge.add_line(
         tri_x,
         tri_y,
         color=edge_col,
@@ -404,16 +402,14 @@ def init_ternary_axes(
             # Left edge (r = 0, t = f, l = 1-f): tick points left (-1, 0)
             lx, ly = barycentric_to_cartesian(f, 1.0 - f, 0.0)
             lx_f, ly_f = float(lx), float(ly)
-            ax._handle.add_line(
-                ax._id,
+            bridge.add_line(
                 [lx_f, lx_f - tick_len],
                 [ly_f, ly_f],
                 color=edge_col,
                 linewidth=0.85,
                 zorder=12,
             )
-            ax._handle.add_annotation(
-                ax._id,
+            bridge.add_annotation(
                 val_str,
                 lx_f - tick_len - 0.022,
                 ly_f - 0.014,
@@ -424,16 +420,14 @@ def init_ternary_axes(
             # Bottom edge (t = 0, l = f, r = 1-f): tick points down-left (-0.5, -sqrt3/2)
             bx, by = barycentric_to_cartesian(0.0, f, 1.0 - f)
             bx_f, by_f = float(bx), float(by)
-            ax._handle.add_line(
-                ax._id,
+            bridge.add_line(
                 [bx_f, bx_f - 0.5 * tick_len],
                 [by_f, by_f - SQRT3_OVER_2 * tick_len],
                 color=edge_col,
                 linewidth=0.85,
                 zorder=12,
             )
-            ax._handle.add_annotation(
-                ax._id,
+            bridge.add_annotation(
                 val_str,
                 bx_f - 0.5 * tick_len - 0.008,
                 by_f - SQRT3_OVER_2 * tick_len - 0.055,
@@ -444,16 +438,14 @@ def init_ternary_axes(
             # Right edge (l = 0, r = f, t = 1-f): tick points up-right (+0.5, +sqrt3/2)
             rx, ry = barycentric_to_cartesian(1.0 - f, 0.0, f)
             rx_f, ry_f = float(rx), float(ry)
-            ax._handle.add_line(
-                ax._id,
+            bridge.add_line(
                 [rx_f, rx_f + 0.5 * tick_len],
                 [ry_f, ry_f + SQRT3_OVER_2 * tick_len],
                 color=edge_col,
                 linewidth=0.85,
                 zorder=12,
             )
-            ax._handle.add_annotation(
-                ax._id,
+            bridge.add_annotation(
                 val_str,
                 rx_f + 0.5 * tick_len + 0.02,
                 ry_f + SQRT3_OVER_2 * tick_len - 0.006,
@@ -524,9 +516,9 @@ def set_ternary_label(
         or ("#faf4ec" if _is_dark_axes(ax) else "#111827")
     )
     s = side.strip().lower()
+    bridge = axes_bridge(ax)
     if s in ("t", "top", "a"):
-        ax._handle.add_annotation(
-            ax._id,
+        bridge.add_annotation(
             str(text),
             0.5,
             SQRT3_OVER_2 + 0.06,
@@ -536,8 +528,7 @@ def set_ternary_label(
         )
         cfg["tlabel"] = str(text)
     elif s in ("l", "left", "b"):
-        ax._handle.add_annotation(
-            ax._id,
+        bridge.add_annotation(
             str(text),
             -0.02,
             -0.105,
@@ -547,8 +538,7 @@ def set_ternary_label(
         )
         cfg["llabel"] = str(text)
     elif s in ("r", "right", "c"):
-        ax._handle.add_annotation(
-            ax._id,
+        bridge.add_annotation(
             str(text),
             1.02,
             -0.105,

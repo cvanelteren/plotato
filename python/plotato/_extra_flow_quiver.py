@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from . import _plotato as _native
+from ._bridge import axes_bridge
 from ._extra_flow_treemap import (
     _CurvedQuiverMappable,
     _make_curved_quiver_line_collection,
@@ -382,9 +383,9 @@ def curved_quiver(
             )
 
     if not getattr(ax, "_user_xlim", False) and xmax > xmin:
-        ax._handle.format_axes(ax._id, xlim=(xmin, xmax))
+        axes_bridge(ax).format(xlim=(xmin, xmax))
     if not getattr(ax, "_user_ylim", False) and ymax > ymin:
-        ax._handle.format_axes(ax._id, ylim=(ymin, ymax))
+        axes_bridge(ax).format(ylim=(ymin, ymax))
 
     if mappable is not None and colorbar:
         cb_kw = _build_colorbar_kw(colorbar_kw, levels=mappable.levels, norm=ax_norm)

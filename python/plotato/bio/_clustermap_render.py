@@ -9,6 +9,7 @@ from typing import Any, Literal, cast
 import numpy as np
 
 from .. import _plotato
+from .._bridge import axes_bridge
 from ..axes import Axes, Mappable
 from ..figure import Figure, figure
 from ..gridspec import GridSpec
@@ -356,8 +357,7 @@ def _build_clustermap_figure(
             eff_dend_lw = float(tlw)
 
     if ax_row_dendrogram is not None and prep.row_linkage is not None:
-        fig._handle.add_dendrogram(
-            ax_row_dendrogram._id,
+        axes_bridge(ax_row_dendrogram).add_dendrogram(
             cast(Any, prep.row_linkage),
             orientation="left",
             color=eff_dend_color,
@@ -368,8 +368,7 @@ def _build_clustermap_figure(
         ax_row_dendrogram.format(invert_y=True)
 
     if ax_col_dendrogram is not None and prep.col_linkage is not None:
-        fig._handle.add_dendrogram(
-            ax_col_dendrogram._id,
+        axes_bridge(ax_col_dendrogram).add_dendrogram(
             cast(Any, prep.col_linkage),
             orientation="top",
             color=eff_dend_color,

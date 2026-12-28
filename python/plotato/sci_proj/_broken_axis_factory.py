@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .._bridge import figure_bridge
 from .._plotato import compute_segment_ratios_py
 from .._typing import BackendName
 from ..figure import AxesGrid, Figure, subplots
@@ -248,7 +249,7 @@ def broken_axes(
     assert isinstance(axs, AxesGrid)
     rust_apply_ratios = apply_ratios and width_ratios is None and height_ratios is None
     owned_slashes = _configure_broken_grid_with_options(
-        target_fig._handle,
+        figure_bridge(target_fig),
         axs,
         x_tuples,
         y_tuples,

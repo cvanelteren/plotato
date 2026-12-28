@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from ..axes import Axes
 from ..data import _is_pandas_dataframe, _is_polars_dataframe
 from ._common import (
@@ -430,8 +431,8 @@ def gene_track(
     cov_pos, cov_depth = _normalize_coverage(
         coverage, coverage_positions, coverage_depth
     )
-    ax._handle.add_gene_track(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_gene_track",
         str(name) if name is not None else str(gene_name),
         _normalize_exons(exons),
         strand=_normalize_strand(strand),
@@ -621,8 +622,8 @@ def seqlogo(
         else None
     )
 
-    ax._handle.add_seqlogo(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_seqlogo",
         _to_float_2d_or_1d(raw, "matrix"),
         alphabet=alphabet if isinstance(alphabet, str) else list(alphabet),
         column_width=float(column_width),

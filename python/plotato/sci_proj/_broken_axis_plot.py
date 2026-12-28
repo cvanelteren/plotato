@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from ..axes import _ArtistHandle, _coerce_single_color, _parse_mpl_fmt, _to_float_array
 from ..data import (
     extract_grouped_hue,
@@ -341,8 +342,7 @@ class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
             )
             if lbl_str is not None and (not labeled or not emitted):
                 empty = np.empty(0, dtype=np.float64)
-                self.axs[0, 0]._handle.add_line(
-                    self.axs[0, 0]._id,
+                axes_bridge(self.axs[0, 0]).add_line(
                     empty,
                     empty,
                     label=lbl_str,

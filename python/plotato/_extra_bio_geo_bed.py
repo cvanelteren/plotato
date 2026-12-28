@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._extra_bio_geo_circos import _parse_bed_record
 from ._extra_helpers import _pick_colors
 from .axes import Mappable
@@ -321,8 +322,8 @@ def choropleth(
                 vals = [float("nan")] * len(codes)
             else:
                 vals = [float(v) for v in np.asarray(values, dtype=np.float64).ravel()]
-        dmin, dmax = ax._handle.add_country_choropleth(
-            ax._id,
+        dmin, dmax = axes_bridge(ax).call_axes(
+            "add_country_choropleth",
             codes,
             vals,
             colormap=cmap_name,
@@ -364,8 +365,8 @@ def choropleth(
                 geojson_text = Path(geometries).read_text(encoding="utf-8")
             else:
                 geojson_text = geometries
-            dmin, dmax = ax._handle.add_geojson_choropleth(
-                ax._id,
+            dmin, dmax = axes_bridge(ax).call_axes(
+                "add_geojson_choropleth",
                 geojson_text,
                 values,
                 colormap=cmap_name,
