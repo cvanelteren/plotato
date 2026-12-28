@@ -1,16 +1,16 @@
 {
   "counts": {
-    "python_top": 457,
-    "python_figure": 84,
-    "python_axes": 328,
+    "python_top": 483,
+    "python_figure": 85,
+    "python_axes": 331,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1050,
+    "python_total": 1080,
     "rust": 454,
     "julia": 188,
     "r": 176,
-    "c_abi": 158,
-    "all": 2026
+    "c_abi": 159,
+    "all": 2057
   },
   "python": {
     "top_level": [
@@ -705,6 +705,23 @@
         "params": [],
         "returns": "BaseLocator instance.",
         "example": "import plotato as plt\n\nclass HalfStepLocator(plt.BaseLocator):\n    def __call__(self, vmin, vmax):\n        start = int(vmin * 2) / 2\n        return [start + 0.5 * i for i in range(int((vmax - start) * 2) + 1)]\n\nfig, ax = plt.subplots()\nax.plot([0, 2], [0, 3])\nax.xaxis.set_major_locator(HalfStepLocator())",
+        "icon": ""
+      },
+      {
+        "slug": "plt-baseplotrecipe",
+        "symbol": "plt.BasePlotRecipe",
+        "name": "BasePlotRecipe",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.BasePlotRecipe()",
+        "full_signature": "plt.BasePlotRecipe()",
+        "desc": "Convenience base class for custom `PlotRecipe` implementations.",
+        "full_desc": "Convenience base class for custom `PlotRecipe` implementations.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nclass ThresholdBand(plt.BasePlotRecipe):\n    label = \"Safe Band\"\n    def emit(self, ctx: plt.RecipeContext) -> plt.DisplayList:\n        return plt.DisplayList().rect(0.0, 1.5, 10.0, 2.0, facecolor=ctx.cycle_color(), alpha=0.35)\nfig, ax = plt.subplots()\n_ = ax.add_recipe(ThresholdBand())\nassert \"<svg\" in fig.to_svg()",
         "icon": ""
       },
       {
@@ -1880,6 +1897,59 @@
         "icon": ""
       },
       {
+        "slug": "plt-coordspace",
+        "symbol": "plt.CoordSpace",
+        "name": "CoordSpace",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.CoordSpace(kind, x=0.0, y=0.0)",
+        "full_signature": "plt.CoordSpace(kind, x=0.0, y=0.0)",
+        "desc": "Coordinate frame matching Rust `plotato_core::CoordSpace`.",
+        "full_desc": "Coordinate frame matching Rust `plotato_core::CoordSpace`.",
+        "params": [
+          {
+            "name": "kind",
+            "type": "Literal['data', 'axes_fraction', 'points_offset']",
+            "default": "",
+            "desc": "Coordinate space variant."
+          },
+          {
+            "name": "x",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Data-space anchor when `kind == 'points_offset'`."
+          },
+          {
+            "name": "y",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Data-space anchor when `kind == 'points_offset'`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nanchor = plt.CoordSpace.points_offset(4.5, 2.2)\npayload = anchor.to_dict()\nassert payload[\"PointsOffsetFromData\"][\"x\"] == 4.5",
+        "icon": "",
+        "attributes": [
+          {
+            "name": "kind",
+            "type": "Literal['data', 'axes_fraction', 'points_offset']",
+            "desc": "Coordinate space variant."
+          },
+          {
+            "name": "x",
+            "type": "float",
+            "desc": "Data-space anchor when `kind == 'points_offset'`."
+          },
+          {
+            "name": "y",
+            "type": "float",
+            "desc": "Data-space anchor when `kind == 'points_offset'`."
+          }
+        ]
+      },
+      {
         "slug": "plt-cutoffscale",
         "symbol": "plt.CutoffScale",
         "name": "CutoffScale",
@@ -2309,6 +2379,87 @@
           {
             "type": "ValueError",
             "desc": "If `unique` is invalid, fewer than 2 levels are supplied, or levels are not strictly monotonic."
+          }
+        ]
+      },
+      {
+        "slug": "plt-displaylist",
+        "symbol": "plt.DisplayList",
+        "name": "DisplayList",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.DisplayList()",
+        "full_signature": "plt.DisplayList()",
+        "desc": "Fluent builder for Plotato's backend-agnostic 2D paint display list.",
+        "full_desc": "Fluent builder for Plotato's backend-agnostic 2D paint display list.\n\nCommands recorded on a `DisplayList` render identically across SVG, PDF, Typst, direct CPU PNG/TIFF, WGPU, and interactive HTML via `Axes.add_display_list`.",
+        "params": [],
+        "returns": "None",
+        "example": "import plotato as plt\ndl = plt.DisplayList().rect(0.5, 0.5, 3.0, 2.0, facecolor=\"#2563eb\", edgecolor=\"#111827\")\nfig, ax = plt.subplots()\n_ = ax.add_display_list(dl, label=\"Custom Region\")\nassert \"<svg\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-displayrect",
+        "symbol": "plt.DisplayRect",
+        "name": "DisplayRect",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.DisplayRect(x, y, width, height)",
+        "full_signature": "plt.DisplayRect(x, y, width, height)",
+        "desc": "Axis-aligned rectangle in a `CoordSpace`.",
+        "full_desc": "Axis-aligned rectangle in a `CoordSpace`.",
+        "params": [
+          {
+            "name": "x",
+            "type": "float",
+            "default": "",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
+          },
+          {
+            "name": "y",
+            "type": "float",
+            "default": "",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
+          },
+          {
+            "name": "width",
+            "type": "float",
+            "default": "",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
+          },
+          {
+            "name": "height",
+            "type": "float",
+            "default": "",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nrect = plt.DisplayRect.unit()\npayload = rect.to_dict()\nassert rect.is_finite() and payload[\"width\"] == 1.0",
+        "icon": "",
+        "attributes": [
+          {
+            "name": "x",
+            "type": "float",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
+          },
+          {
+            "name": "y",
+            "type": "float",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
+          },
+          {
+            "name": "width",
+            "type": "float",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
+          },
+          {
+            "name": "height",
+            "type": "float",
+            "desc": "Origin `(x, y)` and dimensions `(width, height)`."
           }
         ]
       },
@@ -2889,6 +3040,59 @@
         "returns": "None",
         "example": "import numpy as np\nimport plotato as plt\nt = np.linspace(0.0, 6.0, 120)\nfig, ax = plt.subplots(figsize=(5.5, 3.5))\nax.plot(t, np.exp(-0.3 * t) * np.cos(2.0 * t), color=\"#2563eb\")\nfig.format(suptitle=\"Damped Oscillation\")\nassert len(fig.axes) == 1",
         "icon": ""
+      },
+      {
+        "slug": "plt-fillstyle",
+        "symbol": "plt.FillStyle",
+        "name": "FillStyle",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.FillStyle(color='#2b5b84', alpha=1.0, hatch=None)",
+        "full_signature": "plt.FillStyle(color='#2b5b84', alpha=1.0, hatch=None)",
+        "desc": "Interior fill style for closed `DisplayList` primitives.",
+        "full_desc": "Interior fill style for closed `DisplayList` primitives.",
+        "params": [
+          {
+            "name": "color",
+            "type": "ColorLike",
+            "default": "'#2b5b84'",
+            "desc": "Fill color."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity in `[0, 1]`."
+          },
+          {
+            "name": "hatch",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional hatch symbol (`\"/\"`, `\"\\\\\"`, `\"x\"`, `\"+\"`, `\"-\"`, `\"|\"`, `\".\"`)."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nfill = plt.FillStyle(\"#0ea5e9\", alpha=0.6, hatch=\"/\")\npayload = fill.to_dict()\nassert payload[\"hatch\"] == \"Slash\"",
+        "icon": "",
+        "attributes": [
+          {
+            "name": "color",
+            "type": "ColorLike",
+            "desc": "Fill color."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "desc": "Opacity in `[0, 1]`."
+          },
+          {
+            "name": "hatch",
+            "type": "str | None",
+            "desc": "Optional hatch symbol (`\"/\"`, `\"\\\\\"`, `\"x\"`, `\"+\"`, `\"-\"`, `\"|\"`, `\".\"`)."
+          }
+        ]
       },
       {
         "slug": "plt-fixedlocator",
@@ -5291,6 +5495,36 @@
         "icon": "/generated/plot_types/proj_robin.svg"
       },
       {
+        "slug": "plt-plotrecipe",
+        "symbol": "plt.PlotRecipe",
+        "name": "PlotRecipe",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotRecipe(*args, **kwargs)",
+        "full_signature": "plt.PlotRecipe(*args, **kwargs)",
+        "desc": "Structural protocol for backend-agnostic custom Plotato plot recipes.",
+        "full_desc": "Structural protocol for backend-agnostic custom Plotato plot recipes.",
+        "params": [
+          {
+            "name": "*args",
+            "type": "",
+            "default": "",
+            "desc": "Positional data or format-string arguments."
+          },
+          {
+            "name": "**kwargs",
+            "type": "",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "",
+        "example": "import plotato as plt\nclass TargetBox:\n    label = \"Target\"\n    def emit(self, ctx: plt.RecipeContext) -> plt.DisplayList:\n        return plt.DisplayList().rect(1.0, 1.0, 3.0, 2.0, facecolor=ctx.cycle_color())\nfig, ax = plt.subplots()\n_ = ax.add_recipe(TargetBox())\nassert \"<svg\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
         "slug": "plt-plotatodeprecationwarning",
         "symbol": "plt.PlotatoDeprecationWarning",
         "name": "PlotatoDeprecationWarning",
@@ -5372,6 +5606,98 @@
         "returns": "None",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.widget import HeadlessPlotatoWidget\nx = np.linspace(0.0, 2.0 * np.pi, 60)\nfig, ax = plt.subplots()\nax.plot(x, np.sin(x), label=\"Signal\")\nax.format(xlabel=r\"Phase ($\\theta$)\", ylabel=\"Response ($y$)\")\nwidget = HeadlessPlotatoWidget(fig, width=\"600px\", interactive=True)\nassert \"plotato-embed\" in widget.html",
         "icon": ""
+      },
+      {
+        "slug": "plt-pluginapi",
+        "symbol": "plt.PluginAPI",
+        "name": "PluginAPI",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PluginAPI()",
+        "full_signature": "plt.PluginAPI()",
+        "desc": "Capability facade passed to third-party `plotato.plugins` entry points.",
+        "full_desc": "Capability facade passed to third-party `plotato.plugins` entry points.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\napi = plt.PluginAPI()\nready = hasattr(api, \"register_recipe\") and hasattr(api, \"register_control\")\nassert ready",
+        "icon": ""
+      },
+      {
+        "slug": "plt-pluginloadresult",
+        "symbol": "plt.PluginLoadResult",
+        "name": "PluginLoadResult",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PluginLoadResult(name, group, value, loaded, error=None)",
+        "full_signature": "plt.PluginLoadResult(name, group, value, loaded, error=None)",
+        "desc": "Outcome record returned by `load_plugins` for a single entry point.",
+        "full_desc": "Outcome record returned by `load_plugins` for a single entry point.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Entry point name, group (typically `\"plotato.plugins\"`), and target string."
+          },
+          {
+            "name": "group",
+            "type": "str",
+            "default": "",
+            "desc": "Entry point name, group (typically `\"plotato.plugins\"`), and target string."
+          },
+          {
+            "name": "value",
+            "type": "str",
+            "default": "",
+            "desc": "Entry point name, group (typically `\"plotato.plugins\"`), and target string."
+          },
+          {
+            "name": "loaded",
+            "type": "bool",
+            "default": "",
+            "desc": "`True` if the plugin loaded without error."
+          },
+          {
+            "name": "error",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Error summary when `loaded` is `False`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nres = plt.PluginLoadResult(\"demo\", \"plotato.plugins\", \"demo:register\", True)\nstatus = (res.loaded, res.error)\nassert status == (True, None)",
+        "icon": "",
+        "attributes": [
+          {
+            "name": "name",
+            "type": "str",
+            "desc": "Entry point name, group (typically `\"plotato.plugins\"`), and target string."
+          },
+          {
+            "name": "group",
+            "type": "str",
+            "desc": "Entry point name, group (typically `\"plotato.plugins\"`), and target string."
+          },
+          {
+            "name": "value",
+            "type": "str",
+            "desc": "Entry point name, group (typically `\"plotato.plugins\"`), and target string."
+          },
+          {
+            "name": "loaded",
+            "type": "bool",
+            "desc": "`True` if the plugin loaded without error."
+          },
+          {
+            "name": "error",
+            "type": "str | None",
+            "desc": "Error summary when `loaded` is `False`."
+          }
+        ]
       },
       {
         "slug": "plt-polygon",
@@ -5821,6 +6147,87 @@
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nembed = plt.QuartoEmbed(fig, width=\"100%\")",
         "icon": "",
         "notes": "IPython/Quarto rich display wrapper returned by plt.quarto_embed(), emitting the shared interactive JS runtime once per HTML document while preserving SVG, PDF, and PNG fallbacks."
+      },
+      {
+        "slug": "plt-recipecontext",
+        "symbol": "plt.RecipeContext",
+        "name": "RecipeContext",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.RecipeContext(axes_id, series_index, theme, xlim=None, ylim=None, _cycle_colors=())",
+        "full_signature": "plt.RecipeContext(axes_id, series_index, theme, xlim=None, ylim=None, _cycle_colors=())",
+        "desc": "Read-only context passed to `PlotRecipe.emit`.",
+        "full_desc": "Read-only context passed to `PlotRecipe.emit`.",
+        "params": [
+          {
+            "name": "axes_id",
+            "type": "int",
+            "default": "",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "series_index",
+            "type": "int",
+            "default": "",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "theme",
+            "type": "str",
+            "default": "",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "xlim",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "ylim",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "_cycle_colors",
+            "type": "tuple[str, ...]",
+            "default": "()",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nctx = plt.RecipeContext(0, 0, \"default\", _cycle_colors=(\"#2563eb\", \"#dc2626\"))\naccent = ctx.cycle_color(1)\nassert accent == \"#dc2626\"",
+        "icon": "",
+        "attributes": [
+          {
+            "name": "axes_id",
+            "type": "int",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "series_index",
+            "type": "int",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "theme",
+            "type": "str",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "xlim",
+            "type": "tuple[float, float] | None",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          },
+          {
+            "name": "ylim",
+            "type": "tuple[float, float] | None",
+            "desc": "Target axes identifier, series slot index, theme name, optional limits, and cycle colors."
+          }
+        ]
       },
       {
         "slug": "plt-rectangle",
@@ -6523,6 +6930,92 @@
         ]
       },
       {
+        "slug": "plt-strokestyle",
+        "symbol": "plt.StrokeStyle",
+        "name": "StrokeStyle",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.StrokeStyle(color='#22252A', width_pt=1.0, dashes=(), alpha=1.0, cap='butt', join='miter')",
+        "full_signature": "plt.StrokeStyle(color='#22252A', width_pt=1.0, dashes=(), alpha=1.0, cap='butt', join='miter')",
+        "desc": "Vector stroke style for `DisplayList` primitives.",
+        "full_desc": "Vector stroke style for `DisplayList` primitives.",
+        "params": [
+          {
+            "name": "color",
+            "type": "ColorLike",
+            "default": "'#22252A'",
+            "desc": "Stroke color."
+          },
+          {
+            "name": "width_pt",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Stroke width in points and opacity in `[0, 1]`."
+          },
+          {
+            "name": "dashes",
+            "type": "Sequence[float]",
+            "default": "()",
+            "desc": "Dash-gap lengths in points."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Stroke width in points and opacity in `[0, 1]`."
+          },
+          {
+            "name": "cap",
+            "type": "Literal['butt', 'round', 'square']",
+            "default": "'butt'",
+            "desc": "Stroke endpoint cap and corner join style."
+          },
+          {
+            "name": "join",
+            "type": "Literal['miter', 'round', 'bevel']",
+            "default": "'miter'",
+            "desc": "Stroke endpoint cap and corner join style."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nstyle = plt.StrokeStyle(\"#1d4ed8\", width_pt=1.5, dashes=(4.0, 2.0))\npayload = style.to_dict()\nassert payload[\"width_pt\"] == 1.5",
+        "icon": "",
+        "attributes": [
+          {
+            "name": "color",
+            "type": "ColorLike",
+            "desc": "Stroke color."
+          },
+          {
+            "name": "width_pt",
+            "type": "float",
+            "desc": "Stroke width in points and opacity in `[0, 1]`."
+          },
+          {
+            "name": "dashes",
+            "type": "Sequence[float]",
+            "desc": "Dash-gap lengths in points."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "desc": "Stroke width in points and opacity in `[0, 1]`."
+          },
+          {
+            "name": "cap",
+            "type": "Literal['butt', 'round', 'square']",
+            "desc": "Stroke endpoint cap and corner join style."
+          },
+          {
+            "name": "join",
+            "type": "Literal['miter', 'round', 'bevel']",
+            "desc": "Stroke endpoint cap and corner join style."
+          }
+        ]
+      },
+      {
         "slug": "plt-subplotgrid",
         "symbol": "plt.SubplotGrid",
         "name": "SubplotGrid",
@@ -6747,6 +7240,114 @@
           {
             "type": "ValueError",
             "desc": "If `linthresh <= 0`, `base <= 1`, `linscale <= 0`, or any parameter is non-finite."
+          }
+        ]
+      },
+      {
+        "slug": "plt-textstyle",
+        "symbol": "plt.TextStyle",
+        "name": "TextStyle",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.TextStyle(font_size_pt=8.0, color='#22252A', bold=False, italic=False, ha='center', va='center', ro, ...)",
+        "full_signature": "plt.TextStyle(font_size_pt=8.0, color='#22252A', bold=False, italic=False, ha='center', va='center', rotation_deg=0.0, alpha=1.0)",
+        "desc": "Typography and alignment style for `DisplayList.text`.",
+        "full_desc": "Typography and alignment style for `DisplayList.text`.",
+        "params": [
+          {
+            "name": "font_size_pt",
+            "type": "float",
+            "default": "8.0",
+            "desc": "Font size in points, CCW rotation degrees, and opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "ColorLike",
+            "default": "'#22252A'",
+            "desc": "Text color."
+          },
+          {
+            "name": "bold",
+            "type": "bool",
+            "default": "False",
+            "desc": "Weight and slant flags."
+          },
+          {
+            "name": "italic",
+            "type": "bool",
+            "default": "False",
+            "desc": "Weight and slant flags."
+          },
+          {
+            "name": "ha",
+            "type": "Literal['left', 'center', 'right']",
+            "default": "'center'",
+            "desc": "Horizontal and vertical alignments."
+          },
+          {
+            "name": "va",
+            "type": "Literal['center', 'top', 'bottom', 'baseline']",
+            "default": "'center'",
+            "desc": "Horizontal and vertical alignments."
+          },
+          {
+            "name": "rotation_deg",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Font size in points, CCW rotation degrees, and opacity in `[0, 1]`."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Font size in points, CCW rotation degrees, and opacity in `[0, 1]`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nts = plt.TextStyle(9.5, color=\"#111827\", bold=True, ha=\"left\")\npayload = ts.to_dict()\nassert payload[\"ha\"] == \"Left\"",
+        "icon": "",
+        "attributes": [
+          {
+            "name": "font_size_pt",
+            "type": "float",
+            "desc": "Font size in points, CCW rotation degrees, and opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "ColorLike",
+            "desc": "Text color."
+          },
+          {
+            "name": "bold",
+            "type": "bool",
+            "desc": "Weight and slant flags."
+          },
+          {
+            "name": "italic",
+            "type": "bool",
+            "desc": "Weight and slant flags."
+          },
+          {
+            "name": "ha",
+            "type": "Literal['left', 'center', 'right']",
+            "desc": "Horizontal and vertical alignments."
+          },
+          {
+            "name": "va",
+            "type": "Literal['center', 'top', 'bottom', 'baseline']",
+            "desc": "Horizontal and vertical alignments."
+          },
+          {
+            "name": "rotation_deg",
+            "type": "float",
+            "desc": "Font size in points, CCW rotation degrees, and opacity in `[0, 1]`."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "desc": "Font size in points, CCW rotation degrees, and opacity in `[0, 1]`."
           }
         ]
       },
@@ -13405,6 +14006,57 @@
         "icon": ""
       },
       {
+        "slug": "plt-list_plugins",
+        "symbol": "plt.list_plugins",
+        "name": "list_plugins",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.list_plugins()",
+        "full_signature": "plt.list_plugins()",
+        "desc": "Return a summary dictionary of all registered Plotato extensions by category.",
+        "full_desc": "Return a summary dictionary of all registered Plotato extensions by category.",
+        "params": [],
+        "returns": "dict of str to list of str Keys `\"recipes\"`, `\"scales\"`, `\"projections\"`, `\"colormaps\"`, `\"backends\"`, `\"controls\"`, and `\"entry_points\"`.",
+        "example": "import plotato as plt\nsummary = plt.list_plugins()\nkeys = set(summary.keys())\nassert \"recipes\" in keys and \"controls\" in keys",
+        "icon": ""
+      },
+      {
+        "slug": "plt-list_projections",
+        "symbol": "plt.list_projections",
+        "name": "list_projections",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.list_projections()",
+        "full_signature": "plt.list_projections()",
+        "desc": "Return sorted names of built-in and custom registered projections.",
+        "full_desc": "Return sorted names of built-in and custom registered projections.",
+        "params": [],
+        "returns": "list of str Sorted projection names accepted by `plt.subplots(proj=...)`.",
+        "example": "import plotato as plt\nprojs = plt.list_projections()\nhas_core = \"2d\" in projs and \"polar\" in projs\nassert has_core",
+        "icon": ""
+      },
+      {
+        "slug": "plt-list_scales",
+        "symbol": "plt.list_scales",
+        "name": "list_scales",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Scales & norms",
+        "kind": "function",
+        "signature": "plt.list_scales()",
+        "full_signature": "plt.list_scales()",
+        "desc": "Return sorted names of all built-in and custom registered scales.",
+        "full_desc": "Return sorted names of all built-in and custom registered scales.",
+        "params": [],
+        "returns": "list of str Sorted scale identifiers recognized by `plotato.Scale`.",
+        "example": "import plotato as plt\nnames = plt.list_scales()\nhas_core = \"linear\" in names and \"log\" in names\nassert has_core",
+        "icon": ""
+      },
+      {
         "slug": "plt-load_ipython_extension",
         "symbol": "plt.load_ipython_extension",
         "name": "load_ipython_extension",
@@ -13452,6 +14104,36 @@
         "example": "import plotato as plt\n\n# Save current modified defaults to ~/.plotatorc\nplt.rc[\"font.size\"] = 9.5\nplt.rc[\"cmap\"] = \"IceFire\"\nplt.rc.save(\"~/.plotatorc\")\n\n# Or load a project-specific style file explicitly\nplt.load_plotatorc(\"./paper.plotatorc\")",
         "icon": "",
         "notes": "Plotato auto-loads ~/.ultraplotrc, ~/.config/plotato/plotatorc, ~/.plotatorc, ./plotatorc, and $PLOTATORC on import (skip with PLOTATO_NO_RC=1). Call load_plotatorc(path) to load a specific file at runtime."
+      },
+      {
+        "slug": "plt-load_plugins",
+        "symbol": "plt.load_plugins",
+        "name": "load_plugins",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.load_plugins(group='plotato.plugins', force=False)",
+        "full_signature": "plt.load_plugins(group='plotato.plugins', force=False)",
+        "desc": "Lazily discover and load Plotato plugins from `importlib.metadata` entry points.",
+        "full_desc": "Lazily discover and load Plotato plugins from `importlib.metadata` entry points.",
+        "params": [
+          {
+            "name": "group",
+            "type": "str",
+            "default": "'plotato.plugins'",
+            "desc": "Entry point group name."
+          },
+          {
+            "name": "force",
+            "type": "bool",
+            "default": "False",
+            "desc": "Re-scan and re-invoke entry points even if `group` was already loaded."
+          }
+        ],
+        "returns": "dict of str to PluginLoadResult Mapping from entry point name to its load outcome.",
+        "example": "import plotato as plt\nloaded = plt.load_plugins(group=\"plotato.plugins.empty_test\")\ncount = len(loaded)\nassert isinstance(loaded, dict) and count == 0",
+        "icon": ""
       },
       {
         "slug": "plt-load_ultraplotrc",
@@ -13959,6 +14641,23 @@
         "returns": "Axes The target axes containing the plotted unwrapped phase spectrum.",
         "example": "import numpy as np\nimport plotato as plt\nfs = 200.0\nt = np.arange(0.0, 1.5, 1.0 / fs)\npulse = np.exp(-12.0 * (t - 0.35) ** 2) * np.cos(2.0 * np.pi * 22.0 * t)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.phase_spectrum(ax, pulse, Fs=fs, color=\"#0f766e\")\nax.format(xlabel=\"Frequency ($f$, Hz)\", ylabel=\"Phase ($\\\\phi$, rad)\")\nfig.save(\"phase_spectrum_pulse.svg\")",
         "icon": "/generated/plot_types/psd.svg"
+      },
+      {
+        "slug": "plt-plugins",
+        "symbol": "plt.plugins",
+        "name": "plugins",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.plugins",
+        "full_signature": "plt.plugins",
+        "desc": "Unified thread-safe plugin registry and lazy `entry_points` discovery for Plotato.",
+        "full_desc": "Unified thread-safe plugin registry and lazy `entry_points` discovery for Plotato.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nplt.register_recipe(\"mod_box\", lambda: plt.DisplayList().rect(0.2, 0.2, 2.0, 1.5, facecolor=\"#2563eb\"), overwrite=True)\nsummary = plt.list_plugins()\nassert \"mod_box\" in summary[\"recipes\"]\n_ = plt.unregister_recipe(\"mod_box\")",
+        "icon": ""
       },
       {
         "slug": "plt-psd",
@@ -14500,6 +15199,23 @@
         "icon": ""
       },
       {
+        "slug": "plt-recipes",
+        "symbol": "plt.recipes",
+        "name": "recipes",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.recipes",
+        "full_signature": "plt.recipes",
+        "desc": "Backend-agnostic 2D `DisplayList` paint IR and `PlotRecipe` protocol for Plotato.",
+        "full_desc": "Backend-agnostic 2D `DisplayList` paint IR and `PlotRecipe` protocol for Plotato.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\ndl = plt.DisplayList().rect(0.5, 0.5, 3.0, 2.0, facecolor=\"#2563eb\")\nfig, ax = plt.subplots()\n_ = ax.add_display_list(dl, label=\"Band\")\nassert \"<svg\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
         "slug": "plt-register_backend",
         "symbol": "plt.register_backend",
         "name": "register_backend",
@@ -14594,6 +15310,42 @@
         ]
       },
       {
+        "slug": "plt-register_colormap",
+        "symbol": "plt.register_colormap",
+        "name": "register_colormap",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "signature": "plt.register_colormap(name, cmap, overwrite=False)",
+        "full_signature": "plt.register_colormap(name, cmap, overwrite=False)",
+        "desc": "Register a single custom colormap under `name`.",
+        "full_desc": "Register a single custom colormap under `name`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Colormap identifier accepted by `cmap=name`."
+          },
+          {
+            "name": "cmap",
+            "type": "ColormapLike",
+            "default": "",
+            "desc": "`Colormap`, sequence of colors, or `(N, 4)` RGBA LUT."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "default": "False",
+            "desc": "Replace an existing custom colormap when `True`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nplt.register_colormap(\"aurora_demo\", [\"#0b132b\", \"#1c2541\", \"#5bc0be\", \"#f0f9e8\"], overwrite=True)\ncmap = plt.Colormap(\"aurora_demo\")\nassert cmap.base_name == \"aurora_demo\"",
+        "icon": ""
+      },
+      {
         "slug": "plt-register_colors",
         "symbol": "plt.register_colors",
         "name": "register_colors",
@@ -14622,6 +15374,48 @@
             "desc": "If `colors_dict` is not a `Mapping`."
           }
         ]
+      },
+      {
+        "slug": "plt-register_control",
+        "symbol": "plt.register_control",
+        "name": "register_control",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.register_control(plugin_kind, js_factory=None, py_evaluator=None, overwrite=False)",
+        "full_signature": "plt.register_control(plugin_kind, js_factory=None, py_evaluator=None, overwrite=False)",
+        "desc": "Register a custom interactive control plugin for `fig.add_custom_control`.",
+        "full_desc": "Register a custom interactive control plugin for `fig.add_custom_control`.",
+        "params": [
+          {
+            "name": "plugin_kind",
+            "type": "str",
+            "default": "",
+            "desc": "Control plugin identifier matching `window.__plotatoRegisterControl`."
+          },
+          {
+            "name": "js_factory",
+            "type": "str | None",
+            "default": "None",
+            "desc": "JavaScript factory `function(container, ctrl, api) { ... }` injected into HTML exports."
+          },
+          {
+            "name": "py_evaluator",
+            "type": "Callable[..., object] | None",
+            "default": "None",
+            "desc": "Optional Python host-side control evaluator."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "default": "False",
+            "desc": "Replace an existing control plugin when `True`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nplt.register_control(\"demo_knob\", js_factory=\"function(el, c, api) { el.textContent = c.label; }\", overwrite=True)\nassert \"demo_knob\" in plt.list_plugins()[\"controls\"]\n_ = plt.unregister_control(\"demo_knob\")",
+        "icon": ""
       },
       {
         "slug": "plt-register_cycles",
@@ -14681,6 +15475,126 @@
         ],
         "returns": "int Total number of newly registered font files.",
         "example": "import plotato as plt\n\nplt.register_fonts(\"/usr/share/fonts/truetype/dejavu\")\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 3, 5])\nax.set_title(\"Custom Fonts\")\nfig.save(\"fonts.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-register_projection",
+        "symbol": "plt.register_projection",
+        "name": "register_projection",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.register_projection(name, handler, aspect=None, overwrite=False)",
+        "full_signature": "plt.register_projection(name, handler, aspect=None, overwrite=False)",
+        "desc": "Register a custom projection setup hook resolved by `subplots(proj=name)`.",
+        "full_desc": "Register a custom projection setup hook resolved by `subplots(proj=name)`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Case-insensitive projection identifier."
+          },
+          {
+            "name": "handler",
+            "type": "Callable[..., object]",
+            "default": "",
+            "desc": "Setup callback `handler(ax, **proj_kw)`."
+          },
+          {
+            "name": "aspect",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Optional default axes aspect ratio applied before calling `handler`."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "default": "False",
+            "desc": "Replace an existing custom projection when `True`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nplt.register_projection(\"unit_proj\", lambda ax, **kw: ax.format(xlim=(-1, 1), ylim=(-1, 1)), aspect=1.0, overwrite=True)\nassert \"unit_proj\" in plt.list_projections()\n_ = plt.unregister_projection(\"unit_proj\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-register_recipe",
+        "symbol": "plt.register_recipe",
+        "name": "register_recipe",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.register_recipe(name, recipe_or_factory, overwrite=False, description='')",
+        "full_signature": "plt.register_recipe(name, recipe_or_factory, overwrite=False, description='')",
+        "desc": "Register a custom plot recipe or recipe factory under `name`.",
+        "full_desc": "Register a custom plot recipe or recipe factory under `name`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Case-insensitive recipe identifier and optional description text."
+          },
+          {
+            "name": "recipe_or_factory",
+            "type": "PlotRecipe | Callable[..., PlotRecipe | DisplayList]",
+            "default": "",
+            "desc": "`PlotRecipe` instance/subclass or factory returning one."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "default": "False",
+            "desc": "Replace an existing registration when `True`."
+          },
+          {
+            "name": "description",
+            "type": "str",
+            "default": "''",
+            "desc": "Case-insensitive recipe identifier and optional description text."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nplt.register_recipe(\"unit_box\", lambda: plt.DisplayList().rect(0.2, 0.2, 1.5, 1.5, facecolor=\"#2563eb\"), overwrite=True)\nassert \"unit_box\" in plt.list_plugins()[\"recipes\"]\n_ = plt.unregister_recipe(\"unit_box\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-register_scale",
+        "symbol": "plt.register_scale",
+        "name": "register_scale",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Scales & norms",
+        "kind": "function",
+        "signature": "plt.register_scale(name, scale_cls_or_factory, overwrite=False)",
+        "full_signature": "plt.register_scale(name, scale_cls_or_factory, overwrite=False)",
+        "desc": "Register a custom axis scale class or factory for `plt.Scale(name)` and `ax.format`.",
+        "full_desc": "Register a custom axis scale class or factory for `plt.Scale(name)` and `ax.format`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Case-insensitive scale identifier."
+          },
+          {
+            "name": "scale_cls_or_factory",
+            "type": "type[BaseScale] | Callable[..., BaseScale]",
+            "default": "",
+            "desc": "`BaseScale` subclass or callable returning one."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "default": "False",
+            "desc": "Replace an existing scale when `True`."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nclass SqrtScale(plt.BaseScale):\n    name = \"sqrt_demo\"\n    def to_plotato_spec(self):\n        return plt.PowerScale(0.5).to_plotato_spec()\nplt.register_scale(\"sqrt_demo\", SqrtScale, overwrite=True)\nassert \"sqrt_demo\" in plt.list_scales()\n_ = plt.unregister_scale(\"sqrt_demo\")",
         "icon": ""
       },
       {
@@ -17430,6 +18344,102 @@
             "desc": "If `name` is empty or not currently registered."
           }
         ]
+      },
+      {
+        "slug": "plt-unregister_control",
+        "symbol": "plt.unregister_control",
+        "name": "unregister_control",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.unregister_control(plugin_kind)",
+        "full_signature": "plt.unregister_control(plugin_kind)",
+        "desc": "Remove a registered custom control plugin by `plugin_kind`.",
+        "full_desc": "Remove a registered custom control plugin by `plugin_kind`.",
+        "params": [
+          {
+            "name": "plugin_kind",
+            "type": "str",
+            "default": "",
+            "desc": "Control plugin identifier."
+          }
+        ],
+        "returns": "bool `True` if removed, `False` otherwise.",
+        "example": "import plotato as plt\nplt.register_control(\"tmp_ctrl\", js_factory=\"function(el, c, api) {}\", overwrite=True)\nremoved = plt.unregister_control(\"tmp_ctrl\")\nassert removed is True",
+        "icon": ""
+      },
+      {
+        "slug": "plt-unregister_projection",
+        "symbol": "plt.unregister_projection",
+        "name": "unregister_projection",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.unregister_projection(name)",
+        "full_signature": "plt.unregister_projection(name)",
+        "desc": "Remove a registered custom projection by `name`.",
+        "full_desc": "Remove a registered custom projection by `name`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Custom projection identifier."
+          }
+        ],
+        "returns": "bool `True` if removed, `False` otherwise.",
+        "example": "import plotato as plt\nplt.register_projection(\"tmp_proj\", lambda ax, **kw: None, overwrite=True)\nremoved = plt.unregister_projection(\"tmp_proj\")\nassert removed is True",
+        "icon": ""
+      },
+      {
+        "slug": "plt-unregister_recipe",
+        "symbol": "plt.unregister_recipe",
+        "name": "unregister_recipe",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.unregister_recipe(name)",
+        "full_signature": "plt.unregister_recipe(name)",
+        "desc": "Remove a registered plot recipe by `name`.",
+        "full_desc": "Remove a registered plot recipe by `name`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Registered recipe identifier."
+          }
+        ],
+        "returns": "bool `True` if removed, `False` otherwise.",
+        "example": "import plotato as plt\nplt.register_recipe(\"temp_recipe\", lambda: plt.DisplayList(), overwrite=True)\nremoved = plt.unregister_recipe(\"temp_recipe\")\nassert removed is True",
+        "icon": ""
+      },
+      {
+        "slug": "plt-unregister_scale",
+        "symbol": "plt.unregister_scale",
+        "name": "unregister_scale",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Scales & norms",
+        "kind": "function",
+        "signature": "plt.unregister_scale(name)",
+        "full_signature": "plt.unregister_scale(name)",
+        "desc": "Remove a previously registered custom scale by `name`.",
+        "full_desc": "Remove a previously registered custom scale by `name`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Custom scale identifier."
+          }
+        ],
+        "returns": "bool `True` if removed, `False` otherwise.",
+        "example": "import plotato as plt\nplt.register_scale(\"tmp_scale\", lambda: plt.PowerScale(0.5), overwrite=True)\nremoved = plt.unregister_scale(\"tmp_scale\")\nassert removed is True",
+        "icon": ""
       },
       {
         "slug": "plt-upset",
@@ -30092,6 +31102,66 @@
         "icon": "/generated/plot_types/inset_axes.svg"
       },
       {
+        "slug": "fig-add_custom_control",
+        "symbol": "fig.add_custom_control",
+        "name": "add_custom_control",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_custom_control(id, plugin_kind, label=None, value=None, config=None, bindings=None, on_change=None)",
+        "full_signature": "fig.add_custom_control(id, plugin_kind, label=None, value=None, config=None, bindings=None, on_change=None)",
+        "desc": "Add a custom plugin control backed by `ControlSpec::Custom` and JS registry.",
+        "full_desc": "Add a custom plugin control backed by `ControlSpec::Custom` and JS registry.",
+        "params": [
+          {
+            "name": "id",
+            "type": "str",
+            "default": "",
+            "desc": "Unique control identifier and plugin kind registered via `plotato.register_control`."
+          },
+          {
+            "name": "plugin_kind",
+            "type": "str",
+            "default": "",
+            "desc": "Unique control identifier and plugin kind registered via `plotato.register_control`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
+          },
+          {
+            "name": "value",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
+          },
+          {
+            "name": "config",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
+          },
+          {
+            "name": "bindings",
+            "type": "Sequence[Mapping[str, Any]] | None",
+            "default": "None",
+            "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
+          },
+          {
+            "name": "on_change",
+            "type": "Callable[..., Any] | None",
+            "default": "None",
+            "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
+          }
+        ],
+        "returns": "Figure `self` for method chaining.",
+        "example": "import plotato as plt\nplt.register_control(\"demo_dial\", js_factory=\"function(el, c, api) { el.textContent = c.label; }\", overwrite=True)\nfig, ax = plt.subplots()\n_ = ax.plot([0.0, 2.5, 5.0], [1.0, 3.2, 2.4])\n_ = fig.add_custom_control(\"gain\", \"demo_dial\", label=\"Gain\", value=1.5)\nassert \"demo_dial\" in fig.to_html()\n_ = plt.unregister_control(\"demo_dial\")",
+        "icon": ""
+      },
+      {
         "slug": "fig-add_dropdown",
         "symbol": "fig.add_dropdown",
         "name": "add_dropdown",
@@ -31168,49 +32238,49 @@
             "name": "axes",
             "type": "Iterable[Any] | None",
             "default": "None",
-            "desc": "Subset of subplots participating in brushing (`None` enables all 2D axes)."
+            "desc": "Participating subplots (`None` enables all 2D axes)."
           },
           {
             "name": "mode",
             "type": "str",
             "default": "'box'",
-            "desc": "Default active selection tool."
+            "desc": "Default active tool (`'box'`, `'lasso'`, `'x'`, `'y'`) and toolbar list."
           },
           {
             "name": "modes",
             "type": "Sequence[str] | None",
             "default": "None",
-            "desc": "Ordered list of brush modes exposed in the interactive toolbar."
+            "desc": "Default active tool (`'box'`, `'lasso'`, `'x'`, `'y'`) and toolbar list."
           },
           {
             "name": "linked",
             "type": "bool",
             "default": "True",
-            "desc": "When `True`, selecting point indices in one subplot highlights matching indices across all participating subplots."
+            "desc": "Cross-panel linking, unselected point opacity, highlight color, callback, and brush ID."
           },
           {
             "name": "unselected_alpha",
             "type": "float",
             "default": "0.2",
-            "desc": "Opacity in `[0, 1]` applied to unselected points while a brush is active."
+            "desc": "Cross-panel linking, unselected point opacity, highlight color, callback, and brush ID."
           },
           {
             "name": "highlight_color",
             "type": "str | None",
             "default": "None",
-            "desc": "Optional CSS/hex color accent applied to selected points."
+            "desc": "Cross-panel linking, unselected point opacity, highlight color, callback, and brush ID."
           },
           {
             "name": "on_select",
             "type": "Callable[..., Any] | None",
             "default": "None",
-            "desc": "Python host callback invoked with selection payloads in live sessions."
+            "desc": "Cross-panel linking, unselected point opacity, highlight color, callback, and brush ID."
           },
           {
             "name": "id",
             "type": "str | None",
             "default": "None",
-            "desc": "Optional identifier for this brush configuration (defaults to `\"brush_0\"`)."
+            "desc": "Cross-panel linking, unselected point opacity, highlight color, callback, and brush ID."
           }
         ],
         "returns": "Figure `self` for method chaining.",
@@ -31798,8 +32868,8 @@
         "kind": "method",
         "signature": "fig.interactive_spec()",
         "full_signature": "fig.interactive_spec()",
-        "desc": "Return the figure's declarative `InteractiveSpec` dictionary, or `None` if unset.",
-        "full_desc": "Return the figure's declarative `InteractiveSpec` dictionary, or `None` if unset.",
+        "desc": "Return the figure's declarative `InteractiveSpec` dict, or `None`.",
+        "full_desc": "Return the figure's declarative `InteractiveSpec` dict, or `None`.",
         "params": [],
         "returns": "dict of str to Any or None Parsed interactive controls, links, brushes, and keyframes specification.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.interactive_spec()",
@@ -32061,19 +33131,19 @@
             "name": "axes",
             "type": "Iterable[Any]",
             "default": "",
-            "desc": "Subplots (`Axes` instances or integer axes IDs) whose viewports should stay synchronized during interactive pan and zoom."
+            "desc": "Subplots whose viewports stay synchronized during interactive pan and zoom."
           },
           {
             "name": "x",
             "type": "bool",
             "default": "True",
-            "desc": "Synchronize horizontal (x-axis) limits across the linked subplots."
+            "desc": "Synchronize horizontal (x-axis) and vertical (y-axis) limits."
           },
           {
             "name": "y",
             "type": "bool",
             "default": "True",
-            "desc": "Synchronize vertical (y-axis) limits across the linked subplots."
+            "desc": "Synchronize horizontal (x-axis) and vertical (y-axis) limits."
           },
           {
             "name": "id",
@@ -32103,19 +33173,19 @@
             "name": "axes",
             "type": "Iterable[Any]",
             "default": "",
-            "desc": "3D subplots (`Axes` instances or integer axes IDs) whose elevation and azimuth angles should rotate in lockstep."
+            "desc": "3D subplots whose elevation and azimuth angles rotate in lockstep."
           },
           {
             "name": "sync_distance",
             "type": "bool",
             "default": "True",
-            "desc": "Also synchronize camera zoom distance across the linked 3D subplots."
+            "desc": "Synchronize camera zoom distance and field-of-view angle."
           },
           {
             "name": "sync_fov",
             "type": "bool",
             "default": "False",
-            "desc": "Also synchronize field-of-view angle across the linked 3D subplots."
+            "desc": "Synchronize camera zoom distance and field-of-view angle."
           },
           {
             "name": "id",
@@ -32168,20 +33238,20 @@
         "kind": "method",
         "signature": "fig.on_control_change(control_id, callback)",
         "full_signature": "fig.on_control_change(control_id, callback)",
-        "desc": "Register a host callback invoked when `control_id` changes in live sessions.",
-        "full_desc": "Register a host callback invoked when `control_id` changes in live sessions.",
+        "desc": "Register a host callback invoked when `control_id` changes.",
+        "full_desc": "Register a host callback invoked when `control_id` changes.",
         "params": [
           {
             "name": "control_id",
             "type": "str",
             "default": "",
-            "desc": "Identifier of the slider, toggle, or dropdown control to observe."
+            "desc": "Control identifier and host callback function."
           },
           {
             "name": "callback",
             "type": "Callable[..., Any]",
             "default": "",
-            "desc": "Host callback function invoked with the updated control event payload."
+            "desc": "Control identifier and host callback function."
           }
         ],
         "returns": "Figure `self` for method chaining.",
@@ -32198,20 +33268,20 @@
         "kind": "method",
         "signature": "fig.on_selection(callback, brush_id='brush_0')",
         "full_signature": "fig.on_selection(callback, brush_id='brush_0')",
-        "desc": "Register a host callback invoked when a brush selection changes in live sessions.",
-        "full_desc": "Register a host callback invoked when a brush selection changes in live sessions.",
+        "desc": "Register a host callback invoked when a brush selection changes.",
+        "full_desc": "Register a host callback invoked when a brush selection changes.",
         "params": [
           {
             "name": "callback",
             "type": "Callable[..., Any]",
             "default": "",
-            "desc": "Host callback function invoked with the brush selection event payload."
+            "desc": "Host callback function and selection brush identifier (default `'brush_0'`)."
           },
           {
             "name": "brush_id",
             "type": "str",
             "default": "'brush_0'",
-            "desc": "Identifier of the selection brush registered via `enable_brush`."
+            "desc": "Host callback function and selection brush identifier (default `'brush_0'`)."
           }
         ],
         "returns": "Figure `self` for method chaining.",
@@ -34091,6 +35161,48 @@
         "icon": "/generated/plot_types/scatter.svg"
       },
       {
+        "slug": "ax-add_display_list",
+        "symbol": "ax.add_display_list",
+        "name": "add_display_list",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.add_display_list(display_list, label=None, legend_color=None, zorder=None)",
+        "full_signature": "ax.add_display_list(display_list, label=None, legend_color=None, zorder=None)",
+        "desc": "Attach a backend-agnostic `DisplayList` to this axes.",
+        "full_desc": "Attach a backend-agnostic `DisplayList` to this axes.",
+        "params": [
+          {
+            "name": "display_list",
+            "type": "DisplayList",
+            "default": "",
+            "desc": "Validated 2D paint display list."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label, swatch color, and drawing z-order."
+          },
+          {
+            "name": "legend_color",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "Optional legend label, swatch color, and drawing z-order."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Optional legend label, swatch color, and drawing z-order."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the attached display list series.",
+        "example": "import plotato as plt\ndl = plt.DisplayList().circle(2.5, 2.5, 1.2, facecolor=\"#2563eb\", edgecolor=\"#111827\")\nfig, ax = plt.subplots()\nassert ax.add_display_list(dl, label=\"Disc\", legend_color=\"#2563eb\").label == \"Disc\"",
+        "icon": ""
+      },
+      {
         "slug": "ax-add_legend",
         "symbol": "ax.add_legend",
         "name": "add_legend",
@@ -34437,6 +35549,48 @@
         "returns": "Axes `self` for method chaining.",
         "example": "import numpy as np\nimport plotato as plt\nangles = np.linspace(0.0, 2.0 * np.pi, 7)[:-1]\nhex_pts = np.column_stack([np.cos(angles), np.sin(angles)])\nfig, ax = plt.subplots()\nax.add_polygon(hex_pts, facecolor=\"#0f766e\", edgecolor=\"#134e4a\", alpha=0.35)\nax.format(xlim=(-1.5, 1.5), ylim=(-1.5, 1.5), aspect=\"equal\")\nassert len(fig.to_svg()) > 0",
         "icon": "/generated/plot_types/fill.svg"
+      },
+      {
+        "slug": "ax-add_recipe",
+        "symbol": "ax.add_recipe",
+        "name": "add_recipe",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.add_recipe(recipe, label=None, legend_color=None, zorder=None)",
+        "full_signature": "ax.add_recipe(recipe, label=None, legend_color=None, zorder=None)",
+        "desc": "Emit a `PlotRecipe` (or callable `ctx -> DisplayList`) onto this axes.",
+        "full_desc": "Emit a `PlotRecipe` (or callable `ctx -> DisplayList`) onto this axes.",
+        "params": [
+          {
+            "name": "recipe",
+            "type": "PlotRecipe | Callable[[RecipeContext], DisplayList]",
+            "default": "",
+            "desc": "Object implementing `emit(ctx) -> DisplayList` or callable `ctx -> DisplayList`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional overrides for legend label, swatch color, and z-order."
+          },
+          {
+            "name": "legend_color",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "Optional overrides for legend label, swatch color, and z-order."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Optional overrides for legend label, swatch color, and z-order."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the emitted display list series.",
+        "example": "import plotato as plt\nfig, ax = plt.subplots()\n_ = ax.add_recipe(lambda ctx: plt.DisplayList().rect(0.5, 0.5, 4.0, 2.5, facecolor=ctx.cycle_color()), label=\"Box\")\nassert \"<svg\" in fig.to_svg()",
+        "icon": ""
       },
       {
         "slug": "ax-add_rect",
@@ -43683,37 +44837,37 @@
             "name": "source",
             "type": "matplotlib.figure.Figure, matplotlib.axes.Axes, or callable",
             "default": "",
-            "desc": "Pre-built Matplotlib figure or axes, or a callable `fn(mpl_fig)` that draws onto a fresh Matplotlib figure sized to this slot at export time."
+            "desc": "Pre-built Matplotlib figure/axes or callable `fn(mpl_fig)`."
           },
           {
             "name": "dpi",
             "type": "float | None",
             "default": "None",
-            "desc": "Rasterization DPI for raster/PDF compositing (defaults to the parent figure DPI)."
+            "desc": "Rasterization DPI, target slot box (`\"plot\"`/`\"outer\"`), transparent background flag, native frame preservation flag, and compositing opacity."
           },
           {
             "name": "box",
             "type": "str",
             "default": "'plot'",
-            "desc": "Slot bounding box targeted by the composite (`\"plot\"` or `\"outer\"`)."
+            "desc": "Rasterization DPI, target slot box (`\"plot\"`/`\"outer\"`), transparent background flag, native frame preservation flag, and compositing opacity."
           },
           {
             "name": "transparent",
             "type": "bool",
             "default": "True",
-            "desc": "Export the Matplotlib source with a transparent background."
+            "desc": "Rasterization DPI, target slot box (`\"plot\"`/`\"outer\"`), transparent background flag, native frame preservation flag, and compositing opacity."
           },
           {
             "name": "keep_frame",
             "type": "bool",
             "default": "False",
-            "desc": "Preserve Plotato's native frame and ticks instead of hiding them."
+            "desc": "Rasterization DPI, target slot box (`\"plot\"`/`\"outer\"`), transparent background flag, native frame preservation flag, and compositing opacity."
           },
           {
             "name": "alpha",
             "type": "float",
             "default": "1.0",
-            "desc": "Compositing opacity in `[0, 1]` applied to the embedded Matplotlib layer."
+            "desc": "Rasterization DPI, target slot box (`\"plot\"`/`\"outer\"`), transparent background flag, native frame preservation flag, and compositing opacity."
           }
         ],
         "returns": "Axes `self` for method chaining.",
@@ -53996,57 +55150,57 @@
         "params": [
           {
             "name": "projection",
-            "type": "str, Cartopy CRS, Astropy WCS, or None",
+            "type": "Any",
             "default": "None",
-            "desc": "Optional Matplotlib `add_axes` projection argument (such as a Cartopy CRS or Astropy `WCS` object)."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "dpi",
             "type": "float | None",
             "default": "None",
-            "desc": "Rasterization DPI used when compositing the embedded Matplotlib figure into Plotato outputs (defaults to the parent figure DPI)."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "apply_theme",
             "type": "bool",
             "default": "True",
-            "desc": "When `True`, synchronize active Plotato theme fonts and colors onto the temporary Matplotlib axes."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "rect",
             "type": "tuple[float, float, float, float]",
             "default": "(0.0, 0.0, 1.0, 1.0)",
-            "desc": "Normalized `(left, bottom, width, height)` placement inside the Matplotlib canvas."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "box",
             "type": "str",
             "default": "'plot'",
-            "desc": "Target Plotato slot box: `\"plot\"` aligns to the axes data box; `\"outer\"` spans the entire axes cell including margins."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "transparent",
             "type": "bool",
             "default": "True",
-            "desc": "Render the Matplotlib canvas with a transparent background so Plotato's figure background shows through."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "keep_frame",
             "type": "bool",
             "default": "False",
-            "desc": "When `False`, hide Plotato's native frame/ticks on this slot so Matplotlib's own frame and ticks render cleanly without doubling."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "alpha",
             "type": "float",
             "default": "1.0",
-            "desc": "Compositing opacity in `[0, 1]` for the embedded Matplotlib layer."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           },
           {
             "name": "**mpl_axes_kwargs",
             "type": "Any",
             "default": "",
-            "desc": "Additional keyword arguments forwarded to Matplotlib's `fig.add_axes(...)`."
+            "desc": "Matplotlib `add_axes` projection, rasterization DPI, theme sync, normalized canvas rect, target slot box (`\"plot\"`/`\"outer\"`), transparency, frame preservation, compositing opacity, and extra `add_axes` kwargs."
           }
         ],
         "returns": "ContextManager[matplotlib.axes.Axes] Context manager yielding a live Matplotlib `Axes` composited on exit.",
@@ -58153,6 +59307,42 @@
         "returns": "Axes Handle returned by `plot`.",
         "example": "import numpy as np\nimport plotato as plt\nr = np.array([0.75, 0.84, 0.91, 0.96])\nsd = np.array([1.30, 1.15, 1.04, 0.99])\nfig, ax = plt.subplots(refwidth=3.8, refheight=3.4)\nax.plot_corr(r, sd, color=\"#0f766e\", linestyle=\"--\", marker=\"o\", label=\"Forecast\")\nax.format(xlabel=\"Standard deviation ($\\\\sigma_x$)\", ylabel=\"Standard deviation ($\\\\sigma_y$)\")\nax.legend(loc=\"ur\")\nfig.save(\"ax_plot_corr_taylor.svg\")",
         "icon": "/generated/plot_types/taylor.svg"
+      },
+      {
+        "slug": "ax-plot_recipe",
+        "symbol": "ax.plot_recipe",
+        "name": "plot_recipe",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.plot_recipe(name, *args, **kwargs)",
+        "full_signature": "ax.plot_recipe(name, *args, **kwargs)",
+        "desc": "Invoke a registered named plot recipe by name (with lazy plugin discovery).",
+        "full_desc": "Invoke a registered named plot recipe by name (with lazy plugin discovery).",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Registered recipe name from `plotato.register_recipe` or `plotato.plugins`."
+          },
+          {
+            "name": "*args",
+            "type": "object",
+            "default": "",
+            "desc": "Arguments forwarded to the registered recipe class or factory."
+          },
+          {
+            "name": "**kwargs",
+            "type": "object",
+            "default": "",
+            "desc": "Arguments forwarded to the registered recipe class or factory."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the rendered display list series.",
+        "example": "import plotato as plt\nplt.register_recipe(\"demo_marker_box\", lambda w=2.0: plt.DisplayList().rect(1.0, 1.0, w, 1.5, facecolor=\"#2563eb\"), overwrite=True)\nfig, ax = plt.subplots()\n_ = ax.plot_recipe(\"demo_marker_box\", w=3.0)\n_ = plt.unregister_recipe(\"demo_marker_box\")",
+        "icon": ""
       },
       {
         "slug": "ax-plot_surface",
@@ -119181,6 +120371,60 @@
       ],
       "returns": "`0` on success, or `-1` on validation/decoding error.",
       "example": "#include \"plotato.h\"\n\nPlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 120.0);\nconst float voxels[8] = {0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f, 0.5f, 0.3f};\nconst char *names[1] = {\"values\"};\nconst uint8_t *ptrs[1] = {(const uint8_t *)voxels};\nconst size_t lens[1] = {sizeof(voxels)};\nplotato_add_layer(\n    fig, 0,\n    \"{\\\"kind\\\":\\\"volume\\\",\\\"dims\\\":[2,2,2],\\\"extent\\\":[0,1,0,1,0,1]}\",\n    names, ptrs, lens, 1\n);\nplotato_figure_free(fig);",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_display_list_json",
+      "symbol": "plotato_add_display_list_json",
+      "name": "plotato_add_display_list_json",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_display_list_json(PlotatoFigure *fig, uint32_t axes_id, const char *display_list_json, const char *label, const char *legend_color, int32_t zorder)",
+      "full_signature": "int32_t plotato_add_display_list_json(PlotatoFigure *fig, uint32_t axes_id, const char *display_list_json, const char *label, const char *legend_color, int32_t zorder)",
+      "desc": "Attach a backend-agnostic 2D `DisplayList` decoded from UTF-8 JSON onto `axes_id`.",
+      "full_desc": "Attach a backend-agnostic 2D `DisplayList` decoded from UTF-8 JSON onto `axes_id`.\n\nValidates balanced clip push/pop commands, finite geometry coordinates, positive text font sizes, and exact RGBA8 raster byte lengths before attaching the layer so custom recipes render identically across SVG, PDF, Typst, CPU/WGPU raster, and HTML. Pass `INT32_MIN` for `zorder` to use the default insertion-order z-order.\n\n@code #include <stdint.h> #include \"plotato.h\"\n\nPlotatoFigure *fig = plotato_figure_new(1, 1, 5.5, 4.0, 120.0); const char *dl = \"{\\\"commands\\\":[{\\\"Rect\\\":{\\\"rect\\\":{\\\"x\\\":1.0,\\\"y\\\":1.0,\\\"width\\\":3.0,\\\"height\\\":2.0},\" \"\\\"fill\\\":{\\\"color\\\":{\\\"r\\\":0.15,\\\"g\\\":0.39,\\\"b\\\":0.92,\\\"a\\\":1.0},\\\"alpha\\\":0.8},\" \"\\\"stroke\\\":{\\\"color\\\":{\\\"r\\\":0.1,\\\"g\\\":0.1,\\\"b\\\":0.1,\\\"a\\\":1.0},\\\"width_pt\\\":1.0}}}]}\"; plotato_add_display_list_json(fig, 0, dl, \"Custom Recipe\", \"#2563eb\", INT32_MIN); plotato_figure_free(fig); @endcode",
+      "params": [
+        {
+          "name": "fig",
+          "type": "PlotatoFigure *",
+          "default": "",
+          "desc": "Target mutable figure handle created by `plotato_figure_new`."
+        },
+        {
+          "name": "axes_id",
+          "type": "uint32_t",
+          "default": "",
+          "desc": "Zero-based target axes identifier within `fig`."
+        },
+        {
+          "name": "display_list_json",
+          "type": "const char *",
+          "default": "",
+          "desc": "Non-NULL borrowed NUL-terminated UTF-8 JSON `DisplayList` payload."
+        },
+        {
+          "name": "label",
+          "type": "const char *",
+          "default": "",
+          "desc": "Optional borrowed NUL-terminated UTF-8 legend label (may be `NULL`)."
+        },
+        {
+          "name": "legend_color",
+          "type": "const char *",
+          "default": "",
+          "desc": "Optional borrowed NUL-terminated UTF-8 hex/named legend swatch color (may be `NULL`)."
+        },
+        {
+          "name": "zorder",
+          "type": "int32_t",
+          "default": "",
+          "desc": "Explicit drawing z-order, or `INT32_MIN` for automatic insertion order."
+        }
+      ],
+      "returns": "`0` on success, or `-1` on validation/decoding error (inspect via `plotato_last_error`).",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_display_list_json(fig, 0, \"{}\", \"label\", \"#2563eb\", 1);\n    PlotatoBuffer svg = plotato_render_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     }
   ]

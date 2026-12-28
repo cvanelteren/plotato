@@ -18,113 +18,45 @@ from ._axes_geo_bio import _AxesGeoBioMixin
 from ._axes_guides import _AxesGuidesMixin
 from ._axes_helpers import (
     _INSET_COLORBAR_LOCS as _INSET_COLORBAR_LOCS,
-)
-from ._axes_helpers import (
     Mappable as Mappable,
-)
-from ._axes_helpers import (
     _Affine2D as _Affine2D,
-)
-from ._axes_helpers import (
     _ArtistBase as _ArtistBase,
-)
-from ._axes_helpers import (
     _ArtistHandle as _ArtistHandle,
-)
-from ._axes_helpers import (
     _ArtistList as _ArtistList,
-)
-from ._axes_helpers import (
     _AxesTransformProxy as _AxesTransformProxy,
-)
-from ._axes_helpers import (
     _AxisLabelProxy as _AxisLabelProxy,
-)
-from ._axes_helpers import (
     _AxisProxy as _AxisProxy,
-)
-from ._axes_helpers import (
     _Bbox as _Bbox,
-)
-from ._axes_helpers import (
     _build_legend_entries as _build_legend_entries,
-)
-from ._axes_helpers import (
     _classify_transform as _classify_transform,
-)
-from ._axes_helpers import (
     _coerce_colorbar_length as _coerce_colorbar_length,
-)
-from ._axes_helpers import (
     _coerce_colorbar_width_pt as _coerce_colorbar_width_pt,
-)
-from ._axes_helpers import (
     _coerce_fontsize_pt as _coerce_fontsize_pt,
-)
-from ._axes_helpers import (
     _coerce_single_color as _coerce_single_color,
-)
-from ._axes_helpers import (
     _coerce_unit_pt as _coerce_unit_pt,
-)
-from ._axes_helpers import (
     _CompositeTransform as _CompositeTransform,
-)
-from ._axes_helpers import (
     _ExternalContext as _ExternalContext,
-)
-from ._axes_helpers import (
     _find_axes_layout_and_bounds,
     _find_axes_layout_entry,
     _finite_minmax,
     _format_pint_label,
+    _format_xarray_label as _format_xarray_label,
+    _GeoFormatterProxy as _GeoFormatterProxy,
+    _GeoModuleProxy as _GeoModuleProxy,
+    _GridlinerProxy as _GridlinerProxy,
+    _handle_to_entry_dict as _handle_to_entry_dict,
     _is_duck_pint_quantity,
+    _is_duck_xarray_dataarray as _is_duck_xarray_dataarray,
+    _normalize_guide_loc as _normalize_guide_loc,
+    _parse_mpl_fmt as _parse_mpl_fmt,
+    _resolve_text_style as _resolve_text_style,
+    _SpineProxy as _SpineProxy,
+    _StickyEdges as _StickyEdges,
+    _TextProxy as _TextProxy,
+    _TickLabelProxy as _TickLabelProxy,
     _to_float_array,
     _unwrap_plotato_spec,
-)
-from ._axes_helpers import (
-    _format_xarray_label as _format_xarray_label,
-)
-from ._axes_helpers import (
-    _GeoFormatterProxy as _GeoFormatterProxy,
-)
-from ._axes_helpers import (
-    _GeoModuleProxy as _GeoModuleProxy,
-)
-from ._axes_helpers import (
-    _GridlinerProxy as _GridlinerProxy,
-)
-from ._axes_helpers import (
-    _handle_to_entry_dict as _handle_to_entry_dict,
-)
-from ._axes_helpers import (
-    _is_duck_xarray_dataarray as _is_duck_xarray_dataarray,
-)
-from ._axes_helpers import (
-    _normalize_guide_loc as _normalize_guide_loc,
-)
-from ._axes_helpers import (
-    _parse_mpl_fmt as _parse_mpl_fmt,
-)
-from ._axes_helpers import (
-    _resolve_text_style as _resolve_text_style,
-)
-from ._axes_helpers import (
-    _SpineProxy as _SpineProxy,
-)
-from ._axes_helpers import (
-    _StickyEdges as _StickyEdges,
-)
-from ._axes_helpers import (
-    _TextProxy as _TextProxy,
-)
-from ._axes_helpers import (
-    _TickLabelProxy as _TickLabelProxy,
-)
-from ._axes_helpers import (
     _validate_transform_object as _validate_transform_object,
-)
-from ._axes_helpers import (
     _validate_transform_owner as _validate_transform_owner,
 )
 from ._axes_stats import _AxesStatsMixin
@@ -139,6 +71,10 @@ from .colors import (
 from .rc import rc
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from ._typing import ColorLike
+    from .recipes import DisplayList, PlotRecipe, RecipeContext
     from .wcs import WcsCoordsProxy
 
 Mappable.__module__ = __name__
@@ -1787,52 +1723,43 @@ class Axes(
             self._handle.format_axes(self._id, **kwargs)
 
     def _apply_temporal_x_ticks(
-        self,
-        raw_x: Any,
-        x_num: np.ndarray,
-        is_std_dt: bool,
+        self, raw_x: Any, x_num: np.ndarray, is_std_dt: bool
     ) -> None:
         """Compute clean calendar tick labels & auto-rotation for `cftime` and `datetime` X arrays."""
         if raw_x is None or isinstance(raw_x, str):
             return
         from . import tickers as _mp_tickers
 
-        is_cf = (
-            _mp_data.is_cftime_array(raw_x)
-            if hasattr(_mp_data, "is_cftime_array")
-            else False
-        )
-        is_dt = bool(is_std_dt) or (
-            _mp_data.is_datetime_array(raw_x)
-            if hasattr(_mp_data, "is_datetime_array")
-            else False
+        is_cf = bool(getattr(_mp_data, "is_cftime_array", lambda _: False)(raw_x))
+        is_dt = bool(is_std_dt) or bool(
+            getattr(_mp_data, "is_datetime_array", lambda _: False)(raw_x)
         )
         if not (is_cf or is_dt):
             return
+        no_margin = (
+            not self._user_xlim
+            and "xmargin" not in self._format_meta
+            and "margin_x" not in self._format_meta
+        )
         if is_dt:
             self._is_datetime_x = True
             if not is_cf:
-                dt_fmt_kw: dict[str, Any] = {"xscale": "datetime"}
-                if (
-                    not self._user_xlim
-                    and "xmargin" not in self._format_meta
-                    and "margin_x" not in self._format_meta
-                ):
-                    dt_fmt_kw["margin_x"] = 0.0
-                self._handle.format_axes(self._id, **dt_fmt_kw)
+                self._handle.format_axes(
+                    self._id,
+                    xscale="datetime",
+                    **({"margin_x": 0.0} if no_margin else {}),
+                )
                 return
 
         explicit_fmt: str | None = None
         if self._xaxis_proxy is not None:
-            maj_fmt = getattr(self._xaxis_proxy, "_major_formatter", None)
-            if maj_fmt is not None:
-                cand_fmt = getattr(maj_fmt, "fmt", None)
-                if isinstance(cand_fmt, str) and cand_fmt:
-                    explicit_fmt = cand_fmt
+            cand = getattr(
+                getattr(self._xaxis_proxy, "_major_formatter", None), "fmt", None
+            )
+            if isinstance(cand, str) and cand:
+                explicit_fmt = cand
 
-        tick_pos: list[float] = []
-        tick_lbls: list[str] = []
-        rec_rot: float = 0.0
+        tick_pos, tick_lbls, rec_rot = [], [], 0.0
         compute_fn = getattr(_mp_tickers, "compute_datetime_axis_ticks", None)
         if callable(compute_fn):
             try:
@@ -1843,50 +1770,43 @@ class Axes(
                 tick_pos, tick_lbls, rec_rot = [], [], 0.0
 
         if not tick_pos or not tick_lbls:
-            # Self-contained fallback if tickers helper is absent or returned empty
-            x_arr = np.asarray(x_num, dtype=np.float64).ravel()
-            raw_arr = np.asarray(raw_x).ravel()
+            x_arr, raw_arr = (
+                np.asarray(x_num, dtype=np.float64).ravel(),
+                np.asarray(raw_x).ravel(),
+            )
             if x_arr.size > 0 and raw_arr.size == x_arr.size:
-                n_pick = min(6, x_arr.size)
-                idxs = np.unique(np.linspace(0, x_arr.size - 1, n_pick, dtype=int))
-                for i in idxs:
+                for i in np.unique(
+                    np.linspace(0, x_arr.size - 1, min(6, x_arr.size), dtype=int)
+                ):
                     val_i = float(x_arr[i])
                     if not math.isfinite(val_i):
                         continue
                     obj = raw_arr[i]
-                    if hasattr(obj, "strftime"):
-                        lbl_i = obj.strftime(explicit_fmt or "%Y-%m-%d")
-                    else:
-                        lbl_i = str(obj)[:10]
                     tick_pos.append(val_i)
-                    tick_lbls.append(lbl_i)
-                max_len = max((len(s) for s in tick_lbls), default=0)
-                if len(tick_lbls) * max_len >= 28:
+                    tick_lbls.append(
+                        obj.strftime(explicit_fmt or "%Y-%m-%d")
+                        if hasattr(obj, "strftime")
+                        else str(obj)[:10]
+                    )
+                if len(tick_lbls) * max((len(s) for s in tick_lbls), default=0) >= 28:
                     rec_rot = 45.0
 
         if not tick_pos or not tick_lbls:
             return
 
-        dt_fmt_kw: dict[str, Any] = {
-            "xticks": tick_pos,
-            "xticklabels": tick_lbls,
-        }
+        dt_fmt_kw: dict[str, Any] = {"xticks": tick_pos, "xticklabels": tick_lbls}
         if is_dt:
             dt_fmt_kw["xscale"] = "datetime"
-        user_rotated = (
-            "xrotation" in self._format_meta or "tick_rotation_x" in self._format_meta
-        )
-        if not user_rotated:
+        if (
+            "xrotation" not in self._format_meta
+            and "tick_rotation_x" not in self._format_meta
+        ):
             max_len = max((len(s) for s in tick_lbls), default=0)
             if rec_rot > 0.0:
                 dt_fmt_kw["tick_rotation_x"] = float(rec_rot)
             elif len(tick_lbls) >= 2 and len(tick_lbls) * max_len >= 28:
                 dt_fmt_kw["tick_rotation_x"] = 45.0
-        if (
-            not self._user_xlim
-            and "xmargin" not in self._format_meta
-            and "margin_x" not in self._format_meta
-        ):
+        if no_margin:
             dt_fmt_kw["margin_x"] = 0.0
 
         self._format_meta["xticklabels"] = list(tick_lbls)
@@ -1909,30 +1829,10 @@ class Axes(
 
         Parameters
         ----------
-        projection : str, Cartopy CRS, Astropy WCS, or None, optional
-            Optional Matplotlib ``add_axes`` projection argument (such as a Cartopy CRS
-            or Astropy ``WCS`` object).
-        dpi : float, optional
-            Rasterization DPI used when compositing the embedded Matplotlib figure into
-            Plotato outputs (defaults to the parent figure DPI).
-        apply_theme : bool, default True
-            When ``True``, synchronize active Plotato theme fonts and colors onto the
-            temporary Matplotlib axes.
-        rect : tuple of 4 float, default (0.0, 0.0, 1.0, 1.0)
-            Normalized ``(left, bottom, width, height)`` placement inside the Matplotlib canvas.
-        box : {'plot', 'outer'}, default 'plot'
-            Target Plotato slot box: ``"plot"`` aligns to the axes data box; ``"outer"``
-            spans the entire axes cell including margins.
-        transparent : bool, default True
-            Render the Matplotlib canvas with a transparent background so Plotato's
-            figure background shows through.
-        keep_frame : bool, default False
-            When ``False``, hide Plotato's native frame/ticks on this slot so Matplotlib's
-            own frame and ticks render cleanly without doubling.
-        alpha : float, default 1.0
-            Compositing opacity in ``[0, 1]`` for the embedded Matplotlib layer.
-        **mpl_axes_kwargs : Any
-            Additional keyword arguments forwarded to Matplotlib's ``fig.add_axes(...)``.
+        projection, dpi, apply_theme, rect, box, transparent, keep_frame, alpha, **mpl_axes_kwargs : Any
+            Matplotlib ``add_axes`` projection, rasterization DPI, theme sync, normalized
+            canvas rect, target slot box (``"plot"``/``"outer"``), transparency, frame
+            preservation, compositing opacity, and extra ``add_axes`` kwargs.
 
         Returns
         -------
@@ -1954,6 +1854,112 @@ class Axes(
             **mpl_axes_kwargs,
         )
 
+    def add_display_list(
+        self,
+        display_list: DisplayList,
+        *,
+        label: str | None = None,
+        legend_color: ColorLike | None = None,
+        zorder: int | None = None,
+    ) -> _ArtistHandle:
+        """Attach a backend-agnostic :class:`DisplayList` to this axes.
+
+        Parameters
+        ----------
+        display_list : DisplayList
+            Validated 2D paint display list.
+        label, legend_color, zorder : Any, optional
+            Optional legend label, swatch color, and drawing z-order.
+
+        Returns
+        -------
+        _ArtistHandle
+            Artist handle referencing the attached display list series.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> dl = plt.DisplayList().circle(2.5, 2.5, 1.2, facecolor="#2563eb", edgecolor="#111827")
+        >>> fig, ax = plt.subplots()
+        >>> assert ax.add_display_list(dl, label="Disc", legend_color="#2563eb").label == "Disc"
+        """
+        from .recipes import _axes_add_display_list
+
+        return _axes_add_display_list(
+            self, display_list, label=label, legend_color=legend_color, zorder=zorder
+        )
+
+    def add_recipe(
+        self,
+        recipe: PlotRecipe | Callable[[RecipeContext], DisplayList],
+        *,
+        label: str | None = None,
+        legend_color: ColorLike | None = None,
+        zorder: int | None = None,
+    ) -> _ArtistHandle:
+        """Emit a :class:`PlotRecipe` (or callable ``ctx -> DisplayList``) onto this axes.
+
+        Parameters
+        ----------
+        recipe : PlotRecipe or callable
+            Object implementing ``emit(ctx) -> DisplayList`` or callable ``ctx -> DisplayList``.
+        label, legend_color, zorder : Any, optional
+            Optional overrides for legend label, swatch color, and z-order.
+
+        Returns
+        -------
+        _ArtistHandle
+            Artist handle referencing the emitted display list series.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> _ = ax.add_recipe(lambda ctx: plt.DisplayList().rect(0.5, 0.5, 4.0, 2.5, facecolor=ctx.cycle_color()), label="Box")
+        >>> assert "<svg" in fig.to_svg()
+        """
+        from .recipes import _axes_add_recipe
+
+        return _axes_add_recipe(
+            self, recipe, label=label, legend_color=legend_color, zorder=zorder
+        )
+
+    def plot_recipe(self, name: str, *args: object, **kwargs: object) -> _ArtistHandle:
+        """Invoke a registered named plot recipe by name (with lazy plugin discovery).
+
+        Parameters
+        ----------
+        name : str
+            Registered recipe name from :func:`plotato.register_recipe` or ``plotato.plugins``.
+        *args, **kwargs : object
+            Arguments forwarded to the registered recipe class or factory.
+
+        Returns
+        -------
+        _ArtistHandle
+            Artist handle referencing the rendered display list series.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> plt.register_recipe("demo_marker_box", lambda w=2.0: plt.DisplayList().rect(1.0, 1.0, w, 1.5, facecolor="#2563eb"), overwrite=True)
+        >>> fig, ax = plt.subplots()
+        >>> _ = ax.plot_recipe("demo_marker_box", w=3.0)
+        >>> _ = plt.unregister_recipe("demo_marker_box")
+        """
+        from .recipes import _axes_plot_recipe
+
+        return _axes_plot_recipe(self, name, *args, **kwargs)
+
+    @staticmethod
+    def _resolve_scale_arg(sc: Any) -> Any:
+        if isinstance(sc, str):
+            from .plugins import _resolve_custom_scale_spec
+
+            if (custom_spec := _resolve_custom_scale_spec(sc)) is not None:
+                return custom_spec
+        return _AxesFormatMixin._resolve_scale_arg(sc)
+
     def embed_matplotlib(
         self,
         source: Any,
@@ -1969,18 +1975,10 @@ class Axes(
         Parameters
         ----------
         source : matplotlib.figure.Figure, matplotlib.axes.Axes, or callable
-            Pre-built Matplotlib figure or axes, or a callable ``fn(mpl_fig)`` that
-            draws onto a fresh Matplotlib figure sized to this slot at export time.
-        dpi : float, optional
-            Rasterization DPI for raster/PDF compositing (defaults to the parent figure DPI).
-        box : {'plot', 'outer'}, default 'plot'
-            Slot bounding box targeted by the composite (``"plot"`` or ``"outer"``).
-        transparent : bool, default True
-            Export the Matplotlib source with a transparent background.
-        keep_frame : bool, default False
-            Preserve Plotato's native frame and ticks instead of hiding them.
-        alpha : float, default 1.0
-            Compositing opacity in ``[0, 1]`` applied to the embedded Matplotlib layer.
+            Pre-built Matplotlib figure/axes or callable ``fn(mpl_fig)``.
+        dpi, box, transparent, keep_frame, alpha : Any
+            Rasterization DPI, target slot box (``"plot"``/``"outer"``), transparent
+            background flag, native frame preservation flag, and compositing opacity.
 
         Returns
         -------

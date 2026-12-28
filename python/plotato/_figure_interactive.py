@@ -30,21 +30,21 @@ def _normalize_scale_spec(scale: Any) -> dict[str, Any] | str:
         return dict(scale)
     if not isinstance(scale, str):
         raise TypeError(f"Scale must be a string or dict, got {type(scale).__name__}")
-    key = scale.strip().lower()
-    if key == "linear":
-        return "Linear"
-    if key in ("log", "log10"):
-        return {"Log": {"base": 10.0}}
-    if key == "log2":
-        return {"Log": {"base": 2.0}}
-    if key in ("ln", "loge"):
-        import math
+    import math
 
-        return {"Log": {"base": math.e}}
-    if key == "symlog":
-        return {"SymLog": {"linthresh": 1.0, "base": 10.0, "linscale": 1.0}}
-    if key == "logit":
-        return {"Logit": {"nonpositive": "Mask"}}
+    mapping: dict[str, dict[str, Any] | str] = {
+        "linear": "Linear",
+        "log": {"Log": {"base": 10.0}},
+        "log10": {"Log": {"base": 10.0}},
+        "log2": {"Log": {"base": 2.0}},
+        "ln": {"Log": {"base": math.e}},
+        "loge": {"Log": {"base": math.e}},
+        "symlog": {"SymLog": {"linthresh": 1.0, "base": 10.0, "linscale": 1.0}},
+        "logit": {"Logit": {"nonpositive": "Mask"}},
+    }
+    key = scale.strip().lower()
+    if key in mapping:
+        return mapping[key]
     raise ValueError(
         f"Unsupported scale {scale!r}; expected 'linear', 'log', 'log2', 'ln', 'symlog', or 'logit'"
     )
@@ -69,47 +69,100 @@ def _to_float_list(vals: Any) -> list[float] | None:
 
 def _normalize_keyframe_stop(frame: Mapping[str, Any], idx: int) -> dict[str, Any]:
     out: dict[str, Any] = {"at": float(frame.get("at", idx))}
-    if frame.get("key") is not None:
-        out["key"] = str(frame["key"])
-    if frame.get("label") is not None:
-        out["label"] = str(frame["label"])
-    if "series_deltas" in frame and frame["series_deltas"]:
-        s_deltas = []
+    for k in ("key", "label"):
+        if frame.get(k) is not None:
+            out[k] = str(frame[k])
+    if frame.get("series_deltas"):
+        s_list: list[dict[str, Any]] = []
         for sd in frame["series_deltas"]:
-            entry: dict[str, Any] = {
+            e: dict[str, Any] = {
                 "axes_id": _resolve_axes_id(sd.get("axes_id", sd.get("ax", 0))),
                 "series_index": int(sd.get("series_index", 0)),
             }
-            for vec_key in ("x", "y", "z", "sizes", "c_values", "heights"):
-                if sd.get(vec_key) is not None:
-                    entry[vec_key] = _to_float_list(sd[vec_key])
+            for vk in ("x", "y", "z", "sizes", "c_values", "heights"):
+                if sd.get(vk) is not None:
+                    e[vk] = _to_float_list(sd[vk])
             if sd.get("alpha") is not None:
-                entry["alpha"] = float(sd["alpha"])
-            s_deltas.append(entry)
-        out["series_deltas"] = s_deltas
-    if "axes_deltas" in frame and frame["axes_deltas"]:
-        a_deltas = []
+                e["alpha"] = float(sd["alpha"])
+            s_list.append(e)
+        out["series_deltas"] = s_list
+    if frame.get("axes_deltas"):
+        a_list: list[dict[str, Any]] = []
         for ad in frame["axes_deltas"]:
-            entry = {"axes_id": _resolve_axes_id(ad.get("axes_id", ad.get("ax", 0)))}
-            if ad.get("xlim") is not None:
-                lo, hi = ad["xlim"]
-                entry["xlim"] = [float(lo), float(hi)]
-            if ad.get("ylim") is not None:
-                lo, hi = ad["ylim"]
-                entry["ylim"] = [float(lo), float(hi)]
+            e = {"axes_id": _resolve_axes_id(ad.get("axes_id", ad.get("ax", 0)))}
+            for lim_k in ("xlim", "ylim"):
+                if ad.get(lim_k) is not None:
+                    e[lim_k] = [float(ad[lim_k][0]), float(ad[lim_k][1])]
             if ad.get("title") is not None:
-                entry["title"] = str(ad["title"])
+                e["title"] = str(ad["title"])
             if ad.get("camera") is not None:
-                entry["camera"] = _normalize_camera_dict(ad["camera"])
-            a_deltas.append(entry)
-        out["axes_deltas"] = a_deltas
-    if "patch" in frame and frame["patch"]:
+                e["camera"] = _normalize_camera_dict(ad["camera"])
+            a_list.append(e)
+        out["axes_deltas"] = a_list
+    if frame.get("patch"):
         out["patch"] = list(frame["patch"])
     return out
 
 
 class _FigureInteractiveMixin:
     """Declarative interactive controls, links, selection brushes, and keyframes on `Figure`."""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        from .plugins import _wrap_figure_html_exports
+
+        _wrap_figure_html_exports(cls)
+
+    def add_custom_control(
+        self,
+        id: str,
+        plugin_kind: str,
+        *,
+        label: str | None = None,
+        value: Any = None,
+        config: Mapping[str, Any] | None = None,
+        bindings: Sequence[Mapping[str, Any]] | None = None,
+        on_change: Callable[..., Any] | None = None,
+    ) -> Any:
+        """Add a custom plugin control backed by ``ControlSpec::Custom`` and JS registry.
+
+        Parameters
+        ----------
+        id, plugin_kind : str
+            Unique control identifier and plugin kind registered via :func:`plotato.register_control`.
+        label, value, config, bindings, on_change : Any, optional
+            Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> plt.register_control("demo_dial", js_factory="function(el, c, api) { el.textContent = c.label; }", overwrite=True)
+        >>> fig, ax = plt.subplots()
+        >>> _ = ax.plot([0.0, 2.5, 5.0], [1.0, 3.2, 2.4])
+        >>> _ = fig.add_custom_control("gain", "demo_dial", label="Gain", value=1.5)
+        >>> assert "demo_dial" in fig.to_html()
+        >>> _ = plt.unregister_control("demo_dial")
+        """
+        lbl = str(label) if label is not None else str(id)
+        bindings_json = json.dumps([dict(b) for b in bindings]) if bindings else None
+        handle: Any = getattr(self, "_handle")
+        handle.add_custom_control(
+            str(id),
+            lbl,
+            str(plugin_kind),
+            value_json=json.dumps(value),
+            config_json=json.dumps(dict(config) if config is not None else {}),
+            bindings_json=bindings_json,
+            host_callback=on_change is not None,
+        )
+        if on_change is not None:
+            self.on_control_change(str(id), on_change)
+        return self
 
     def add_slider(
         self,
@@ -529,12 +582,10 @@ class _FigureInteractiveMixin:
                 )
                 self._handle.set_interactive_json(json.dumps(spec))
             elif len(norm_frames) >= 2:
-                vmin = norm_frames[0]["at"]
-                vmax = norm_frames[-1]["at"]
                 self.add_slider(
                     slider,
-                    vmin,
-                    vmax,
+                    norm_frames[0]["at"],
+                    norm_frames[-1]["at"],
                     bind_track=track_id,
                     interpolate=interpolate,
                 )
@@ -568,12 +619,9 @@ class _FigureInteractiveMixin:
         Parameters
         ----------
         axes : iterable of (Axes or int)
-            Subplots (``Axes`` instances or integer axes IDs) whose viewports should
-            stay synchronized during interactive pan and zoom.
-        x : bool, default True
-            Synchronize horizontal (x-axis) limits across the linked subplots.
-        y : bool, default True
-            Synchronize vertical (y-axis) limits across the linked subplots.
+            Subplots whose viewports stay synchronized during interactive pan and zoom.
+        x, y : bool, default True
+            Synchronize horizontal (x-axis) and vertical (y-axis) limits.
         id : str, optional
             Optional identifier for the link group in the interactive spec.
 
@@ -610,12 +658,9 @@ class _FigureInteractiveMixin:
         Parameters
         ----------
         axes : iterable of (Axes or int)
-            3D subplots (``Axes`` instances or integer axes IDs) whose elevation and
-            azimuth angles should rotate in lockstep.
-        sync_distance : bool, default True
-            Also synchronize camera zoom distance across the linked 3D subplots.
-        sync_fov : bool, default False
-            Also synchronize field-of-view angle across the linked 3D subplots.
+            3D subplots whose elevation and azimuth angles rotate in lockstep.
+        sync_distance, sync_fov : bool
+            Synchronize camera zoom distance and field-of-view angle.
         id : str, optional
             Optional identifier for the camera link group.
 
@@ -650,22 +695,11 @@ class _FigureInteractiveMixin:
         Parameters
         ----------
         axes : iterable of (Axes or int), optional
-            Subset of subplots participating in brushing (``None`` enables all 2D axes).
-        mode : {'box', 'lasso', 'x', 'y'}, default 'box'
-            Default active selection tool.
-        modes : sequence of str, optional
-            Ordered list of brush modes exposed in the interactive toolbar.
-        linked : bool, default True
-            When ``True``, selecting point indices in one subplot highlights matching
-            indices across all participating subplots.
-        unselected_alpha : float, default 0.20
-            Opacity in ``[0, 1]`` applied to unselected points while a brush is active.
-        highlight_color : str, optional
-            Optional CSS/hex color accent applied to selected points.
-        on_select : callable, optional
-            Python host callback invoked with selection payloads in live sessions.
-        id : str, optional
-            Optional identifier for this brush configuration (defaults to ``"brush_0"``).
+            Participating subplots (``None`` enables all 2D axes).
+        mode, modes : str / sequence of str
+            Default active tool (``'box'``, ``'lasso'``, ``'x'``, ``'y'``) and toolbar list.
+        linked, unselected_alpha, highlight_color, on_select, id : Any
+            Cross-panel linking, unselected point opacity, highlight color, callback, and brush ID.
 
         Returns
         -------
@@ -698,8 +732,7 @@ class _FigureInteractiveMixin:
             id=id,
         )
         if on_select is not None:
-            brush_key = id or "brush_0"
-            self.on_selection(on_select, brush_id=brush_key)
+            self.on_selection(on_select, brush_id=id or "brush_0")
         return self
 
     def set_control_dock(self, dock: str) -> Any:
@@ -719,25 +752,22 @@ class _FigureInteractiveMixin:
         return self
 
     def interactive_spec(self) -> dict[str, Any] | None:
-        """Return the figure's declarative ``InteractiveSpec`` dictionary, or ``None`` if unset.
+        """Return the figure's declarative ``InteractiveSpec`` dict, or ``None``.
 
         Returns
         -------
         dict of str to Any or None
             Parsed interactive controls, links, brushes, and keyframes specification.
         """
-        raw = self._handle.get_interactive_json()
-        return json.loads(raw)
+        return json.loads(self._handle.get_interactive_json())
 
     def on_control_change(self, control_id: str, callback: Callable[..., Any]) -> Any:
-        """Register a host callback invoked when ``control_id`` changes in live sessions.
+        """Register a host callback invoked when ``control_id`` changes.
 
         Parameters
         ----------
-        control_id : str
-            Identifier of the slider, toggle, or dropdown control to observe.
-        callback : callable
-            Host callback function invoked with the updated control event payload.
+        control_id, callback : str / callable
+            Control identifier and host callback function.
 
         Returns
         -------
@@ -752,14 +782,12 @@ class _FigureInteractiveMixin:
     def on_selection(
         self, callback: Callable[..., Any], *, brush_id: str = "brush_0"
     ) -> Any:
-        """Register a host callback invoked when a brush selection changes in live sessions.
+        """Register a host callback invoked when a brush selection changes.
 
         Parameters
         ----------
-        callback : callable
-            Host callback function invoked with the brush selection event payload.
-        brush_id : str, default 'brush_0'
-            Identifier of the selection brush registered via :meth:`enable_brush`.
+        callback, brush_id : callable / str
+            Host callback function and selection brush identifier (default ``'brush_0'``).
 
         Returns
         -------
