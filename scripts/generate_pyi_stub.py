@@ -414,8 +414,9 @@ def _extract_rust_fn_types() -> tuple[
                 target[py_name] = (param_map, ret_py)
 
     for rs_path in all_rs_files:
-        if rs_path.parent.name == "figure":
-            if rs_path.name == "helpers.rs":
+        rel_parts = rs_path.relative_to(PYO3_SRC).parts
+        if rel_parts[0] == "figure":
+            if len(rel_parts) >= 2 and rel_parts[1] in ("helpers.rs", "helpers"):
                 continue
             _scan_file(rs_path, fh_types)
         else:
