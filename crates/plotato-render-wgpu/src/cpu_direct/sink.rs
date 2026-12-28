@@ -55,7 +55,7 @@ impl<'a, 'm> CpuSink<'a, 'm> {
         }
     }
 
-    fn paint_path(&mut self, path: &Path, style: ShapeStyle) {
+    fn paint_path(&mut self, path: &Path, style: ShapeStyle, join: StrokeJoin) {
         let fa = (style.fill.a * style.alpha).clamp(0.0, 1.0);
         if fa > 0.0 {
             let paint = solid_paint(style.fill, style.alpha, true);
@@ -86,6 +86,10 @@ impl<'a, 'm> CpuSink<'a, 'm> {
                 let paint = solid_paint(ec, style.alpha, true);
                 let stroke = Stroke {
                     width: ew_px,
+                    line_join: match join {
+                        StrokeJoin::Default => LineJoin::Miter,
+                        StrokeJoin::Round => LineJoin::Round,
+                    },
                     ..Stroke::default()
                 };
                 self.pixmap.stroke_path(
@@ -314,11 +318,11 @@ impl MarkSink for CpuSink<'_, '_> {
         }
         pb.close();
         if let Some(path) = pb.finish() {
-            self.paint_path(&path, style);
+            self.paint_path(&path, style, StrokeJoin::Default);
         }
     }
 
-    fn polygon(&mut self, pts: &[(f32, f32)], style: ShapeStyle, _join: StrokeJoin) {
+    fn polygon(&mut self, pts: &[(f32, f32)], style: ShapeStyle, join: StrokeJoin) {
         if pts.len() < 3 {
             return;
         }
@@ -329,13 +333,13 @@ impl MarkSink for CpuSink<'_, '_> {
         }
         pb.close();
         if let Some(path) = pb.finish() {
-            self.paint_path(&path, style);
+            self.paint_path(&path, style, join);
         }
     }
 
     fn ellipse(&mut self, center: (f32, f32), rx: f32, ry: f32, style: ShapeStyle) {
         if let Some(path) = build_ellipse_path(center.0, center.1, rx, ry) {
-            self.paint_path(&path, style);
+            self.paint_path(&path, style, StrokeJoin::Default);
         }
     }
 
