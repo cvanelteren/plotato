@@ -1,6 +1,10 @@
+mod prepared;
+mod prepared_lat;
 mod regional;
 
 use super::*;
+pub use prepared::PreparedProjection;
+pub use prepared_lat::PreparedLat;
 use regional::{project_azimuthal_and_polar, project_conic_and_specialized};
 
 /// Projects `(lon_deg, lat_deg)` into map coordinates `[x, y]`, or `None` if hidden/invalid.
@@ -91,9 +95,7 @@ fn project_world_pseudocylindrical(
         }
         GeoProjection::Robinson => {
             let lon_rad = normalize_lon_keep_180(lon_deg).to_radians();
-            let abs_lat = lat_deg.abs();
-            let xf = robinson_interp(&ROBINSON_X, abs_lat, true);
-            let yf = robinson_interp(&ROBINSON_Y, abs_lat, false);
+            let (xf, yf) = robinson_interp_xy(lat_deg.abs());
             let x = ROBINSON_FXC * lon_rad * xf;
             let y = if lat_deg == 0.0 {
                 0.0

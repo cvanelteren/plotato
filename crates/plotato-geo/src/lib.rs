@@ -78,15 +78,18 @@ pub use natural_earth::{
 };
 pub use orthographic_clip::{
     ClippedOrthoPoly, OrthoBasis, globe_disc_bounds, has_non_meridian_seam, map_globe_3d_unit,
-    orthographic_clip_polygon, orthographic_clip_polyline, project_seam_safe_polygon_rings,
+    orthographic_clip_polygon, orthographic_clip_polygon_arcs_with_basis,
+    orthographic_clip_polygon_with_basis, orthographic_clip_polyline,
+    orthographic_clip_polyline_with_basis, project_seam_safe_polygon_rings,
 };
 pub use projections::{
-    GeoLabelSide, GeoLabelSides, GeoProjection, GeoTickLabel, format_geo_tick_label,
-    geo_tick_labels, geo_tick_labels_with_options, geo_tick_priority, graticule_lines,
-    graticule_lines_shifted, graticule_lines_with_explicit, inverse_project_lonlat,
-    inverse_project_lonlat_shifted, minor_graticule_lines_with_explicit, project_lonlat,
-    project_lonlat_shifted, project_polyline_lonlat, project_polyline_lonlat_shifted,
-    projection_boundary, projection_bounds, projection_extent_boundary, projection_extent_bounds,
+    GeoLabelSide, GeoLabelSides, GeoProjection, GeoTickLabel, PreparedLat, PreparedProjection,
+    format_geo_tick_label, geo_tick_labels, geo_tick_labels_with_options, geo_tick_priority,
+    graticule_lines, graticule_lines_shifted, graticule_lines_with_explicit,
+    inverse_project_lonlat, inverse_project_lonlat_shifted, minor_graticule_lines_with_explicit,
+    project_lonlat, project_lonlat_shifted, project_polyline_lonlat,
+    project_polyline_lonlat_shifted, project_polyline_prepared, projection_boundary,
+    projection_bounds, projection_extent_boundary, projection_extent_bounds,
     resolve_effective_lat_sides, resolve_effective_lon_sides, resolve_geo_graticule_step,
     unproject_xy,
 };

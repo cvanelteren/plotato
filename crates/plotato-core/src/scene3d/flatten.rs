@@ -170,27 +170,35 @@ fn flatten_vector(
         .saturating_mul(2);
     let split_tris = split_intersecting_triangles_3d_with_limit(raw_tris, split_limit);
 
+    let vp = frame.view_proj();
+    let need_screen_tris = !content.points.is_empty();
     let mut prims: Vec<VectorPrim> = Vec::with_capacity(split_tris.len());
-    let mut screen_tris: Vec<ScreenTri> = Vec::with_capacity(split_tris.len());
+    let mut screen_tris: Vec<ScreenTri> = if need_screen_tris {
+        Vec::with_capacity(split_tris.len())
+    } else {
+        Vec::new()
+    };
     let mut order = 0usize;
 
     for tri in &split_tris {
-        let f0 = frame.to_axes_fraction(tri.verts[0]);
-        let f1 = frame.to_axes_fraction(tri.verts[1]);
-        let f2 = frame.to_axes_fraction(tri.verts[2]);
+        let f0 = frame.to_axes_fraction_with_vp(vp, tri.verts[0]);
+        let f1 = frame.to_axes_fraction_with_vp(vp, tri.verts[1]);
+        let f2 = frame.to_axes_fraction_with_vp(vp, tri.verts[2]);
         let depth = (f0[2] + f1[2] + f2[2]) / 3.0;
         if !depth.is_finite() {
             continue;
         }
-        let s0 = frame.project_pt(tri.verts[0]);
-        let s1 = frame.project_pt(tri.verts[1]);
-        let s2 = frame.project_pt(tri.verts[2]);
-        screen_tris.push(ScreenTri {
-            p0: s0,
-            p1: s1,
-            p2: s2,
-            sort_depth: depth,
-        });
+        if need_screen_tris {
+            let s0 = frame.project_pt_with_vp(vp, tri.verts[0]);
+            let s1 = frame.project_pt_with_vp(vp, tri.verts[1]);
+            let s2 = frame.project_pt_with_vp(vp, tri.verts[2]);
+            screen_tris.push(ScreenTri {
+                p0: s0,
+                p1: s1,
+                p2: s2,
+                sort_depth: depth,
+            });
+        }
         prims.push(VectorPrim {
             depth,
             order,
@@ -234,8 +242,8 @@ fn flatten_vector(
                 vec![(p0, p1)]
             };
             for (sa, sb) in pieces {
-                let fa = frame.to_axes_fraction(sa);
-                let fb = frame.to_axes_fraction(sb);
+                let fa = frame.to_axes_fraction_with_vp(vp, sa);
+                let fb = frame.to_axes_fraction_with_vp(vp, sb);
                 let depth = 0.5 * (fa[2] + fb[2]);
                 if !depth.is_finite() {
                     continue;
@@ -269,8 +277,8 @@ fn flatten_vector(
                     continue;
                 }
                 let pos = Vec3::from_array(set.positions[i]);
-                let f = frame.to_axes_fraction(pos);
-                let s = frame.project_pt(pos);
+                let f = frame.to_axes_fraction_with_vp(vp, pos);
+                let s = frame.project_pt_with_vp(vp, pos);
                 if !f[0].is_finite() || !f[1].is_finite() || !f[2].is_finite() {
                     continue;
                 }

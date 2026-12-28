@@ -173,7 +173,13 @@ impl Frame3D {
     /// [`crate::CoordSpace::AxesFraction`], and `ndc_z` is WebGPU depth in `[0, 1]`.
     #[inline]
     pub fn to_axes_fraction(&self, unit: Vec3) -> [f64; 3] {
-        let clip: Vec4 = self.view_proj() * unit.extend(1.0);
+        self.to_axes_fraction_with_vp(self.view_proj(), unit)
+    }
+
+    /// Project a unit-cube point into `[fx, fy, ndc_z]` using a precomputed `vp = self.view_proj()`.
+    #[inline]
+    pub fn to_axes_fraction_with_vp(&self, vp: Mat4, unit: Vec3) -> [f64; 3] {
+        let clip: Vec4 = vp * unit.extend(1.0);
         let w = if clip.w.abs() < 1e-6 { 1e-6 } else { clip.w };
         let ndc_x = (clip.x / w) as f64;
         let ndc_y = (clip.y / w) as f64;
@@ -185,13 +191,21 @@ impl Frame3D {
     /// matching [`Camera3D::project_normalized`] bit-for-bit.
     #[inline]
     pub fn project_pt(&self, unit: Vec3) -> [f64; 3] {
-        self.camera.project_normalized(
-            unit,
-            self.plot_rect_pt.x,
-            self.plot_rect_pt.y,
-            self.plot_rect_pt.width,
-            self.plot_rect_pt.height,
-        )
+        self.project_pt_with_vp(self.view_proj(), unit)
+    }
+
+    /// Project a unit-cube point into typographic point coordinates `[px, py, ndc_z]` using a
+    /// precomputed `vp = self.view_proj()` matrix (bit-identical to [`Self::project_pt`]).
+    #[inline]
+    pub fn project_pt_with_vp(&self, vp: Mat4, unit: Vec3) -> [f64; 3] {
+        let clip: Vec4 = vp * unit.extend(1.0);
+        let w = if clip.w.abs() < 1e-6 { 1e-6 } else { clip.w };
+        let ndc_x = (clip.x / w) as f64;
+        let ndc_y = (clip.y / w) as f64;
+        let ndc_z = (clip.z / w) as f64;
+        let sx = self.plot_rect_pt.x + (ndc_x * 0.5 + 0.5) * self.plot_rect_pt.width;
+        let sy = self.plot_rect_pt.y + (0.5 - ndc_y * 0.5) * self.plot_rect_pt.height;
+        [sx, sy, ndc_z]
     }
 
     /// Homogeneous camera eye vector matching the GPU `Scene3DUniform::eye_h` convention:
