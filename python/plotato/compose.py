@@ -12,6 +12,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
+from ._bridge import figure_bridge
 from ._plotato import FigureHandle
 from .annotate_helpers import (
     _register_blended_annotation_record,
@@ -233,11 +234,8 @@ def _collect_fig_axes_all(fig: Figure) -> list[Axes]:
 
 def _prepare_leaf(fig: Figure) -> FigureHandle:
     """Snapshot `fig` with deferred guides & arrows flushed WITHOUT mutating `fig`."""
-    orig_handle = fig._handle
-    tmp_handle = orig_handle.clone_handle()
     all_axes = _collect_fig_axes_all(fig)
 
-    orig_axes_handles = [(a, a._handle) for a in all_axes]
     orig_guide_queue = fig._guide_queue
     orig_pending_1d = fig._pending_1d_colorbars
     orig_last_legend = fig._last_legend_entries
@@ -276,68 +274,62 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
         for a in all_axes
     ]
 
-    try:
-        fig._handle = tmp_handle
-        for a in all_axes:
-            a._handle = tmp_handle
-
-        # Clone pending guide queues with detached proxy lists so flushing never
-        # consumes or mutates the live source figure's queues or colorbar proxies.
-        fig._guide_queue = {
-            k: {
-                **slot,
-                "kw": dict(slot.get("kw", {})),
-                "entries": list(slot.get("entries", ())),
-                "auto_axes_ids": list(slot.get("auto_axes_ids", ())),
-                "proxies": [],
-                "on_flush": [],
-                "text_colors": _copy_text_colors(slot.get("text_colors")),
+    with figure_bridge(fig).temporary_cloned_handle(all_axes) as tmp_handle:
+        try:
+            # Clone pending guide queues with detached proxy lists so flushing never
+            # consumes or mutates the live source figure's queues or colorbar proxies.
+            fig._guide_queue = {
+                k: {
+                    **slot,
+                    "kw": dict(slot.get("kw", {})),
+                    "entries": list(slot.get("entries", ())),
+                    "auto_axes_ids": list(slot.get("auto_axes_ids", ())),
+                    "proxies": [],
+                    "on_flush": [],
+                    "text_colors": _copy_text_colors(slot.get("text_colors")),
+                }
+                for k, slot in orig_guide_queue.items()
             }
-            for k, slot in orig_guide_queue.items()
-        }
-        fig._pending_1d_colorbars = {
-            k: {**slot, "kw": dict(slot.get("kw", {})), "proxies": []}
-            for k, slot in orig_pending_1d.items()
-        }
+            fig._pending_1d_colorbars = {
+                k: {**slot, "kw": dict(slot.get("kw", {})), "proxies": []}
+                for k, slot in orig_pending_1d.items()
+            }
 
-        for a, recs in orig_fancy:
-            a._fancy_arrows = [{**r, "owner_handle": tmp_handle} for r in recs]
-        for a, recs in orig_custom:
-            a._custom_arrows = [dict(r) for r in recs]
-        for a, recs in orig_tp:
-            a._transformed_patches = [
-                {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
-            ]
-        for a, recs in orig_ba:
-            a._blended_annotations = [
-                {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
-            ]
+            for a, recs in orig_fancy:
+                a._fancy_arrows = [{**r, "owner_handle": tmp_handle} for r in recs]
+            for a, recs in orig_custom:
+                a._custom_arrows = [dict(r) for r in recs]
+            for a, recs in orig_tp:
+                a._transformed_patches = [
+                    {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
+                ]
+            for a, recs in orig_ba:
+                a._blended_annotations = [
+                    {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
+                ]
 
-        fig._flush_guide_queue()
-        return fig._handle
-    finally:
-        fig._handle = orig_handle
-        for a, h in orig_axes_handles:
-            a._handle = h
-        fig._guide_queue = orig_guide_queue
-        fig._pending_1d_colorbars = orig_pending_1d
-        fig._last_legend_entries = orig_last_legend
-        fig._last_legend_ref = orig_fig_ref
-        for a, ents, ref in orig_legend_state:
-            try:
-                a._last_legend_entries = ents
-                a._last_legend_ref = ref
-            except Exception:
-                pass
-        fig.stale = orig_stale
-        for a, recs in orig_fancy:
-            a._fancy_arrows = recs
-        for a, recs in orig_custom:
-            a._custom_arrows = recs
-        for a, recs in orig_tp:
-            a._transformed_patches = recs
-        for a, recs in orig_ba:
-            a._blended_annotations = recs
+            fig._flush_guide_queue()
+            return tmp_handle
+        finally:
+            fig._guide_queue = orig_guide_queue
+            fig._pending_1d_colorbars = orig_pending_1d
+            fig._last_legend_entries = orig_last_legend
+            fig._last_legend_ref = orig_fig_ref
+            for a, ents, ref in orig_legend_state:
+                try:
+                    a._last_legend_entries = ents
+                    a._last_legend_ref = ref
+                except Exception:
+                    pass
+            fig.stale = orig_stale
+            for a, recs in orig_fancy:
+                a._fancy_arrows = recs
+            for a, recs in orig_custom:
+                a._custom_arrows = recs
+            for a, recs in orig_tp:
+                a._transformed_patches = recs
+            for a, recs in orig_ba:
+                a._blended_annotations = recs
         for a, px, py in orig_scatter_pins:
             a._scatter_pinned_xlim = px
             a._scatter_pinned_ylim = py
@@ -492,7 +484,7 @@ def _wrap_composed_handle(
     dst_all_ids = [int(i) for i in handle.all_axes_ids()]
     src_id_pairs: list[tuple[int, int]] = []
     for leaf_idx, leaf in enumerate(source_leaves):
-        for old_id in leaf._handle.all_axes_ids():
+        for old_id in figure_bridge(leaf).all_axes_ids():
             src_id_pairs.append((leaf_idx, int(old_id)))
 
     if len(src_id_pairs) == len(dst_all_ids):

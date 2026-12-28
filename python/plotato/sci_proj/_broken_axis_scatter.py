@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from ..axes import Mappable, _ArtistHandle, _coerce_single_color, _to_float_array
 from ..data import (
     extract_1d_values,
@@ -429,8 +430,7 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
             self._sync_unbroken_limits()
             if grp_label is not None and not emitted:
                 empty = np.empty(0, dtype=np.float64)
-                ref_ax._handle.add_scatter(
-                    ref_ax._id,
+                axes_bridge(ref_ax).add_scatter(
                     empty,
                     empty,
                     sizes=grp_s if np.isscalar(grp_s) else default_ms**2,

@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from .._plotato import compute_segment_ratios_py, split_xy_segments
 from ..axes import Axes, Mappable, _to_float_array
 from ..data import to_numeric_or_categorical
@@ -214,7 +215,7 @@ class _BrokenAxesCore:
             lim = (lo, hi)
             lim_key = f"{axis}lim"
             for ax in self.axs.flat:
-                ax._handle.format_axes(ax._id, **{lim_key: lim})
+                axes_bridge(ax).format(**{lim_key: lim})
                 ax._format_meta[lim_key] = lim
 
     def __len__(self) -> int:

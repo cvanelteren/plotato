@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from ..axes import Axes, Mappable
 from ..data import _is_pandas_dataframe, _is_polars_dataframe
 from ._common import (
@@ -265,8 +266,8 @@ def dotplot(
     resolved_cmap = _resolve_cmap(ax, cmap, cmap_kw=cmap_kw)
     eff_norm = norm.to_plotato_spec() if hasattr(norm, "to_plotato_spec") else norm
 
-    ax._handle.add_scrna_dotplot(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_scrna_dotplot",
         eff_groups,
         eff_genes,
         pct_arr,

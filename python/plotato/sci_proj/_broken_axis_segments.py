@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -10,6 +9,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 
 import numpy as np
 
+from .._bridge import figure_bridge
 from ..axes import _ArtistHandle, _ArtistList
 from ..colors import rgba_to_hex
 from ..data import coerce_coord_scalar, finite_runs, is_datetime_scalar
@@ -389,7 +389,7 @@ def _normalize_y_segments_top_to_bottom(
 
 def _resolve_figure_cycle_colors(fig: Figure) -> list[str]:
     try:
-        spec_doc = json.loads(fig._handle.spec_meta_json())
+        spec_doc = figure_bridge(fig).spec_meta()
     except (TypeError, ValueError, RuntimeError):
         return list(_DEFAULT_CYCLE_HEX)
     axes_list = spec_doc.get("axes") or []

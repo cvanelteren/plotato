@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._patches_base import Patch
 from ._patches_coerce import (
     _coerce_color,
@@ -216,11 +217,11 @@ def _emit_closed_polygon(
     )
     patch_idx: int | None = None
     line_idx: int | None = None
+    bridge = axes_bridge(ax)
     if not dashed:
         if exclude_from_bounds and raw_pts is not None:
             patch_idx = _next_patch_idx(ax)
-        ax._handle.add_polygon(
-            ax._id,
+        bridge.add_polygon(
             arr,
             facecolor=fc,
             edgecolor=ec,
@@ -249,8 +250,7 @@ def _emit_closed_polygon(
     if not _is_none_color(fc) or hatch is not None:
         if exclude_from_bounds and raw_pts is not None:
             patch_idx = _next_patch_idx(ax)
-        ax._handle.add_polygon(
-            ax._id,
+        bridge.add_polygon(
             arr,
             facecolor=fc,
             edgecolor="none",
@@ -262,8 +262,7 @@ def _emit_closed_polygon(
         )
     closed_x = np.append(arr[:, 0], arr[0, 0])
     closed_y = np.append(arr[:, 1], arr[0, 1])
-    line_idx = ax._handle.add_line(
-        ax._id,
+    line_idx = bridge.add_line(
         closed_x,
         closed_y,
         label=None,

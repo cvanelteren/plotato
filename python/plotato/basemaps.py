@@ -21,6 +21,8 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
+
 _MERCATOR_RADIUS_M = 6378137.0
 _MERCATOR_MAX_LAT = 85.0511287798066
 _MERCATOR_HALF_CIRC = math.pi * _MERCATOR_RADIUS_M
@@ -377,7 +379,7 @@ def add_basemap(
     >>> m = ax.add_basemap("carto_positron", zoom=4, tile_fetcher=synthetic_tile, use_cache=False)
     """
     if not ax._is_geo_projection():
-        ax._handle.set_axes_projection_geo(ax._id, "merc")
+        axes_bridge(ax).set_projection_geo("merc")
         if extent is not None:
             ax.format(lonlim=(extent[0], extent[1]), latlim=(extent[2], extent[3]))
 

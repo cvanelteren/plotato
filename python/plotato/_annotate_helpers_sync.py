@@ -19,6 +19,7 @@ from ._annotate_helpers_style import (
     _active_font_family_for_axes,
     _active_text_mode_for_axes,
 )
+from ._bridge import figure_bridge
 from ._spec_tree import find_axes_spec as _find_axes_spec_entry
 from ._spec_tree import iter_live_axes as _iter_live_axes
 
@@ -224,7 +225,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
         return False
 
     try:
-        layout = json.loads(fig._handle.layout_json())
+        layout = figure_bridge(fig).layout()
     except Exception:
         return False
 
@@ -348,8 +349,9 @@ def sync_custom_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> boo
     if not tracked_axes:
         return False
 
+    fig_bridge = figure_bridge(fig)
     try:
-        layout = json.loads(fig._handle.layout_json())
+        layout = fig_bridge.layout()
     except Exception:
         return False
 
@@ -421,14 +423,14 @@ def sync_custom_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> boo
                     and shaft_data.shape[0] >= 2
                     and bool(np.all(np.isfinite(shaft_data)))
                 ):
-                    fig._handle.patch_series_data(
+                    fig_bridge.patch_series_data(
                         ax_id,
                         int(s_idx),
                         x=np.ascontiguousarray(shaft_data[:, 0], dtype=np.float64),
                         y=np.ascontiguousarray(shaft_data[:, 1], dtype=np.float64),
                     )
                 else:
-                    fig._handle.patch_series_data(ax_id, int(s_idx), x=[], y=[])
+                    fig_bridge.patch_series_data(ax_id, int(s_idx), x=[], y=[])
                 dirty = True
 
             for p_key, head_pts in (
@@ -448,13 +450,13 @@ def sync_custom_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> boo
                         and head_pts.shape[0] >= 3
                         and bool(np.all(np.isfinite(head_pts)))
                     ):
-                        fig._handle.patch_patch_geometry(
+                        fig_bridge.patch_patch_geometry(
                             ax_id,
                             int(p_idx),
                             points=np.ascontiguousarray(head_pts, dtype=np.float64),
                         )
                     else:
-                        fig._handle.patch_patch_geometry(ax_id, int(p_idx), points=[])
+                        fig_bridge.patch_patch_geometry(ax_id, int(p_idx), points=[])
                     dirty = True
 
             rec["layout_key"] = cur_key

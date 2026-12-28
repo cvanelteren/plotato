@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -27,6 +26,7 @@ from ._annotate_helpers_style import (
     _parse_style_spec,
 )
 from ._annotate_helpers_sync import _register_custom_arrow_record
+from ._bridge import axes_bridge
 from ._spec_tree import find_axes_spec as _find_axes_spec_entry
 from .colors import parse_color_rgba, rgba_to_hex
 from .data import coerce_coord_scalar
@@ -244,8 +244,8 @@ def draw_styled_arrow(
                 )
             else:
                 clip_pad = None
-            ax._handle.add_arrow(
-                ax._id,
+            bridge = axes_bridge(ax)
+            bridge.add_arrow(
                 tx_end,
                 ty_end,
                 [tx_start, ty_start],
@@ -264,8 +264,7 @@ def draw_styled_arrow(
                 clip_italic=bool(norm_bbox.get("italic", False)),
                 clip_linespacing=linespacing,
             )
-            ax._handle.add_annotation(
-                ax._id,
+            bridge.add_annotation(
                 text_str,
                 tx_start,
                 ty_start,
@@ -279,8 +278,7 @@ def draw_styled_arrow(
                 **norm_bbox,
             )
         else:
-            ax._handle.add_arrow(
-                ax._id,
+            axes_bridge(ax).add_arrow(
                 tx_end,
                 ty_end,
                 [tx_start, ty_start],
@@ -352,9 +350,9 @@ def draw_styled_arrow(
     end_patch_idx: int | None = None
     start_patch_idx: int | None = None
 
+    bridge = axes_bridge(ax)
     if shaft_data is not None:
-        shaft_series_idx = ax._handle.add_line(
-            ax._id,
+        shaft_series_idx = bridge.add_line(
             shaft_data[:, 0],
             shaft_data[:, 1],
             label=None,
@@ -367,18 +365,13 @@ def draw_styled_arrow(
     patch_count_before: int | None = None
     if end_head_data is not None or start_head_data is not None:
         with contextlib.suppress(Exception):
-            h = ax._handle
-            raw_json = (
-                h.spec_meta_json() if hasattr(h, "spec_meta_json") else h.to_json()
-            )
-            cur_spec = json.loads(raw_json)
+            cur_spec = bridge.spec_meta()
             ax_entry = _find_axes_spec_entry(cur_spec, int(ax._id))
             if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
                 patch_count_before = len(ax_entry["patches"])
 
     if end_head_data is not None:
-        ax._handle.add_polygon(
-            ax._id,
+        bridge.add_polygon(
             end_head_data,
             facecolor=eff_head_fc,
             edgecolor=eff_head_ec,
@@ -390,8 +383,7 @@ def draw_styled_arrow(
             patch_count_before += 1
 
     if start_head_data is not None:
-        ax._handle.add_polygon(
-            ax._id,
+        bridge.add_polygon(
             start_head_data,
             facecolor=eff_head_fc,
             edgecolor=eff_head_ec,
@@ -428,8 +420,7 @@ def draw_styled_arrow(
         )
 
     if text_str is not None:
-        ax._handle.add_annotation(
-            ax._id,
+        bridge.add_annotation(
             text_str,
             tx_start,
             ty_start,

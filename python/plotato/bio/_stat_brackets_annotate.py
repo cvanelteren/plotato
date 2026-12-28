@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from ..data import compute_dodged_offsets
 from ._common import is_numeric_scalar
 from ._stat_brackets_stats import (
@@ -547,8 +548,8 @@ def stat_annotate(
         )
 
     if rust_brackets:
-        ax._handle.add_stat_brackets(
-            ax._id,
+        axes_bridge(ax).call_axes(
+            "add_stat_brackets",
             rust_brackets,
             color=color,
             text_color=text_color,

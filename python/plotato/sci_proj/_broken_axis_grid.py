@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
 
+from .._bridge import FigureBridge, axes_bridge, figure_bridge
 from .._spec_tree import find_axes_spec as _find_ax_spec_by_id
 from ..axes import Axes, _to_float_array
 from ..colors import rgba_to_hex
@@ -25,7 +25,7 @@ def _apply_despine_to_grid(axs: AxesGrid, despine: bool | None) -> None:
 
 
 def _apply_custom_tilt_slashes(
-    handle: Any,
+    bridge: FigureBridge,
     axs: AxesGrid,
     x_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
     y_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
@@ -36,7 +36,7 @@ def _apply_custom_tilt_slashes(
     fs = _resolve_slash_font_size(slash_d)
     if fs is None:
         return
-    spec_doc = json.loads(handle.spec_meta_json())
+    spec_doc = bridge.spec_meta()
     theme_doc = spec_doc.get("theme") or {}
     default_spines = theme_doc.get("axes_spines") or {
         "left": True,
@@ -76,8 +76,7 @@ def _apply_custom_tilt_slashes(
                         (bool(spines.get("top", True)), 1.0),
                     ):
                         if visible:
-                            handle.add_annotation(
-                                ax._id,
+                            axes_bridge(ax).add_annotation(
                                 "/",
                                 along,
                                 across,
@@ -97,8 +96,7 @@ def _apply_custom_tilt_slashes(
                         (bool(spines.get("right", True)), 1.0),
                     ):
                         if visible:
-                            handle.add_annotation(
-                                ax._id,
+                            axes_bridge(ax).add_annotation(
                                 "/",
                                 across,
                                 along,
@@ -112,7 +110,7 @@ def _apply_custom_tilt_slashes(
 
 
 def _configure_grid_broken_axes(
-    handle: Any,
+    bridge: FigureBridge,
     axs: AxesGrid,
     x_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
     y_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
@@ -131,7 +129,8 @@ def _configure_grid_broken_axes(
                 if axis == "x"
                 else [axs[r, i]._id for r in range(nrows)]
             )
-            handle.configure_broken_axes(
+            bridge.call(
+                "configure_broken_axes",
                 ids,
                 tuples,
                 axis=axis,
@@ -150,9 +149,9 @@ def _configure_grid_broken_axes(
 
 
 def _snapshot_axes_annotations(
-    handle: Any, axs: AxesGrid
+    bridge: FigureBridge, axs: AxesGrid
 ) -> dict[int, list[dict[str, Any]]]:
-    spec_doc = json.loads(handle.spec_meta_json())
+    spec_doc = bridge.spec_meta()
     out: dict[int, list[dict[str, Any]]] = {}
     for ax in axs.flat:
         ax_doc = _find_ax_spec_by_id(spec_doc, ax._id)
@@ -162,7 +161,7 @@ def _snapshot_axes_annotations(
 
 
 def _configure_broken_grid_with_options(
-    handle: Any,
+    bridge_or_owner: Any,
     axs: AxesGrid,
     x_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
     y_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
@@ -172,14 +171,15 @@ def _configure_broken_grid_with_options(
     despine: bool | None,
     apply_ratios: bool,
 ) -> dict[int, list[dict[str, Any]]]:
+    bridge = figure_bridge(bridge_or_owner)
     _apply_despine_to_grid(axs, despine)
     pre_counts: dict[int, int] | None = None
     if slash_d > 0.0:
-        pre_anns = _snapshot_axes_annotations(handle, axs)
+        pre_anns = _snapshot_axes_annotations(bridge, axs)
         pre_counts = {aid: len(anns) for aid, anns in pre_anns.items()}
     if tilt is not None:
         _configure_grid_broken_axes(
-            handle,
+            bridge,
             axs,
             x_tuples,
             y_tuples,
@@ -187,11 +187,11 @@ def _configure_broken_grid_with_options(
             apply_ratios=apply_ratios,
         )
         _apply_custom_tilt_slashes(
-            handle, axs, x_tuples, y_tuples, slash_d=slash_d, tilt=tilt
+            bridge, axs, x_tuples, y_tuples, slash_d=slash_d, tilt=tilt
         )
     else:
         _configure_grid_broken_axes(
-            handle,
+            bridge,
             axs,
             x_tuples,
             y_tuples,
@@ -200,7 +200,7 @@ def _configure_broken_grid_with_options(
         )
     if pre_counts is None:
         return {ax._id: [] for ax in axs.flat}
-    post_anns = _snapshot_axes_annotations(handle, axs)
+    post_anns = _snapshot_axes_annotations(bridge, axs)
     return {
         ax._id: list(post_anns.get(ax._id, ())[pre_counts.get(ax._id, 0) :])
         for ax in axs.flat
@@ -313,7 +313,7 @@ def _sync_python_axes_limits(
         setattr(ax, f"_auto_inverted_{axis}", False)
         if is_dt:
             setattr(ax, f"_is_datetime_{axis}", True)
-            ax._handle.format_axes(ax._id, **{f"{axis}scale": "datetime"})
+            axes_bridge(ax).format(**{f"{axis}scale": "datetime"})
 
     nrows, ncols = axs.shape
     for r in range(nrows):

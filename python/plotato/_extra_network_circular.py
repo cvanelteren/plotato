@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._extra_helpers import _pick_colors
 
 
@@ -127,8 +128,8 @@ def chord(
     )
     resolved_colors = _pick_colors(n, colors=colors) if colors is not None else None
 
-    ax._handle.add_chord(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_chord",
         np.ascontiguousarray(mat, dtype=np.float64),
         labels=node_labels,
         colors=resolved_colors,
@@ -331,8 +332,8 @@ def parallel_coords(
         _pick_colors(max(1, n_groups), colors=colors) if colors is not None else None
     )
 
-    ax._handle.add_parallel_coords(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_parallel_coords",
         col_names,
         np.ascontiguousarray(mat, dtype=np.float64),
         group_ids=resolved_gids,
@@ -510,8 +511,8 @@ def radar(
         _pick_colors(n_series, colors=colors) if colors is not None else None
     )
 
-    ax._handle.add_radar(
-        ax._id,
+    axes_bridge(ax).call_axes(
+        "add_radar",
         ax_labels,
         np.ascontiguousarray(mat, dtype=np.float64),
         series_labels=s_labels,

@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._extra_bio_geo_circos import _GEO_PROJECTION_ALIASES
 from ._extra_helpers import _find_axes_bounds_from_layout, _find_axes_layout_entry
 
@@ -151,8 +152,7 @@ def hawkeye(
         center_lat = ty if canon_proj == "orthographic" else None
 
     inset = ax.inset_axes([float(b) for b in eff_bounds], indicate_zoom=False)
-    inset._handle.set_axes_projection_geo(
-        inset._id,
+    axes_bridge(inset).set_projection_geo(
         projection=canon_proj,
         center_lon=center_lon,
         center_lat=center_lat,
