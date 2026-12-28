@@ -1,30 +1,12 @@
 //! Shared 2D Cartesian wind-barb and hexbin lowering (`Barbs`, `HexBin`).
 
+use super::meshes::resolve_vmin_vmax;
 use super::{Ink, MarkSink, Role, Scalar, ShapeStyle};
 use crate::{
     BarbFlip, BarbIncrements, ColorNorm, CoreError, FigureSpec, build_barb_geometry,
     compute_hexbin, resolve_barb_flip, resolve_barb_scalar_bounds,
 };
 use plotato_style::{Color, HatchPattern};
-
-fn resolve_vmin_vmax(values: &[f64], vmin: Option<f64>, vmax: Option<f64>) -> (f64, f64) {
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &v in values {
-        if v.is_finite() {
-            lo = lo.min(v);
-            hi = hi.max(v);
-        }
-    }
-    if !lo.is_finite() || !hi.is_finite() {
-        lo = 0.0;
-        hi = 1.0;
-    }
-    (
-        vmin.filter(|v| v.is_finite()).unwrap_or(lo),
-        vmax.filter(|v| v.is_finite()).unwrap_or(hi),
-    )
-}
 
 /// Borrowed parameters for lowering a Cartesian `SeriesSpec::HexBin`.
 pub struct HexBinMark<'a> {

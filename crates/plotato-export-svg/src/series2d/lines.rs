@@ -1,7 +1,7 @@
-use super::push_simple_line;
 use crate::markers::push_marker;
 use crate::util::{DataMapper2D, push_custom_dash_attr, push_opacity_attr};
 use plotato_core::StepMode;
+use plotato_core::marks::LineMark;
 use plotato_style::{Color, LineCap, LineStyle, MarkerShape};
 use std::fmt::Write as _;
 
@@ -227,83 +227,30 @@ pub(super) fn render_line(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn render_stem(
+pub(super) fn render_line_stroke_svg(
     out: &mut String,
-    x: &[f64],
-    y: &[f64],
-    baseline: f64,
-    line_color: Color,
-    marker_color: Color,
-    linewidth: f64,
-    markersize: f64,
-    alpha: f32,
+    m: &LineMark<'_>,
     mapper: &DataMapper2D<'_>,
 ) {
-    let n = x.len().min(y.len());
-    if n == 0 {
-        return;
-    }
-    let lw = linewidth.max(0.5);
-    let line_alpha = (line_color.a * alpha).clamp(0.0, 1.0);
-
-    // Horizontal baseline across the stem data x-span
-    let mut min_x = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    for i in 0..n {
-        if x[i].is_finite() && y[i].is_finite() {
-            min_x = min_x.min(x[i]);
-            max_x = max_x.max(x[i]);
-        }
-    }
-    if min_x.is_finite()
-        && max_x.is_finite()
-        && baseline.is_finite()
-        && let (Some((bx0, by0)), Some((bx1, _))) = (
-            mapper.map_point(min_x, baseline),
-            mapper.map_point(max_x, baseline),
-        )
-    {
-        let (x_start, x_end) = if (bx1 - bx0).abs() < 1.0 {
-            (mapper.plot_box.x, mapper.plot_box.right())
-        } else {
-            (bx0, bx1)
-        };
-        push_simple_line(
-            out,
-            x_start,
-            by0,
-            x_end,
-            by0,
-            line_color,
-            (lw * 0.85).max(0.5),
-            (line_alpha * 0.75).clamp(0.0, 1.0),
-        );
-    }
-
-    // Stems & head markers
-    for i in 0..n {
-        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
-            continue;
-        };
-        let Some((bx, by)) = mapper.map_point(x[i], baseline) else {
-            continue;
-        };
-        push_simple_line(out, bx, by, px, py, line_color, lw, line_alpha);
-        if markersize > 0.0 {
-            push_marker(
-                out,
-                MarkerShape::Circle,
-                px,
-                py,
-                markersize,
-                marker_color,
-                None,
-                0.0,
-                alpha,
-            );
-        }
-    }
+    render_line(
+        out,
+        m.x,
+        m.y,
+        m.color,
+        m.linewidth,
+        m.linestyle,
+        m.dash_pattern,
+        m.dash_offset,
+        m.capstyle,
+        MarkerShape::None,
+        0.0,
+        None,
+        None,
+        None,
+        m.alpha,
+        m.step,
+        mapper,
+    );
 }
 
 #[cfg(test)]

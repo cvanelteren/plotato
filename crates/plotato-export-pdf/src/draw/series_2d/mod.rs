@@ -1,11 +1,9 @@
-//! 2D series rendering (1D, distributions, 2D grids/contours, vectors, triangles, pies).
+//! 2D series rendering backed by `plotato_core::marks::try_lower_cartesian_series`.
 
-mod contours;
 mod lines;
 mod raster;
 mod sink;
 mod triangles;
-mod vectors;
 
 pub(super) use sink::PdfSink;
 
@@ -13,16 +11,8 @@ use super::axes_2d::*;
 use super::prelude::*;
 
 #[cfg(test)]
-use lines::expand_step;
+use plotato_core::marks::expand_step;
 pub(super) use triangles::clip_tri_scalar_band;
-
-pub(super) struct Series2DContext<'a, 'b> {
-    pub(super) spec: &'a FigureSpec,
-    pub(super) mapper: &'a DataMapper2D<'b>,
-    pub(super) color_norm: &'a ColorNorm,
-    pub(super) theme: &'a Theme,
-    pub(super) fonts: &'a FontPack,
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_series_2d(
@@ -35,58 +25,12 @@ pub(super) fn render_series_2d(
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
-    let mut sink = sink::PdfSink {
-        surface,
-        mapper,
-        theme,
-    };
-    if plotato_core::marks::lower_series_with_context(
+    let mut sink = sink::PdfSink::new(surface, mapper, theme, fonts);
+    plotato_core::marks::try_lower_cartesian_series(
         series, spec, color_norm, axes_hatch, theme, &mut sink,
     )
-    .map_err(|e| PdfError::Generation(e.to_string()))?
-    {
-        return Ok(());
-    }
-    let ctx = Series2DContext {
-        spec,
-        mapper,
-        color_norm,
-        theme,
-        fonts,
-    };
-    match series {
-        SeriesSpec::Line { .. } | SeriesSpec::Scatter { .. } => {
-            lines::render(surface, &ctx, series)
-        }
-        SeriesSpec::Image { .. }
-        | SeriesSpec::GeoRaster { .. }
-        | SeriesSpec::QuadMesh { .. }
-        | SeriesSpec::GeoMesh { .. } => raster::render(surface, &ctx, series),
-        SeriesSpec::Contour { .. } => contours::render(surface, &ctx, series),
-        SeriesSpec::Quiver { .. }
-        | SeriesSpec::Stem { .. }
-        | SeriesSpec::Pie { .. }
-        | SeriesSpec::StreamPlot { .. } => vectors::render(surface, &ctx, series),
-        SeriesSpec::TriColor { .. } | SeriesSpec::TriContour { .. } => {
-            triangles::render(surface, &ctx, series)
-        }
-        SeriesSpec::DisplayList { display_list, .. } => super::display_list::paint_display_list(
-            surface,
-            display_list,
-            mapper,
-            axes_hatch,
-            theme,
-            fonts,
-        ),
-        SeriesSpec::Layer(l) => Err(PdfError::Generation(
-            plotato_core::scene3d::unsupported_layer_error(l, "pdf").to_string(),
-        )),
-        SeriesSpec::Surface3D { .. }
-        | SeriesSpec::Scatter3D { .. }
-        | SeriesSpec::Line3D { .. }
-        | SeriesSpec::Mesh3D { .. } => Ok(()),
-        _ => Ok(()),
-    }
+    .map_err(|e| PdfError::Generation(e.to_string()))?;
+    sink.take_error()
 }
 
 #[cfg(test)]
@@ -144,7 +88,6 @@ mod tests {
     fn line_series_preserves_nan_gaps_singleton_markers_dashes_and_steps() {
         let mut spec = FigureSpec::subplots(1, 1);
         let ax = &mut spec.axes[0];
-        // Line + markers with NaN gaps and an isolated singleton point at x = 2.0
         ax.series.push(SeriesSpec::Line {
             x: vec![0.0, 1.0, f64::NAN, 2.0, f64::NAN, 3.0, 4.0],
             y: vec![0.0, 1.0, f64::NAN, 0.5, f64::NAN, 1.5, 2.0],
@@ -166,7 +109,6 @@ mod tests {
             bounds_override: None,
             exclude_from_bounds: false,
         });
-        // Marker-only line (LineStyle::None, no custom dash)
         ax.series.push(SeriesSpec::Line {
             x: vec![0.5, 1.5, f64::NAN, 3.5],
             y: vec![1.5, 0.5, f64::NAN, 1.0],
@@ -188,7 +130,6 @@ mod tests {
             bounds_override: None,
             exclude_from_bounds: false,
         });
-        // Custom dash pattern with LineStyle::None and step mode
         ax.series.push(SeriesSpec::Line {
             x: vec![0.0, 2.0, 4.0],
             y: vec![2.0, 1.0, 0.0],
