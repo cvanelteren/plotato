@@ -73,3 +73,12 @@ mypy_path = "python"
 follow_imports = "silent"
 ignore_missing_imports = true
 no_implicit_optional = true
+
+[tool.ruff]
+target-version = "py310"
+src = ["python"]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E402", "E501", "E741"]

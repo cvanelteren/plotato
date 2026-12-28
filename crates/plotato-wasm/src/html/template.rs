@@ -414,9 +414,9 @@ pub(super) fn write_embed_fragment_into(
 
     // Toolbar
     let hint = match (has_2d, has_3d) {
-        (true, true) => "Scroll/Shift+drag: zoom · Drag: pan (2D) / orbit (3D) · R: reset",
-        (false, true) => "Drag: orbit 3D · Scroll: zoom · R / Double-click: reset",
-        _ => "Drag: pan · Scroll/Shift+drag: zoom · Click legend: toggle · R: reset",
+        (true, true) => "Scroll/Shift+drag: zoom | Drag: pan (2D) / orbit (3D) | R: reset",
+        (false, true) => "Drag: orbit 3D | Scroll: zoom | R / Double-click: reset",
+        _ => "Drag: pan | Scroll/Shift+drag: zoom | Click legend: toggle | R: reset",
     };
     let has_linked_brush = options.linked_brush
         || spec

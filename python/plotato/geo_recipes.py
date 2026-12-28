@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 import numpy as np
 
 from . import xarray_cf as _xarray_cf
-from ._axes_helpers import _is_duck_xarray_dataarray
+from ._axes_helpers import _coerce_zorder, _is_duck_xarray_dataarray
 from ._bridge import axes_bridge
 from ._geo_atmos import hovmoller, pressure_section
 
@@ -399,7 +399,7 @@ def geo_stipple(
             s=float(size),
             color=color,
             alpha=float(marker_alpha),
-            zorder=int(zorder) if zorder is not None else None,
+            zorder=_coerce_zorder(zorder),
             label=label,
             **scatter_kw,
         )
@@ -611,7 +611,7 @@ def weather_front(
                 linewidth=float(linewidth),
                 alpha=float(alpha),
                 label=label if idx == 0 else None,
-                zorder=int(zorder) if zorder is not None else None,
+                zorder=_coerce_zorder(zorder),
                 **kwargs,
             )
     else:
@@ -627,7 +627,7 @@ def weather_front(
             linewidth=float(linewidth),
             alpha=float(alpha),
             label=label,
-            zorder=int(zorder) if zorder is not None else None,
+            zorder=_coerce_zorder(zorder),
             **kwargs,
         )
 
@@ -673,7 +673,7 @@ def weather_front(
             edgecolor=sym_col,
             edgewidth=0.4,
             alpha=float(alpha),
-            zorder=int(zorder) if zorder is not None else None,
+            zorder=_coerce_zorder(zorder),
         )
 
     return ax

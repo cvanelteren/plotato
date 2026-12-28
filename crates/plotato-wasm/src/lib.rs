@@ -196,14 +196,6 @@ pub fn create_subplots_spec_json(nrows: usize, ncols: usize) -> Result<String, W
     Ok(spec.to_json()?)
 }
 
-/// Parse a JSON-serialized `FigureSpec`, apply an RFC 6902 JSON Patch document,
-/// and return the re-rendered SVG.
-pub fn apply_patch_svg_json(spec_json: &str, patch_json: &str) -> Result<String, WasmError> {
-    let mut engine = PlotatoEngine::from_json(spec_json)?;
-    let update = engine.apply_patch(patch_json)?;
-    Ok(update.svg)
-}
-
 #[cfg(target_arch = "wasm32")]
 pub use wasm_bindings::*;
 

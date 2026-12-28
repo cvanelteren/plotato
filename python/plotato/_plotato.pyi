@@ -253,22 +253,6 @@ class FigureHandle:
         vmin: float | None = None,
         vmax: float | None = None,
     ) -> None: ...
-    def add_beeswarm(
-        self,
-        axes_id: int,
-        groups: ArrayLike,
-        labels: Sequence[str] | None = None,
-        positions: Any = None,
-        max_width: float = 0.72,
-        marker_size: float = 22.0,
-        alpha: float = 0.85,
-        horizontal: bool = False,
-        seed: int = 0,
-        colors: Sequence[str] | None = None,
-        edgecolor: str | None = None,
-        edgewidth: float = 0.0,
-        point_radius: float | None = None,
-    ) -> None: ...
     def add_bifurcation(
         self,
         axes_id: int,
@@ -555,40 +539,6 @@ class FigureHandle:
         missing_alpha: float | None = None,
         zorder: int | None = None,
     ) -> tuple[float, float]: ...
-    def add_curved_arrow(
-        self,
-        axes_id: int,
-        start: Any,
-        end: Any,
-        rad: float = 0.2,
-        color: str | None = None,
-        linewidth: float | None = None,
-        head_length: float = 0.0,
-        head_width: float = 0.0,
-        alpha: float = 1.0,
-        n_steps: int = 24,
-    ) -> None: ...
-    def add_curved_quiver(
-        self,
-        axes_id: int,
-        xg: ArrayLike,
-        yg: ArrayLike,
-        u: ArrayLike,
-        v: ArrayLike,
-        density: float = 1.2,
-        grains: tuple[int, int] | None = None,
-        scale: float = 1.0,
-        uniform_length: bool = False,
-        n_steps: int = 16,
-        integrator: str = "rk4",
-        arrow_at_end: bool = True,
-        arrow_size: float = 6.5,
-        linewidth: float = 1.6,
-        alpha: float = 1.0,
-        color: str | None = None,
-        cmap: str | None = None,
-        label: str | None = None,
-    ) -> None: ...
     def add_custom_control(
         self,
         id: str,
@@ -2090,38 +2040,6 @@ class FigureHandle:
         counts: Sequence[Sequence[int]],
         colors: Sequence[str] | None = None,
     ) -> None: ...
-    def add_rounded_rect(
-        self,
-        axes_id: int,
-        x: float,
-        y: float,
-        width: float,
-        height: float,
-        radius: float = 0.0,
-        facecolor: str | None = None,
-        edgecolor: str | None = None,
-        edgewidth: float | None = None,
-        alpha: float = 1.0,
-        n_arc: int = 12,
-    ) -> None: ...
-    def add_sankey(
-        self,
-        axes_id: int,
-        sources: Sequence[str],
-        targets: Sequence[str],
-        values: ArrayLike,
-        node_width: float = 0.035,
-        node_pad: float = 0.04,
-        margin: float = 0.06,
-        align: str = "center",
-        flow_alpha: float = 0.72,
-        flow_curvature: float = 0.5,
-        smooth_steps: int = 32,
-        show_node_labels: bool = True,
-        show_flow_labels: bool = False,
-        show_values: bool = False,
-        fontsize: float = 8.0,
-    ) -> None: ...
     def add_scatter(
         self,
         axes_id: int,
@@ -2583,19 +2501,6 @@ class FigureHandle:
         label: str | None = None,
         zorder: int | None = None,
     ) -> None: ...
-    def add_treemap(
-        self,
-        axes_id: int,
-        labels: Sequence[str],
-        values: ArrayLike,
-        pad: float = 0.015,
-        alpha: float = 0.9,
-        edgecolor: str | None = ...,
-        edgewidth: float = 1.2,
-        fontsize: float = 8.0,
-        show_values: bool = False,
-        colors: Sequence[str] | None = None,
-    ) -> None: ...
     def add_tricontour(
         self,
         axes_id: int,
@@ -2805,25 +2710,13 @@ class FigureHandle:
         keep_colormaps: Sequence[str] | None = None,
         clear_figure_insets: bool = False,
     ) -> None: ...
-    def clear_axes_overrides(
-        self,
-        axes_id: int,
-        clear_facecolor: bool = False,
-        clear_xticks: bool = False,
-        clear_yticks: bool = False,
-        clear_grid: bool = False,
-        clear_minor_ticks: bool = False,
-    ) -> None: ...
     def clear_figure_annotations(self) -> None: ...
     def clone_handle(self) -> FigureHandle: ...
     def colorbar_count(self) -> int: ...
     def compose_meta(
         self,
     ) -> tuple[
-        int,
-        int,
-        float,
-        list[tuple[int, tuple[int, int, int, int], bool, list[tuple[str, int]]]],
+        int, int, float, list[tuple[int, tuple[int, int, int, int], bool, list[tuple[str, int]]]]
     ]: ...
     def configure_broken_axes(
         self,
@@ -3225,7 +3118,6 @@ class FigureHandle:
         axes_id: int,
         indices: Sequence[int],
     ) -> int: ...
-    def remove_axes_legend_at(self, axes_id: int, loc: str) -> bool: ...
     def remove_figure_legends(self) -> int: ...
     def remove_legend(self, legend_id: int) -> bool: ...
     def reparent_figure_insets(
@@ -3628,16 +3520,6 @@ class FigureHandle:
         u: ArrayLike,
         v: ArrayLike,
     ) -> tuple[list[float], list[float]]: ...
-    def update_colorbar(
-        self,
-        index: int,
-        label: str | None = None,
-        ticks: ArrayLike | None = None,
-        ticklabels: Sequence[str] | None = None,
-        label_size: float | None = None,
-        tick_label_size: float | None = None,
-        minor_ticks: bool | None = None,
-    ) -> None: ...
     def update_colorbar_by_id(
         self,
         cb_id: int,
@@ -3750,11 +3632,6 @@ def compute_dodged_offsets(
     n_groups: int,
     total_width: float = 0.8,
 ) -> tuple[list[float], float]: ...
-def compute_dodged_positions(
-    n_categories: int,
-    n_hues: int,
-    group_width: float = 0.8,
-) -> list[list[float]]: ...
 def compute_hillshade_py(
     elevation: ArrayLike,
     azdeg: float = 315.0,
@@ -3780,15 +3657,6 @@ def compute_sankey_layout(
     explicit_layers: dict[str, int] | None = None,
 ) -> Any: ...
 def compute_segment_ratios_py(segments: Any) -> list[float]: ...
-def compute_upset_py(
-    set_names: Sequence[str],
-    masks: Any = None,
-    sets: Any = None,
-    sort_by: str = "frequency",
-    min_count: int = 1,
-    min_degree: int = 1,
-    max_intersections: int | None = None,
-) -> Any: ...
 def curated_palettes_metadata() -> Any: ...
 def cycle_colors(name: str) -> list[str]: ...
 def default_natural_earth_cache_dir() -> str: ...
@@ -3838,7 +3706,6 @@ def estimate_text_size_heuristic_pt(
 ) -> tuple[float, float]: ...
 def figure_spec_json_schema() -> str: ...
 def figure_spec_schema_version() -> int: ...
-def figure_spec_version() -> str: ...
 def fit_4pl_hill_py(doses: ArrayLike, responses: ArrayLike) -> Any: ...
 def format_chem_formula(expr: str) -> str: ...
 def h3_hex_ring(
@@ -3918,7 +3785,6 @@ def mcp_query_schema_json(
     limit: int = 50,
     lang: str | None = None,
 ) -> str: ...
-def mcp_tool_definitions_json(compact: bool = False) -> str: ...
 def measure_text_size_pt(
     text: str,
     font_size_pt: float,
@@ -3934,13 +3800,11 @@ def palette_info(name: str) -> Any: ...
 def parse_input_crs(crs_str: str) -> str | None: ...
 def parse_newick_py(newick: str) -> Any: ...
 def parse_wkb_batch_geojson(items: Sequence[bytes]) -> str: ...
-def parse_wkb_geojson(data: bytes) -> str: ...
 def perceptual_delta_e_py(
     a: tuple[int, int, int],
     b: tuple[int, int, int],
 ) -> float: ...
 def read_geopackage(path: str, layer: str | None = None) -> str: ...
-def read_geopackage_bytes(data: bytes, layer: str | None = None) -> str: ...
 def read_geotiff_rust(path: str, band: int | None = None) -> Any: ...
 def read_shapefile(path: str) -> str: ...
 def read_shapefile_bytes(
@@ -3968,15 +3832,6 @@ def save_animation_native(
     fps: float = 30.0,
     loops: int = 0,
     backend: str = "cpu",
-    ffmpeg_bin: str | None = None,
-    codec: str | None = None,
-    bitrate: str | None = None,
-    extra_args: Sequence[str] | None = None,
-) -> None: ...
-def save_rgba_ffmpeg(
-    frames: Sequence[ArrayLike],
-    path: str,
-    fps: float = 30.0,
     ffmpeg_bin: str | None = None,
     codec: str | None = None,
     bitrate: str | None = None,
@@ -4075,10 +3930,6 @@ def transform_vectors(
 ) -> tuple[list[float], list[float]]: ...
 def validate_figure_spec_json(spec_json: str) -> str: ...
 def version() -> str: ...
-def wcag_contrast_ratio_py(
-    fg: tuple[int, int, int],
-    bg: tuple[int, int, int],
-) -> float: ...
 def wcag_contrast_ratio_rgba_py(
     fg: tuple[float, float, float, float],
     bg: tuple[float, float, float, float],

@@ -1,8 +1,7 @@
 use numpy::{PyArray3, PyReadonlyArray3, PyUntypedArrayMethods};
 use plotato_style::{
     CvdType, check_palette_cvd, perceptual_delta_e, simulate_cvd_hex, simulate_cvd_rgb,
-    simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, wcag_contrast_ratio,
-    wcag_contrast_ratio_rgba_f64,
+    simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, wcag_contrast_ratio_rgba_f64,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -258,22 +257,6 @@ pub(crate) fn simulate_cvd_float_array_py<'py>(
     let nd = numpy::ndarray::Array3::from_shape_vec((h, w, c), flat)
         .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
     Ok(PyArray3::from_owned_array(py, nd))
-}
-
-/// Compute the WCAG 2.1 luminance contrast ratio in ``[1.0, 21.0]`` between two 8-bit RGB colors.
-///
-/// Parameters
-/// ----------
-/// fg, bg : tuple of (int, int, int)
-///     Foreground and background sRGB triples in ``0..=255``.
-///
-/// Returns
-/// -------
-/// float
-///     WCAG contrast ratio (``>= 4.5`` meets AA for normal text).
-#[pyfunction]
-pub(crate) fn wcag_contrast_ratio_py(fg: (u8, u8, u8), bg: (u8, u8, u8)) -> f64 {
-    wcag_contrast_ratio([fg.0, fg.1, fg.2], [bg.0, bg.1, bg.2])
 }
 
 /// Compute the WCAG 2.1 contrast ratio between two normalized RGBA colors after alpha compositing.

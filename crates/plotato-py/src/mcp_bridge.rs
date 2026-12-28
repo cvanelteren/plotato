@@ -7,7 +7,7 @@ use plotato_core::FigureSpec;
 use plotato_layout::CheckOptions;
 use plotato_mcp::{
     FigureCache, ToolError, apply_patch_to_spec, call_tool, inspect_spec_value,
-    query_schema_with_lang, tool_definitions, tool_definitions_compact,
+    query_schema_with_lang,
 };
 use pyo3::exceptions::{PyKeyError, PyPermissionError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -165,34 +165,10 @@ pub(crate) fn mcp_exec_json(args_json: &str, allow_output_dir: Option<&str>) -> 
     serde_json::to_string(&envelope).map_err(|e| PyRuntimeError::new_err(e.to_string()))
 }
 
-/// Return ``plotato-mcp``'s canonical JSON tool definitions as a JSON array string.
-///
-/// Parameters
-/// ----------
-/// compact : bool, default False
-///     When ``True``, return only the 3 compact tools (``plotato_schema``, ``plotato_exec``,
-///     ``plotato_inspect``); otherwise return all 10 native tools.
-///
-/// Returns
-/// -------
-/// str
-///     JSON array string of MCP tool definition objects.
-#[pyfunction]
-#[pyo3(signature = (compact = false))]
-pub(crate) fn mcp_tool_definitions_json(compact: bool) -> PyResult<String> {
-    let defs = if compact {
-        tool_definitions_compact()
-    } else {
-        tool_definitions()
-    };
-    serde_json::to_string(&defs).map_err(|e| PyRuntimeError::new_err(e.to_string()))
-}
-
 pub(crate) fn register_mcp_functions(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(mcp_query_schema_json, m)?)?;
     m.add_function(wrap_pyfunction!(mcp_apply_patch_json, m)?)?;
     m.add_function(wrap_pyfunction!(mcp_inspect_spec_json, m)?)?;
     m.add_function(wrap_pyfunction!(mcp_exec_json, m)?)?;
-    m.add_function(wrap_pyfunction!(mcp_tool_definitions_json, m)?)?;
     Ok(())
 }

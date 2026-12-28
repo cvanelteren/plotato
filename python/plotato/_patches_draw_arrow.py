@@ -298,9 +298,6 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
             "head_b_data": [sb_fb, sa_fb, sb_fb] if head_b else None,
             "head_a_data": [sa_fb, sb_fb, sa_fb] if head_a else None,
         }
-        state_key = None
-    else:
-        state_key = state["layout_key"]
 
     # Straight solid uniform-color filled arrows with shrinkA/shrinkB or axes transform:
     # use PatchSpec::Arrow with live endpoint sync.

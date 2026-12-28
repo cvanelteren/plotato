@@ -737,3 +737,62 @@ def test_unregister_colormap_and_failed_plugin_diagnostics(
     _fig, ax = plt.subplots()
     with pytest.raises(ValueError, match="broken_dep_plugin.*missing_dep"):
         ax.plot_recipe("never_registered_recipe")
+
+
+def test_builtin_collision_policy_uniform_across_plugins() -> None:
+    """register_colormap, register_projection, and register_scale reject built-ins unless overwrite=True."""
+    # 1. Colormaps reject built-ins when overwrite=False; allow override with overwrite=True
+    with pytest.raises(ValueError, match="already registered"):
+        plt.register_colormap("viridis", ["#000000", "#ffffff"])
+    plt.register_colormap("viridis", ["#112233", "#abcdef"], overwrite=True)
+    try:
+        assert plt.to_hex(plt.Colormap("viridis").sample_rgba(0.0)).lower() == "#112233"
+    finally:
+        assert plt.unregister_colormap("viridis") is True
+
+    # 2. Projections reject built-ins (2D/3D/polar/geo aliases) when overwrite=False; allow override with overwrite=True
+    for builtin_proj in ("polar", "robinson", "2d", "3d"):
+        with pytest.raises(ValueError, match="already registered"):
+            plt.register_projection(builtin_proj, lambda ax, **kw: None)
+    called: list[str] = []
+    plt.register_projection(
+        "polar",
+        lambda ax, **kw: called.append("custom_polar"),
+        overwrite=True,
+    )
+    try:
+        fig, _ax = plt.subplots(proj="polar")
+        assert called == ["custom_polar"]
+        assert "<svg" in fig.to_svg()
+    finally:
+        assert plt.unregister_projection("polar") is True
+
+    # 3. Scales reject built-ins AND Rust scale aliases/presets when overwrite=False
+    for builtin_scale in ("log", "log10", "log2", "ln", "loge", "sqrt"):
+        with pytest.raises(ValueError, match="already registered"):
+            plt.register_scale(builtin_scale, lambda: plt.PowerScale(0.5))
+
+
+def test_unified_zorder_coercion_accepts_floats_across_plot_methods() -> None:
+    """Float zorder (e.g. 2.5, 2.9) is uniformly rounded across imshow, bar, contour, and recipes."""
+    fig, axs = plt.subplots(2, 2, figsize=(6.0, 5.0))
+    grid = np.arange(16, dtype=float).reshape(4, 4)
+    axs[0, 0].imshow(grid, zorder=2.5)
+    axs[0, 1].bar([0, 1, 2], [1.0, 2.0, 1.5], zorder=2.9)
+    axs[1, 0].contour(grid, zorder=2.5)
+    axs[1, 0].contourf(grid, zorder=1.9)
+    axs[1, 1].pcolormesh(grid, zorder=2.5)
+    axs[1, 1].tripcolor([0.0, 1.0, 0.5], [0.0, 0.0, 1.0], [1.0, 2.0, 3.0], zorder=2.5)
+    axs[1, 1].tricontour([0.0, 1.0, 0.5], [0.0, 0.0, 1.0], [1.0, 2.0, 3.0], zorder=2.5)
+    assert "<svg" in fig.to_svg()
+
+    spec = json.loads(fig.to_json())
+    bar_zorders = [
+        s["Bar"]["zorder"] for s in spec["axes"][1]["series"] if "Bar" in s
+    ]
+    assert bar_zorders == [3]
+
+    with pytest.raises(TypeError, match="bool"):
+        axs[0, 0].imshow(grid, zorder=True)
+    with pytest.raises(ValueError, match="finite"):
+        axs[0, 1].bar([0, 1], [1.0, 2.0], zorder=float("nan"))

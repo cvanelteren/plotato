@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from ._typing import BackendName
     from ._typing_protocols import _FigureMixinHost
     from .figure import Figure
 
@@ -46,14 +47,18 @@ class BackendSpec:
     description: str = ""
 
 
+# Rendering mode names that dispatch through the registered "wgpu" backend
+# while preserving fine-grained quality/auto selection in `get_backend()`.
+_BACKEND_MODES: frozenset[str] = frozenset({"auto", "wgpu-fast", "wgpu-quality"})
+
 _BACKEND_ALIASES: dict[str, str] = {
-    "wgpu-quality": "wgpu",
-    "wgpu_quality": "wgpu",
-    "quality": "wgpu",
+    "wgpu_quality": "wgpu-quality",
+    "quality": "wgpu-quality",
     "gpu": "wgpu",
-    "wgpu-fast": "wgpu",
-    "wgpu_fast": "wgpu",
-    "fast": "wgpu",
+    "wgpu_fast": "wgpu-fast",
+    "fast": "wgpu-fast",
+    "gpu-fast": "wgpu-fast",
+    "gpu_fast": "wgpu-fast",
     "cpu-raster": "cpu",
     "cpu_raster": "cpu",
     "tiny-skia": "cpu",
@@ -63,6 +68,7 @@ _BACKEND_ALIASES: dict[str, str] = {
     "typ": "typst",
     "latex": "typst",
     "htm": "html",
+    "wasm": "html",
     "window": "gpui",
     "desktop": "gpui",
     "native": "gpui",
@@ -181,21 +187,38 @@ def _normalize_key(name: str) -> str:
     return key
 
 
-def _resolve_backend_name(name: str) -> str:
-    key = _normalize_key(name)
-    if key in _REGISTRY:
+def _try_resolve_backend_name(key: str) -> str | None:
+    if key in _REGISTRY or key in _BACKEND_MODES:
         return key
     aliased = _BACKEND_ALIASES.get(key)
-    if aliased is not None and aliased in _REGISTRY:
+    if aliased is not None and (aliased in _REGISTRY or aliased in _BACKEND_MODES):
         return aliased
+    return None
+
+
+def _resolve_backend_name(name: str) -> str:
+    key = _normalize_key(name)
+    resolved = _try_resolve_backend_name(key)
+    if resolved is not None:
+        return resolved
+    candidates = [*list_backends(), *sorted(_BACKEND_MODES)]
     raise ValueError(
         _rosti_error(
             "backend",
-            f"Unknown backend {name!r}; expected one of {list_backends()}",
+            f"Unknown backend {name!r}; expected one of {candidates}",
             value=name,
-            candidates=list_backends(),
+            candidates=candidates,
         )
     )
+
+
+_normalize_backend = _resolve_backend_name
+
+
+def _resolve_spec_key(canonical: str) -> str:
+    if canonical in _BACKEND_MODES and "wgpu" in _REGISTRY:
+        return "wgpu"
+    return canonical
 
 
 def register_backend(
@@ -290,11 +313,6 @@ def unregister_backend(name: str) -> None:
         else:
             _ACTIVE_BACKEND = "wgpu"
             rc["backend"] = "wgpu"
-            import sys as _sys
-
-            _fig_mod = _sys.modules.get("plotato.figure")
-            if _fig_mod is not None:
-                setattr(_fig_mod, "_CURRENT_BACKEND", "wgpu")
 
 
 def list_backends() -> list[str]:
@@ -322,23 +340,21 @@ def get_backend() -> str:
     """
     rc_backend = rc.get("backend")
     if isinstance(rc_backend, str):
-        key = rc_backend.strip().lower()
-        if key in _REGISTRY:
-            return key
-        aliased = _BACKEND_ALIASES.get(key)
-        if aliased is not None and aliased in _REGISTRY:
-            return aliased
+        resolved = _try_resolve_backend_name(rc_backend.strip().lower())
+        if resolved is not None:
+            return resolved
     return _ACTIVE_BACKEND
 
 
-def set_backend(name: str) -> str:
+def set_backend(name: BackendName | str) -> str:
     """Switch the active rendering backend and synchronize ``rc['backend']``.
 
     Parameters
     ----------
-    name : str
-        Canonical backend name or alias (for example ``"cpu"``, ``"svg"``,
-        ``"pdf"``, ``"wgpu"``, or ``"tiny-skia"``).
+    name : BackendName or str
+        Canonical backend name or alias (for example ``"auto"``, ``"wgpu"``,
+        ``"wgpu-fast"``, ``"wgpu-quality"``, ``"cpu"``, ``"svg"``, ``"pdf"``,
+        ``"html"``, ``"typst"``, ``"gpui"``, or ``"tiny-skia"``).
 
     Returns
     -------
@@ -354,12 +370,10 @@ def set_backend(name: str) -> str:
     canonical = _resolve_backend_name(name)
     _ACTIVE_BACKEND = canonical
     rc["backend"] = canonical
-    import sys as _sys
-
-    _fig_mod = _sys.modules.get("plotato.figure")
-    if _fig_mod is not None:
-        setattr(_fig_mod, "_CURRENT_BACKEND", canonical)
     return canonical
+
+
+switch_backend = set_backend
 
 
 def get_backend_spec(name: str | None = None) -> BackendSpec:
@@ -382,7 +396,7 @@ def get_backend_spec(name: str | None = None) -> BackendSpec:
         If ``name`` does not match any registered backend or alias.
     """
     target = get_backend() if name is None else _resolve_backend_name(name)
-    return _REGISTRY[target]
+    return _REGISTRY[_resolve_spec_key(target)]
 
 
 @contextmanager
@@ -414,22 +428,13 @@ def backend_context(name: str) -> Iterator[str]:
     ...     out = plt.render_figure(fig)
     ...     assert active == "svg" and "<svg" in out
     """
-    import sys as _sys
-
     prev = get_backend()
     prev_explicit = rc.is_explicit("backend")
-    _fig_mod = _sys.modules.get("plotato.figure")
-    prev_fig_backend = (
-        getattr(_fig_mod, "_CURRENT_BACKEND", None) if _fig_mod is not None else None
-    )
     canonical = set_backend(name)
     try:
         yield canonical
     finally:
         set_backend(prev)
-        _fig_mod_after = _sys.modules.get("plotato.figure")
-        if prev_fig_backend is not None and _fig_mod_after is not None:
-            setattr(_fig_mod_after, "_CURRENT_BACKEND", prev_fig_backend)
         if not prev_explicit:
             rc._explicit.discard("backend")
 
@@ -467,8 +472,14 @@ def render_figure(fig: Figure, backend: str | None = None, **kwargs: object) -> 
     >>> svg = plt.render_figure(fig, backend="svg")
     >>> assert "<svg" in svg
     """
-    spec = get_backend_spec(backend)
-    return spec.renderer(fig, **kwargs)
+    target = get_backend() if backend is None else _resolve_backend_name(backend)
+    spec = _REGISTRY[_resolve_spec_key(target)]
+    kw = dict(kwargs)
+    if target == "wgpu-fast":
+        kw.setdefault("fast", True)
+    elif target == "wgpu-quality":
+        kw.setdefault("fast", False)
+    return spec.renderer(fig, **kw)
 
 
 def _register_builtin_backends() -> None:
@@ -521,14 +532,6 @@ def _register_builtin_backends() -> None:
         description="Standalone interactive HTML/WASM viewer",
     )
     register_backend(
-        "wasm",
-        _render_html,
-        mime_type="text/html",
-        file_ext=".html",
-        interactive=True,
-        description="Standalone interactive WASM/HTML viewer",
-    )
-    register_backend(
         "gpui",
         _render_gpui,
         mime_type="application/x-gpui-window",
@@ -552,6 +555,7 @@ __all__ = [
     "BackendSpec",
     "get_backend",
     "set_backend",
+    "switch_backend",
     "list_backends",
     "get_backend_spec",
     "register_backend",

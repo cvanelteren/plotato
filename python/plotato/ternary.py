@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import math
 from typing import Any, TYPE_CHECKING
-from ._typing import ArrayLike
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost

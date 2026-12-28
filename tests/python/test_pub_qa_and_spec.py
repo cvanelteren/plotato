@@ -17,7 +17,7 @@ def test_figure_spec_1_0_roundtrip_schema_and_validation() -> None:
     assert fig.spec_version == "1.0"
     assert fig.schema_version == 1
 
-    spec_json = fig.to_spec_json()
+    spec_json = fig.to_json()
     doc = json.loads(spec_json)
     assert doc["spec_version"] == "1.0"
     assert doc["schema_version"] == 1
@@ -77,7 +77,6 @@ def test_qa_presets_catalog_and_single_double_a4_custom_specs() -> None:
     ax.format(xlabel="Time ($t$)", ylabel="Signal ($y$)")
 
     rep = fig.check(journal="single_col", strict=True)
-    assert isinstance(rep, plt.QaReport)
     assert isinstance(rep, plt.CheckReport)
     assert rep.ok is True
     assert rep.strict is True
@@ -143,7 +142,7 @@ def test_qa_detects_overlaps_clipping_and_low_series_contrast() -> None:
     assert "low_series_contrast" in codes
 
     for issue in rep.issues:
-        assert isinstance(issue, plt.QaIssue)
+        assert isinstance(issue, plt.CheckFinding)
         assert issue.severity in {"error", "warning", "info"}
         assert issue.element is not None
         assert issue.metric is not None

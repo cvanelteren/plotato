@@ -439,37 +439,6 @@ pub fn fit_4pl_hill_py(
     hill_fit_to_pydict(py, &fit)
 }
 
-/// Compute UpSet set intersections from bitmasks or per-set member sequences.
-#[pyfunction]
-#[pyo3(signature = (
-    set_names,
-    masks = None,
-    sets = None,
-    sort_by = "frequency",
-    min_count = 1,
-    min_degree = 1,
-    max_intersections = None
-))]
-pub fn compute_upset_py(
-    py: Python<'_>,
-    set_names: Vec<String>,
-    masks: Option<&Bound<'_, PyAny>>,
-    sets: Option<&Bound<'_, PyAny>>,
-    sort_by: &str,
-    min_count: usize,
-    min_degree: usize,
-    max_intersections: Option<usize>,
-) -> PyResult<Py<PyAny>> {
-    let cfg = UpSetConfig {
-        sort_by: parse_upset_sort_by(sort_by)?,
-        min_count,
-        min_degree,
-        max_intersections,
-        ..UpSetConfig::default()
-    };
-    upset_data_to_pydict(py, &build_upset_data(&set_names, masks, sets, &cfg)?)
-}
-
 /// Parse a Newick phylogenetic tree string into a structured Python dictionary.
 #[pyfunction]
 #[pyo3(signature = (newick))]
@@ -501,7 +470,6 @@ pub fn register_sci_functions(m: &Bound<'_, PyModule>) -> PyResult<()> {
         kaplan_meier_py,
         log_rank_test_py,
         fit_4pl_hill_py,
-        compute_upset_py,
         parse_newick_py,
     )
 }

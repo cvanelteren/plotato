@@ -20,7 +20,7 @@ mod tests;
 pub use helpers::{
     py_barycentric_to_cartesian, py_cartesian_to_barycentric, py_compute_beeswarm_offsets,
     py_compute_beeswarm_offsets_elliptical, py_compute_curved_quiver, py_compute_dodged_offsets,
-    py_compute_dodged_positions, py_compute_sankey_layout, py_squarify_treemap,
+    py_compute_sankey_layout, py_squarify_treemap,
 };
 
 use helpers::prelude::*;

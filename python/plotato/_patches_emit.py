@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 import numpy as np
 
+from ._axes_helpers_coercion import _coerce_zorder as _coerce_zorder
 from ._bridge import axes_bridge
 from ._patches_base import Patch
 from ._patches_coerce import (
@@ -29,21 +30,6 @@ _LOGGER = logging.getLogger("plotato")
 # ---------------------------------------------------------------------------
 # Style extraction and low-level backend emission
 # ---------------------------------------------------------------------------
-
-
-def _coerce_zorder(raw_z: Any) -> int | None:
-    """Normalize a patch zorder to an integer layer (matching `SeriesSpec.zorder: i32`)."""
-    if raw_z is None:
-        return None
-    try:
-        z = float(raw_z)
-        if math.isfinite(z):
-            return round(z)
-    except (TypeError, ValueError) as _exc:
-        _LOGGER.debug(
-            "_patches_emit._coerce_zorder: suppressed %s: %s", type(_exc).__name__, _exc
-        )
-    return None
 
 
 def _extract_artist_transform(artist: object) -> Any:

@@ -8,6 +8,7 @@ from ._typing import ArrayLike, ColormapLike, GuidePlacement, NormLike
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
 )
 from .colors import Cycle, parse_color_rgba
 from .rc import rc
@@ -55,7 +56,7 @@ class _Axes2DDatashadeMixin(_MixinBase):
         colorbar_kw: Mapping[str, object] | None = None,
         legend: GuidePlacement | None = None,
         legend_kw: Mapping[str, object] | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         label: str | None = None,
     ) -> Mappable:
         r"""Aggregate and shade millions of 2D points, polylines, or categories in pure Rust.
@@ -221,11 +222,7 @@ class _Axes2DDatashadeMixin(_MixinBase):
         eff_nx, eff_ny = _resolve_res(nx, ny, bins, resolution)
         eff_xrange = (float(xlim[0]), float(xlim[1])) if xlim is not None else None
         eff_yrange = (float(ylim[0]), float(ylim[1])) if ylim is not None else None
-        eff_zorder = (
-            round(float(zorder))
-            if zorder is not None and not isinstance(zorder, bool)
-            else None
-        )
+        eff_zorder = _coerce_zorder(zorder)
         eff_spread = int(spread)
         if eff_spread < 0:
             raise ValueError(f"spread must be >= 0, got {spread}")

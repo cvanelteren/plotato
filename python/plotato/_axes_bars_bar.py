@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from ._axes_helpers import (
     _ArtistList,
+    _coerce_zorder,
     _to_float_array,
 )
 from ._typing import (
@@ -61,7 +62,7 @@ class _AxesBarsBarMixin(_MixinBase):
         label: LabelLike | None = None,
         labels: Sequence[str] | None = None,
         tick_label: list[str] | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         hatch: str | Sequence[str] | None = None,
         hatches: Sequence[str] | None = None,
         stacked: bool = False,
@@ -305,7 +306,7 @@ class _AxesBarsBarMixin(_MixinBase):
                 alpha=alpha,
                 label=eff_lbl,
                 tick_label=tick_label,
-                zorder=zorder,
+                zorder=_coerce_zorder(zorder),
                 hatch=eff_hatch,
                 stacked=False,
                 negpos=bool(negpos),
@@ -318,6 +319,7 @@ class _AxesBarsBarMixin(_MixinBase):
                 align=eff_align,
                 autoformat=autoformat,
             )
+            eff_zorder = _coerce_zorder(zorder)
             self._draw_2d_stat_reduction(
                 pos_s,
                 arr_2d,
@@ -333,7 +335,7 @@ class _AxesBarsBarMixin(_MixinBase):
                 fadepctiles=None,
                 color="#000000",
                 alpha=1.0,
-                zorder=(zorder + 2) if zorder is not None else 4,
+                zorder=(eff_zorder + 2) if eff_zorder is not None else 4,
             )
             self._maybe_add_guides(
                 None,
@@ -360,7 +362,7 @@ class _AxesBarsBarMixin(_MixinBase):
             alpha=alpha,
             label=eff_lbl,
             tick_label=tick_label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
             hatch=eff_hatch,
             stacked=bool(stacked or stack),
             negpos=bool(negpos),
@@ -419,7 +421,7 @@ class _AxesBarsBarMixin(_MixinBase):
         label: LabelLike | None = None,
         labels: LabelLike | None = None,
         tick_label: list[str] | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         hatch: str | Sequence[str] | None = None,
         hatches: str | Sequence[str] | None = None,
         stacked: bool = False,
@@ -660,7 +662,7 @@ class _AxesBarsBarMixin(_MixinBase):
             alpha=alpha,
             label=eff_lbl,
             tick_label=tick_label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
             hatch=eff_hatch,
             stacked=bool(stacked or stack),
             negpos=bool(negpos),

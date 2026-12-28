@@ -20,6 +20,7 @@ from ._typing import (
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _is_duck_xarray_dataarray,
 )
 
@@ -148,7 +149,7 @@ class _Axes2DTriMixin(_MixinBase):
         alpha: float = 1.0,
         label: str | None = None,
         labels: bool | LabelLike | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: GuidePlacement | None = None,
@@ -323,7 +324,7 @@ class _Axes2DTriMixin(_MixinBase):
             edgewidth=edgewidth if edgewidth is not None else linewidths,
             alpha=float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
         )
         self._maybe_add_guides(
             mappable,
@@ -374,7 +375,7 @@ class _Axes2DTriMixin(_MixinBase):
         transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: GuidePlacement | None = None,
@@ -567,7 +568,7 @@ class _Axes2DTriMixin(_MixinBase):
             linewidth=float(eff_lw),
             alpha=float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
         )
         if labels:
             self.clabel(mappable, **(dict(labels_kw) if labels_kw is not None else {}))

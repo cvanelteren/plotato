@@ -507,12 +507,6 @@ def sankey(
             label_proxies[(src, dst)] = _SankeyLabelProxy(float(xm), float(ym), fl_txt)
 
     # Render nodes & labels
-    box_kw = None
-    if node_label_box is True:
-        box_kw = {"boxstyle": "round,pad=0.2", "facecolor": "white", "alpha": 0.85}
-    elif isinstance(node_label_box, Mapping):
-        box_kw = dict(node_label_box)
-
     _fig_theme = str(getattr(getattr(ax, "_figure", None), "_theme", "") or "").lower()
     _sankey_edge = "#D0D5DD" if "dark" in _fig_theme else "#1E2025"
 

@@ -115,6 +115,17 @@ def _apply_axes_projection(
             f"projection must be a str, Astropy WCS, dict, or sequence thereof, got {type(proj).__name__}"
         )
     p = proj.strip().lower()
+    from .plugins import _PROJECTION_REGISTRY, _resolve_custom_projection
+
+    if p in _PROJECTION_REGISTRY:
+        custom_proj = _resolve_custom_projection(p)
+        if custom_proj is not None:
+            handler, default_aspect = custom_proj
+            ax._custom_projection = p  # type: ignore[attr-defined]
+            if default_aspect is not None:
+                ax.format(aspect=default_aspect)
+            handler(ax, **kw)
+            return
     _wcs_only_keys = (
         "wcs",
         "crpix",

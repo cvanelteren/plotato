@@ -1,14 +1,11 @@
 //! `wasm-bindgen` JavaScript/WebAssembly surface for `@plotato/wasm`.
 
+use crate::WasmError;
 use crate::datashade::{
     datashade_scatter as datashade_scatter_impl,
     datashade_scatter_with_options_json as datashade_scatter_opts_impl,
 };
 use crate::engine::PlotatoEngine;
-use crate::{
-    WasmError, orbit_3d_svg_json, render_embed_html_json, render_interactive_html_json,
-    render_svg_json, solve_layout_from_json,
-};
 use js_sys::Function;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -400,42 +397,4 @@ pub fn wasm_datashade_scatter_with_options(
 #[wasm_bindgen(js_name = create_subplots_spec_json)]
 pub fn wasm_create_subplots_spec_json(nrows: usize, ncols: usize) -> Result<String, JsValue> {
     crate::create_subplots_spec_json(nrows, ncols).map_err(to_js_err)
-}
-
-/// Apply an RFC 6902 JSON Patch document to a JSON `FigureSpec` and render updated SVG.
-#[wasm_bindgen]
-pub fn apply_patch_svg(spec_json: &str, patch_json: &str) -> Result<String, JsValue> {
-    let mut engine = PlotatoEngine::from_json(spec_json).map_err(to_js_err)?;
-    let update = engine.apply_patch(patch_json).map_err(to_js_err)?;
-    Ok(update.svg)
-}
-
-#[wasm_bindgen]
-pub fn render_svg_from_json(spec_json: &str) -> Result<String, JsValue> {
-    render_svg_json(spec_json).map_err(to_js_err)
-}
-
-#[wasm_bindgen]
-pub fn render_interactive_html_from_json(spec_json: &str) -> Result<String, JsValue> {
-    render_interactive_html_json(spec_json).map_err(to_js_err)
-}
-
-#[wasm_bindgen]
-pub fn render_embed_html_from_json(spec_json: &str) -> Result<String, JsValue> {
-    render_embed_html_json(spec_json).map_err(to_js_err)
-}
-
-#[wasm_bindgen]
-pub fn solve_layout_json(spec_json: &str) -> Result<String, JsValue> {
-    solve_layout_from_json(spec_json).map_err(to_js_err)
-}
-
-#[wasm_bindgen]
-pub fn orbit_3d_svg(
-    spec_json: &str,
-    axes_id: usize,
-    elev_deg: f64,
-    azim_deg: f64,
-) -> Result<String, JsValue> {
-    orbit_3d_svg_json(spec_json, axes_id, elev_deg, azim_deg).map_err(to_js_err)
 }

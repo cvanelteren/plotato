@@ -18,6 +18,7 @@ from ._typing import (
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _unwrap_plotato_spec,
 )
 
@@ -69,7 +70,7 @@ class _Axes2DTricontourfMixin(_MixinBase):
         transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
@@ -231,7 +232,7 @@ class _Axes2DTricontourfMixin(_MixinBase):
             linewidth=1.0,
             alpha=float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
         )
         self._maybe_add_guides(
             mappable,

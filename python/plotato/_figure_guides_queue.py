@@ -14,11 +14,11 @@ from ._figure_helpers import (
     _parse_1based_span_range,
     _parse_span_range,
 )
-from .axes import (
+from ._axes_helpers import (
     _INSET_COLORBAR_LOCS,
-    Axes,
     _normalize_guide_loc,
 )
+from .axes import Axes
 from .colors import parse_color_rgba, resolve_cmap_name
 from .legends import (
     _series_variant_to_entry,

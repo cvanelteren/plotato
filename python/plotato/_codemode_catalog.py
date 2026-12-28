@@ -81,8 +81,6 @@ _BANNED_AST_ATTRS: frozenset[str] = frozenset(
         "gi_code",
         "gi_frame",
         "load",
-        "load_plotatorc",
-        "load_ultraplotrc",
         "load_user_rc",
         "loadtxt",
         "memmap",

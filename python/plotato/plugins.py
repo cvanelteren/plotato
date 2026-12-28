@@ -20,7 +20,7 @@ from ._plugins_registry import (
     _CONTROL_REGISTRY,
     _CUSTOM_COLORMAP_NAMES,
     _CUSTOM_SCALE_NAMES,
-    _GROUP_REGISTRATIONS,
+    _GROUP_REGISTRATIONS as _GROUP_REGISTRATIONS,
     _LOADED_GROUPS,
     _LOCK,
     _PROJECTION_REGISTRY,
@@ -29,22 +29,22 @@ from ._plugins_registry import (
     PluginAPI,
     PluginLoadResult,
     _ControlPluginEntry,
-    _ensure_default_plugins_loaded,
-    _escape_inline_script,
-    _evaluate_figure_custom_control,
-    _format_plugin_load_errors,
-    _inject_control_plugin_scripts,
+    _ensure_default_plugins_loaded as _ensure_default_plugins_loaded,
+    _escape_inline_script as _escape_inline_script,
+    _evaluate_figure_custom_control as _evaluate_figure_custom_control,
+    _format_plugin_load_errors as _format_plugin_load_errors,
+    _inject_control_plugin_scripts as _inject_control_plugin_scripts,
     _norm_key,
-    _prepare_custom_control_handler,
+    _prepare_custom_control_handler as _prepare_custom_control_handler,
     _ProjectionEntry,
     _RecipeEntry,
-    _resolve_custom_control,
-    _resolve_custom_projection,
-    _resolve_custom_scale_spec,
-    _resolve_recipe,
+    _resolve_custom_control as _resolve_custom_control,
+    _resolve_custom_projection as _resolve_custom_projection,
+    _resolve_custom_scale_spec as _resolve_custom_scale_spec,
+    _resolve_recipe as _resolve_recipe,
     _track_registration,
     _unregister_group_registrations,
-    _wrap_figure_html_exports,
+    _wrap_figure_html_exports as _wrap_figure_html_exports,
     evaluate_custom_control,
 )
 from ._typing import ColormapLike
@@ -153,7 +153,7 @@ def register_scale(
     >>> assert "sqrt_demo" in plt.list_scales()
     >>> _ = plt.unregister_scale("sqrt_demo")
     """
-    from .scales import _SCALE_REGISTRY
+    from .scales import _SCALE_REGISTRY, SCALES_PRESETS
     from .scales import BaseScale as _BaseScale
 
     key = _norm_key(name, "scale")
@@ -163,7 +163,12 @@ def register_scale(
     elif not callable(scale_cls_or_factory):
         raise TypeError("register_scale expects a BaseScale subclass or callable")
     with _LOCK:
-        if key in _SCALE_REGISTRY and not overwrite:
+        is_existing = (
+            key in _SCALE_REGISTRY
+            or key in SCALES_PRESETS
+            or key in _RUST_SCALE_ALIASES
+        )
+        if is_existing and not overwrite:
             raise ValueError(
                 f"Scale {name!r} is already registered; pass overwrite=True"
             )
@@ -250,11 +255,19 @@ def register_projection(
     >>> assert "unit_proj" in plt.list_projections()
     >>> _ = plt.unregister_projection("unit_proj")
     """
+    from ._figure_grid_proj import _GEO_PROJECTION_ALIASES
+    from ._plotato import available_geo_projections
+
     key = _norm_key(name, "projection")
     if not callable(handler):
         raise TypeError("register_projection handler must be callable")
+    builtin_projections = (
+        {"2d", "3d", "polar", "taylor", "ternary", "wcs", "astro"}
+        | set(_GEO_PROJECTION_ALIASES.keys())
+        | {str(p).lower() for p in available_geo_projections()}
+    )
     with _LOCK:
-        if key in _PROJECTION_REGISTRY and not overwrite:
+        if (key in _PROJECTION_REGISTRY or key in builtin_projections) and not overwrite:
             raise ValueError(
                 f"Projection {name!r} is already registered; pass overwrite=True"
             )
@@ -335,6 +348,7 @@ def register_colormap(
     >>> assert cmap.base_name == "aurora_demo"
     >>> _ = plt.unregister_colormap("aurora_demo")
     """
+    from ._colors_cmap_helpers import _is_builtin_cmap
     from .colors import _CUSTOM_CMAPS, register_cmaps
 
     if not isinstance(name, str) or not name.strip():
@@ -343,7 +357,7 @@ def register_colormap(
     low = clean.lower()
     with _LOCK:
         existing = [k for k in _CUSTOM_CMAPS if k.lower() == low]
-        if existing and not overwrite:
+        if (existing or _is_builtin_cmap(clean)) and not overwrite:
             raise ValueError(
                 f"Colormap {name!r} is already registered; pass overwrite=True"
             )

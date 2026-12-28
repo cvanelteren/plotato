@@ -76,33 +76,6 @@ fn ternary_and_card_py_bindings() {
             8.5,
         )
         .unwrap();
-        h.add_rounded_rect(
-            1,
-            0.05,
-            0.05,
-            0.2,
-            0.1,
-            0.02,
-            Some("#e8a355"),
-            None,
-            None,
-            0.9,
-            8,
-        )
-        .unwrap();
-        h.add_curved_arrow(
-            1,
-            [0.25, 0.1],
-            [0.4, 0.2],
-            0.2,
-            Some("#2b5b84"),
-            None,
-            0.0,
-            0.0,
-            0.9,
-            16,
-        )
-        .unwrap();
 
         let svg = h.to_svg(py).unwrap();
         assert!(svg.contains("Clay"));
@@ -119,76 +92,6 @@ fn flow_and_vector_py_bindings() {
         assert_eq!(rects.len(), 3);
         let total_area: f64 = rects.iter().map(|r| r.3 * r.4).sum();
         assert!((total_area - 1.0).abs() < 1e-12);
-
-        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 3));
-        h.add_treemap(
-            0,
-            vec!["A".into(), "B".into(), "C".into()],
-            &vals,
-            0.015,
-            0.9,
-            Some("#ffffff"),
-            1.2,
-            8.0,
-            true,
-            None,
-        )
-        .unwrap();
-
-        let flow_vals = PyList::new(py, [5.0_f64, 3.0]).unwrap().into_any();
-        h.add_sankey(
-            1,
-            vec!["Src".into(), "Src".into()],
-            vec!["Dst1".into(), "Dst2".into()],
-            &flow_vals,
-            0.035,
-            0.04,
-            0.06,
-            "center",
-            0.72,
-            0.5,
-            24,
-            true,
-            true,
-            true,
-            8.0,
-        )
-        .unwrap();
-
-        let n = 6usize;
-        let xg_vec: Vec<f64> = (0..n).map(|i| -1.0 + 2.0 * (i as f64) / 5.0).collect();
-        let u_rows: Vec<Vec<f64>> = xg_vec.iter().map(|&y| vec![-y; n]).collect();
-        let v_rows: Vec<Vec<f64>> = (0..n).map(|_| xg_vec.clone()).collect();
-        let xg_py = PyList::new(py, &xg_vec).unwrap().into_any();
-        let yg_py = PyList::new(py, &xg_vec).unwrap().into_any();
-        let u_py = PyList::new(py, &u_rows).unwrap().into_any();
-        let v_py = PyList::new(py, &v_rows).unwrap().into_any();
-
-        h.add_curved_quiver(
-            2,
-            &xg_py,
-            &yg_py,
-            &u_py,
-            &v_py,
-            1.0,
-            Some((4, 4)),
-            1.0,
-            false,
-            12,
-            "rk4",
-            true,
-            6.5,
-            1.6,
-            1.0,
-            None,
-            Some("Viridis".to_string()),
-            None,
-        )
-        .unwrap();
-
-        let svg = h.to_svg(py).unwrap();
-        assert!(svg.contains("<svg"));
-        assert!(svg.contains("Src"));
     });
 }
 
@@ -216,30 +119,9 @@ fn categorical_beeswarm_and_grouped_py_bindings() {
         assert!((dodged[1] - 0.2).abs() < 1e-12);
         assert!((w - 0.36).abs() < 1e-12);
 
-        let pos = compute_dodged_positions(3, 2, 0.8);
-        assert_eq!(pos.len(), 2);
-        assert_eq!(pos[0].len(), 3);
-
         let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 3));
         let g0 = PyList::new(py, [1.0_f64, 1.05, 1.1, 1.4]).unwrap();
         let g1 = PyList::new(py, [2.0_f64, 2.04, 2.1, 2.5]).unwrap();
-        let swarm_groups = PyList::new(py, [&g0, &g1]).unwrap().into_any();
-        h.add_beeswarm(
-            0,
-            &swarm_groups,
-            Some(vec!["Ctrl".to_string(), "Drug".to_string()]),
-            None,
-            0.72,
-            22.0,
-            0.85,
-            false,
-            0,
-            None,
-            None,
-            0.0,
-            None,
-        )
-        .unwrap();
 
         let h0 = PyList::new(py, [&g0, &g1]).unwrap();
         let h1 = PyList::new(py, [&g1, &g0]).unwrap();

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from typing import Any, TYPE_CHECKING, cast
 from ._typing import LocatorLike
 from ._typing import (
@@ -18,6 +16,7 @@ from ._typing import (
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _unwrap_plotato_spec,
 )
 from .colors import rgba_to_hex
@@ -63,7 +62,7 @@ class _Axes2DHexbinMixin(_MixinBase):
         extend: str | None = None,
         alpha: float | None = 1.0,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
@@ -201,7 +200,7 @@ class _Axes2DHexbinMixin(_MixinBase):
             norm=_unwrap_plotato_spec(eff_norm) if eff_norm is not None else None,
             alpha=1.0 if alpha is None else float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
         )
         mappable = self._resolve_2d_style(
             np.array([eff_vmin, eff_vmax], dtype=np.float64),
@@ -265,7 +264,7 @@ class _Axes2DHexbinMixin(_MixinBase):
         arrow_size: float = 4.0,
         alpha: float = 1.0,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
@@ -496,7 +495,7 @@ class _Axes2DHexbinMixin(_MixinBase):
             arrow_size=resolved_arrow,
             alpha=float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
             vmin=float(mappable.vmin) if mappable is not None else vmin,
             vmax=float(mappable.vmax) if mappable is not None else vmax,
             linewidth_range=resolved_lw_range,

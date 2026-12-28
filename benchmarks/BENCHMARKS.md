@@ -2,7 +2,7 @@
 
 Latest snapshot: **`v0.5.0+`** (`plotato 0.5.0`, commit `a522640`, 2026-12-22)
 
-Environment: Python 3.13 · NumPy 2.3.4 · Matplotlib 3.11.2 · UltraPlot 2.7 · Linux x86_64 · 150 DPI (median of 5 warm runs after 1 warmup unless noted)
+Environment: Python 3.13 | NumPy 2.3.4 | Matplotlib 3.11.2 | UltraPlot 2.7 | Linux x86_64 | 150 DPI (median of 5 warm runs after 1 warmup unless noted)
 
 ![Plotato Speedup Overview](../website/public/generated/benchmarks/bench_speedup.svg)
 

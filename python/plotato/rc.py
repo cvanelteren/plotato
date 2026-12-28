@@ -59,38 +59,6 @@ class RcConfigurator(
     """
 
 
-def load_plotatorc(path: str | os.PathLike[str] | None = None) -> RcConfigurator:
-    """Explicitly load a ``plotatorc`` file into the global ``rc`` configurator.
-
-    Parameters
-    ----------
-    path : str or os.PathLike[str], optional
-        Path to the ``plotatorc`` file. Searches default locations when ``None``.
-
-    Returns
-    -------
-    RcConfigurator
-        The global ``rc`` configurator updated with settings from the file.
-    """
-    return rc.load(path)
-
-
-def load_ultraplotrc(path: str | os.PathLike[str] | None = None) -> RcConfigurator:
-    """Explicitly load an ``ultraplotrc`` file into the global ``rc`` configurator.
-
-    Parameters
-    ----------
-    path : str or os.PathLike[str], optional
-        Path to the ``ultraplotrc`` file. Searches default locations when ``None``.
-
-    Returns
-    -------
-    RcConfigurator
-        The global ``rc`` configurator updated with settings from the file.
-    """
-    return rc.load(path)
-
-
 def load_user_rc(
     configurator: RcConfigurator | None = None,
     *,
@@ -205,7 +173,5 @@ __all__ = [
     "rc_ultraplot",
     "rc_matplotlib",
     "RcConfigurator",
-    "load_plotatorc",
-    "load_ultraplotrc",
     "load_user_rc",
 ]
