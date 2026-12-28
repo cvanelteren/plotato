@@ -1,6 +1,34 @@
 ---
 import DocsLayout from "../layouts/DocsLayout.astro";
 import { withBase } from "../lib/url";
+import diagramSvgRaw from "../../public/images/why-plotato-architecture.svg?raw";
+
+const diagramSvg = diagramSvgRaw
+  .replace(/^<\?xml[^>]*>\s*/i, "")
+  .replace(
+    /<svg\b([^>]*)>/,
+    (_match: string, attrs: string) =>
+      `<svg${attrs.replace(/\s+(?:width|height)="[^"]*"/g, "")} class="plt-why-diagram-svg">`,
+  );
+
+const diagramJsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "ImageObject",
+    name: "Why Plotato: One Pure-Rust Scientific Plotting Engine Architecture",
+    description:
+      "Three-stage Plotato architecture rendered natively by Plotato: Write Once (Python Matplotlib/UltraPlot API and ggplot2 '+' grammar, Rust, Julia, R, WASM, C99 ABI, MCP Server) -> One Portable Core (FigureSpec IR, Constraint Layout Solver, DisplayList & Scene3D IR, Zero-GDAL Native GIS, 89 Scientific Plot Types & fig.check() QA) -> Render Anywhere (Interactive GPU 3D & Volumetric, Publication Vector & 600 DPI TIFF Twin, Write-Once Reactive Delivery).",
+    contentUrl: "https://plotato.readthedocs.io/en/latest/images/why-plotato-architecture.svg",
+    thumbnailUrl: "https://plotato.readthedocs.io/en/latest/images/why-plotato-architecture.png",
+    encodingFormat: "image/svg+xml",
+    creator: {
+      "@type": "SoftwareApplication",
+      name: "Plotato",
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Linux, macOS, Windows, WebAssembly",
+    },
+  },
+];
 
 const headings = [
   { slug: "six-differentiators", text: "Six differentiators" },
@@ -71,7 +99,7 @@ const comparisonRows = [
   },
   {
     capability: "Write-once interactivity (desktop + offline HTML + Jupyter)",
-    plotato: "InteractiveSpec -> GPUI window, offline zero-JS HTML5, Jupyter widget; clean static exports",
+    plotato: "InteractiveSpec -> GPUI window, offline standalone HTML5 (no JS to write), Jupyter widget; clean static exports",
     matplotlib: "GUI backends + ipympl (no offline HTML controls)",
     ultraplot: "Inherits Matplotlib GUI/ipympl",
     makie: "GLMakie window + WGLMakie (requires Julia/JS server for reactive callbacks)",
@@ -104,12 +132,32 @@ const comparisonRows = [
   seoTitle="Why Plotato | Pure-Rust Scientific Plotting Across 5 Languages"
   description="Six concrete architectural capabilities that set Plotato apart from Matplotlib, UltraPlot, Makie.jl, Plotly, and ggplot2, plus a fair capability comparison."
   lead="Most plotting libraries make you choose between familiar Python ergonomics, fast GPU 3D rendering, clean vector PDF/Typst output, zero-dependency maps, and cross-language portability. Plotato puts all six behind one pure-Rust engine."
+  ogImage="/images/why-plotato-architecture.png"
+  ogImageAlt="Why Plotato: three-stage pure-Rust scientific plotting architecture (Write Once -> One Portable Core FigureSpec IR -> Render Anywhere), rendered natively by Plotato"
   keywords="why plotato, matplotlib alternative rust, ultraplot rust, scientific plotting comparison, makie vs plotato, plotly vs plotato, pure rust geotiff plotting, typst plotting"
+  jsonLd={diagramJsonLd}
   section="Start"
   tone="start"
   headings={headings}
   wide={true}
 >
+  <figure
+    class="plt-why-diagram plt-wide"
+    role="group"
+    aria-labelledby="why-plotato-diagram-title"
+  >
+    <div class="plt-why-diagram-frame" set:html={diagramSvg} />
+    <figcaption class="plt-why-diagram-caption">
+      Rendered natively by Plotato from{" "}
+      <code>website/scripts/generate_why_plotato_diagram.py</code> with embedded real inset charts
+      and searchable vector text (
+      <a href={withBase("/images/why-plotato-architecture.svg")} target="_blank" rel="noopener noreferrer">SVG</a>
+      {" | "}
+      <a href={withBase("/images/why-plotato-architecture.png")} target="_blank" rel="noopener noreferrer">240 DPI PNG</a>
+      ).
+    </figcaption>
+  </figure>
+
   <h2 id="six-differentiators">Six differentiators</h2>
   <p>
     Plotato is designed for researchers and engineers who write analysis code across notebooks,
@@ -139,7 +187,7 @@ const comparisonRows = [
     Python (<code>plotato-py</code>), Rust (<code>plotato</code>), Julia (<code>Plotato.jl</code>),
     R (<code>r/</code>), and WebAssembly/TypeScript (<code>@plotato/wasm</code>) all build the same
     versioned <code>FigureSpec</code> 1.0 JSON intermediate representation, backed by a verified
-    158-function C99 ABI (<code>include/plotato.h</code>) and a standalone zero-Python Rust MCP
+    159-function C99 ABI (<code>include/plotato.h</code>) and a standalone zero-Python Rust MCP
     server (<code>plotato-mcp</code>). A figure serialized in Python or R renders identically from
     Rust, Julia, a browser, or an automated MCP pipeline with zero backend drift.
   </p>
@@ -166,7 +214,7 @@ const comparisonRows = [
     Attach sliders, toggles, dropdowns, and linked brushing once in <code>InteractiveSpec</code>. A
     single pure-Rust <code>ReactiveRuntime</code> executes those bindings inside the native{" "}
     <code>gpui</code> desktop window (with 1-click journal export), inside a self-contained offline
-    zero-JS HTML5 file, and inside a bidirectional Jupyter <code>PlotatoWidget</code>. Exporting an
+    HTML5 file (no JS to write), and inside a bidirectional Jupyter <code>PlotatoWidget</code>. Exporting an
     interactive figure to static SVG, PDF, Typst, PNG, or TIFF strips interactive chrome
     automatically so print outputs match non-interactive figures byte-for-byte. See{" "}
     <a href={withBase("/interactivity")}>Interactive &amp; reactive</a>.
@@ -275,6 +323,36 @@ const comparisonRows = [
 </DocsLayout>
 
 <style>
+  .plt-why-diagram {
+    margin: 0.75rem 0 2.4rem;
+  }
+
+  .plt-why-diagram-frame {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: #110e0c;
+  }
+
+  .plt-why-diagram-frame :global(.plt-why-diagram-svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .plt-why-diagram-caption {
+    margin-top: 0.65rem;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  .plt-why-diagram-caption a {
+    color: var(--ink-muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   .plt-compare-table {
     font-size: 0.84rem;
     min-width: 58rem;
