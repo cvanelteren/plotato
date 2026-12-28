@@ -334,7 +334,7 @@ pub(super) fn global_glyph_cache() -> &'static Mutex<GlyphCacheState> {
     GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new(((0, String::new()), HashMap::with_capacity(512))))
 }
 
-fn measure_line_width_px_styled(
+pub(super) fn measure_line_width_px_styled(
     fonts: &FontPack,
     style: MathFontStyle,
     line: &str,

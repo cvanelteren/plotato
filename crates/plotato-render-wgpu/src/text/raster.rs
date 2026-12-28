@@ -249,7 +249,78 @@ pub(super) fn blit_glyph_unrotated(
     let y_start = (-dst_y).max(0) as usize;
     let x_end = ((surface.width as i32 - dst_x).max(0) as usize).min(mask.width);
     let y_end = ((surface.height as i32 - dst_y).max(0) as usize).min(mask.height);
-    if x_start >= x_end || y_start >= y_end {
+    if x_start >= x_end || y_start >= y_end || ink.alpha <= 0.0 {
+        return;
+    }
+    if surface.target.clip_mask.is_none() {
+        let buf_w = surface.width as usize;
+        let pixels = &mut *surface.pixels;
+        let ir = ink.r as f32;
+        let ig = ink.g as f32;
+        let ib = ink.b as f32;
+        let ink_alpha = ink.alpha;
+        if surface.target.premul {
+            for row in y_start..y_end {
+                let py = (dst_y + row as i32) as usize;
+                let src_row = &mask.data[row * mask.width..row * mask.width + x_end];
+                let dst_row_base = (py * buf_w + (dst_x + x_start as i32) as usize) * 4;
+                for (i, &cov) in src_row[x_start..x_end].iter().enumerate() {
+                    if cov == 0 {
+                        continue;
+                    }
+                    let sa = ((cov as f32 / 255.0) * ink_alpha).clamp(0.0, 1.0);
+                    let inv = 1.0 - sa;
+                    let idx = dst_row_base + i * 4;
+                    let out_r = (ir * sa) + (pixels[idx] as f32 * inv);
+                    let out_g = (ig * sa) + (pixels[idx + 1] as f32 * inv);
+                    let out_b = (ib * sa) + (pixels[idx + 2] as f32 * inv);
+                    let out_a = 255.0 * sa + (pixels[idx + 3] as f32 * inv);
+                    let a_u8 = out_a.round().clamp(0.0, 255.0) as u8;
+                    pixels[idx] = (out_r.round().clamp(0.0, 255.0) as u8).min(a_u8);
+                    pixels[idx + 1] = (out_g.round().clamp(0.0, 255.0) as u8).min(a_u8);
+                    pixels[idx + 2] = (out_b.round().clamp(0.0, 255.0) as u8).min(a_u8);
+                    pixels[idx + 3] = a_u8;
+                }
+            }
+        } else {
+            for row in y_start..y_end {
+                let py = (dst_y + row as i32) as usize;
+                let src_row = &mask.data[row * mask.width..row * mask.width + x_end];
+                let dst_row_base = (py * buf_w + (dst_x + x_start as i32) as usize) * 4;
+                for (i, &cov) in src_row[x_start..x_end].iter().enumerate() {
+                    if cov == 0 {
+                        continue;
+                    }
+                    let sa = ((cov as f32 / 255.0) * ink_alpha).clamp(0.0, 1.0);
+                    let inv = 1.0 - sa;
+                    let idx = dst_row_base + i * 4;
+                    let da_u8 = pixels[idx + 3];
+                    if da_u8 == 255 {
+                        let out_a = sa + inv;
+                        let out_r = ((ir * sa) + (pixels[idx] as f32 * inv)) / out_a;
+                        let out_g = ((ig * sa) + (pixels[idx + 1] as f32 * inv)) / out_a;
+                        let out_b = ((ib * sa) + (pixels[idx + 2] as f32 * inv)) / out_a;
+                        pixels[idx] = out_r.round().clamp(0.0, 255.0) as u8;
+                        pixels[idx + 1] = out_g.round().clamp(0.0, 255.0) as u8;
+                        pixels[idx + 2] = out_b.round().clamp(0.0, 255.0) as u8;
+                        pixels[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                    } else {
+                        let da = da_u8 as f32 / 255.0;
+                        let out_a = sa + da * inv;
+                        if out_a <= 1e-6 {
+                            continue;
+                        }
+                        let out_r = ((ir * sa) + (pixels[idx] as f32 * da * inv)) / out_a;
+                        let out_g = ((ig * sa) + (pixels[idx + 1] as f32 * da * inv)) / out_a;
+                        let out_b = ((ib * sa) + (pixels[idx + 2] as f32 * da * inv)) / out_a;
+                        pixels[idx] = out_r.round().clamp(0.0, 255.0) as u8;
+                        pixels[idx + 1] = out_g.round().clamp(0.0, 255.0) as u8;
+                        pixels[idx + 2] = out_b.round().clamp(0.0, 255.0) as u8;
+                        pixels[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                    }
+                }
+            }
+        }
         return;
     }
     for row in y_start..y_end {

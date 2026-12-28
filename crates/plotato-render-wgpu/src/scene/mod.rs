@@ -97,95 +97,86 @@ impl SceneCache {
             depth_or_array_layers: 1,
         };
 
-        let mut resources = prepare_scene_resources(self, &ctx, dpi, width_px, height_px)?;
-
         let (_, unpadded_bpr, _, pixel_bytes) = compute_readback_layout(width_px, height_px)?;
-        let mut rt_guard = ctx
-            .render_targets
-            .lock()
-            .map_err(|e| WgpuError::Device(format!("render target cache poisoned: {e}")))?;
-        let needs_alloc = match rt_guard.as_ref() {
-            Some(rt) => rt.width_px != width_px || rt.height_px != height_px || rt.msaa != msaa,
-            None => true,
-        };
-        if needs_alloc {
-            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa)?);
-        }
-        let Some(rt) = rt_guard.as_ref() else {
-            return Err(WgpuError::Device(
-                "render targets missing after initialization".to_string(),
-            ));
-        };
-        let padded_bpr = rt.padded_bpr;
-        let output_tex = &rt.output_tex;
-        let staging_buf = &rt.staging_buf;
+        let mut pixels = ctx.with_render_target(width_px, height_px, msaa, |rt| {
+            let mut fb_guard = ctx
+                .frame_buffers
+                .lock()
+                .map_err(|e| WgpuError::Device(format!("frame buffer pool poisoned: {e}")))?;
+            let mut resources =
+                prepare_scene_resources(self, &ctx, &mut fb_guard, dpi, width_px, height_px)?;
 
-        let mut encoder = ctx
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("plotato-encoder"),
-            });
+            let padded_bpr = rt.padded_bpr;
+            let output_tex = &rt.output_tex;
+            let staging_buf = &rt.staging_buf;
 
-        let pass_params = PassEncodeParams {
-            scene: self,
-            ctx: &ctx,
-            pipelines,
-            rt,
-            dpi,
-            msaa,
-        };
-        encode_scene_passes(&mut encoder, &pass_params, &mut resources);
+            let mut encoder = ctx
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("plotato-encoder"),
+                });
 
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: output_tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: staging_buf,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded_bpr),
-                    rows_per_image: Some(height_px),
+            let pass_params = PassEncodeParams {
+                scene: self,
+                ctx: &ctx,
+                pipelines,
+                rt,
+                dpi,
+                msaa,
+            };
+            encode_scene_passes(&mut encoder, &pass_params, &mut resources);
+
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: output_tex,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
                 },
-            },
-            tex_extent,
-        );
-
-        ctx.queue.submit(std::iter::once(encoder.finish()));
-
-        let slice = staging_buf.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |res| {
-            let _ = tx.send(res);
-        });
-        let unmap_guard = BufferUnmapGuard::new(staging_buf);
-        ctx.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
-        rx.recv()
-            .map_err(|e| WgpuError::Device(format!("map channel failed: {e}")))?
-            .map_err(|e| WgpuError::Device(format!("buffer map_async failed: {e:?}")))?;
-
-        let mut pixels = vec![0u8; pixel_bytes];
-        {
-            let mapped = slice
-                .get_mapped_range()
-                .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
-            copy_readback_rows(
-                &mapped,
-                &mut pixels,
-                width_px,
-                height_px,
-                padded_bpr,
-                unpadded_bpr,
-                bgra,
+                wgpu::TexelCopyBufferInfo {
+                    buffer: staging_buf,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(padded_bpr),
+                        rows_per_image: Some(height_px),
+                    },
+                },
+                tex_extent,
             );
-        }
-        drop(unmap_guard);
-        drop(rt_guard);
+
+            ctx.queue.submit(std::iter::once(encoder.finish()));
+            drop(resources);
+            drop(fb_guard);
+
+            let slice = staging_buf.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |res| {
+                let _ = tx.send(res);
+            });
+            let unmap_guard = BufferUnmapGuard::new(staging_buf);
+            ctx.device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
+            rx.recv()
+                .map_err(|e| WgpuError::Device(format!("map channel failed: {e}")))?
+                .map_err(|e| WgpuError::Device(format!("buffer map_async failed: {e:?}")))?;
+
+            let out = {
+                let mapped = slice
+                    .get_mapped_range()
+                    .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
+                readback_rows_to_vec(
+                    &mapped,
+                    height_px,
+                    padded_bpr,
+                    unpadded_bpr,
+                    pixel_bytes,
+                    bgra,
+                )
+            };
+            drop(unmap_guard);
+            Ok(out)
+        })?;
 
         // WGPU `ALPHA_BLENDING` over a transparent clear target produces premultiplied
         // RGB channels (`c * a`); convert back to straight RGBA/BGRA before text compositing
@@ -303,39 +294,33 @@ pub(crate) fn rect_to_viewport_and_scissor(
     Some((vx, vy, vw, vh, sx, sy, sw, sh))
 }
 
-pub(crate) fn copy_readback_rows(
+pub(crate) fn readback_rows_to_vec(
     mapped: &[u8],
-    pixels: &mut [u8],
-    _width_px: u32,
     height_px: u32,
     padded_bpr: u32,
     unpadded_bpr: usize,
+    pixel_bytes: usize,
     bgra: bool,
-) {
+) -> Vec<u8> {
     let row_bytes = unpadded_bpr;
     let src_stride = padded_bpr as usize;
     if !bgra {
+        if src_stride == row_bytes {
+            return mapped[..pixel_bytes].to_vec();
+        }
+        let mut pixels = Vec::with_capacity(pixel_bytes);
         for row in 0..height_px as usize {
             let src_start = row * src_stride;
-            let dst_start = row * row_bytes;
-            pixels[dst_start..dst_start + row_bytes]
-                .copy_from_slice(&mapped[src_start..src_start + row_bytes]);
+            pixels.extend_from_slice(&mapped[src_start..src_start + row_bytes]);
         }
-    } else {
-        for row in 0..height_px as usize {
-            let src = &mapped[row * src_stride..row * src_stride + row_bytes];
-            let dst = &mut pixels[row * row_bytes..row * row_bytes + row_bytes];
-            for (s, d) in src
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(dst.as_chunks_mut::<4>().0)
-            {
-                d[0] = s[2];
-                d[1] = s[1];
-                d[2] = s[0];
-                d[3] = s[3];
-            }
+        return pixels;
+    }
+    let mut pixels = Vec::with_capacity(pixel_bytes);
+    for row in 0..height_px as usize {
+        let src = &mapped[row * src_stride..row * src_stride + row_bytes];
+        for s in src.as_chunks::<4>().0 {
+            pixels.extend_from_slice(&[s[2], s[1], s[0], s[3]]);
         }
     }
+    pixels
 }

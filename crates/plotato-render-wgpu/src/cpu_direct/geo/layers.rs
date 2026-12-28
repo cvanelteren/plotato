@@ -89,11 +89,10 @@ pub(super) fn append_projected_rings_to_pb(
     let check_jump = !matches!(projection, GeoProjection::Orthographic { .. })
         && has_non_meridian_seam(projection);
     let mut added = false;
+    let mut mapped: Vec<(f32, f32)> = Vec::new();
     for ring in rings {
-        let mapped: Vec<(f32, f32)> = ring
-            .iter()
-            .filter_map(|&[x, y]| mapper.map_point_px(x, y))
-            .collect();
+        mapped.clear();
+        mapped.extend(ring.iter().filter_map(|&[x, y]| mapper.map_point_px(x, y)));
         if mapped.len() < 3 {
             continue;
         }

@@ -15,7 +15,7 @@ use wgpu::util::DeviceExt as _;
 use crate::context::{
     BufferUnmapGuard, CachedImageTexture, GpuContext, Uniforms2D, compute_readback_layout,
 };
-use crate::scene::{SceneCache, SceneItem, copy_readback_rows, rect_to_viewport_and_scissor};
+use crate::scene::{SceneCache, SceneItem, readback_rows_to_vec, rect_to_viewport_and_scissor};
 use crate::scene3d_gpu::retained::Scene3DLruCache;
 use crate::text::{self, TextLabel};
 use crate::{RgbaImage, WgpuError};
@@ -255,96 +255,80 @@ impl RetainedGpuScene {
         )?;
 
         let (_, unpadded_bpr, _, pixel_bytes) = compute_readback_layout(width_px, height_px)?;
-        let mut rt_guard = ctx
-            .render_targets
-            .lock()
-            .map_err(|e| WgpuError::Device(format!("render target cache poisoned: {e}")))?;
-        let needs_alloc = match rt_guard.as_ref() {
-            Some(rt) => rt.width_px != width_px || rt.height_px != height_px || rt.msaa != msaa,
-            None => true,
-        };
-        if needs_alloc {
-            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa)?);
-        }
-        let Some(rt) = rt_guard.as_ref() else {
-            return Err(WgpuError::Device(
-                "render targets missing after initialization".to_string(),
-            ));
-        };
-        let padded_bpr = rt.padded_bpr;
-        let output_tex = &rt.output_tex;
-        let staging_buf = &rt.staging_buf;
+        let mut pixels = ctx.with_render_target(width_px, height_px, msaa, |rt| {
+            let padded_bpr = rt.padded_bpr;
+            let output_tex = &rt.output_tex;
+            let staging_buf = &rt.staging_buf;
 
-        let mut encoder = ctx
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("plotato-retained-encoder"),
-            });
+            let mut encoder = ctx
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("plotato-retained-encoder"),
+                });
 
-        let pass_params = InteractivePassParams {
-            retained: self,
-            spec,
-            ctx: &ctx,
-            pipelines,
-            rt,
-            chrome: &chrome,
-            bgs: &bgs,
-            dpi,
-            msaa,
-        };
-        encode_interactive_passes(&mut encoder, &pass_params, &mut s3d_guard)?;
-        drop(s3d_guard);
+            let pass_params = InteractivePassParams {
+                retained: self,
+                spec,
+                ctx: &ctx,
+                pipelines,
+                rt,
+                chrome: &chrome,
+                bgs: &bgs,
+                dpi,
+                msaa,
+            };
+            encode_interactive_passes(&mut encoder, &pass_params, &mut s3d_guard)?;
+            drop(s3d_guard);
 
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: output_tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: staging_buf,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded_bpr),
-                    rows_per_image: Some(height_px),
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: output_tex,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
                 },
-            },
-            tex_extent,
-        );
-
-        ctx.queue.submit(std::iter::once(encoder.finish()));
-
-        let slice = staging_buf.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |res| {
-            let _ = tx.send(res);
-        });
-        let unmap_guard = BufferUnmapGuard::new(staging_buf);
-        ctx.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
-        rx.recv()
-            .map_err(|e| WgpuError::Device(format!("map channel failed: {e}")))?
-            .map_err(|e| WgpuError::Device(format!("buffer map_async failed: {e:?}")))?;
-
-        let mut pixels = vec![0u8; pixel_bytes];
-        {
-            let mapped = slice
-                .get_mapped_range()
-                .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
-            copy_readback_rows(
-                &mapped,
-                &mut pixels,
-                width_px,
-                height_px,
-                padded_bpr,
-                unpadded_bpr,
-                bgra,
+                wgpu::TexelCopyBufferInfo {
+                    buffer: staging_buf,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(padded_bpr),
+                        rows_per_image: Some(height_px),
+                    },
+                },
+                tex_extent,
             );
-        }
-        drop(unmap_guard);
-        drop(rt_guard);
+
+            ctx.queue.submit(std::iter::once(encoder.finish()));
+
+            let slice = staging_buf.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |res| {
+                let _ = tx.send(res);
+            });
+            let unmap_guard = BufferUnmapGuard::new(staging_buf);
+            ctx.device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
+            rx.recv()
+                .map_err(|e| WgpuError::Device(format!("map channel failed: {e}")))?
+                .map_err(|e| WgpuError::Device(format!("buffer map_async failed: {e:?}")))?;
+
+            let out = {
+                let mapped = slice
+                    .get_mapped_range()
+                    .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
+                readback_rows_to_vec(
+                    &mapped,
+                    height_px,
+                    padded_bpr,
+                    unpadded_bpr,
+                    pixel_bytes,
+                    bgra,
+                )
+            };
+            drop(unmap_guard);
+            Ok(out)
+        })?;
 
         // Premultiplied framebuffer readback over a transparent clear target must be
         // unpremultiplied back to straight RGBA/BGRA before text compositing, matching `scene`.

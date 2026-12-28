@@ -272,7 +272,7 @@ fn draw_2d_or_globe(
                 rpass.set_scissor_rect(0, 0, width_px, height_px);
             }
             rpass.set_pipeline(&pipelines.pipeline_2d);
-            rpass.set_bind_group(0, &res.bg_2d, &[]);
+            rpass.set_bind_group(0, res.bg_2d, &[]);
             rpass.set_vertex_buffer(0, vb.slice(..));
             rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             rpass.draw_indexed(b2.index_range.clone(), 0, 0..1);
@@ -296,7 +296,7 @@ fn draw_2d_or_globe(
                 rpass.set_scissor_rect(0, 0, width_px, height_px);
             }
             rpass.set_pipeline(&pipelines.pipeline_markers);
-            rpass.set_bind_group(0, &res.bg_2d, &[]);
+            rpass.set_bind_group(0, res.bg_2d, &[]);
             rpass.set_vertex_buffer(0, params.ctx.quad_vbuf.slice(..));
             rpass.set_vertex_buffer(1, ibuf.slice(..));
             rpass.draw(0..6, bm.instance_range.clone());
