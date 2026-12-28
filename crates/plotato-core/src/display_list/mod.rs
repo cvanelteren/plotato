@@ -1,0 +1,25 @@
+//! Backend-agnostic 2D paint intermediate representation (`DisplayList`).
+//!
+//! Custom plot recipes and high-level scientific plots can emit a [`DisplayList`]
+//! once and render identically across SVG, PDF, Typst, direct CPU rasterization,
+//! and WGPU without coupling plot geometry to any specific rendering backend.
+
+mod builder;
+mod command;
+mod ordering;
+pub mod walker;
+
+#[cfg(test)]
+mod tests;
+
+pub use builder::{DisplayList, DisplayListBuilder};
+pub use command::{CoordSpace, DisplayRect, FillStyle, LineJoin, PaintCmd, StrokeStyle, TextStyle};
+pub use ordering::{
+    ordered_command_indices, sample_arc_points, sample_ellipse_points, sample_wedge_polygon,
+    split_finite_subpaths,
+};
+pub use walker::{
+    DisplayListViewport, DisplayListVisitor, MappedRect, PolygonRings, ResolvedRaster,
+    ResolvedText, WalkScratch, orient_raster_rgba, walk_display_list,
+    walk_display_list_with_scratch,
+};
