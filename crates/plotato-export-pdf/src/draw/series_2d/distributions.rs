@@ -1,8 +1,37 @@
 //! Bar, histogram, box plot, and violin plot rendering for PDF.
 
+use super::super::axes_2d::DataMapper2D;
 use super::super::prelude::*;
 use super::super::primitives::*;
 use super::Series2DContext;
+
+/// Map a bar/histogram baseline value onto an axis, falling back to the plot-box
+/// origin edge when baseline `0.0` cannot be represented on a logarithmic axis.
+fn map_val_with_log_base_fallback(v: f64, mapper: &DataMapper2D<'_>, is_x: bool) -> Option<f64> {
+    let mapped = if is_x {
+        mapper.map_x(v)
+    } else {
+        mapper.map_y(v)
+    };
+    if mapped.is_some() {
+        return mapped;
+    }
+    if v == 0.0 {
+        Some(if is_x {
+            if mapper.invert_x {
+                mapper.plot_box.right()
+            } else {
+                mapper.plot_box.x
+            }
+        } else if mapper.invert_y {
+            mapper.plot_box.y
+        } else {
+            mapper.plot_box.bottom()
+        })
+    } else {
+        None
+    }
+}
 
 pub(super) fn render(
     surface: &mut Surface<'_>,
@@ -48,19 +77,27 @@ pub(super) fn render(
                 if !pos.is_finite() || !h.is_finite() || !b.is_finite() {
                     continue;
                 }
-                let (x0, x1, y0, y1) = if *horizontal {
-                    (b, b + h, pos - half_w, pos + half_w)
+                let (Some(cx0), Some(cy0), Some(cx1), Some(cy1)) = (if *horizontal {
+                    (
+                        map_val_with_log_base_fallback(b, mapper, true),
+                        mapper.map_y(pos - half_w),
+                        mapper.map_x(b + h),
+                        mapper.map_y(pos + half_w),
+                    )
                 } else {
-                    (pos - half_w, pos + half_w, b, b + h)
-                };
-                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1))
-                else {
+                    (
+                        mapper.map_x(pos - half_w),
+                        map_val_with_log_base_fallback(b, mapper, false),
+                        mapper.map_x(pos + half_w),
+                        mapper.map_y(b + h),
+                    )
+                }) else {
                     continue;
                 };
-                let rx = p0[0].min(p1[0]);
-                let ry = p0[1].min(p1[1]);
-                let rw = (p0[0] - p1[0]).abs();
-                let rh = (p0[1] - p1[1]).abs();
+                let rx = cx0.min(cx1);
+                let ry = cy0.min(cy1);
+                let rw = (cx0 - cx1).abs();
+                let rh = (cy0 - cy1).abs();
                 let bar_rect = Rect::new(rx, ry, rw, rh);
                 fill_stroke_rect(surface, bar_rect, Some(fill), None);
                 if !eff_hatch.is_none() {
@@ -99,19 +136,27 @@ pub(super) fn render(
                 }
                 let e0 = hist.edges[i];
                 let e1 = hist.edges[i + 1];
-                let (x0, x1, y0, y1) = if *horizontal {
-                    (0.0, count, e0, e1)
+                let (Some(cx0), Some(cy0), Some(cx1), Some(cy1)) = (if *horizontal {
+                    (
+                        map_val_with_log_base_fallback(0.0, mapper, true),
+                        mapper.map_y(e0),
+                        mapper.map_x(count),
+                        mapper.map_y(e1),
+                    )
                 } else {
-                    (e0, e1, 0.0, count)
-                };
-                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1))
-                else {
+                    (
+                        mapper.map_x(e0),
+                        map_val_with_log_base_fallback(0.0, mapper, false),
+                        mapper.map_x(e1),
+                        mapper.map_y(count),
+                    )
+                }) else {
                     continue;
                 };
-                let rx = p0[0].min(p1[0]);
-                let ry = p0[1].min(p1[1]);
-                let rw = (p0[0] - p1[0]).abs();
-                let rh = (p0[1] - p1[1]).abs();
+                let rx = cx0.min(cx1);
+                let ry = cy0.min(cy1);
+                let rw = (cx0 - cx1).abs();
+                let rh = (cy0 - cy1).abs();
                 let bin_rect = Rect::new(rx, ry, rw, rh);
                 fill_stroke_rect(surface, bin_rect, Some(fill), None);
                 if !eff_hatch.is_none() {

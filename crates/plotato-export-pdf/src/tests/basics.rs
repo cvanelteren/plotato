@@ -626,7 +626,7 @@ fn pdf_backend_trait_renders_valid_pdf() {
 
 #[test]
 fn polar_projection_and_polar_series_produce_valid_pdf() {
-    use std::f64::consts::TAU;
+    use std::f64::consts::{FRAC_PI_2, PI, TAU};
     let mut fig = FigureSpec::subplots(1, 1);
     if let Some(ax) = fig.axes_mut(0) {
         ax.projection = AxesProjection::Polar;
@@ -684,7 +684,7 @@ fn polar_projection_and_polar_series_produce_valid_pdf() {
             zorder: 0,
         });
         ax.add_series(SeriesSpec::Scatter {
-            x: vec![0.0, 1.57, 3.14],
+            x: vec![0.0, FRAC_PI_2, PI],
             y: vec![1.5, 1.0, 0.5],
             sizes: vec![24.0],
             color: Color::from_hex("#2a7b76").unwrap(),
@@ -1084,4 +1084,200 @@ fn legend_text_color_overrides_change_pdf_text_ink() {
     let pe = render_pdf_with_compression(&per_entry, false).unwrap();
     assert_ne!(pe, base);
     assert_ne!(pe, lw);
+}
+
+fn count_pdf_filled_closed_paths(pdf: &[u8]) -> usize {
+    let text = String::from_utf8_lossy(pdf);
+    let tokens: Vec<&str> = text.split_ascii_whitespace().collect();
+    tokens
+        .windows(2)
+        .filter(|w| w[0] == "h" && matches!(w[1], "f" | "f*" | "B" | "B*"))
+        .count()
+}
+
+#[test]
+fn log_axis_vertical_and_horizontal_bars_emit_filled_rects_in_pdf() {
+    let bar_fill = Color::rgba(0.9, 0.2, 0.3, 1.0);
+
+    // 1. Vertical bars on log y-axis (default baseline 0.0 -> plot-box bottom fallback)
+    let mut empty_v = FigureSpec::subplots(1, 1);
+    empty_v.axes[0].config.yscale = ScaleKind::Log { base: 10.0 };
+    empty_v.axes[0].config.xlim = Some((-0.8, 2.8));
+    empty_v.axes[0].config.ylim = Some((1.0, 2000.0));
+    let empty_v_pdf = render_pdf_with_compression(&empty_v, false).unwrap();
+    assert_valid_pdf(&empty_v_pdf);
+
+    let mut fig_v = empty_v.clone();
+    fig_v.axes[0].add_series(SeriesSpec::Bar {
+        positions: vec![0.0, 1.0, 2.0],
+        heights: vec![10.0, 100.0, 1000.0],
+        bottoms: None,
+        width: 0.6,
+        horizontal: false,
+        color: bar_fill,
+        edgecolor: Some(Color::BLACK),
+        edgewidth: 0.6,
+        alpha: 1.0,
+        label: None,
+        category_labels: None,
+        hatch: HatchPattern::None,
+        zorder: 2,
+    });
+    let pdf_v = render_pdf_with_compression(&fig_v, false).unwrap();
+    assert_valid_pdf(&pdf_v);
+    assert_ne!(pdf_v, empty_v_pdf, "log-y vertical bars were dropped");
+    let fills_empty_v = count_pdf_filled_closed_paths(&empty_v_pdf);
+    let fills_bars_v = count_pdf_filled_closed_paths(&pdf_v);
+    assert!(
+        fills_bars_v >= fills_empty_v + 3,
+        "expected >= 3 extra filled rect paths for 3 vertical log-y bars (empty={fills_empty_v}, bars={fills_bars_v})"
+    );
+
+    // Also verify inverted log y-axis and explicit positive stacked bottoms
+    let mut fig_v_inv = fig_v.clone();
+    fig_v_inv.axes[0].config.invert_y = true;
+    let pdf_v_inv = render_pdf_with_compression(&fig_v_inv, false).unwrap();
+    assert_valid_pdf(&pdf_v_inv);
+    assert_ne!(pdf_v_inv, pdf_v);
+
+    let mut fig_v_stacked = empty_v.clone();
+    fig_v_stacked.axes[0].add_series(SeriesSpec::Bar {
+        positions: vec![0.0, 1.0, 2.0],
+        heights: vec![20.0, 200.0, 500.0],
+        bottoms: Some(vec![0.0, 10.0, 100.0]),
+        width: 0.6,
+        horizontal: false,
+        color: bar_fill,
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        label: None,
+        category_labels: None,
+        hatch: HatchPattern::None,
+        zorder: 2,
+    });
+    let pdf_v_stacked = render_pdf_with_compression(&fig_v_stacked, false).unwrap();
+    assert_valid_pdf(&pdf_v_stacked);
+    let fills_stacked = count_pdf_filled_closed_paths(&pdf_v_stacked);
+    assert!(
+        fills_stacked >= fills_empty_v + 3,
+        "expected all 3 stacked log-y bars (mixed 0.0 and positive bottoms) to emit filled rects (empty={fills_empty_v}, stacked={fills_stacked})"
+    );
+
+    // 2. Horizontal bars on log x-axis (default baseline 0.0 -> plot-box left/right fallback)
+    let mut empty_h = FigureSpec::subplots(1, 1);
+    empty_h.axes[0].config.xscale = ScaleKind::Log { base: 10.0 };
+    empty_h.axes[0].config.xlim = Some((1.0, 2000.0));
+    empty_h.axes[0].config.ylim = Some((-0.8, 2.8));
+    let empty_h_pdf = render_pdf_with_compression(&empty_h, false).unwrap();
+    assert_valid_pdf(&empty_h_pdf);
+
+    let mut fig_h = empty_h.clone();
+    fig_h.axes[0].add_series(SeriesSpec::Bar {
+        positions: vec![0.0, 1.0, 2.0],
+        heights: vec![10.0, 100.0, 1000.0],
+        bottoms: None,
+        width: 0.6,
+        horizontal: true,
+        color: bar_fill,
+        edgecolor: Some(Color::BLACK),
+        edgewidth: 0.6,
+        alpha: 1.0,
+        label: None,
+        category_labels: None,
+        hatch: HatchPattern::None,
+        zorder: 2,
+    });
+    let pdf_h = render_pdf_with_compression(&fig_h, false).unwrap();
+    assert_valid_pdf(&pdf_h);
+    assert_ne!(pdf_h, empty_h_pdf, "log-x horizontal bars were dropped");
+    let fills_empty_h = count_pdf_filled_closed_paths(&empty_h_pdf);
+    let fills_bars_h = count_pdf_filled_closed_paths(&pdf_h);
+    assert!(
+        fills_bars_h >= fills_empty_h + 3,
+        "expected >= 3 extra filled rect paths for 3 horizontal log-x bars (empty={fills_empty_h}, bars={fills_bars_h})"
+    );
+
+    let mut fig_h_inv = fig_h.clone();
+    fig_h_inv.axes[0].config.invert_x = true;
+    let pdf_h_inv = render_pdf_with_compression(&fig_h_inv, false).unwrap();
+    assert_valid_pdf(&pdf_h_inv);
+    assert_ne!(pdf_h_inv, pdf_h);
+}
+
+#[test]
+fn log_axis_histogram_emits_filled_bins_in_pdf() {
+    let hist_fill = Color::rgba(0.15, 0.55, 0.75, 1.0);
+    // 4 non-empty bins spanning [0, 4] with counts 2, 10, 40, 120
+    let mut values = Vec::new();
+    values.extend(std::iter::repeat_n(0.5, 2));
+    values.extend(std::iter::repeat_n(1.5, 10));
+    values.extend(std::iter::repeat_n(2.5, 40));
+    values.extend(std::iter::repeat_n(3.5, 120));
+
+    // Vertical histogram on log y-axis
+    let mut empty_v = FigureSpec::subplots(1, 1);
+    empty_v.axes[0].config.yscale = ScaleKind::Log { base: 10.0 };
+    empty_v.axes[0].config.xlim = Some((0.0, 4.0));
+    empty_v.axes[0].config.ylim = Some((1.0, 200.0));
+    let empty_v_pdf = render_pdf_with_compression(&empty_v, false).unwrap();
+    assert_valid_pdf(&empty_v_pdf);
+
+    let mut fig_v = empty_v.clone();
+    fig_v.axes[0].add_series(SeriesSpec::Histogram {
+        values: values.clone(),
+        bins: 4,
+        range: Some((0.0, 4.0)),
+        density: false,
+        cumulative: false,
+        horizontal: false,
+        color: hist_fill,
+        edgecolor: Some(Color::BLACK),
+        alpha: 1.0,
+        label: None,
+        hatch: HatchPattern::None,
+        zorder: 2,
+    });
+    let pdf_v = render_pdf_with_compression(&fig_v, false).unwrap();
+    assert_valid_pdf(&pdf_v);
+    assert_ne!(pdf_v, empty_v_pdf, "log-y histogram bins were dropped");
+    let fills_empty_v = count_pdf_filled_closed_paths(&empty_v_pdf);
+    let fills_hist_v = count_pdf_filled_closed_paths(&pdf_v);
+    assert!(
+        fills_hist_v >= fills_empty_v + 4,
+        "expected >= 4 extra filled rect paths for 4 vertical log-y histogram bins (empty={fills_empty_v}, hist={fills_hist_v})"
+    );
+
+    // Horizontal histogram on log x-axis
+    let mut empty_h = FigureSpec::subplots(1, 1);
+    empty_h.axes[0].config.xscale = ScaleKind::Log { base: 10.0 };
+    empty_h.axes[0].config.xlim = Some((1.0, 200.0));
+    empty_h.axes[0].config.ylim = Some((0.0, 4.0));
+    let empty_h_pdf = render_pdf_with_compression(&empty_h, false).unwrap();
+    assert_valid_pdf(&empty_h_pdf);
+
+    let mut fig_h = empty_h.clone();
+    fig_h.axes[0].add_series(SeriesSpec::Histogram {
+        values,
+        bins: 4,
+        range: Some((0.0, 4.0)),
+        density: false,
+        cumulative: false,
+        horizontal: true,
+        color: hist_fill,
+        edgecolor: Some(Color::BLACK),
+        alpha: 1.0,
+        label: None,
+        hatch: HatchPattern::None,
+        zorder: 2,
+    });
+    let pdf_h = render_pdf_with_compression(&fig_h, false).unwrap();
+    assert_valid_pdf(&pdf_h);
+    assert_ne!(pdf_h, empty_h_pdf, "log-x histogram bins were dropped");
+    let fills_empty_h = count_pdf_filled_closed_paths(&empty_h_pdf);
+    let fills_hist_h = count_pdf_filled_closed_paths(&pdf_h);
+    assert!(
+        fills_hist_h >= fills_empty_h + 4,
+        "expected >= 4 extra filled rect paths for 4 horizontal log-x histogram bins (empty={fills_empty_h}, hist={fills_hist_h})"
+    );
 }
