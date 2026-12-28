@@ -25,7 +25,6 @@ pub(in crate::figure) struct LegendQuery {
 }
 
 impl LegendQuery {
-    #[allow(clippy::too_many_arguments)]
     pub(in crate::figure) fn parse(
         legend_id: Option<u64>,
         guide_index: Option<usize>,
@@ -289,7 +288,6 @@ impl FigureHandle {
         loc = None,
         legend_id = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn legend_text_info(
         &self,
         py: Python<'_>,
@@ -335,7 +333,6 @@ impl FigureHandle {
         legend_id = None,
         entry_id = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_legend_text_color(
         &mut self,
         color: &str,

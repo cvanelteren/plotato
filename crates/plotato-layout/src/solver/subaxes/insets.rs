@@ -1,6 +1,5 @@
 use super::super::*;
 
-#[allow(clippy::too_many_arguments)]
 pub(in crate::solver) fn measure_insets_overhang(
     insets: &[InsetSpec],
     inset_bounds: &[ResolvedAxesBounds],

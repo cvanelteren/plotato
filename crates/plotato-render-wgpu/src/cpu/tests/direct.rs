@@ -508,7 +508,9 @@ fn cpu_direct_feature6_parity_contours_violins_polar_geo_and_3d_depth() {
     let img_front = render_rgba_cpu(&fig_front, 120.0).unwrap();
     let count_red = |img: &RgbaImage| -> usize {
         img.pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[0] > 180 && px[1] < 80 && px[2] < 80)
             .count()
     };

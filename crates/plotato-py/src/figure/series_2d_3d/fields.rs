@@ -19,7 +19,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_image(
         &mut self,
         axes_id: usize,
@@ -75,7 +74,6 @@ impl FigureHandle {
         edgecolor = None,
         linewidth = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_quadmesh(
         &mut self,
         axes_id: usize,
@@ -187,7 +185,6 @@ impl FigureHandle {
         extend = None,
         linestyles = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_contour(
         &mut self,
         axes_id: usize,
@@ -281,7 +278,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_quiver(
         &mut self,
         axes_id: usize,
@@ -352,7 +348,6 @@ impl FigureHandle {
         vmin = None,
         vmax = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_barbs(
         &mut self,
         axes_id: usize,
@@ -472,7 +467,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_tripcolor(
         &mut self,
         axes_id: usize,

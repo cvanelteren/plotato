@@ -207,8 +207,7 @@ pub fn apply_phylo_tree(
                 let (bar_y, tick_h) = (-0.82, 0.08);
                 let (bc, sup_c, sup_fs) = (p.branch_color, p.support_color, p.support_fs.max(7.2));
                 p.line(
-                    vec![0.0, bar_len],
-                    vec![bar_y, bar_y],
+                    (vec![0.0, bar_len], vec![bar_y, bar_y]),
                     bc,
                     (cfg.branch_width * 0.95).max(0.8),
                     LineStyle::Solid,
@@ -218,8 +217,7 @@ pub fn apply_phylo_tree(
                 let tick_lw = (cfg.branch_width * 0.8).max(0.6);
                 for x_end in [0.0, bar_len] {
                     p.line(
-                        vec![x_end, x_end],
-                        vec![bar_y - tick_h, bar_y + tick_h],
+                        (vec![x_end, x_end], vec![bar_y - tick_h, bar_y + tick_h]),
                         bc,
                         tick_lw,
                         LineStyle::Solid,

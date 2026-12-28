@@ -23,27 +23,48 @@ pub(in super::super) fn effective_title_pad(ax: &AxesSpec, theme: &Theme) -> f64
         .unwrap_or(theme.title_pad)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(in super::super) fn compute_axes_metrics(
-    ax: &AxesSpec,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    est_w: f64,
-    est_h: f64,
-    x_ticks: &TickResult,
-    y_ticks: &TickResult,
-    twin_x_ticks: Option<&TickResult>,
-    twin_y_ticks: Option<&TickResult>,
-    extra_twin_ticks: &[(TwinKind, TickResult)],
-    inset_bounds: &[ResolvedAxesBounds],
-    show_x_ticklabels: bool,
-    show_y_ticklabels: bool,
-    keep_xlabel: bool,
-    keep_ylabel: bool,
-    abc_text: Option<&str>,
-    abc_loc: Option<AbcLocation>,
-    theme: &Theme,
-) -> AxesMetrics {
+pub(in super::super) struct AxesMetricsInput<'a> {
+    pub(in super::super) ax: &'a AxesSpec,
+    pub(in super::super) x_bounds: (f64, f64),
+    pub(in super::super) y_bounds: (f64, f64),
+    pub(in super::super) est_w: f64,
+    pub(in super::super) est_h: f64,
+    pub(in super::super) x_ticks: &'a TickResult,
+    pub(in super::super) y_ticks: &'a TickResult,
+    pub(in super::super) twin_x_ticks: Option<&'a TickResult>,
+    pub(in super::super) twin_y_ticks: Option<&'a TickResult>,
+    pub(in super::super) extra_twin_ticks: &'a [(TwinKind, TickResult)],
+    pub(in super::super) inset_bounds: &'a [ResolvedAxesBounds],
+    pub(in super::super) show_x_ticklabels: bool,
+    pub(in super::super) show_y_ticklabels: bool,
+    pub(in super::super) keep_xlabel: bool,
+    pub(in super::super) keep_ylabel: bool,
+    pub(in super::super) abc_text: Option<&'a str>,
+    pub(in super::super) abc_loc: Option<AbcLocation>,
+    pub(in super::super) theme: &'a Theme,
+}
+
+pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> AxesMetrics {
+    let AxesMetricsInput {
+        ax,
+        x_bounds,
+        y_bounds,
+        est_w,
+        est_h,
+        x_ticks,
+        y_ticks,
+        twin_x_ticks,
+        twin_y_ticks,
+        extra_twin_ticks,
+        inset_bounds,
+        show_x_ticklabels,
+        show_y_ticklabels,
+        keep_xlabel,
+        keep_ylabel,
+        abc_text,
+        abc_loc,
+        theme,
+    } = *input;
     let mut m = AxesMetrics::default();
     let tick_mark = tick_mark_outward(theme);
     let xtick_len = if ax.config.xtick_loc == Some(TickLoc::Neither) {

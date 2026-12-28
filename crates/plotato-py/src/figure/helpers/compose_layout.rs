@@ -24,15 +24,17 @@ pub(in crate::figure) fn parse_integrator_kind(s: &str) -> PyResult<IntegratorKi
     }
 }
 
+/// Squarified treemap output tuple `(index, x, y, width, height)`.
+pub type TreemapTuple = (usize, f64, f64, f64, f64);
+
 /// Compute squarified treemap rectangles `(index, x, y, width, height)` via `plotato-core`.
-#[allow(clippy::type_complexity)]
 pub fn py_squarify_treemap(
     values: &Bound<'_, PyAny>,
     x: f64,
     y: f64,
     w: f64,
     h: f64,
-) -> PyResult<Vec<(usize, f64, f64, f64, f64)>> {
+) -> PyResult<Vec<TreemapTuple>> {
     let vals = extract_1d_f64(values)?;
     let rects = core_squarify_treemap(&vals, x, y, w, h);
     Ok(rects
@@ -42,7 +44,6 @@ pub fn py_squarify_treemap(
 }
 
 /// Compute layered Sankey layout (node boxes and cubic-Bezier ribbon polygons) via `plotato-core`.
-#[allow(clippy::too_many_arguments)]
 pub fn py_compute_sankey_layout(
     py: Python<'_>,
     sources: Vec<String>,
@@ -119,7 +120,6 @@ pub fn py_compute_sankey_layout(
 }
 
 /// Integrate curved quiver streamlines and arrowheads via `plotato-core`.
-#[allow(clippy::too_many_arguments)]
 pub fn py_compute_curved_quiver(
     py: Python<'_>,
     xg: &Bound<'_, PyAny>,
@@ -231,7 +231,6 @@ pub(in crate::figure) fn extract_compose_node(obj: &Bound<'_, PyAny>) -> PyResul
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(in crate::figure) fn build_compose_options(
     abc: Option<String>,
     abc_loc: Option<String>,

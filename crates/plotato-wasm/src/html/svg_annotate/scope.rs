@@ -1,5 +1,5 @@
 use super::super::write_escaped_attr;
-use super::axes::annotate_axes_tree_svg;
+use super::axes::{SvgAnnotateCtx, annotate_axes_tree_svg};
 use super::groups::{SvgEdit, push_edit};
 use crate::WasmError;
 use plotato_core::FigureSpec;
@@ -200,22 +200,21 @@ pub(in super::super) fn annotate_and_scope_svg(
     }
 
     // 1. Annotate 2D zoom/series layers and 3D SVG wrappers per axes (panels and insets recursively)
-    for (al_idx, al) in layout.axes.iter().enumerate() {
-        let Some(ax) = spec.axes_ref(al.axes_id) else {
-            continue;
-        };
-        let host_clip_id = format!("clip-ax-{}", al.axes_id);
-        annotate_axes_tree_svg(
+    {
+        let mut ctx = SvgAnnotateCtx {
             raw_svg,
-            &mut cursor,
-            &mut edits,
+            cursor: &mut cursor,
+            edits: &mut edits,
             spec,
             layout,
-            ax,
-            al,
-            &host_clip_id,
-            layout.axes.get(al_idx + 1),
-        )?;
+        };
+        for (al_idx, al) in layout.axes.iter().enumerate() {
+            let Some(ax) = spec.axes_ref(al.axes_id) else {
+                continue;
+            };
+            let host_clip_id = format!("clip-ax-{}", al.axes_id);
+            annotate_axes_tree_svg(&mut ctx, ax, al, &host_clip_id, layout.axes.get(al_idx + 1))?;
+        }
     }
 
     // 2. Advance past colorbars before matching legends

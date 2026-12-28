@@ -339,7 +339,6 @@ pub fn graticule_lines(
 
 /// Generates projected meridian and parallel graticule polylines with optional `center_lon`
 /// shifting and regional `lonlim`/`latlim`/`boundinglat` clipping.
-#[allow(clippy::too_many_arguments)]
 pub fn graticule_lines_shifted(
     proj: GeoProjection,
     center_lon: f64,
@@ -384,7 +383,12 @@ pub fn graticule_lines_with_explicit(
     let lons = resolve_grid_values(lon_lines, lon_step_deg, lon_min, lon_max);
     let lats = resolve_grid_values(lat_lines, lat_step_deg, lat_min, lat_max);
     build_graticule_polylines(
-        proj, center_lon, &lons, &lats, lon_min, lon_max, lat_min, lat_max,
+        proj,
+        center_lon,
+        &lons,
+        &lats,
+        (lon_min, lon_max),
+        (lat_min, lat_max),
     )
 }
 
@@ -410,21 +414,25 @@ pub fn minor_graticule_lines_with_explicit(
     let lons = minor_grid_values(lon_lines, lon_step_deg, lon_min, lon_max);
     let lats = minor_grid_values(lat_lines, lat_step_deg, lat_min, lat_max);
     build_graticule_polylines(
-        proj, center_lon, &lons, &lats, lon_min, lon_max, lat_min, lat_max,
+        proj,
+        center_lon,
+        &lons,
+        &lats,
+        (lon_min, lon_max),
+        (lat_min, lat_max),
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn build_graticule_polylines(
     proj: GeoProjection,
     center_lon: f64,
     lons: &[f64],
     lats: &[f64],
-    lon_min: f64,
-    lon_max: f64,
-    lat_min: f64,
-    lat_max: f64,
+    lon_range: (f64, f64),
+    lat_range: (f64, f64),
 ) -> Vec<Vec<[f64; 2]>> {
+    let (lon_min, lon_max) = lon_range;
+    let (lat_min, lat_max) = lat_range;
     let mut lines = Vec::new();
     if !lons.is_empty() {
         let n_samples = ((lat_max - lat_min) / 3.0).ceil().max(1.0) as usize;

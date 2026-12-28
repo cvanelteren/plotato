@@ -1,4 +1,3 @@
-#[allow(unused_imports)]
 use super::*;
 
 /// Render a slice of [`FigureSpec`] frames natively in Rust using either the multi-core CPU
@@ -77,18 +76,30 @@ pub fn render_animation_frames(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_ffmpeg_rgba_pipe(
-    ffmpeg_bin: &str,
+struct FfmpegPipeConfig<'a> {
+    ffmpeg_bin: &'a str,
     width: u32,
     height: u32,
     fps: f64,
     format: AnimationFormat,
-    out_path: &Path,
-    codec: Option<&str>,
-    bitrate: Option<&str>,
-    extra_args: &[String],
-) -> Result<std::process::Child, PlotatoError> {
+    out_path: &'a Path,
+    codec: Option<&'a str>,
+    bitrate: Option<&'a str>,
+    extra_args: &'a [String],
+}
+
+fn spawn_ffmpeg_rgba_pipe(cfg: &FfmpegPipeConfig<'_>) -> Result<std::process::Child, PlotatoError> {
+    let FfmpegPipeConfig {
+        ffmpeg_bin,
+        width,
+        height,
+        fps,
+        format,
+        out_path,
+        codec,
+        bitrate,
+        extra_args,
+    } = *cfg;
     if let Some(parent) = out_path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -218,17 +229,17 @@ pub fn export_rgba_frames_ffmpeg_with_bin(
 ) -> Result<(), PlotatoError> {
     validate_fps(fps)?;
     let (width, height) = validate_frames(frames)?;
-    let mut child = spawn_ffmpeg_rgba_pipe(
+    let mut child = spawn_ffmpeg_rgba_pipe(&FfmpegPipeConfig {
         ffmpeg_bin,
         width,
         height,
         fps,
         format,
-        path.as_ref(),
+        out_path: path.as_ref(),
         codec,
         bitrate,
         extra_args,
-    )?;
+    })?;
 
     let mut stderr = child.stderr.take();
     let stderr_handle = std::thread::spawn(move || {
@@ -373,17 +384,17 @@ pub fn export_animation_ffmpeg_with_bin(
     let width = first_frame.width;
     let height = first_frame.height;
 
-    let mut child = spawn_ffmpeg_rgba_pipe(
+    let mut child = spawn_ffmpeg_rgba_pipe(&FfmpegPipeConfig {
         ffmpeg_bin,
         width,
         height,
         fps,
         format,
-        path.as_ref(),
+        out_path: path.as_ref(),
         codec,
         bitrate,
         extra_args,
-    )?;
+    })?;
 
     let mut stderr = child.stderr.take();
     let stderr_handle = std::thread::spawn(move || {

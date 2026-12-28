@@ -55,8 +55,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-undo",
                         "<",
-                        false,
-                        !can_undo,
+                        (false, !can_undo),
                         palette,
                         |this, _, _, cx| this.request_undo(cx),
                         cx,
@@ -64,8 +63,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-redo",
                         ">",
-                        false,
-                        !can_redo,
+                        (false, !can_redo),
                         palette,
                         |this, _, _, cx| this.request_redo(cx),
                         cx,
@@ -73,8 +71,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-reset",
                         "Reset (R)",
-                        false,
-                        false,
+                        (false, false),
                         palette,
                         |this, _, _, cx| this.request_reset(cx),
                         cx,
@@ -83,8 +80,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-box-select",
                         "Box (B)",
-                        box_active,
-                        false,
+                        (box_active, false),
                         palette,
                         |this, _, _, cx| this.toggle_tool(InteractionTool::BoxSelect, cx),
                         cx,
@@ -92,8 +88,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-lasso-select",
                         "Lasso (L)",
-                        lasso_active,
-                        false,
+                        (lasso_active, false),
                         palette,
                         |this, _, _, cx| this.toggle_tool(InteractionTool::LassoSelect, cx),
                         cx,
@@ -102,8 +97,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-quality",
                         "Quality (Q)",
-                        !self.state.fast_mode,
-                        false,
+                        (!self.state.fast_mode, false),
                         palette,
                         |this, _, _, cx| this.toggle_quality(cx),
                         cx,
@@ -111,8 +105,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-grid",
                         "Grid (G)",
-                        grid_on,
-                        false,
+                        (grid_on, false),
                         palette,
                         |this, _, _, cx| this.toggle_grid(cx),
                         cx,
@@ -121,8 +114,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-svg",
                         "SVG (S)",
-                        false,
-                        false,
+                        (false, false),
                         palette,
                         |this, _, _, cx| this.export_format(ExportFormat::Svg, cx),
                         cx,
@@ -130,8 +122,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-pdf",
                         "PDF (E)",
-                        false,
-                        false,
+                        (false, false),
                         palette,
                         |this, _, _, cx| this.export_format(ExportFormat::Pdf, cx),
                         cx,
@@ -139,8 +130,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-png",
                         "PNG (P)",
-                        false,
-                        false,
+                        (false, false),
                         palette,
                         |this, _, _, cx| this.export_format(ExportFormat::Png, cx),
                         cx,
@@ -148,8 +138,7 @@ impl Render for FigureView {
                     .child(self.hud_button(
                         "btn-publish",
                         "Publish...",
-                        self.publish_menu_open,
-                        false,
+                        (self.publish_menu_open, false),
                         palette,
                         |this, _, _, cx| {
                             this.publish_menu_open = !this.publish_menu_open;

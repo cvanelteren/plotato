@@ -91,54 +91,15 @@ impl MarkSink for StreamMeshSink<'_, '_> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_streamplot(
     b2: &mut MeshBuilder2D,
     spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    u: &[f64],
-    v: &[f64],
-    nrows: usize,
-    ncols: usize,
-    density: f64,
-    color: Option<Color>,
-    colormap: Option<&str>,
-    linewidth: f64,
-    arrow_size: f64,
-    alpha: f32,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    linewidth_range: Option<(f64, f64)>,
-    linewidth_field: Option<&[f64]>,
+    mark: &StreamPlotMark<'_>,
     norm: &ColorNorm,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
 ) -> Result<(), WgpuError> {
     let mut sink = StreamMeshSink { b2, mapper };
-    lower_streamplot(
-        &StreamPlotMark {
-            x,
-            y,
-            u,
-            v,
-            nrows,
-            ncols,
-            density,
-            color,
-            colormap,
-            linewidth,
-            arrow_size,
-            alpha,
-            vmin,
-            vmax,
-            linewidth_range,
-            linewidth_field,
-        },
-        spec,
-        norm,
-        theme,
-        &mut sink,
-    )
-    .map_err(|e| WgpuError::Device(e.to_string()))
+    lower_streamplot(mark, spec, norm, theme, &mut sink)
+        .map_err(|e| WgpuError::Device(e.to_string()))
 }

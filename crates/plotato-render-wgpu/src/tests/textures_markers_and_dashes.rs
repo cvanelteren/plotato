@@ -148,7 +148,7 @@ fn wgpu_texture_cache_keys_hash_full_scalar_and_rgba_buffers() {
     let rn = 48usize;
     let cn = 64usize;
     let mut rgba_a = vec![0u8; rn * cn * 4];
-    for px in rgba_a.chunks_exact_mut(4) {
+    for px in rgba_a.as_chunks_mut::<4>().0 {
         px.copy_from_slice(&[80, 100, 140, 255]);
     }
     let mut rgba_b = rgba_a.clone();
@@ -354,7 +354,9 @@ fn filled_x_marker_white_fill_black_edge_has_visible_black_pixels_in_cpu_render(
     let img = render_rgba_cpu(&fig, 100.0).unwrap();
     let dark_pixels = img
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px[3] > 200 && px[0] < 60 && px[1] < 60 && px[2] < 60)
         .count();
     assert!(
@@ -406,7 +408,9 @@ fn tri_markers_white_fill_black_edge_render_visible_dark_pixels_in_cpu_render() 
         let img = render_rgba_cpu(&fig, 100.0).unwrap();
         let dark_pixels = img
             .pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[3] > 200 && px[0] < 60 && px[1] < 60 && px[2] < 60)
             .count();
         assert!(
@@ -530,7 +534,9 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
     let img_mesh_wgpu = render_rgba_with_layout(&fig_mesh, &lay_mesh, 100.0).unwrap();
     let count_magenta = |img: &RgbaImage| -> usize {
         img.pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[3] > 200 && px[0] > 200 && px[1] < 80 && px[2] > 200)
             .count()
     };
@@ -617,7 +623,9 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
     };
     let count_red = |img: &RgbaImage| -> usize {
         img.pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[3] > 200 && px[0] > 200 && px[1] < 80 && px[2] < 80)
             .count()
     };

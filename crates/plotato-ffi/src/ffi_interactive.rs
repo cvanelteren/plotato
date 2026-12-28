@@ -57,7 +57,6 @@ unsafe fn copy_u32_axes_ids(
 /// `fig` must be a valid handle returned by `plotato_figure_new` (or null, which returns `-1`).
 /// Non-null string pointers must be valid NUL-terminated UTF-8 C strings.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_slider(
     fig: *mut PlotatoFigure,
     id: *const c_char,

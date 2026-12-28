@@ -352,7 +352,6 @@ pub(super) fn skip_spine_lines(svg: &str, mut pos: usize, limit: usize) -> usize
     pos
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn annotate_cartesian_static_ticks(
     raw_svg: &str,
     cursor: &mut usize,

@@ -27,7 +27,6 @@ impl FigureHandle {
         formatter_lon = None,
         formatter_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_wcs_projection(
         &mut self,
         axes_id: usize,
@@ -125,7 +124,6 @@ impl FigureHandle {
         ticklabel_position_lon = None,
         ticklabel_position_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn configure_wcs(
         &mut self,
         axes_id: usize,
@@ -254,7 +252,6 @@ impl FigureHandle {
         label_lon = None,
         label_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_wcs_overlay(
         &mut self,
         axes_id: usize,
@@ -327,7 +324,6 @@ impl FigureHandle {
         label_lon = None,
         label_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn configure_wcs_overlay(
         &mut self,
         axes_id: usize,
@@ -422,7 +418,6 @@ impl FigureHandle {
         frame = true,
         pad_frac = 0.05
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_wcs_beam(
         &mut self,
         axes_id: usize,
@@ -467,7 +462,6 @@ impl FigureHandle {
         frame = true,
         pad_frac = 0.05
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_wcs_scalebar(
         &mut self,
         axes_id: usize,
@@ -527,7 +521,6 @@ impl FigureHandle {
     /// Vectorized WCS transform from sky `(lon_deg, lat_deg)` arrays to `(px, py)` NumPy arrays.
     /// Out-of-domain coordinates produce `NaN`.
     #[pyo3(signature = (axes_id, lon, lat, frame = None))]
-    #[allow(clippy::type_complexity)]
     pub fn wcs_world_to_pixel_batch<'py>(
         &self,
         py: Python<'py>,
@@ -574,7 +567,6 @@ impl FigureHandle {
     /// Vectorized WCS transform from pixel `(px, py)` arrays to `(lon_deg, lat_deg)` NumPy arrays.
     /// Out-of-domain coordinates produce `NaN`.
     #[pyo3(signature = (axes_id, px, py, frame = None))]
-    #[allow(clippy::type_complexity)]
     pub fn wcs_pixel_to_world_batch<'py>(
         &self,
         py_ctx: Python<'py>,

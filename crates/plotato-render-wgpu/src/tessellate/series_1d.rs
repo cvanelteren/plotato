@@ -205,8 +205,7 @@ pub(super) fn try_tessellate_line_decimated(
                 &decimated,
                 m.linewidth,
                 m.linestyle,
-                m.dash_pattern,
-                m.dash_offset,
+                (m.dash_pattern, m.dash_offset),
                 m.capstyle,
                 line_col,
             );
@@ -250,8 +249,7 @@ pub(super) fn try_tessellate_line_decimated(
                         &run,
                         m.linewidth,
                         m.linestyle,
-                        m.dash_pattern,
-                        m.dash_offset,
+                        (m.dash_pattern, m.dash_offset),
                         m.capstyle,
                         line_col,
                     );
@@ -270,8 +268,7 @@ pub(super) fn try_tessellate_line_decimated(
                     &run,
                     m.linewidth,
                     m.linestyle,
-                    m.dash_pattern,
-                    m.dash_offset,
+                    (m.dash_pattern, m.dash_offset),
                     m.capstyle,
                     line_col,
                 );
@@ -286,8 +283,7 @@ pub(super) fn try_tessellate_line_decimated(
             &run,
             m.linewidth,
             m.linestyle,
-            m.dash_pattern,
-            m.dash_offset,
+            (m.dash_pattern, m.dash_offset),
             m.capstyle,
             line_col,
         );

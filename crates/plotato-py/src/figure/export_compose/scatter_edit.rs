@@ -69,7 +69,6 @@ impl FigureHandle {
         Ok(changed)
     }
 
-    #[allow(clippy::type_complexity)]
     pub fn set_scatter_facecolors(
         &mut self,
         axes_id: usize,

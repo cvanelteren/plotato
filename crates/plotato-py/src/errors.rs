@@ -10,14 +10,11 @@ use std::io::ErrorKind;
 
 use plotato::PlotatoError;
 use plotato_core::CoreError;
-use pyo3::exceptions::{
-    PyException, PyFileNotFoundError, PyImportError, PyOSError, PyRuntimeError, PyValueError,
-};
+use pyo3::exceptions::{PyFileNotFoundError, PyOSError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::PyType;
 
-static PLOTATO_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static PLOTATO_SPEC_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static PLOTATO_DATA_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static PLOTATO_LAYOUT_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
@@ -25,8 +22,6 @@ static PLOTATO_BACKEND_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static PLOTATO_EXPORT_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static PLOTATO_IO_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static PLOTATO_FILE_NOT_FOUND_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
-static PLOTATO_PLUGIN_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
-static PLOTATO_DEPENDENCY_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
 fn lookup_error_type<'py>(
     py: Python<'py>,
@@ -57,18 +52,6 @@ where
     } else {
         fallback(msg)
     }
-}
-
-/// Construct a `PlotatoError` (fallback: `Exception`).
-#[allow(dead_code)]
-pub(crate) fn plotato_err(py: Python<'_>, msg: impl Into<String>) -> PyErr {
-    make_err(
-        py,
-        &PLOTATO_ERROR,
-        "PlotatoError",
-        msg.into(),
-        PyException::new_err,
-    )
 }
 
 /// Construct a `PlotatoSpecError` (subclasses `PlotatoError` and `ValueError`).
@@ -148,30 +131,6 @@ pub(crate) fn file_not_found_err(py: Python<'_>, msg: impl Into<String>) -> PyEr
     )
 }
 
-/// Construct a `PlotatoPluginError` (subclasses `PlotatoError` and `RuntimeError`).
-#[allow(dead_code)]
-pub(crate) fn plugin_err(py: Python<'_>, msg: impl Into<String>) -> PyErr {
-    make_err(
-        py,
-        &PLOTATO_PLUGIN_ERROR,
-        "PlotatoPluginError",
-        msg.into(),
-        PyRuntimeError::new_err,
-    )
-}
-
-/// Construct a `PlotatoDependencyError` (subclasses `PlotatoError` and `ImportError`).
-#[allow(dead_code)]
-pub(crate) fn dependency_err(py: Python<'_>, msg: impl Into<String>) -> PyErr {
-    make_err(
-        py,
-        &PLOTATO_DEPENDENCY_ERROR,
-        "PlotatoDependencyError",
-        msg.into(),
-        PyImportError::new_err,
-    )
-}
-
 /// Map a [`std::io::Error`] to `PlotatoFileNotFoundError` or `PlotatoIOError`.
 pub(crate) fn map_io_err(py: Python<'_>, err: &std::io::Error) -> PyErr {
     if err.kind() == ErrorKind::NotFound {
@@ -224,7 +183,5 @@ pub(crate) fn map_plotato_err(py: Python<'_>, err: PlotatoError) -> PyErr {
                 export_err(py, msg)
             }
         }
-        #[allow(unreachable_patterns)]
-        other => backend_err(py, other.to_string()),
     }
 }

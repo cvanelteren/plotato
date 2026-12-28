@@ -3,26 +3,31 @@ use super::super::series::{
     resolve_annotation_backdrop,
 };
 use super::super::*;
+use super::{LintRunEnv, LintRunState};
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn lint_twin_axes(
-    spec: &FigureSpec,
+    env: &LintRunEnv<'_>,
     twin_spec: &AxesSpec,
     twin_layout: Option<&TwinAxisLayout>,
     host_ax_idx: usize,
     host_bg: [u8; 3],
-    fig_bg: [u8; 3],
-    fig_w: f64,
-    fig_h: f64,
-    min_font_pt: f64,
-    font_stack: &str,
-    opts: &CheckOptions,
-    theme: &plotato_style::Theme,
     prefix: &str,
-    flagged_cmaps: &mut HashSet<(Option<usize>, String)>,
-    total_series: &mut usize,
-    findings: &mut Vec<CheckFinding>,
+    state: &mut LintRunState<'_>,
 ) {
+    let LintRunEnv {
+        spec,
+        fig_bg,
+        fig_w,
+        fig_h,
+        min_font_pt,
+        font_stack,
+        opts,
+        theme,
+        ..
+    } = *env;
+    let flagged_cmaps = &mut *state.flagged_cmaps;
+    let total_series = &mut *state.total_series;
+    let findings = &mut *state.findings;
     *total_series += twin_spec.series.len();
     let mode = spec.text_mode;
     let ax_bg = twin_spec
@@ -184,102 +189,57 @@ pub(super) fn lint_twin_axes(
     // Recurse if a twin hosts nested twins, panels, or insets
     if let Some(ref tx) = twin_spec.twin_x {
         lint_twin_axes(
-            spec,
+            env,
             tx,
             None,
             host_ax_idx,
             ax_bg,
-            fig_bg,
-            fig_w,
-            fig_h,
-            min_font_pt,
-            font_stack,
-            opts,
-            theme,
             &format!("{prefix}.twin_x"),
-            flagged_cmaps,
-            total_series,
-            findings,
+            state,
         );
     }
     if let Some(ref ty) = twin_spec.twin_y {
         lint_twin_axes(
-            spec,
+            env,
             ty,
             None,
             host_ax_idx,
             ax_bg,
-            fig_bg,
-            fig_w,
-            fig_h,
-            min_font_pt,
-            font_stack,
-            opts,
-            theme,
             &format!("{prefix}.twin_y"),
-            flagged_cmaps,
-            total_series,
-            findings,
+            state,
         );
     }
     for (ti, et) in twin_spec.extra_twins.iter().enumerate() {
         lint_twin_axes(
-            spec,
+            env,
             et,
             None,
             host_ax_idx,
             ax_bg,
-            fig_bg,
-            fig_w,
-            fig_h,
-            min_font_pt,
-            font_stack,
-            opts,
-            theme,
             &format!("{prefix}.extra_twin[{ti}]"),
-            flagged_cmaps,
-            total_series,
-            findings,
+            state,
         );
     }
     for (pi, panel) in twin_spec.panels.iter().enumerate() {
         lint_twin_axes(
-            spec,
+            env,
             &panel.axes,
             None,
             host_ax_idx,
             ax_bg,
-            fig_bg,
-            fig_w,
-            fig_h,
-            min_font_pt,
-            font_stack,
-            opts,
-            theme,
             &format!("{prefix}.panel[{pi}]"),
-            flagged_cmaps,
-            total_series,
-            findings,
+            state,
         );
     }
     for (ii, inset) in twin_spec.insets.iter().enumerate() {
         lint_twin_axes(
-            spec,
+            env,
             &inset.axes,
             None,
             host_ax_idx,
             ax_bg,
-            fig_bg,
-            fig_w,
-            fig_h,
-            min_font_pt,
-            font_stack,
-            opts,
-            theme,
             &format!("{prefix}.inset[{ii}]"),
-            flagged_cmaps,
-            total_series,
-            findings,
+            state,
         );
     }
 }

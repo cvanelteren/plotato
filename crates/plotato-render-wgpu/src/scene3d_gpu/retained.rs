@@ -158,18 +158,18 @@ impl Scene3DLruCache {
     }
 
     /// Upload/update the 128-byte `Scene3DUniform` and ensure all primitives in `content` are resident.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare_axes(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        ctx: &crate::context::GpuContext,
         bundle: &Scene3DPipelineBundle,
-        float32_filterable: bool,
         axes_id: usize,
         content: &SceneContent,
         uniform: &Scene3DUniform,
         view_proj: Mat4,
     ) -> Result<PreparedAxes3D, WgpuError> {
+        let device = &ctx.device;
+        let queue = &ctx.queue;
+        let float32_filterable = ctx.float32_filterable;
         let mut stats = UploadStats::default();
 
         // 1. Update persistent 128-byte scene uniform buffer via `queue.write_buffer`.
@@ -379,17 +379,16 @@ impl Scene3DLruCache {
     }
 
     /// Pass B: draw volumetric proxy cubes reading the Pass A depth texture.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_pass_b_volumes(
         &mut self,
         device: &wgpu::Device,
         rpass: &mut wgpu::RenderPass<'_>,
         bundle: &Scene3DPipelineBundle,
         prepared: &PreparedAxes3D,
-        depth_view: &wgpu::TextureView,
-        depth_gen: u64,
+        depth: (&wgpu::TextureView, u64),
         msaa: bool,
     ) {
+        let (depth_view, depth_gen) = depth;
         if prepared.volumes.is_empty() {
             return;
         }

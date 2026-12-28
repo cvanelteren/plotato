@@ -2,7 +2,8 @@ mod compute;
 mod ticks;
 
 pub(super) use compute::{
-    compute_axes_metrics, effective_title_pad, tick_mark_outward, tick_mark_outward_dir_len,
+    AxesMetricsInput, compute_axes_metrics, effective_title_pad, tick_mark_outward,
+    tick_mark_outward_dir_len,
 };
 pub use ticks::format_abc_label;
 pub(super) use ticks::{

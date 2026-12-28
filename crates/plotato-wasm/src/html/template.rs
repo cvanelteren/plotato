@@ -34,19 +34,32 @@ pub(super) fn wrap_html_document(
     out
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn build_embed_fragment(
-    uid: &str,
-    spec: &FigureSpec,
-    layout: &LayoutResult,
-    annotated_svg: &str,
-    safe_json: &str,
-    has_2d: bool,
-    has_3d: bool,
-    has_multi_2d: bool,
-    options: &EmbedHtmlOptions,
-    adaptive: bool,
-) -> String {
+pub(super) struct EmbedFragmentInput<'a> {
+    pub(super) uid: &'a str,
+    pub(super) spec: &'a FigureSpec,
+    pub(super) layout: &'a LayoutResult,
+    pub(super) annotated_svg: &'a str,
+    pub(super) safe_json: &'a str,
+    pub(super) has_2d: bool,
+    pub(super) has_3d: bool,
+    pub(super) has_multi_2d: bool,
+    pub(super) options: &'a EmbedHtmlOptions,
+    pub(super) adaptive: bool,
+}
+
+pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
+    let EmbedFragmentInput {
+        uid,
+        spec,
+        layout,
+        annotated_svg,
+        safe_json,
+        has_2d,
+        has_3d,
+        has_multi_2d,
+        options,
+        adaptive,
+    } = *input;
     let embed_id = format!("plotato-embed-{uid}");
     let fig_w = layout.figure_width_pt;
     let fig_h = layout.figure_height_pt;

@@ -16,8 +16,8 @@
 //!   maps to `Gamma`, and plots NaN-safe curves with optional frequency markers
 //!   and start/end highlights.
 
-#[allow(unused_imports)]
-use crate::spec::{AxesSpec, SeriesSpec};
+#[cfg(test)]
+use crate::spec::SeriesSpec;
 mod emit;
 mod math;
 #[cfg(test)]

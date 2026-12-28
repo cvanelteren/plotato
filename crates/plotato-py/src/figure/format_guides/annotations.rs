@@ -26,7 +26,6 @@ impl FigureHandle {
         bbox_linewidth = None,
         italic = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_figure_annotation(
         &mut self,
         text: String,
@@ -138,7 +137,6 @@ impl FigureHandle {
         italic = false,
         clip_on = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_annotation(
         &mut self,
         axes_id: usize,

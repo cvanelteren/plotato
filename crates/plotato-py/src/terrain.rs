@@ -1,19 +1,8 @@
-#[allow(unused_imports)]
-use crate::{errors, figure, numpy_extract, parse};
-#[allow(unused_imports)]
+use crate::{errors, numpy_extract, parse};
 use numpy::{PyArray2, PyArray3, PyReadonlyArray3, PyUntypedArrayMethods};
-#[allow(unused_imports)]
-use plotato_style::{
-    ColorCycle, Colormap, CvdType, FontWeight, HYPSOMETRIC_COLORMAP_NAMES, JournalPreset,
-    check_palette_cvd, perceptual_delta_e, simulate_cvd_hex, simulate_cvd_rgb,
-    simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, wcag_contrast_ratio,
-    wcag_contrast_ratio_rgba_f64,
-};
-#[allow(unused_imports)]
+use plotato_style::{Colormap, HYPSOMETRIC_COLORMAP_NAMES};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-#[allow(unused_imports)]
-use pyo3::types::{PyBytes, PyDict, PyList};
 
 /// List all built-in pure-Rust geographic map projection and preset names.
 ///
@@ -103,7 +92,6 @@ pub(crate) fn hypsometric_colormaps() -> Vec<String> {
     dy = 1.0,
     origin_lower = false
 ))]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn compute_hillshade_py<'py>(
     py: Python<'py>,
     elevation: &Bound<'_, PyAny>,
@@ -166,7 +154,6 @@ pub(crate) fn compute_hillshade_py<'py>(
 ///     ``(dz_dx, dz_dy, slope_rad, aspect_rad)`` 2D float64 arrays.
 #[pyfunction]
 #[pyo3(signature = (elevation, dx = 1.0, dy = 1.0, origin_lower = false))]
-#[allow(clippy::type_complexity)]
 pub(crate) fn horn_gradient_py<'py>(
     py: Python<'py>,
     elevation: &Bound<'_, PyAny>,
@@ -232,7 +219,6 @@ pub(crate) fn horn_gradient_py<'py>(
     hsv_min_sat = 1.0,
     hsv_max_sat = 0.0
 ))]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn blend_hillshade_rgba_py<'py>(
     py: Python<'py>,
     base_rgba: PyReadonlyArray3<'_, u8>,
@@ -357,7 +343,6 @@ pub(crate) fn blend_hillshade_rgba_py<'py>(
     hsv_max_sat = 0.0,
     custom_lut = None
 ))]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn shade_elevation_rgba_py<'py>(
     py: Python<'py>,
     elevation: &Bound<'_, PyAny>,

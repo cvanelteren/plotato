@@ -444,15 +444,7 @@ pub(super) fn extract_axes_meta(
                 secondary_axes,
             })
         }
-        AxesProjection::Globe3D {
-            camera,
-            show_coastlines,
-            show_graticules,
-            ocean_color,
-            land_color,
-            show_borders,
-            show_rivers,
-        } => {
+        AxesProjection::Globe3D { camera, .. } => {
             let z_bounds = al.z_bounds.unwrap_or((-1.0, 1.0));
             let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
             let ticks_3d = Ticks3DMeta {
@@ -467,19 +459,7 @@ pub(super) fn extract_axes_meta(
                 grid_color: theme.grid_color.to_svg_rgb(),
                 grid_alpha: theme.grid_alpha.max(0.08),
             };
-            let series_3d = extract_globe_3d_scene(
-                spec,
-                ax,
-                al,
-                z_bounds,
-                *show_coastlines,
-                *show_graticules,
-                *show_borders,
-                *show_rivers,
-                *ocean_color,
-                *land_color,
-                theme,
-            )?;
+            let series_3d = extract_globe_3d_scene(spec, ax, al, z_bounds, theme)?;
             Ok(AxesMeta {
                 axes_id: al.axes_id,
                 projection: ProjectionKindMeta::Globe3d,

@@ -83,9 +83,7 @@ impl PlotatoEngine {
             _ => {}
         }
 
-        let (cursor_x, cursor_y) = svg_to_data(ax, al, x_pt, y_pt);
-        #[allow(clippy::type_complexity)]
-        let mut best: Option<(
+        type HitCandidate = (
             f64,
             usize,
             usize,
@@ -93,7 +91,9 @@ impl PlotatoEngine {
             f64,
             f64,
             Option<GeoCoord>,
-        )> = None;
+        );
+        let (cursor_x, cursor_y) = svg_to_data(ax, al, x_pt, y_pt);
+        let mut best: Option<HitCandidate> = None;
 
         for (series_idx, series) in ax.series.iter().enumerate() {
             let pts = extract_series_points(series);

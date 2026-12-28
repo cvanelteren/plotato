@@ -216,9 +216,8 @@ pub(super) fn parse_compose_leaf_spec(
                 used_ids.push(fid.to_string());
                 return Ok(Some(cached));
             }
-            if obj.contains_key("spec") {
+            if let Some(inner) = obj.get("spec") {
                 reject_unknown_keys(obj, &["spec"], "plotato_compose.node")?;
-                let inner = obj.get("spec").expect("key present");
                 return Ok(Some(parse_figure_spec_value(inner)?));
             }
             Ok(Some(parse_figure_spec_value(val)?))
@@ -410,7 +409,9 @@ pub(super) fn build_composed_spec(
                 if has_nested_tree {
                     let mut row_nodes = Vec::with_capacity(outer.len());
                     for row_val in outer {
-                        let cells = row_val.as_array().expect("all_rows checked");
+                        let Some(cells) = row_val.as_array() else {
+                            return Err(ToolError::validation("Grid row must be an array."));
+                        };
                         if cells.is_empty() {
                             return Err(ToolError::validation("Grid row must not be empty."));
                         }
@@ -433,7 +434,9 @@ pub(super) fn build_composed_spec(
                     let mut owned_rows: Vec<Vec<Option<FigureSpec>>> =
                         Vec::with_capacity(outer.len());
                     for row_val in outer {
-                        let cells = row_val.as_array().expect("all_rows checked");
+                        let Some(cells) = row_val.as_array() else {
+                            return Err(ToolError::validation("Grid row must be an array."));
+                        };
                         let mut row_specs = Vec::with_capacity(cells.len());
                         for cell in cells {
                             row_specs.push(parse_compose_leaf_spec(cell, cache, &mut used_ids)?);

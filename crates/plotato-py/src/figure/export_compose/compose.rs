@@ -102,7 +102,6 @@ impl FigureHandle {
 
     /// Return `(nrows, ncols, dpi, [(ax_id, (row, col, rowspan, colspan), is_3d, [(panel_side, panel_ax_id), ...]), ...])`
     /// for zero-JSON Python `Figure` construction after native Rust composition.
-    #[allow(clippy::type_complexity)]
     pub fn compose_meta(
         &self,
     ) -> (
@@ -172,7 +171,6 @@ impl FigureHandle {
         share_x = None,
         share_y = None,
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn compose_tree(
         tree: &Bound<'_, PyAny>,
         abc: Option<String>,
@@ -228,7 +226,6 @@ impl FigureHandle {
         share_x = None,
         share_y = None,
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn compose_grid(
         handles_2d: Vec<Vec<Option<PyRef<'_, FigureHandle>>>>,
         width_ratios: Option<Vec<f64>>,
@@ -298,7 +295,6 @@ impl FigureHandle {
         min_cvd_delta_e = 12.0,
         journal_spec_json = None,
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn check_json(
         &self,
         py: Python<'_>,

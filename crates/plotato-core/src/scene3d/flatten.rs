@@ -426,10 +426,10 @@ pub fn lower_axes_3d_content(
                             valid.push(true);
                             let col = if let Some(vc) = valid_vc {
                                 vc[k]
+                            } else if let Some(cm) = cmap.as_ref() {
+                                cm.sample(ax.config.color_norm.normalize(zv, lo, hi))
                             } else {
-                                cmap.as_ref()
-                                    .unwrap()
-                                    .sample(ax.config.color_norm.normalize(zv, lo, hi))
+                                Color::BLACK
                             };
                             colors.push(col.with_alpha((col.a * a_mul).clamp(0.0, 1.0)).to_rgba8());
                         } else {

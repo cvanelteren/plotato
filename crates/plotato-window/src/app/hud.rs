@@ -186,5 +186,5 @@ pub(super) fn spawn_spec_watcher(
                 }
             }
         })
-        .expect("failed to spawn plotato spec watcher thread")
+        .unwrap_or_else(|e| panic!("failed to spawn plotato spec watcher thread: {e}"))
 }

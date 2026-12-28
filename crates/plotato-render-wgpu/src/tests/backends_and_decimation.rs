@@ -303,7 +303,7 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             zorder: 2,
         });
         ax.add_series(SeriesSpec::Scatter {
-            x: vec![0.0, 1.57, 3.14],
+            x: vec![0.0, std::f64::consts::FRAC_PI_2, std::f64::consts::PI],
             y: vec![1.5, 1.0, 0.5],
             sizes: vec![24.0],
             color: Color::from_hex("#2a7b76").unwrap(),

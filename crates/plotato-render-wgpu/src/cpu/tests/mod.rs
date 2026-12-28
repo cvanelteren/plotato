@@ -13,7 +13,9 @@ mod strokes;
 
 fn count_non_bg_pixels(img: &RgbaImage, bg: [u8; 4]) -> usize {
     img.pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| {
             (px[0] as i16 - bg[0] as i16).abs() > 3
                 || (px[1] as i16 - bg[1] as i16).abs() > 3
@@ -111,7 +113,13 @@ fn compute_luminance_ssim(a: &RgbaImage, b: &RgbaImage) -> (f64, f64) {
     let mut lum_a = Vec::with_capacity(n);
     let mut lum_b = Vec::with_capacity(n);
     let mut sum_abs = 0.0_f64;
-    for (pa, pb) in a.pixels.chunks_exact(4).zip(b.pixels.chunks_exact(4)) {
+    for (pa, pb) in a
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.pixels.as_chunks::<4>().0.iter())
+    {
         let la = 0.299 * pa[0] as f64 + 0.587 * pa[1] as f64 + 0.114 * pa[2] as f64;
         let lb = 0.299 * pb[0] as f64 + 0.587 * pb[1] as f64 + 0.114 * pb[2] as f64;
         lum_a.push(la);

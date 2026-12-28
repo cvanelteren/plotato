@@ -547,7 +547,9 @@ fn alignment_wave1_renderer_fixes_wgpu() {
     let total_px = (tw_img.width * tw_img.height) as usize;
     let dark_px = tw_img
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px[0] < 30 && px[1] < 30 && px[2] < 30)
         .count();
     assert!(

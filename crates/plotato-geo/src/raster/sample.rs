@@ -178,17 +178,16 @@ pub(super) fn lonlat_to_fractional_rc(
 }
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
 pub(super) fn sample_scalar(
     src: &[f64],
-    src_rows: usize,
-    src_cols: usize,
-    u: f64,
-    v: f64,
+    dims: (usize, usize),
+    uv: (f64, f64),
     wrap_x: bool,
     interp: RasterInterp,
     nodata: Option<f64>,
 ) -> Option<f64> {
+    let (src_rows, src_cols) = dims;
+    let (u, v) = uv;
     match interp {
         RasterInterp::Nearest => {
             let mut c = u.round() as isize;

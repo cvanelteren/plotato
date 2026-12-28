@@ -57,7 +57,6 @@ impl FigureHandle {
         downsample = Some("minmax"),
         max_points = 2048
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn register_stream(
         &mut self,
         axes_id: usize,
@@ -345,7 +344,6 @@ impl FigureHandle {
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
-    #[allow(clippy::type_complexity)]
     pub fn stream_window_bounds(
         &mut self,
         stream_id: u64,

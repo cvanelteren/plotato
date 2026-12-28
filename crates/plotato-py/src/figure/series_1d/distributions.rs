@@ -22,7 +22,6 @@ impl FigureHandle {
         zorder = None,
         side = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_violinplot(
         &mut self,
         axes_id: usize,
@@ -111,7 +110,6 @@ impl FigureHandle {
         edgewidth = 0.0,
         point_radius = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_beeswarm(
         &mut self,
         axes_id: usize,
@@ -220,7 +218,6 @@ impl FigureHandle {
         edgecolor = None,
         edgewidth = 1.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_raincloud(
         &mut self,
         axes_id: usize,
@@ -346,7 +343,6 @@ impl FigureHandle {
         baseline_step = 1.0,
         positions = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_ridgeline(
         &mut self,
         axes_id: usize,
@@ -495,7 +491,6 @@ impl FigureHandle {
         hatch = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_grouped_boxplot(
         &mut self,
         axes_id: usize,

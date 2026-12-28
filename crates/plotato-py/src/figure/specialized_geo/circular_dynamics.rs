@@ -19,7 +19,6 @@ impl FigureHandle {
         rotate_labels = false,
         start_angle_deg = 90.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_chord(
         &mut self,
         axes_id: usize,
@@ -90,7 +89,6 @@ impl FigureHandle {
         show_bounds = true,
         colors = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_parallel_coords(
         &mut self,
         axes_id: usize,
@@ -171,7 +169,6 @@ impl FigureHandle {
         bg_color = None,
         colors = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_radar(
         &mut self,
         axes_id: usize,
@@ -263,7 +260,6 @@ impl FigureHandle {
         bifurcation_label = "Bifurcation",
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_fixed_points(
         &mut self,
         axes_id: usize,
@@ -422,7 +418,6 @@ impl FigureHandle {
         alpha = 1.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_bifurcation(
         &mut self,
         axes_id: usize,
@@ -497,7 +492,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_trajectory(
         &mut self,
         axes_id: usize,

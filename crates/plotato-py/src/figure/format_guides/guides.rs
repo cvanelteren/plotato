@@ -44,7 +44,6 @@ impl FigureHandle {
         label_size = None,
         tick_label_size = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_colorbar(
         &mut self,
         target_kind: &str,
@@ -191,7 +190,6 @@ impl FigureHandle {
         colormap = None,
         norm = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn update_colorbar_by_id(
         &mut self,
         cb_id: u64,
@@ -293,7 +291,6 @@ impl FigureHandle {
         tick_label_size = None,
         minor_ticks = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn update_colorbar(
         &mut self,
         index: usize,
@@ -383,7 +380,6 @@ impl FigureHandle {
         label_color = None,
         title_color = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_legend(
         &mut self,
         target_kind: &str,

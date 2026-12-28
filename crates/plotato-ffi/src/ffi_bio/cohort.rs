@@ -10,7 +10,6 @@ use crate::*;
 /// - Any non-null string array pointer (`chroms_top`, `labels_top`, `chroms_bottom`, `labels_bottom`) must point to valid NUL-terminated UTF-8 C string pointers for its declared count.
 /// - Any non-null input slice pointer (`pos_top`, `p_top`, `pos_bottom`, `p_bottom`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_miami(
     fig: *mut PlotatoFigure,
     ax_idx: u32,
@@ -113,7 +112,6 @@ pub unsafe extern "C" fn plotato_add_miami(
 /// - Any non-null string array pointer (`groups`, `genes`) must point to valid NUL-terminated UTF-8 C string pointers for its declared count.
 /// - Any non-null input slice pointer (`pct_expressed`, `mean_expr`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_scrna_dotplot(
     fig: *mut PlotatoFigure,
     ax_idx: u32,
@@ -204,7 +202,6 @@ fn parse_upset_sort(s: Option<String>) -> Result<UpSetSortBy, String> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 unsafe fn add_upset_panel_impl(
     fig: *mut PlotatoFigure,
     ax_idx: u32,
@@ -371,7 +368,6 @@ pub unsafe extern "C" fn plotato_add_upset_set_sizes(
 /// - Any non-null string array pointer (`set_names`) must point to valid NUL-terminated UTF-8 C string pointers for its declared count.
 /// - Any non-null input slice pointer (`masks`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_upset(
     fig: *mut PlotatoFigure,
     ax_bars: u32,

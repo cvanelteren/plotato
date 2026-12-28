@@ -435,7 +435,6 @@ pub unsafe extern "C" fn plotato_add_geojson_choropleth(
 /// - Any non-null C string pointer (`colormap`, `interp`) must point to a valid NUL-terminated UTF-8 string.
 /// - Any non-null input slice pointer (`values`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_geo_raster(
     fig: *mut PlotatoFigure,
     ax_idx: u32,

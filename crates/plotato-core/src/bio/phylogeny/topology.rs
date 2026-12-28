@@ -124,17 +124,16 @@ impl<'a> PhyloPainter<'a> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn line(
         &mut self,
-        x: Vec<f64>,
-        y: Vec<f64>,
+        xy: (Vec<f64>, Vec<f64>),
         color: Color,
         linewidth: f64,
         linestyle: LineStyle,
         alpha: f32,
         zorder: i32,
     ) {
+        let (x, y) = xy;
         self.ax.series.push(SeriesSpec::Line {
             x,
             y,
@@ -160,8 +159,7 @@ impl<'a> PhyloPainter<'a> {
 
     pub(super) fn branch(&mut self, x: Vec<f64>, y: Vec<f64>) {
         self.line(
-            x,
-            y,
+            (x, y),
             self.branch_color,
             self.cfg.branch_width,
             LineStyle::Solid,
@@ -173,8 +171,7 @@ impl<'a> PhyloPainter<'a> {
     pub(super) fn leader(&mut self, x: Vec<f64>, y: Vec<f64>) {
         let lw = (self.cfg.branch_width * 0.65).max(0.5);
         self.line(
-            x,
-            y,
+            (x, y),
             self.branch_color,
             lw,
             LineStyle::Dotted,
@@ -185,8 +182,7 @@ impl<'a> PhyloPainter<'a> {
 
     pub(super) fn accent(&mut self, x: Vec<f64>, y: Vec<f64>, color: Color) {
         self.line(
-            x,
-            y,
+            (x, y),
             color,
             2.0,
             LineStyle::Solid,

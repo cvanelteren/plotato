@@ -34,7 +34,6 @@ impl FigureHandle {
         clean_axes = true,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_energy_diagram(
         &mut self,
         axes_id: usize,
@@ -125,7 +124,6 @@ impl FigureHandle {
         ylabel = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_nmr_spectrum(
         &mut self,
         py: Python<'_>,
@@ -211,7 +209,6 @@ impl FigureHandle {
         ylabel = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_ir_spectrum(
         &mut self,
         py: Python<'_>,
@@ -290,7 +287,6 @@ impl FigureHandle {
         ylabel = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_ms_mirror(
         &mut self,
         py: Python<'_>,

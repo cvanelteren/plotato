@@ -1,4 +1,3 @@
-#[allow(unused_imports)]
 use super::*;
 
 impl<'a> AxesHandle<'a> {
@@ -47,7 +46,7 @@ impl<'a> AxesHandle<'a> {
         cfg: TreemapConfig,
     ) -> &mut Self {
         self.try_treemap(labels, values, &cfg)
-            .expect("treemap specification must be valid")
+            .unwrap_or_else(|e| panic!("treemap specification must be valid: {e}"))
     }
 
     /// Fallibly draw a squarified treemap on this subplot.
@@ -118,7 +117,7 @@ impl<'a> AxesHandle<'a> {
     /// ```
     pub fn sankey_config(&mut self, flows: &[SankeyFlow], cfg: SankeyConfig) -> &mut Self {
         self.try_sankey(flows, &cfg)
-            .expect("sankey specification must be valid")
+            .unwrap_or_else(|e| panic!("sankey specification must be valid: {e}"))
     }
 
     /// Fallibly draw a layered Sankey flow diagram on this subplot.
@@ -215,7 +214,7 @@ impl<'a> AxesHandle<'a> {
         cfg: CurvedQuiverConfig,
     ) -> &mut Self {
         self.try_curved_quiver(x, y, u, v, &cfg)
-            .expect("curved_quiver specification must be valid")
+            .unwrap_or_else(|e| panic!("curved_quiver specification must be valid: {e}"))
     }
 
     /// Fallibly draw a curved quiver vector field on this subplot.
