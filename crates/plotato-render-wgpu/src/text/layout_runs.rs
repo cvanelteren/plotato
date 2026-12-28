@@ -1,23 +1,20 @@
 //! Per-label glyph and math primitive placement in local pixel coordinates.
 
-use std::collections::HashMap;
-
 use plotato_style::{
     FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle, TextAlign, is_combining_mark,
     layout_mathtext_with_linespacing_styled,
 };
 
 use super::TextLabel;
-use super::fonts::{
-    FontPack, GlyphEntry, GlyphKey, measure_line_width_px_styled, measure_runs_width_px_styled,
-};
+use super::cache::{GlyphRef, GlyphStore, is_printable_ascii, is_tick_ascii};
+use super::fonts::{ASCII_MIN, FontPack, measure_line_width_px_styled};
 
 pub(super) struct PlacedGlyph {
     pub lx: i32,
     pub ly: i32,
     pub width: usize,
     pub height: usize,
-    pub key: GlyphKey,
+    pub glyph_ref: GlyphRef,
 }
 
 pub(super) struct PlacedLabel {
@@ -66,7 +63,7 @@ impl PlacedLabel {
     fn place_text_run(
         &mut self,
         fonts: &FontPack,
-        glyph_cache: &mut HashMap<GlyphKey, GlyphEntry>,
+        glyph_cache: &mut GlyphStore,
         text: &str,
         style_px: (MathFontStyle, f32),
         pen_x: &mut f32,
@@ -74,6 +71,52 @@ impl PlacedLabel {
     ) {
         let (style, run_px) = style_px;
         let run_size_key = (run_px * 16.0).round() as u32;
+        let bytes = text.as_bytes();
+        if let Some((font_slot, font, meta)) = fonts.ascii_meta_for_style(style)
+            && meta.all_present
+            && is_printable_ascii(bytes)
+            && let Some(page_idx) =
+                glyph_cache.try_get_or_create_ascii_page(font_slot, run_size_key, run_px.to_bits())
+        {
+            let skip_kern = meta.tick_chars_no_kern && is_tick_ascii(bytes);
+            let mut prev_idx: Option<u16> = None;
+            for &b in bytes {
+                let ai = (b - ASCII_MIN) as usize;
+                let gidx = meta.glyph_ids[ai];
+                if !skip_kern
+                    && let Some(pidx) = prev_idx
+                    && let Some(kern) = font.horizontal_kern_indexed(pidx, gidx, run_px)
+                {
+                    *pen_x += kern;
+                }
+                let (metrics, _) = glyph_cache.ensure_ascii_glyph(page_idx, ai, font, gidx, run_px);
+                if metrics.width > 0 && metrics.height > 0 {
+                    let gx = (*pen_x + metrics.xmin as f32).round() as i32;
+                    let gy =
+                        (baseline_y - (metrics.ymin + metrics.height as i32) as f32).round() as i32;
+                    self.expand_bounds(
+                        gx,
+                        gy,
+                        gx + metrics.width as i32,
+                        gy + metrics.height as i32,
+                    );
+                    self.placed.push(PlacedGlyph {
+                        lx: gx,
+                        ly: gy,
+                        width: metrics.width,
+                        height: metrics.height,
+                        glyph_ref: GlyphRef::Ascii {
+                            page: page_idx as u8,
+                            idx: ai as u8,
+                        },
+                    });
+                }
+                *pen_x += metrics.advance_width;
+                prev_idx = Some(gidx);
+            }
+            return;
+        }
+
         let mut prev_ch: Option<(u8, char)> = None;
         let mut last_base_box: Option<(f32, f32)> = None;
 
@@ -81,9 +124,8 @@ impl PlacedLabel {
             let (font_slot, font) = fonts.font_for_char_styled(style, ch);
             if is_combining_mark(ch) {
                 let key = (font_slot, ch, run_size_key);
-                let (metrics, _) = glyph_cache
-                    .entry(key)
-                    .or_insert_with(|| font.rasterize(ch, run_px));
+                let (glyph_ref, (metrics, _)) =
+                    glyph_cache.ensure_general_glyph(key, font, ch, run_px);
                 if metrics.width > 0 && metrics.height > 0 {
                     let (gx, gy) = if let Some((bcx, btop)) = last_base_box {
                         let x = (bcx - 0.5 * metrics.width as f32).round() as i32;
@@ -107,7 +149,7 @@ impl PlacedLabel {
                         ly: gy,
                         width: metrics.width,
                         height: metrics.height,
-                        key,
+                        glyph_ref,
                     });
                 }
                 continue;
@@ -119,9 +161,7 @@ impl PlacedLabel {
                 *pen_x += kern;
             }
             let key = (font_slot, ch, run_size_key);
-            let (metrics, _) = glyph_cache
-                .entry(key)
-                .or_insert_with(|| font.rasterize(ch, run_px));
+            let (glyph_ref, (metrics, _)) = glyph_cache.ensure_general_glyph(key, font, ch, run_px);
             if metrics.width > 0 && metrics.height > 0 {
                 let gx = (*pen_x + metrics.xmin as f32).round() as i32;
                 let gy =
@@ -138,7 +178,7 @@ impl PlacedLabel {
                     ly: gy,
                     width: metrics.width,
                     height: metrics.height,
-                    key,
+                    glyph_ref,
                 });
             } else {
                 last_base_box = None;
@@ -149,11 +189,77 @@ impl PlacedLabel {
     }
 }
 
+fn measure_line_width_cached(
+    fonts: &FontPack,
+    glyph_cache: &GlyphStore,
+    style: MathFontStyle,
+    line: &str,
+    px_size: f32,
+) -> f32 {
+    let bytes = line.as_bytes();
+    if let Some((font_slot, font, meta)) = fonts.ascii_meta_for_style(style)
+        && meta.all_present
+        && is_printable_ascii(bytes)
+    {
+        let size_key = (px_size * 16.0).round() as u32;
+        let px_bits = px_size.to_bits();
+        let skip_kern = meta.tick_chars_no_kern && is_tick_ascii(bytes);
+        let mut w = 0.0_f32;
+        let mut prev_idx: Option<u16> = None;
+        for &b in bytes {
+            let ai = (b - ASCII_MIN) as usize;
+            let gidx = meta.glyph_ids[ai];
+            if !skip_kern
+                && let Some(pidx) = prev_idx
+                && let Some(kern) = font.horizontal_kern_indexed(pidx, gidx, px_size)
+            {
+                w += kern;
+            }
+            let adv = glyph_cache
+                .lookup_ascii_advance(font_slot, size_key, px_bits, ai)
+                .unwrap_or_else(|| font.metrics_indexed(gidx, px_size).advance_width);
+            w += adv;
+            prev_idx = Some(gidx);
+        }
+        return w;
+    }
+    measure_line_width_px_styled(fonts, style, line, px_size)
+}
+
+fn measure_runs_width_cached(
+    fonts: &FontPack,
+    glyph_cache: &GlyphStore,
+    weight: FontWeight,
+    base_italic: bool,
+    runs: &[MathRun],
+    px_size: f32,
+) -> f32 {
+    let bold = matches!(weight, FontWeight::Bold);
+    let mut w = 0.0_f32;
+    for run in runs {
+        let run_px = match run.style {
+            MathRunStyle::Normal => px_size,
+            MathRunStyle::Superscript | MathRunStyle::Subscript => {
+                (px_size * 0.70).clamp(1.0, 512.0)
+            }
+        };
+        let eff_italic = run.effective_italic(base_italic);
+        let style = match (bold, eff_italic) {
+            (false, false) => MathFontStyle::Normal,
+            (true, false) => MathFontStyle::Bold,
+            (false, true) => MathFontStyle::Italic,
+            (true, true) => MathFontStyle::BoldItalic,
+        };
+        w += measure_line_width_cached(fonts, glyph_cache, style, &run.text, run_px);
+    }
+    w
+}
+
 pub(super) fn place_rich_mathtext_label_into(
     out: &mut PlacedLabel,
     label: &TextLabel,
     fonts: &FontPack,
-    glyph_cache: &mut HashMap<GlyphKey, GlyphEntry>,
+    glyph_cache: &mut GlyphStore,
     scale: f32,
     linespacing: f32,
     font_family: &str,
@@ -269,7 +375,7 @@ pub(super) fn place_plain_single_line_into(
     out: &mut PlacedLabel,
     label: &TextLabel,
     fonts: &FontPack,
-    glyph_cache: &mut HashMap<GlyphKey, GlyphEntry>,
+    glyph_cache: &mut GlyphStore,
     px_size: f32,
 ) {
     let style = match (matches!(label.weight, FontWeight::Bold), label.italic) {
@@ -278,7 +384,7 @@ pub(super) fn place_plain_single_line_into(
         (false, true) => MathFontStyle::Italic,
         (true, true) => MathFontStyle::BoldItalic,
     };
-    let line_w = measure_line_width_px_styled(fonts, style, &label.text, px_size);
+    let line_w = measure_line_width_cached(fonts, glyph_cache, style, &label.text, px_size);
     let mut pen_x = match label.align {
         TextAlign::Left => 0.0,
         TextAlign::Center => -0.5 * line_w,
@@ -300,7 +406,7 @@ pub(super) fn place_plain_lines_label_into(
     label: &TextLabel,
     lines: &[Vec<MathRun>],
     fonts: &FontPack,
-    glyph_cache: &mut HashMap<GlyphKey, GlyphEntry>,
+    glyph_cache: &mut GlyphStore,
     px_size: f32,
     linespacing: f32,
 ) {
@@ -312,8 +418,14 @@ pub(super) fn place_plain_lines_label_into(
         if line_runs.is_empty() {
             continue;
         }
-        let line_w =
-            measure_runs_width_px_styled(fonts, label.weight, label.italic, line_runs, px_size);
+        let line_w = measure_runs_width_cached(
+            fonts,
+            glyph_cache,
+            label.weight,
+            label.italic,
+            line_runs,
+            px_size,
+        );
         let start_x = match label.align {
             TextAlign::Left => 0.0,
             TextAlign::Center => -0.5 * line_w,
