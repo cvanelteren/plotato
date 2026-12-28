@@ -15,7 +15,7 @@ use plotato_core::{FigureSpec, SeriesSpec};
 use plotato_style::{HatchPattern, Theme};
 pub(crate) use sink::SvgSink;
 
-pub fn render_series_2d(
+pub(crate) fn render_series_2d(
     out: &mut String,
     spec: &FigureSpec,
     series: &SeriesSpec,

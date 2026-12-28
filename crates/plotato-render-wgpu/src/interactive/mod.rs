@@ -178,6 +178,7 @@ impl RetainedGpuScene {
         })
     }
 
+    #[doc(hidden)]
     /// Return `(scene_uniform_bytes, layer_data_bytes)` uploaded by the Scene3D GPU engine
     /// during the most recent `build` or `render_interactive` call.
     pub fn last_scene3d_upload_bytes(&self) -> (u64, u64) {
@@ -188,11 +189,13 @@ impl RetainedGpuScene {
         (stats.scene_uniform_bytes, stats.layer_data_bytes())
     }
 
+    #[doc(hidden)]
     /// Validate all Scene3D WGSL shader modules using `wgpu::naga` without requiring a GPU adapter.
     pub fn validate_scene3d_wgsl() -> Result<(), String> {
         crate::scene3d_gpu::pipelines::validate_all_wgsl()
     }
 
+    #[doc(hidden)]
     /// Verify chunked GPU buffer upload of `total_bytes` split into `chunk_bytes` writes.
     ///
     /// Returns the number of chunks written via `queue.write_buffer`.

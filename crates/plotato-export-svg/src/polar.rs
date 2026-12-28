@@ -16,10 +16,10 @@ use std::f64::consts::{PI, TAU};
 use std::fmt::Write as _;
 
 /// Thin SVG wrapper around [`PolarFrame`] preserving `from_axes` and `map_point` for overlays.
-pub struct PolarMapper(PolarFrame);
+pub(crate) struct PolarMapper(PolarFrame);
 
 impl PolarMapper {
-    pub fn from_axes(ax: &AxesSpec, al: &AxesLayout) -> Self {
+    pub(crate) fn from_axes(ax: &AxesSpec, al: &AxesLayout) -> Self {
         let pb = al.plot_box;
         Self(PolarFrame::from_axes_svg(
             [pb.x, pb.y, pb.width, pb.height],
@@ -29,7 +29,7 @@ impl PolarMapper {
     }
 
     #[inline]
-    pub fn map_point(&self, theta_rad: f64, r: f64) -> Option<(f64, f64)> {
+    pub(crate) fn map_point(&self, theta_rad: f64, r: f64) -> Option<(f64, f64)> {
         self.0.map_point(theta_rad, r)
     }
 }
@@ -121,7 +121,7 @@ fn emit_polar_text(out: &mut String, item: &plotato_core::polar_marks::PolarText
     );
 }
 
-pub fn render_axes_polar(
+pub(crate) fn render_axes_polar(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,

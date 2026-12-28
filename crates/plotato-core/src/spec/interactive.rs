@@ -78,11 +78,6 @@ impl InteractiveSpec {
         self.controls.iter().find(|c| c.id() == id)
     }
 
-    /// Look up a mutable control specification by its unique `id`.
-    pub fn control_mut(&mut self, id: &str) -> Option<&mut ControlSpec> {
-        self.controls.iter_mut().find(|c| c.id() == id)
-    }
-
     /// Look up a keyframe track by its unique `id`.
     pub fn keyframe_track(&self, id: &str) -> Option<&KeyframeTrackSpec> {
         self.keyframes.iter().find(|t| t.id == id)
@@ -280,16 +275,6 @@ impl ControlSpec {
 
     /// Declarative bindings driven by this control.
     pub fn bindings(&self) -> &[ControlBinding] {
-        match self {
-            Self::Slider { bindings, .. }
-            | Self::Toggle { bindings, .. }
-            | Self::Dropdown { bindings, .. }
-            | Self::Custom { bindings, .. } => bindings,
-        }
-    }
-
-    /// Mutable reference to declarative bindings driven by this control.
-    pub fn bindings_mut(&mut self) -> &mut Vec<ControlBinding> {
         match self {
             Self::Slider { bindings, .. }
             | Self::Toggle { bindings, .. }

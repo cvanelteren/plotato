@@ -17,7 +17,7 @@ use crate::scene3d_gpu::upload::Scene3DUniform;
 
 /// Lowered 3D layer primitives and studio lighting carried inside a [`crate::DrawBatch3D`].
 #[derive(Debug, Clone)]
-pub struct Scene3DBatchContent {
+pub(crate) struct Scene3DBatchContent {
     /// Backend-agnostic 3D meshes, points, lines, and volumes lowered in `axes_3d`.
     pub content: SceneContent,
     /// Studio Blinn-Phong + view-facing fill lighting parameters.

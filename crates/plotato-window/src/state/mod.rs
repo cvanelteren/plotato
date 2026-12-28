@@ -6,21 +6,23 @@ mod spatial;
 #[cfg(test)]
 mod tests;
 
-pub use crate::export::{ExportFormat, next_available_export_path};
-pub use bounds::inverse_project_geo;
+#[cfg(test)]
+pub(crate) use bounds::inverse_project_geo;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+#[cfg(test)]
 use std::time::Instant;
 
 use bounds::{capture_spec_snapshot, format_coord};
-use plotato_core::reactive::{
-    ParamValue, ReactiveEffect, ReactiveRuntime, UpdateTier, resolve_axis_link_peers,
-};
+#[cfg(test)]
+use plotato_core::reactive::ReactiveEffect;
+use plotato_core::reactive::{ParamValue, ReactiveRuntime, UpdateTier, resolve_axis_link_peers};
 use plotato_core::{
     AxesProjection, Camera3D, FigureSpec, RenderOptions, StreamDeltaBatch, apply_json_patch_spec,
 };
 use plotato_layout::{LayoutResult, solve_layout};
+#[cfg(test)]
 use plotato_render_wgpu::RgbaImage;
 use spatial::SpatialHoverCache;
 
@@ -29,17 +31,17 @@ use crate::ipc::apply_stream_delta_batch;
 use crate::selection::{InteractionTool, SelectionState};
 
 /// Default interactive rendering DPI (200 DPI for crisp HiDPI publication text & lines).
-pub const DEFAULT_VIEWER_DPI: f64 = 200.0;
+pub(crate) const DEFAULT_VIEWER_DPI: f64 = 200.0;
 
 /// Default maximum number of view snapshots retained in the undo/redo history stacks.
-pub const DEFAULT_VIEW_HISTORY_CAP: usize = 64;
+pub(crate) const DEFAULT_VIEW_HISTORY_CAP: usize = 64;
 
 /// Default normalized screen tolerance (3% of axis span) for snapping hover tooltips to data points.
-pub const DEFAULT_HOVER_SNAP_TOLERANCE: f64 = 0.03;
+pub(crate) const DEFAULT_HOVER_SNAP_TOLERANCE: f64 = 0.03;
 
 /// Per-axes view snapshot stored in the navigation history stack.
 #[derive(Debug, Clone, PartialEq)]
-pub struct AxesViewSnapshot {
+pub(crate) struct AxesViewSnapshot {
     pub axes_id: usize,
     pub xlim: Option<(f64, f64)>,
     pub ylim: Option<(f64, f64)>,
@@ -48,13 +50,13 @@ pub struct AxesViewSnapshot {
 
 /// Complete figure view snapshot (all subplot limits and 3D cameras) for undo/redo navigation.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ViewSnapshot {
+pub(crate) struct ViewSnapshot {
     pub axes: Vec<AxesViewSnapshot>,
 }
 
 /// Nearest data point snapped to the cursor on a 2D subplot.
 #[derive(Debug, Clone, PartialEq)]
-pub struct HoveredPoint {
+pub(crate) struct HoveredPoint {
     pub axes_id: usize,
     pub series_index: usize,
     pub series_label: Option<String>,
@@ -67,7 +69,7 @@ pub struct HoveredPoint {
 
 impl HoveredPoint {
     /// Format a compact HUD readout such as `Signal[2]: (2.0000, 1.8000)`.
-    pub fn format_readout(&self) -> String {
+    pub(crate) fn format_readout(&self) -> String {
         let label = self
             .series_label
             .as_deref()
@@ -83,6 +85,7 @@ impl HoveredPoint {
     }
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone)]
 struct CachedRenderFrame {
     dpi_bits: u64,
@@ -98,7 +101,7 @@ struct CachedRenderFrame {
 /// linked 2D axes & 3D cameras, undo/redo navigation history, and multi-format
 /// publication export without requiring a windowing display.
 #[derive(Debug, Clone)]
-pub struct ViewerState {
+pub(crate) struct ViewerState {
     pub original_spec: FigureSpec,
     pub current_spec: FigureSpec,
     pub layout: LayoutResult,
@@ -119,12 +122,13 @@ pub struct ViewerState {
     pub(super) applied_controls: HashMap<String, ParamValue>,
     pub(super) layout_dirty: bool,
     pub(super) render_dirty: bool,
+    #[cfg(test)]
     cached_frame: Option<CachedRenderFrame>,
 }
 
 impl ViewerState {
     /// Construct a new viewer state from a [`FigureSpec`], solving its initial layout.
-    pub fn new(spec: FigureSpec) -> Result<Self, WindowError> {
+    pub(crate) fn new(spec: FigureSpec) -> Result<Self, WindowError> {
         let layout = solve_layout(&spec)?;
         let reactive = ReactiveRuntime::new(spec.clone()).ok();
         Ok(Self {
@@ -148,6 +152,7 @@ impl ViewerState {
             applied_controls: HashMap::new(),
             layout_dirty: false,
             render_dirty: true,
+            #[cfg(test)]
             cached_frame: None,
         })
     }
@@ -157,7 +162,10 @@ impl ViewerState {
         if layout_dirty {
             self.layout_dirty = true;
         }
-        self.cached_frame = None;
+        #[cfg(test)]
+        {
+            self.cached_frame = None;
+        }
     }
 
     pub(super) fn invalidate_data_and_render(&mut self, layout_dirty: bool) {
@@ -165,58 +173,34 @@ impl ViewerState {
         self.invalidate_render(layout_dirty);
     }
 
+    #[cfg(test)]
     /// Configure a custom directory for quick default exports.
     pub fn with_export_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.export_dir = Some(dir.into());
         self
     }
 
-    /// Configure the maximum number of snapshots retained in the undo/redo stacks.
-    pub fn with_history_cap(mut self, cap: usize) -> Self {
-        self.set_history_cap(cap);
-        self
-    }
-
-    /// Update the maximum number of snapshots retained in the undo/redo stacks.
-    pub fn set_history_cap(&mut self, cap: usize) {
-        self.history_cap = cap;
-        while self.undo_stack.len() > cap {
-            self.undo_stack.pop_front();
-        }
-        while self.redo_stack.len() > cap {
-            self.redo_stack.pop_front();
-        }
-    }
-
+    #[cfg(test)]
     pub fn history_cap(&self) -> usize {
         self.history_cap
     }
 
+    #[cfg(test)]
     pub fn undo_len(&self) -> usize {
         self.undo_stack.len()
     }
 
-    pub fn redo_len(&self) -> usize {
-        self.redo_stack.len()
-    }
-
-    pub fn can_undo(&self) -> bool {
+    pub(crate) fn can_undo(&self) -> bool {
         !self.undo_stack.is_empty()
     }
 
-    pub fn can_redo(&self) -> bool {
+    pub(crate) fn can_redo(&self) -> bool {
         !self.redo_stack.is_empty()
     }
 
     /// Capture a snapshot of all subplot view limits and 3D cameras in `current_spec`.
-    pub fn capture_view_snapshot(&self) -> ViewSnapshot {
+    pub(crate) fn capture_view_snapshot(&self) -> ViewSnapshot {
         capture_spec_snapshot(&self.current_spec)
-    }
-
-    /// Push the current view state onto the undo stack and clear the redo stack.
-    pub fn push_view_snapshot(&mut self) {
-        let snapshot = self.capture_view_snapshot();
-        self.push_snapshot_internal(snapshot);
     }
 
     pub(crate) fn push_snapshot_before_mutation(&mut self, snapshot: ViewSnapshot) {
@@ -261,11 +245,14 @@ impl ViewerState {
             self.layout_dirty = false;
         }
         self.render_dirty = true;
-        self.cached_frame = None;
+        #[cfg(test)]
+        {
+            self.cached_frame = None;
+        }
     }
 
     /// Restore the most recent prior view from the undo stack.
-    pub fn undo_view(&mut self) -> bool {
+    pub(crate) fn undo_view(&mut self) -> bool {
         let Some(prev) = self.undo_stack.pop_back() else {
             return false;
         };
@@ -283,7 +270,7 @@ impl ViewerState {
     }
 
     /// Re-apply the most recently undone view from the redo stack.
-    pub fn redo_view(&mut self) -> bool {
+    pub(crate) fn redo_view(&mut self) -> bool {
         let Some(next) = self.redo_stack.pop_back() else {
             return false;
         };
@@ -300,18 +287,19 @@ impl ViewerState {
         true
     }
 
-    pub fn cursor_readout(&self) -> Option<&str> {
+    pub(crate) fn cursor_readout(&self) -> Option<&str> {
         self.cursor_readout.as_deref()
     }
 
-    pub fn hovered_point(&self) -> Option<&HoveredPoint> {
+    pub(crate) fn hovered_point(&self) -> Option<&HoveredPoint> {
         self.hovered_point.as_ref()
     }
 
-    pub fn status_message(&self) -> Option<&str> {
+    pub(crate) fn status_message(&self) -> Option<&str> {
         self.status_message.as_deref()
     }
 
+    #[cfg(test)]
     /// Return `true` when the active figure defines at least one declarative interactive control.
     pub fn has_controls(&self) -> bool {
         self.current_spec
@@ -321,12 +309,13 @@ impl ViewerState {
     }
 
     /// Return the active [`ParamValue`] for `control_id`, if registered in `ReactiveRuntime`.
-    pub fn control_value(&self, control_id: &str) -> Option<&ParamValue> {
+    pub(crate) fn control_value(&self, control_id: &str) -> Option<&ParamValue> {
         self.reactive
             .as_ref()
             .and_then(|rt| rt.get_param(control_id))
     }
 
+    #[cfg(test)]
     /// Evaluate a declarative control update via [`ReactiveRuntime`] and update `current_spec`.
     pub fn set_control_value(
         &mut self,
@@ -390,7 +379,7 @@ impl ViewerState {
     }
 
     /// Apply RFC 6902 JSON Patch operations pushed from a host callback or `--stdio-ipc` peer.
-    pub fn apply_json_patch_ops(
+    pub(crate) fn apply_json_patch_ops(
         &mut self,
         ops: &[serde_json::Value],
         layout_invariant: bool,
@@ -415,7 +404,7 @@ impl ViewerState {
     }
 
     /// Apply an incoming [`StreamDeltaBatch`] pushed over `--stdio-ipc` or callbacks.
-    pub fn apply_stream_delta(
+    pub(crate) fn apply_stream_delta(
         &mut self,
         batch: &StreamDeltaBatch,
     ) -> Result<UpdateTier, WindowError> {
@@ -434,7 +423,7 @@ impl ViewerState {
     }
 
     /// Switch the active pointer interaction tool (`PanOrbit`, `BoxSelect`, `LassoSelect`).
-    pub fn set_tool(&mut self, tool: InteractionTool) {
+    pub(crate) fn set_tool(&mut self, tool: InteractionTool) {
         self.tool = tool;
         self.status_message = Some(match tool {
             InteractionTool::PanOrbit => "Tool: Pan / Orbit".to_string(),
@@ -444,12 +433,12 @@ impl ViewerState {
     }
 
     /// Clear any active selection marquee or committed selection highlights.
-    pub fn clear_selection(&mut self) {
+    pub(crate) fn clear_selection(&mut self) {
         self.selection.clear();
     }
 
     /// Find the nearest data point on subplot `axes_id` within [`DEFAULT_HOVER_SNAP_TOLERANCE`].
-    pub fn nearest_data_point(
+    pub(crate) fn nearest_data_point(
         &self,
         axes_id: usize,
         data_x: f64,
@@ -468,7 +457,7 @@ impl ViewerState {
     }
 
     /// Find the nearest data point on subplot `axes_id` within `tolerance`.
-    pub fn nearest_data_point_within(
+    pub(crate) fn nearest_data_point_within(
         &self,
         axes_id: usize,
         data_x: f64,
@@ -499,7 +488,7 @@ impl ViewerState {
     }
 
     /// Return `true` if any 2D, WCS, or Polar axes currently has grid lines enabled.
-    pub fn is_grid_enabled(&self) -> bool {
+    pub(crate) fn is_grid_enabled(&self) -> bool {
         let default_2d = self.current_spec.effective_theme().axes_grid;
         self.current_spec.axes.iter().any(|ax| match ax.projection {
             AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
@@ -515,7 +504,7 @@ impl ViewerState {
         })
     }
 
-    pub fn render_options(&self) -> RenderOptions {
+    pub(crate) fn render_options(&self) -> RenderOptions {
         let dpi = if self.dpi.is_finite() && self.dpi > 0.0 {
             self.dpi
         } else {
@@ -528,7 +517,7 @@ impl ViewerState {
         }
     }
 
-    pub fn backend_label(&self) -> &'static str {
+    pub(crate) fn backend_label(&self) -> &'static str {
         if self.fast_mode {
             "wgpu-fast"
         } else {
@@ -536,6 +525,7 @@ impl ViewerState {
         }
     }
 
+    #[cfg(test)]
     /// Render the current figure spec via `wgpu`, updating `layout` and `last_render_ms`.
     ///
     /// Skips full re-layout and GPU re-tessellation when the figure state, view limits,
@@ -581,7 +571,7 @@ impl ViewerState {
     }
 
     /// Propagate `source_axes_id`'s updated 2D `xlim`/`ylim` to all linked peer axes.
-    pub fn propagate_axis_links(&mut self, source_axes_id: usize) -> Vec<usize> {
+    pub(crate) fn propagate_axis_links(&mut self, source_axes_id: usize) -> Vec<usize> {
         let peers = resolve_axis_link_peers(&self.current_spec, source_axes_id);
         if peers.is_empty() {
             return Vec::new();

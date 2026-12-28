@@ -199,7 +199,7 @@ impl<'a> SceneBuilder<'a> {
 }
 
 /// Build a complete `SceneCache` from `FigureSpec`, `LayoutResult`, and `RenderOptions`.
-pub fn build_scene(
+pub(crate) fn build_scene(
     spec: &FigureSpec,
     layout: &LayoutResult,
     options: &RenderOptions,

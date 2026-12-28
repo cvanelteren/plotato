@@ -3959,6 +3959,7 @@ dependencies = [
  "plotato-export-pdf",
  "plotato-export-svg",
  "plotato-export-typst",
+ "plotato-geo",
  "plotato-grammar",
  "plotato-layout",
  "plotato-render-wgpu",
@@ -3989,13 +3990,11 @@ version = "0.8.0"
 dependencies = [
  "flate2",
  "fontdb 0.24.0",
- "glam",
  "krilla",
  "plotato-core",
  "plotato-geo",
  "plotato-layout",
  "plotato-style",
- "png",
  "thiserror 2.0.21",
 ]
 
@@ -4004,7 +4003,6 @@ name = "plotato-export-svg"
 version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
- "flate2",
  "glam",
  "plotato-core",
  "plotato-geo",
@@ -4088,7 +4086,6 @@ dependencies = [
  "plotato-grammar",
  "plotato-layout",
  "plotato-style",
- "plotato-wasm",
  "serde",
  "serde_json",
 ]
@@ -4120,7 +4117,6 @@ name = "plotato-render-wgpu"
 version = "0.8.0"
 dependencies = [
  "bytemuck",
- "flate2",
  "fontdb 0.24.0",
  "fontdue",
  "glam",

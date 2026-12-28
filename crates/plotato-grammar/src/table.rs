@@ -97,12 +97,6 @@ impl Column {
         Self::Bool(data.into())
     }
 
-    /// Create a `Bool` column with optional nulls.
-    pub fn from_opt_bool(values: impl IntoIterator<Item = Option<bool>>) -> Self {
-        let data: Vec<Option<bool>> = values.into_iter().collect();
-        Self::Bool(data.into())
-    }
-
     /// Number of elements in this column.
     #[inline]
     pub fn len(&self) -> usize {
@@ -419,19 +413,6 @@ impl Table {
         Self::default()
     }
 
-    /// Construct a `Table` from named columns, validating equal column lengths.
-    pub fn from_columns<I, S>(cols: I) -> Result<Self, GrammarError>
-    where
-        I: IntoIterator<Item = (S, Column)>,
-        S: Into<String>,
-    {
-        let mut table = Self::new();
-        for (name, col) in cols {
-            table.add_column(name, col)?;
-        }
-        Ok(table)
-    }
-
     /// Insert or replace a named column, verifying row-count consistency.
     pub fn add_column(
         &mut self,
@@ -469,26 +450,6 @@ impl Table {
         Ok(self)
     }
 
-    /// Builder helper to append an optional `Float64` column.
-    pub fn with_opt_f64(
-        mut self,
-        name: impl Into<String>,
-        values: impl IntoIterator<Item = Option<f64>>,
-    ) -> Result<Self, GrammarError> {
-        self.add_column(name, Column::from_opt_f64(values))?;
-        Ok(self)
-    }
-
-    /// Builder helper to append an `Int64` column.
-    pub fn with_i64(
-        mut self,
-        name: impl Into<String>,
-        values: impl Into<Arc<[i64]>>,
-    ) -> Result<Self, GrammarError> {
-        self.add_column(name, Column::from_i64(values))?;
-        Ok(self)
-    }
-
     /// Builder helper to append a UTF-8 string column.
     pub fn with_str<S: AsRef<str>>(
         mut self,
@@ -496,26 +457,6 @@ impl Table {
         values: impl IntoIterator<Item = S>,
     ) -> Result<Self, GrammarError> {
         self.add_column(name, Column::from_str(values))?;
-        Ok(self)
-    }
-
-    /// Builder helper to append an optional UTF-8 string column.
-    pub fn with_opt_str<S: AsRef<str>>(
-        mut self,
-        name: impl Into<String>,
-        values: impl IntoIterator<Item = Option<S>>,
-    ) -> Result<Self, GrammarError> {
-        self.add_column(name, Column::from_opt_str(values))?;
-        Ok(self)
-    }
-
-    /// Builder helper to append a boolean column.
-    pub fn with_bool(
-        mut self,
-        name: impl Into<String>,
-        values: impl IntoIterator<Item = bool>,
-    ) -> Result<Self, GrammarError> {
-        self.add_column(name, Column::from_bool(values))?;
         Ok(self)
     }
 

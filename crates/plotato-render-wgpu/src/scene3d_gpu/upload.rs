@@ -7,7 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::WgpuError;
 
 /// Maximum single write size (`32 MiB`) for chunked GPU buffer uploads.
-pub const UPLOAD_CHUNK_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const UPLOAD_CHUNK_BYTES: usize = 32 * 1024 * 1024;
 
 /// Build device limits raising `max_buffer_size` and `max_storage_buffer_binding_size`
 /// up to 1 GiB when the adapter supports it.

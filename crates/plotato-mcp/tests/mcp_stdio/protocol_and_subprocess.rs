@@ -348,11 +348,30 @@ fn subprocess_stdio_end_to_end_lifecycle_and_latency() {
             "method": "tools/list"
         }),
     );
+    // Default mode advertises only the 3 compact tools; legacy tools remain callable below.
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 10);
     let tool_names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(
         tool_names,
+        vec!["plotato_schema", "plotato_exec", "plotato_inspect"]
+    );
+
+    // `--all-tools` (compact_tools = false) still advertises all 10 tools in order.
+    let mut legacy = McpServer::new(ServerConfig {
+        compact_tools: false,
+        ..ServerConfig::default()
+    });
+    let legacy_list = legacy
+        .handle_request(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
+        .unwrap();
+    let legacy_tools = legacy_list["result"]["tools"].as_array().unwrap();
+    assert_eq!(legacy_tools.len(), 10);
+    let legacy_names: Vec<&str> = legacy_tools
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        legacy_names,
         vec![
             "plotato_schema",
             "plotato_exec",

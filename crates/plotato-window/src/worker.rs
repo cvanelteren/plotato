@@ -308,7 +308,7 @@ impl RenderWorker {
         initial_fast_mode: bool,
         retained: RetainedGpuScene,
         tx: async_channel::Sender<CompletedFrame>,
-    ) -> Self {
+    ) -> std::io::Result<Self> {
         let mailbox = Arc::new((Mutex::new(RenderMailbox { pending: None }), Condvar::new()));
         let worker_box = Arc::clone(&mailbox);
 
@@ -653,10 +653,9 @@ impl RenderWorker {
                         }
                     }
                 }
-            })
-            .unwrap_or_else(|e| panic!("failed to spawn plotato GPU render worker thread: {e}"));
+            })?;
 
-        Self { mailbox }
+        Ok(Self { mailbox })
     }
 
     pub(crate) fn submit(&self, job: RenderJob) {

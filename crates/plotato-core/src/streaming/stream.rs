@@ -206,39 +206,8 @@ impl StreamSeries {
     }
 
     #[inline]
-    pub fn set_window_width(&mut self, window_width: Option<f64>) -> Result<(), CoreError> {
-        if let Some(w) = window_width
-            && (!w.is_finite() || w <= 0.0)
-        {
-            return Err(CoreError::InvalidSpec(format!(
-                "stream window_width must be positive and finite, got {w}"
-            )));
-        }
-        self.window_width = window_width;
-        self.generation = self.generation.wrapping_add(1);
-        self.bounds_dirty = true;
-        Ok(())
-    }
-
-    #[inline]
     pub fn autoscale_y(&self) -> AutoscaleY {
         self.autoscale_y
-    }
-
-    #[inline]
-    pub fn set_autoscale_y(&mut self, mode: AutoscaleY) -> Result<(), CoreError> {
-        if let AutoscaleY::Fixed(lo, hi) = mode
-            && (!lo.is_finite() || !hi.is_finite() || lo == hi)
-        {
-            return Err(CoreError::InvalidSpec(format!(
-                "fixed ylim bounds must be finite and distinct, got ({lo}, {hi})"
-            )));
-        }
-        self.autoscale_y = mode;
-        self.y_tracker.reset();
-        self.generation = self.generation.wrapping_add(1);
-        self.bounds_dirty = true;
-        Ok(())
     }
 
     #[inline]
@@ -249,22 +218,6 @@ impl StreamSeries {
     #[inline]
     pub fn max_points(&self) -> usize {
         self.max_points
-    }
-
-    #[inline]
-    pub fn set_downsample(&mut self, method: DownsampleMethod, max_points: usize) {
-        self.downsample = method;
-        self.max_points = max_points.max(4);
-        let needed = self.prealloc_series_len();
-        for ch in &mut self.channels {
-            if ch.scratch_x.capacity() < needed {
-                ch.scratch_x.reserve(needed - ch.scratch_x.capacity());
-            }
-            if ch.scratch_y.capacity() < needed {
-                ch.scratch_y.reserve(needed - ch.scratch_y.capacity());
-            }
-        }
-        self.generation = self.generation.wrapping_add(1);
     }
 
     #[inline]
@@ -290,11 +243,6 @@ impl StreamSeries {
     #[inline]
     pub fn is_dirty(&self) -> bool {
         self.generation != self.rendered_generation
-    }
-
-    #[inline]
-    pub fn is_bounds_dirty(&self) -> bool {
-        self.bounds_dirty
     }
 
     #[inline]

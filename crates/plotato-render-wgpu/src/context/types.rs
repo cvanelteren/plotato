@@ -5,19 +5,19 @@ use plotato_style::MarkerShape;
 
 use crate::WgpuError;
 
-pub const MSAA_SAMPLE_COUNT: u32 = 4;
-pub const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub(crate) const MSAA_SAMPLE_COUNT: u32 = 4;
+pub(crate) const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 /// Unit quad vertex for instanced marker rendering.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct QuadVertex {
+pub(super) struct QuadVertex {
     pub pos: [f32; 2],
 }
 
 impl QuadVertex {
-    pub const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
+    pub(super) const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
         array_stride: std::mem::size_of::<Self>() as wgpu::BufferAddress,
         step_mode: wgpu::VertexStepMode::Vertex,
         attributes: &[wgpu::VertexAttribute {
@@ -96,7 +96,7 @@ impl MarkerInstance {
 
 /// Map a [`MarkerShape`] to its WGSL SDF shape identifier (`0..=11`).
 #[inline]
-pub fn marker_shape_id(shape: MarkerShape) -> Option<u32> {
+pub(crate) fn marker_shape_id(shape: MarkerShape) -> Option<u32> {
     match shape {
         MarkerShape::None => None,
         MarkerShape::Circle => Some(0),
@@ -157,7 +157,7 @@ impl Vertex2D {
 /// affine pan/zoom transform (`pt_out = pt_in * scale + offset`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct Uniforms2D {
+pub(crate) struct Uniforms2D {
     pub fig_size: [f32; 2],
     pub _pad: [f32; 2],
     pub scale: [f32; 2],
@@ -166,7 +166,7 @@ pub struct Uniforms2D {
 
 impl Uniforms2D {
     #[inline]
-    pub fn identity(fig_w: f64, fig_h: f64) -> Self {
+    pub(crate) fn identity(fig_w: f64, fig_h: f64) -> Self {
         Self {
             fig_size: [fig_w as f32, fig_h as f32],
             _pad: [0.0, 0.0],
@@ -176,7 +176,7 @@ impl Uniforms2D {
     }
 
     #[inline]
-    pub fn with_affine(fig_w: f64, fig_h: f64, scale: [f32; 2], offset: [f32; 2]) -> Self {
+    pub(crate) fn with_affine(fig_w: f64, fig_h: f64, scale: [f32; 2], offset: [f32; 2]) -> Self {
         Self {
             fig_size: [fig_w as f32, fig_h as f32],
             _pad: [0.0, 0.0],
@@ -222,7 +222,7 @@ impl Vertex3D {
 /// 3D shader uniform containing `view_proj` and directional light vector.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct Uniforms3D {
+pub(crate) struct Uniforms3D {
     pub view_proj: [[f32; 4]; 4],
     pub light_dir: [f32; 3],
     pub _pad: f32,
@@ -231,7 +231,7 @@ pub struct Uniforms3D {
 /// 2D textured image quad uniform in typographic point (`pt`) coordinates.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct UniformsImage {
+pub(crate) struct UniformsImage {
     pub fig_size: [f32; 2],
     pub _pad0: [f32; 2],
     pub rect_pt: [f32; 4], // [x, y, w, h]
@@ -241,7 +241,7 @@ pub struct UniformsImage {
 /// Globe 3D shader uniform containing `view_proj`, directional light vector, and ocean/land colors.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct UniformsGlobe {
+pub(crate) struct UniformsGlobe {
     pub view_proj: [[f32; 4]; 4],
     pub light_dir: [f32; 4],
     pub ocean_color: [f32; 4],

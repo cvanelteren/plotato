@@ -12,7 +12,7 @@ use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, FontWeight, Theme};
 use std::fmt::Write as _;
 
-pub fn render_axes_3d(
+pub(crate) fn render_axes_3d(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,

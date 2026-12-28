@@ -15,6 +15,7 @@ use super::RetainedGpuScene;
 use super::dynamic::live_camera_3d;
 
 impl RetainedGpuScene {
+    #[doc(hidden)]
     /// Execute only the Scene3D GPU render passes (excluding CPU readback and text compositing)
     /// and return the elapsed GPU execution time in milliseconds.
     pub fn benchmark_scene3d_gpu_pass_ms(

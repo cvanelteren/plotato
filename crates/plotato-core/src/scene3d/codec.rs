@@ -82,11 +82,11 @@ pub(crate) fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
 pub(crate) mod color_arc {
     use super::*;
 
-    pub fn serialize<S: Serializer>(val: &Arc<[Color]>, ser: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(val: &Arc<[Color]>, ser: S) -> Result<S::Ok, S::Error> {
         val.as_ref().serialize(ser)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Arc<[Color]>, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Arc<[Color]>, D::Error> {
         let v = Vec::<Color>::deserialize(de)?;
         Ok(Arc::from(v))
     }
@@ -95,7 +95,7 @@ pub(crate) mod color_arc {
 pub(crate) mod f32_arc {
     use super::*;
 
-    pub fn serialize<S: Serializer>(val: &Arc<[f32]>, ser: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(val: &Arc<[f32]>, ser: S) -> Result<S::Ok, S::Error> {
         let mut bytes = Vec::with_capacity(val.len() * 4);
         for &v in val.iter() {
             bytes.extend_from_slice(&v.to_le_bytes());
@@ -103,7 +103,7 @@ pub(crate) mod f32_arc {
         ser.serialize_str(&b64_encode(&bytes))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Arc<[f32]>, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Arc<[f32]>, D::Error> {
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = Arc<[f32]>;
@@ -139,14 +139,19 @@ pub(crate) mod f32_arc {
 pub(crate) mod opt_f32_arc {
     use super::*;
 
-    pub fn serialize<S: Serializer>(val: &Option<Arc<[f32]>>, ser: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(
+        val: &Option<Arc<[f32]>>,
+        ser: S,
+    ) -> Result<S::Ok, S::Error> {
         match val {
             Some(a) => f32_arc::serialize(a, ser),
             None => ser.serialize_none(),
         }
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Option<Arc<[f32]>>, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        de: D,
+    ) -> Result<Option<Arc<[f32]>>, D::Error> {
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = Option<Arc<[f32]>>;
@@ -170,7 +175,10 @@ pub(crate) mod opt_f32_arc {
 pub(crate) mod f32x3_arc {
     use super::*;
 
-    pub fn serialize<S: Serializer>(val: &Arc<[[f32; 3]]>, ser: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(
+        val: &Arc<[[f32; 3]]>,
+        ser: S,
+    ) -> Result<S::Ok, S::Error> {
         let mut bytes = Vec::with_capacity(val.len() * 12);
         for &[x, y, z] in val.iter() {
             bytes.extend_from_slice(&x.to_le_bytes());
@@ -180,7 +188,9 @@ pub(crate) mod f32x3_arc {
         ser.serialize_str(&b64_encode(&bytes))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Arc<[[f32; 3]]>, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        de: D,
+    ) -> Result<Arc<[[f32; 3]]>, D::Error> {
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = Arc<[[f32; 3]]>;
@@ -228,14 +238,14 @@ pub(crate) mod opt_f32x3_arc {
 
     type OptVec3Arc = Option<Arc<[[f32; 3]]>>;
 
-    pub fn serialize<S: Serializer>(val: &OptVec3Arc, ser: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(val: &OptVec3Arc, ser: S) -> Result<S::Ok, S::Error> {
         match val {
             Some(a) => f32x3_arc::serialize(a, ser),
             None => ser.serialize_none(),
         }
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<OptVec3Arc, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<OptVec3Arc, D::Error> {
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = OptVec3Arc;
@@ -259,7 +269,10 @@ pub(crate) mod opt_f32x3_arc {
 pub(crate) mod u32x3_arc {
     use super::*;
 
-    pub fn serialize<S: Serializer>(val: &Arc<[[u32; 3]]>, ser: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(
+        val: &Arc<[[u32; 3]]>,
+        ser: S,
+    ) -> Result<S::Ok, S::Error> {
         let mut bytes = Vec::with_capacity(val.len() * 12);
         for &[a, b, c] in val.iter() {
             bytes.extend_from_slice(&a.to_le_bytes());
@@ -269,7 +282,9 @@ pub(crate) mod u32x3_arc {
         ser.serialize_str(&b64_encode(&bytes))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Arc<[[u32; 3]]>, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        de: D,
+    ) -> Result<Arc<[[u32; 3]]>, D::Error> {
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = Arc<[[u32; 3]]>;

@@ -18,14 +18,14 @@ The locally built binary lives at `target/release/plotato-mcp`.
 
 ## MCP Client Configuration
 
-Disk writes via `output_path` stay disabled by default. Pass `--allow-output-dir DIR` to permit atomic file writes strictly inside one existing directory (path traversal, symlinks escaping the root, and writing to the directory itself are rejected). Pass `--compact-tools` to expose only the 3 token-efficient unified tools (`plotato_schema`, `plotato_exec`, `plotato_inspect`):
+Disk writes via `output_path` stay disabled by default. Pass `--allow-output-dir DIR` to permit atomic file writes strictly inside one existing directory (path traversal, symlinks escaping the root, and writing to the directory itself are rejected). By default `tools/list` advertises only the 3 token-efficient unified tools (`plotato_schema`, `plotato_exec`, `plotato_inspect`). Pass `--all-tools` (alias `--legacy-tools`) to advertise all 10 tools. Every legacy tool name stays callable through `tools/call` in both modes:
 
 ```json
 {
   "mcpServers": {
     "plotato-native": {
       "command": "plotato-mcp",
-      "args": ["--compact-tools", "--allow-output-dir", "./figures"]
+      "args": ["--allow-output-dir", "./figures"]
     }
   }
 }
@@ -35,14 +35,15 @@ Disk writes via `output_path` stay disabled by default. Pass `--allow-output-dir
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--compact-tools` | Off | Expose only the 3 unified tools (`plotato_schema`, `plotato_exec`, `plotato_inspect`) in `tools/list` |
+| `--compact-tools` | On | Advertise only the 3 unified tools (`plotato_schema`, `plotato_exec`, `plotato_inspect`) in `tools/list` |
+| `--all-tools`, `--legacy-tools` | Off | Advertise all 10 tools in `tools/list` (legacy tools stay callable either way) |
 | `--allow-output-dir DIR` | Disabled | Allow sandboxed atomic writes inside existing directory `DIR` |
 | `--max-figures N` | `64` | LRU cache size for rendered `figure_id` handles (minimum `1`) |
 | `--max-line-bytes N` | `33554432` | Maximum stdio JSON-RPC frame size in bytes (minimum `1024`) |
 | `-V`, `--version` | - | Print the server version and exit |
 | `-h`, `--help` | - | Print CLI usage help and exit |
 
-## Unified 3-Tool Mode (`--compact-tools`)
+## Unified 3-Tool Mode (Default)
 
 1. **`plotato_schema(topic?, query?, lang?, limit?)`**:
    - Auto-derives themes, colormaps, curated palettes, journal presets, all 51 geographic projections, 14 scales, 27 `SeriesSpec` variants, 5 3D `LayerSpec` kinds (`mesh`, `points`, `volume`, `isosurface`, `cube`), 4 interactive `ControlSpec` kinds (`slider`, `toggle`, `dropdown`, `custom`), and 11 `DisplayList` `PaintCmd` primitives directly from `plotato-core`, `plotato-style`, and `plotato-geo` registries.
@@ -70,9 +71,9 @@ Instead of resending an entire `FigureSpec` on every edit, pass a tiny RFC 6902 
 
 The original `fig_1` stays immutable in the LRU cache (safe for side-by-side comparison or `compose`), and the response returns the new `figure_id` along with `"parent_figure_id": "fig_1"`.
 
-## All 10 Tools in Default Mode
+## All 10 Tools (`--all-tools`)
 
-When `--compact-tools` is omitted, `tools/list` exposes `plotato_exec` alongside all 9 specialized tools for full backward compatibility:
+With `--all-tools` (or `--legacy-tools`), `tools/list` exposes `plotato_exec` alongside all 9 specialized tools for full backward compatibility:
 
 | Tool | Purpose |
 | --- | --- |

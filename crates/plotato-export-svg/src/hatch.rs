@@ -4,23 +4,28 @@ use std::fmt::Write as _;
 
 /// Deduplicated SVG `<pattern>` registry for `HatchPattern` fills.
 #[derive(Debug, Default)]
-pub struct HatchRegistry {
+pub(crate) struct HatchRegistry {
     seen: HashSet<String>,
     defs: String,
 }
 
 impl HatchRegistry {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub fn defs(&self) -> &str {
+    pub(crate) fn defs(&self) -> &str {
         &self.defs
     }
 
     /// Registers a `<pattern>` definition for `(hatch, color, alpha)` if `hatch` is non-None
     /// and visible, returning the pattern ID to reference via `fill="url(#{id})"`.
-    pub fn register(&mut self, hatch: HatchPattern, color: Color, alpha: f32) -> Option<String> {
+    pub(crate) fn register(
+        &mut self,
+        hatch: HatchPattern,
+        color: Color,
+        alpha: f32,
+    ) -> Option<String> {
         if hatch.is_none() {
             return None;
         }
@@ -113,12 +118,12 @@ impl HatchRegistry {
 }
 
 #[inline]
-pub fn resolve_hatch(primary: HatchPattern, fallback: HatchPattern) -> HatchPattern {
+pub(crate) fn resolve_hatch(primary: HatchPattern, fallback: HatchPattern) -> HatchPattern {
     if primary.is_none() { fallback } else { primary }
 }
 
 #[inline]
-pub fn resolve_hatch_color(
+pub(crate) fn resolve_hatch_color(
     fill: Color,
     fill_alpha: f32,
     edgecolor: Option<Color>,

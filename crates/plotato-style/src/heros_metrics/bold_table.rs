@@ -1,4 +1,4 @@
-pub const HEROS_BOLD_NON_ASCII: &[(u32, u16)] = &[
+pub(crate) const HEROS_BOLD_NON_ASCII: &[(u32, u16)] = &[
     (0x00A0, 278),
     (0x00A1, 333),
     (0x00A2, 556),

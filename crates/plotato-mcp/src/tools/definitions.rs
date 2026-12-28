@@ -230,12 +230,12 @@ fn inspect_tool_def() -> Value {
     })
 }
 
-/// Return MCP `tools/list` definitions for the token-efficient 3-tool mode (`--compact-tools`).
+/// Return MCP `tools/list` definitions for the default token-efficient 3-tool mode.
 pub fn tool_definitions_compact() -> Vec<Value> {
     vec![schema_tool_def(), exec_tool_def(), inspect_tool_def()]
 }
 
-/// Return MCP `tools/list` definitions for all 10 pure-Rust Plotato tools.
+/// Return MCP `tools/list` definitions for all 10 pure-Rust Plotato tools (`--all-tools`).
 pub fn tool_definitions() -> Vec<Value> {
     vec![
         schema_tool_def(),

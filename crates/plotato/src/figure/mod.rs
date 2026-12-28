@@ -5,8 +5,6 @@ mod layout_cache;
 
 pub use embed::{ComposeNodeExt, embed_html_runtime_js};
 #[doc(hidden)]
-pub use layout_cache::CachedLayoutExt;
-
 use std::fmt;
 use std::ops::{BitOr, Bound, Div, Index, IndexMut, RangeBounds};
 use std::path::Path;

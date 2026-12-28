@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
-use plotato::{CachedLayoutExt as _, Figure};
+use plotato::Figure;
 use plotato_core::{FigureSpec, TiffCompression, TiffEncodeOptions, encode_rgba_tiff_bytes};
 use plotato_style::Color;
 use serde::Deserialize as _;

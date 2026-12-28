@@ -296,7 +296,7 @@ fn try_load_face(db: &fontdb::Database, id: fontdb::ID) -> Option<LoadedFont> {
 
 impl FontPack {
     #[inline]
-    pub fn select(&self, weight: FontWeight) -> &LoadedFont {
+    pub(crate) fn select(&self, weight: FontWeight) -> &LoadedFont {
         match weight {
             FontWeight::Bold => &self.bold,
             FontWeight::Normal | FontWeight::Medium => &self.regular,
@@ -467,11 +467,11 @@ impl FontPack {
         runs
     }
 
-    pub fn measure_line_width(&self, text: &str, font_size: f64, weight: FontWeight) -> f64 {
+    pub(crate) fn measure_line_width(&self, text: &str, font_size: f64, weight: FontWeight) -> f64 {
         self.measure_line_width_styled(text, font_size, weight, false)
     }
 
-    pub fn measure_line_width_styled(
+    pub(crate) fn measure_line_width_styled(
         &self,
         text: &str,
         font_size: f64,
@@ -498,11 +498,16 @@ impl FontPack {
         total
     }
 
-    pub fn measure_runs_width(&self, runs: &[MathRun], font_size: f64, weight: FontWeight) -> f64 {
+    pub(crate) fn measure_runs_width(
+        &self,
+        runs: &[MathRun],
+        font_size: f64,
+        weight: FontWeight,
+    ) -> f64 {
         self.measure_runs_width_styled(runs, font_size, weight, false)
     }
 
-    pub fn measure_runs_width_styled(
+    pub(crate) fn measure_runs_width_styled(
         &self,
         runs: &[MathRun],
         font_size: f64,

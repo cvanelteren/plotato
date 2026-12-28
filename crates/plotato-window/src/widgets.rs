@@ -10,17 +10,17 @@ use plotato_core::{ControlDock, ControlSpec, InteractiveSpec, LoopMode, ParamVal
 use crate::app::{FigureView, HudPalette};
 
 /// Height of a horizontal top/bottom reactive widget bar row in pixels.
-pub const WIDGET_ROW_HEIGHT_PX: f32 = 42.0;
+pub(crate) const WIDGET_ROW_HEIGHT_PX: f32 = 42.0;
 
 /// Width of an expanded left/right reactive widget sidebar in pixels.
-pub const WIDGET_SIDEBAR_WIDTH_PX: f32 = 248.0;
+pub(crate) const WIDGET_SIDEBAR_WIDTH_PX: f32 = 248.0;
 
 /// Width of a collapsed left/right widget dock tab in pixels.
-pub const WIDGET_COLLAPSED_TAB_PX: f32 = 26.0;
+pub(crate) const WIDGET_COLLAPSED_TAB_PX: f32 = 26.0;
 
 /// Resolve [`ControlDock::Auto`] into a concrete placement (`Bottom` for `<= 3` controls,
 /// `Right` sidebar for `> 3` controls).
-pub fn effective_dock(inter: &InteractiveSpec) -> ControlDock {
+pub(crate) fn effective_dock(inter: &InteractiveSpec) -> ControlDock {
     match inter.layout.dock {
         ControlDock::Auto => {
             if inter.controls.len() <= 3 {
@@ -35,7 +35,10 @@ pub fn effective_dock(inter: &InteractiveSpec) -> ControlDock {
 
 /// Compute viewport insets `(top, right, bottom, left)` in pixels reserved for the active
 /// reactive widget dock so figure sheet coordinate mapping stays exact.
-pub fn dock_insets(inter: Option<&InteractiveSpec>, collapsed: bool) -> (f32, f32, f32, f32) {
+pub(crate) fn dock_insets(
+    inter: Option<&InteractiveSpec>,
+    collapsed: bool,
+) -> (f32, f32, f32, f32) {
     let Some(inter) = inter else {
         return (0.0, 0.0, 0.0, 0.0);
     };
@@ -79,7 +82,7 @@ pub fn dock_insets(inter: Option<&InteractiveSpec>, collapsed: bool) -> (f32, f3
 }
 
 /// Snap a raw numeric value onto the slider grid `[min, max]` with step `step`.
-pub fn snap_slider_value(raw: f64, min: f64, max: f64, step: f64) -> f64 {
+pub(crate) fn snap_slider_value(raw: f64, min: f64, max: f64, step: f64) -> f64 {
     if !raw.is_finite() {
         return min;
     }
@@ -97,7 +100,7 @@ pub fn snap_slider_value(raw: f64, min: f64, max: f64, step: f64) -> f64 {
 }
 
 /// Format a slider numeric value for display using optional `format_hint` and `unit`.
-pub fn format_slider_value(
+pub(crate) fn format_slider_value(
     value: f64,
     step: f64,
     unit: Option<&str>,
@@ -144,7 +147,7 @@ fn infer_decimals(step: f64, format_hint: Option<&str>) -> usize {
 /// Advance a slider by one playback tick according to `mode`.
 ///
 /// Returns `(next_value, keep_playing)`.
-pub fn advance_playback_step(
+pub(crate) fn advance_playback_step(
     value: f64,
     min: f64,
     max: f64,
@@ -193,17 +196,17 @@ pub fn advance_playback_step(
 
 /// Tracks active slider playback loops and ping-pong directions.
 #[derive(Debug, Default, Clone)]
-pub struct PlaybackState {
+pub(crate) struct PlaybackState {
     /// Maps active playing `control_id -> direction (+1.0 or -1.0)`.
     pub playing: HashMap<String, f64>,
 }
 
 impl PlaybackState {
-    pub fn is_playing(&self, id: &str) -> bool {
+    pub(crate) fn is_playing(&self, id: &str) -> bool {
         self.playing.contains_key(id)
     }
 
-    pub fn toggle(&mut self, id: &str) -> bool {
+    pub(crate) fn toggle(&mut self, id: &str) -> bool {
         if self.playing.remove(id).is_some() {
             false
         } else {
@@ -212,16 +215,12 @@ impl PlaybackState {
         }
     }
 
-    pub fn stop(&mut self, id: &str) {
+    pub(crate) fn stop(&mut self, id: &str) {
         self.playing.remove(id);
     }
 
-    pub fn stop_all(&mut self) {
+    pub(crate) fn stop_all(&mut self) {
         self.playing.clear();
-    }
-
-    pub fn any_playing(&self) -> bool {
-        !self.playing.is_empty()
     }
 }
 
