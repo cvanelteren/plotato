@@ -135,7 +135,7 @@ impl FigureHandle {
         edgecolor: Option<&str>,
         edgewidth: Option<f64>,
         label: Option<String>,
-        zorder: Option<i32>,
+        zorder: Option<f64>,
         hatch: Option<&str>,
     ) -> PyResult<()> {
         let xv = extract_1d_f64(x)?;
@@ -168,8 +168,16 @@ impl FigureHandle {
             .transpose()?
             .unwrap_or(HatchPattern::None);
 
+        let z = match zorder {
+            Some(v) => {
+                if !v.is_finite() {
+                    return Err(PyValueError::new_err("FillBetween: zorder must be finite"));
+                }
+                v.round() as i32
+            }
+            None => 1,
+        };
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(1);
         ax.series.push(SeriesSpec::FillBetween {
             x: xv,
             y1: y1v,

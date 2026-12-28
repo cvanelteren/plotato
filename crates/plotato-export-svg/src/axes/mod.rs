@@ -451,7 +451,7 @@ pub(crate) fn render_all_figure_insets(
     let mut fig_insets = Vec::new();
     for al in &layout.axes {
         if let Some(ax) = spec.axes_ref(al.axes_id) {
-            let clip_id = format!("ax-{}", al.axes_id);
+            let clip_id = format!("clip-ax-{}", al.axes_id);
             collect(ax, al, &clip_id, &mut fig_insets);
         }
     }

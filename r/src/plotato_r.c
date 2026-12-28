@@ -4432,6 +4432,35 @@ static SEXP c_plotato_get_interactive_json(SEXP s_fig) {
     return plotato_r_buffer_to_utf8(buf, "failed to serialize interactive spec");
 }
 
+static SEXP c_plotato_add_display_list_json(
+    SEXP s_fig,
+    SEXP s_ax,
+    SEXP s_display_list_json,
+    SEXP s_label,
+    SEXP s_legend_color,
+    SEXP s_zorder
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    uint32_t ax = plotato_r_axis_index(s_ax);
+    const char *dl_json = plotato_r_req_string(s_display_list_json, "display_list_json");
+    const char *label = plotato_r_opt_string(s_label);
+    const char *legend_color = plotato_r_opt_string(s_legend_color);
+    int32_t zorder = INT32_MIN;
+    if (s_zorder != R_NilValue) {
+        double z = Rf_asReal(s_zorder);
+        if (!ISNA(z) && !ISNAN(z)) {
+            if (!R_FINITE(z) || z < (double) INT32_MIN || z > (double) INT32_MAX) {
+                Rf_error("plotato: `zorder` must be a finite 32-bit integer or NULL");
+            }
+            zorder = (int32_t) llround(z);
+        }
+    }
+    if (plotato_add_display_list_json(fig, ax, dl_json, label, legend_color, zorder) != 0) {
+        plotato_r_stop("failed to add display list JSON");
+    }
+    return R_NilValue;
+}
+
 /* =========================================================================
  * R Native Routine Registration
  * ========================================================================= */
@@ -4592,6 +4621,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"plotato_enable_brush", (DL_FUNC) &c_plotato_enable_brush, 6},
     {"plotato_set_interactive_json", (DL_FUNC) &c_plotato_set_interactive_json, 2},
     {"plotato_get_interactive_json", (DL_FUNC) &c_plotato_get_interactive_json, 1},
+    /* Section J: Custom DisplayList Recipes */
+    {"plotato_add_display_list_json", (DL_FUNC) &c_plotato_add_display_list_json, 6},
     {NULL, NULL, 0}
 };
 

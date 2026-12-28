@@ -1102,3 +1102,47 @@ plt_adjust_text <- function(
   )
   invisible(fig)
 }
+
+#' Add a Custom DisplayList JSON Layer
+#'
+#' Attach a serialized `DisplayList` JSON payload to a subplot so custom
+#' recipes render identically across SVG, PDF, Typst, CPU/WGPU raster, and HTML.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param display_list_json Length-1 character string containing a JSON
+#'   `DisplayList` payload (for example `'{"commands":[...]}'`).
+#' @param ax 1-based subplot index (default `1L`).
+#' @param label Optional legend label string.
+#' @param legend_color Optional hex or CSS legend swatch color string.
+#' @param zorder Optional numeric/integer drawing z-order (`NULL` for insertion order).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' dl <- paste0(
+#'   '{"commands":[{"Rect":{"rect":{"x":1.0,"y":1.0,"width":3.0,"height":2.0},',
+#'   '"fill":{"color":{"r":0.15,"g":0.39,"b":0.92,"a":1.0},"alpha":0.85},',
+#'   '"stroke":{"color":{"r":0.1,"g":0.1,"b":0.1,"a":1.0},"width_pt":1.0}}}]}'
+#' )
+#' fig <- plotato_figure(width = 5.5, height = 3.6) |>
+#'   plt_plot(c(0, 5), c(0, 4), label = "Baseline") |>
+#'   plt_display_list_json(dl, label = "Custom Recipe", legend_color = "#2563eb") |>
+#'   plt_legend(loc = "upper right")
+plt_display_list_json <- function(
+  fig,
+  display_list_json,
+  ax = 1L,
+  label = NULL,
+  legend_color = NULL,
+  zorder = NULL
+) {
+  .Call(
+    C_plotato_add_display_list_json,
+    assert_figure(fig),
+    resolve_ax(ax),
+    as.character(display_list_json)[1L],
+    label,
+    legend_color,
+    if (is.null(zorder)) NULL else as.numeric(zorder)[1L]
+  )
+  invisible(fig)
+}

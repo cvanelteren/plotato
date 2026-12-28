@@ -72,7 +72,7 @@ class _AxesBarsFillMixin(_MixinBase):
         labels: Sequence[str] | None = None,
         cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         hatch: str | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
@@ -146,7 +146,7 @@ class _AxesBarsFillMixin(_MixinBase):
             Custom color cycle for multi-series fills.
         cycle_kw : dict of str to Any or None, optional
             Keyword arguments forwarded when building ``cycle``.
-        zorder : int or None, optional
+        zorder : int, float, or None, optional
             Drawing order relative to other artists.
         hatch : str or None, optional
             Hatching pattern string applied to the shaded polygon(s).
@@ -180,6 +180,8 @@ class _AxesBarsFillMixin(_MixinBase):
         >>> fig.save("fill_between_ci_band.svg")
         """
         # Support positional DataFrame/Dataset as first arg when hue/by or column names are used
+        if zorder is not None and not isinstance(zorder, bool):
+            zorder = round(float(zorder))
         if (
             data is None
             and x is not None

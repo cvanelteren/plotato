@@ -169,6 +169,64 @@ function add_layer!(
     return ax
 end
 
+"""
+    add_display_list_json!(ax::Axes, display_list_json::AbstractString; label=nothing, legend_color=nothing, zorder=nothing) -> Axes
+
+Attach a serialized `DisplayList` custom-recipe JSON payload to `ax` via
+`plotato_add_display_list_json`, rendering identically across SVG, PDF, Typst,
+CPU/WGPU raster, and HTML backends.
+
+# Arguments
+- `ax::Axes`: Target [`Axes`](@ref) handle on the figure.
+- `display_list_json::AbstractString`: UTF-8 JSON encoding a `DisplayList` (`{"commands":[...]}`).
+
+# Keywords
+- `label::Union{Nothing, AbstractString} = nothing`: Optional legend entry label.
+- `legend_color::Union{Nothing, AbstractString} = nothing`: Optional hex or CSS legend swatch color.
+- `zorder::Union{Nothing, Integer} = nothing`: Explicit drawing z-order (`nothing` uses automatic insertion order).
+
+# Returns
+- `Axes`: The modified [`Axes`](@ref) handle for call chaining.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.5, 3.6), dpi=120.0)
+dl = "{\"commands\":[{\"Rect\":{\"rect\":{\"x\":1.0,\"y\":1.0,\"width\":3.0,\"height\":2.0},\"fill\":{\"color\":{\"r\":0.15,\"g\":0.39,\"b\":0.92,\"a\":1.0},\"alpha\":0.85},\"stroke\":{\"color\":{\"r\":0.1,\"g\":0.1,\"b\":0.1,\"a\":1.0},\"width_pt\":1.0}}}]}"
+add_display_list_json!(ax, dl; label="Custom Recipe", legend_color="#2563eb")
+legend!(ax; loc="upper right")
+```
+"""
+function add_display_list_json!(
+    ax::Axes,
+    display_list_json::AbstractString;
+    label::Union{Nothing, AbstractString} = nothing,
+    legend_color::Union{Nothing, AbstractString} = nothing,
+    zorder::Union{Nothing, Integer} = nothing,
+)::Axes
+    fig = ax.fig
+    dl_str = String(display_list_json)
+    lbl_s = _opt_cstr(label)
+    col_s = _opt_cstr(legend_color)
+    z_val = zorder === nothing ? typemin(Int32) : Int32(zorder)
+    rc = GC.@preserve fig dl_str lbl_s col_s begin
+        ccall(
+            _sym(:plotato_add_display_list_json),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Cstring, Cstring, Cstring, Int32),
+            fig,
+            ax.index,
+            dl_str,
+            lbl_s,
+            col_s,
+            z_val,
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
 function _pack_f32_rows(mat::AbstractMatrix{<:Real}, expected_cols::Int, name::AbstractString)::Vector{UInt8}
     nrows, ncols = size(mat)
     (nrows >= 1 && ncols == expected_cols) ||
