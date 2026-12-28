@@ -7,6 +7,7 @@ use plotato_style::{Color, HatchPattern, pt_to_px};
 use crate::WgpuError;
 use crate::context::{MarkerInstance, marker_shape_id};
 
+use super::scatter_pack::{AxisMap1D, pack_scatter_instances};
 use super::{DataMapper2D, SceneBuilder, color_to_arr};
 
 pub(crate) use plotato_core::render_math::series_zorder;
@@ -98,8 +99,14 @@ pub(crate) fn decimate_line_minmax(
     let mut left_anchor: Option<(f64, f64)> = None;
     let mut right_anchor: Option<(f64, f64)> = None;
 
+    let x_map = AxisMap1D::from_x(mapper);
+    let y_map = AxisMap1D::from_y(mapper);
     for i in 0..n {
-        let (px, py) = mapper.map_point(x[i], y[i])?;
+        let px = x_map.map(x[i]);
+        let py = y_map.map(y[i]);
+        if !px.is_finite() || !py.is_finite() {
+            return None;
+        }
         if px < pb.x {
             if px_ascending || left_anchor.is_none() {
                 left_anchor = Some((px, py));
@@ -318,8 +325,12 @@ pub(super) fn try_tessellate_line_markers_instanced(
         raw_fill
     };
     let rad = (0.5 * m.markersize) as f32;
+    let x_map = AxisMap1D::from_x(mapper);
+    let y_map = AxisMap1D::from_y(mapper);
     for i in 0..n {
-        if let Some((px, py)) = mapper.map_point(m.x[i], m.y[i]) {
+        let px = x_map.map(m.x[i]);
+        let py = y_map.map(m.y[i]);
+        if px.is_finite() && py.is_finite() {
             sb.marker_instances.push(MarkerInstance {
                 cx: px as f32,
                 cy: py as f32,
@@ -349,84 +360,15 @@ pub(super) fn try_tessellate_scatter_instanced(
     let Some(shape_id) = marker_shape_id(m.marker) else {
         return false;
     };
-    let n = m.x.len().min(m.y.len());
-    sb.marker_instances.reserve(n);
-    let default_area = resolved.default_area;
-    let uniform_area = if m.sizes.is_empty() {
-        Some(default_area)
-    } else if m.sizes.len() == 1 {
-        Some(m.sizes[0])
-    } else {
-        None
-    };
-    if let Some(a) = uniform_area
-        && (!a.is_finite() || a <= 0.0)
-    {
-        return true;
-    }
     let inst_start = sb.marker_instances.len() as u32;
-    let explicit_ec = m
-        .edgecolor
-        .map(|ec| color_to_arr(ec, m.alpha))
-        .filter(|arr| arr[3] > 0.0);
-    let ec_arr = explicit_ec
-        .filter(|_| m.edgewidth.is_finite() && m.edgewidth > 0.0)
-        .unwrap_or([0.0; 4]);
-    let ew = if ec_arr[3] > 0.0 {
-        m.edgewidth as f32
-    } else {
-        0.0
-    };
-    let stroke_only_ec = if m.marker.is_stroke_only() {
-        explicit_ec
-    } else {
-        None
-    };
-    let uniform_fill = color_to_arr(m.color, m.alpha);
-    let pb = mapper.plot_box;
-    for i in 0..n {
-        let Some((px, py)) = mapper.map_point(m.x[i], m.y[i]) else {
-            continue;
-        };
-        let area = match uniform_area {
-            Some(a) => a,
-            None => m.sizes.get(i).copied().unwrap_or(default_area),
-        };
-        if !area.is_finite() || area <= 0.0 {
-            continue;
-        }
-        let rad = 0.5 * area.sqrt();
-        if px + rad + m.edgewidth < pb.x
-            || px - rad - m.edgewidth > pb.right()
-            || py + rad + m.edgewidth < pb.y
-            || py - rad - m.edgewidth > pb.bottom()
-        {
-            continue;
-        }
-        let fill = if let Some(ec) = stroke_only_ec {
-            ec
-        } else if let (Some(cv), Some((cmap, lo, hi))) = (m.c_values, resolved.cmap.as_ref()) {
-            let v = cv.get(i).copied().unwrap_or(f64::NAN);
-            if !v.is_finite() {
-                continue;
-            }
-            color_to_arr(cmap.sample(color_norm.normalize(v, *lo, *hi)), m.alpha)
-        } else {
-            uniform_fill
-        };
-        if fill[3] <= 0.0 && ec_arr[3] <= 0.0 {
-            continue;
-        }
-        sb.marker_instances.push(MarkerInstance {
-            cx: px as f32,
-            cy: py as f32,
-            radius: rad as f32,
-            shape_id,
-            fill_color: fill,
-            edge_color: ec_arr,
-            edge_width: ew,
-        });
-    }
+    pack_scatter_instances(
+        &mut sb.marker_instances,
+        m,
+        resolved,
+        color_norm,
+        mapper,
+        shape_id,
+    );
     let inst_end = sb.marker_instances.len() as u32;
     sb.push_marker_instances(Some(mapper.plot_box), inst_start, inst_end);
     true

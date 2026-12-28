@@ -100,3 +100,18 @@ pub struct SceneCache {
     pub font_family: String,
     pub text_mode: plotato_core::TextMode,
 }
+
+impl Drop for SceneCache {
+    fn drop(&mut self) {
+        super::pool::return_scene_buffers(super::pool::PooledSceneBuffers {
+            vertices_2d: std::mem::take(&mut self.vertices_2d),
+            indices_2d: std::mem::take(&mut self.indices_2d),
+            marker_instances: std::mem::take(&mut self.marker_instances),
+            vertices_3d: std::mem::take(&mut self.vertices_3d),
+            indices_3d: std::mem::take(&mut self.indices_3d),
+            items: std::mem::take(&mut self.items),
+            labels: std::mem::take(&mut self.labels),
+            tick_label_ranges: std::mem::take(&mut self.tick_label_ranges),
+        });
+    }
+}
