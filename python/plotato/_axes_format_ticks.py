@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
+
+import numpy as np
+
 from ._axes_helpers import _coerce_fontsize_pt, _TextProxy
+from ._typing import ArrayLike
 
 if TYPE_CHECKING:
     from .axes import Axes
@@ -16,10 +20,18 @@ def _coerce_single_color(val: Any) -> str | None:
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
 
-class _AxesFormatTicksMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesFormatTicksMixin(_MixinBase):
     """Tick/ticklabel setters, facecolor, margins, and `tick_params` methods."""
 
-    def set_xticks(self, ticks: Any, labels: Sequence[str] | None = None) -> Axes:
+    def set_xticks(
+        self, ticks: ArrayLike | None, labels: Sequence[str] | None = None
+    ) -> Axes:
         """Set explicit major tick locations (and optional labels) on the x-axis.
 
         Parameters
@@ -35,7 +47,11 @@ class _AxesFormatTicksMixin:
         Axes
             ``self`` for method chaining.
         """
-        tick_list = [float(t) for t in ticks] if ticks is not None else None
+        tick_list = (
+            [float(t) for t in np.asarray(ticks, dtype=np.float64).ravel()]
+            if ticks is not None
+            else None
+        )
         lbl_list = [str(s) for s in labels] if labels is not None else None
         if tick_list is not None:
             self._format_meta["xticks"] = tick_list
@@ -43,12 +59,14 @@ class _AxesFormatTicksMixin:
             self._format_meta["xticklabels"] = lbl_list
         self._handle.format_axes(
             self._id,
-            xticks=ticks,
+            xticks=tick_list,
             xticklabels=lbl_list,
         )
-        return self
+        return cast("Axes", self)
 
-    def set_yticks(self, ticks: Any, labels: Sequence[str] | None = None) -> Axes:
+    def set_yticks(
+        self, ticks: ArrayLike | None, labels: Sequence[str] | None = None
+    ) -> Axes:
         """Set explicit major tick locations (and optional labels) on the y-axis.
 
         Parameters
@@ -64,7 +82,11 @@ class _AxesFormatTicksMixin:
         Axes
             ``self`` for method chaining.
         """
-        tick_list = [float(t) for t in ticks] if ticks is not None else None
+        tick_list = (
+            [float(t) for t in np.asarray(ticks, dtype=np.float64).ravel()]
+            if ticks is not None
+            else None
+        )
         lbl_list = [str(s) for s in labels] if labels is not None else None
         if tick_list is not None:
             self._format_meta["yticks"] = tick_list
@@ -72,10 +94,10 @@ class _AxesFormatTicksMixin:
             self._format_meta["yticklabels"] = lbl_list
         self._handle.format_axes(
             self._id,
-            yticks=ticks,
+            yticks=tick_list,
             yticklabels=lbl_list,
         )
-        return self
+        return cast("Axes", self)
 
     def set_xticklabels(
         self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
@@ -217,7 +239,7 @@ class _AxesFormatTicksMixin:
         """
         self._facecolor = None if color is None else str(color)
         self._handle.format_axes(self._id, facecolor=color)
-        return self
+        return cast("Axes", self)
 
     def margins(
         self,
@@ -274,7 +296,7 @@ class _AxesFormatTicksMixin:
             margin_x=float(x) if x is not None else None,
             margin_y=float(y) if y is not None else None,
         )
-        return self
+        return cast("Axes", self)
 
     def tick_params(
         self,
@@ -544,4 +566,4 @@ class _AxesFormatTicksMixin:
             self.format(**fmt_kw)
         if rust_color_kw:
             self._handle.format_axes(self._id, **rust_color_kw)
-        return self
+        return cast("Axes", self)

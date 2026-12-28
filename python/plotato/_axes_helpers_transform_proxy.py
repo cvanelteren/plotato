@@ -6,6 +6,7 @@ import json
 import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike
 import numpy as np
 
 if TYPE_CHECKING:
@@ -90,7 +91,7 @@ class _AxesTransformProxy:
 
         return _get_axes_scale_and_inversion(self._ax)
 
-    def transform(self, values: Any) -> np.ndarray:
+    def transform(self, values: ArrayLike) -> np.ndarray:
         """Transform 2D point(s) between this coordinate system and bottom-origin display pixels.
 
         Parameters

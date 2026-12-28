@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from .figure import Figure
+
     pass
 
 
-class _FigureGuidesSyncMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureGuidesSyncMixin(_MixinBase):
     """Render spec synchronization, datashade colormaps, and target size solver helpers."""
 
     def _sync_spec_for_render(self) -> None:
@@ -143,7 +151,7 @@ class _FigureGuidesSyncMixin:
             from .annotate_helpers import sync_custom_arrows_in_handle
 
             arrow_meta_doc = json.loads(self._handle.spec_meta_json())
-            sync_custom_arrows_in_handle(self, arrow_meta_doc)
+            sync_custom_arrows_in_handle(cast("Figure", self), arrow_meta_doc)
 
         # 8. Refresh live FancyArrowPatch geometry in place via `spec_meta_json()` + typed patch setters
         if getattr(self, "_fancy_arrow_axes", None) or any(
@@ -152,7 +160,7 @@ class _FigureGuidesSyncMixin:
             from .patches import sync_fancy_arrows_in_handle
 
             fa_meta_doc = json.loads(self._handle.spec_meta_json())
-            sync_fancy_arrows_in_handle(self, fa_meta_doc)
+            sync_fancy_arrows_in_handle(cast("Figure", self), fa_meta_doc)
 
         # 9. Refresh blended-transform annotations (get_xaxis_transform / get_yaxis_transform)
         if getattr(self, "_blended_annotation_axes", None) or any(
@@ -161,7 +169,7 @@ class _FigureGuidesSyncMixin:
             from .annotate_helpers import sync_blended_annotations_in_spec
 
             ba_spec_doc = json.loads(self._handle.to_json())
-            if sync_blended_annotations_in_spec(self, ba_spec_doc):
+            if sync_blended_annotations_in_spec(cast("Figure", self), ba_spec_doc):
                 self._handle.restore_from_json(json.dumps(ba_spec_doc))
 
         # 10. Refresh non-data-transform patches & lines (transAxes / transFigure / blended)
@@ -171,7 +179,7 @@ class _FigureGuidesSyncMixin:
             from .patches import sync_transformed_patches_in_spec
 
             tp_spec_doc = json.loads(self._handle.to_json())
-            if sync_transformed_patches_in_spec(self, tp_spec_doc):
+            if sync_transformed_patches_in_spec(cast("Figure", self), tp_spec_doc):
                 self._handle.restore_from_json(json.dumps(tp_spec_doc))
 
     def _collect_live_datashade_colormaps(self) -> list[str]:

@@ -5,6 +5,10 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
+from .._typing import ArrayLike, ColorLike, ColorSequence, DataContainer
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
 
 import numpy as np
 import numpy.typing as npt
@@ -27,7 +31,6 @@ if TYPE_CHECKING:
 
 ArrayLike1D: TypeAlias = Sequence[float | int | None] | npt.NDArray[Any] | Any
 ArrayOrColumn: TypeAlias = ArrayLike1D | str
-ColorLike: TypeAlias = str | Sequence[float] | npt.NDArray[Any]
 
 _DEFAULT_AZIM_DEG: float = 35.0
 _DEFAULT_ELEV_DEG: float = 22.0
@@ -69,7 +72,7 @@ def _sanitize_camera(azim: float, elev: float) -> tuple[float, float]:
 
 
 def _resolve_camera(
-    ax: Any, azim: float | None, elev: float | None
+    ax: Axes | _AxesMixinHost, azim: float | None, elev: float | None
 ) -> tuple[float, float]:
     cfg = getattr(ax, "_quaternary_cfg", None)
     cfg_map = cfg if isinstance(cfg, Mapping) else {}
@@ -80,7 +83,11 @@ def _resolve_camera(
 
 
 def _coerce_4_coords(
-    a: Any, b: Any, c: Any, d: Any, data: Any
+    a: ArrayLike,
+    b: ArrayLike,
+    c: ColorLike | ColorSequence,
+    d: Any,
+    data: ArrayLike | DataContainer,
 ) -> tuple[
     npt.NDArray[np.float64],
     npt.NDArray[np.float64],
@@ -96,7 +103,7 @@ def _coerce_4_coords(
 
 
 def _record_mappable(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     values: npt.NDArray[np.float64],
     colormap: str,
     vmin: float | None,
@@ -122,9 +129,9 @@ def _record_mappable(
 
 
 def barycentric4_to_3d(
-    a: Any,
-    b: Any,
-    c: Any,
+    a: ArrayLike,
+    b: ArrayLike,
+    c: ColorLike | ColorSequence,
     d: Any,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """Convert 4-component barycentric coordinates ``(a, b, c, d)`` to 3D tetrahedral ``(x, y, z)``.
@@ -205,9 +212,9 @@ def barycentric4_to_3d(
 
 
 def project_quaternary(
-    a: Any,
-    b: Any,
-    c: Any,
+    a: ArrayLike,
+    b: ArrayLike,
+    c: ColorLike | ColorSequence,
     d: Any,
     *,
     azim: float = _DEFAULT_AZIM_DEG,

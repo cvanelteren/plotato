@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import LabelLike
 import numpy as np
 from .tickers import Formatter as _resolve_formatter
 from .tickers import Locator as _resolve_locator
@@ -96,9 +97,9 @@ def _normalize_geo_side_spec(val: Any, *, is_lon: bool) -> tuple[bool, str]:
 
 
 def _parse_geo_label_sides(
-    labels: Any,
-    lonlabels: Any,
-    latlabels: Any,
+    labels: LabelLike,
+    lonlabels: bool | str | Sequence[bool],
+    latlabels: bool | str | Sequence[bool],
 ) -> tuple[bool | None, bool | None, bool | None, str | None, str | None]:
     """Parse UltraPlot `(labels, lonlabels, latlabels)` into booleans and Rust side strings."""
     show_labels: bool | None = None
@@ -186,9 +187,9 @@ def _parse_geo_label_sides(
 
 
 def _parse_geo_labels(
-    labels: Any,
-    lonlabels: Any,
-    latlabels: Any,
+    labels: LabelLike,
+    lonlabels: bool | str | Sequence[bool],
+    latlabels: bool | str | Sequence[bool],
 ) -> tuple[bool | None, bool | None, bool | None]:
     sl, sllon, sllat, _, _ = _parse_geo_label_sides(labels, lonlabels, latlabels)
     return sl, sllon, sllat
@@ -384,7 +385,7 @@ def _extract_locator_spec(obj: Any) -> tuple[Any, Any]:
     if isinstance(obj, dict) and "kind" in obj:
         return obj, None
     if hasattr(obj, "to_plotato_spec"):
-        spec = obj.to_plotato_spec()
+        spec = getattr(obj, "to_plotato_spec")()
         if spec is not None:
             return spec, obj
     if isinstance(obj, tuple) and len(obj) >= 1 and isinstance(obj[0], str):
@@ -414,7 +415,7 @@ def _extract_formatter_spec(obj: Any) -> tuple[Any, Any]:
     if isinstance(obj, dict) and "kind" in obj:
         return obj, None
     if hasattr(obj, "to_plotato_spec"):
-        spec = obj.to_plotato_spec()
+        spec = getattr(obj, "to_plotato_spec")()
         if spec is not None:
             return spec, obj
     if isinstance(obj, tuple) and len(obj) >= 1 and isinstance(obj[0], str):

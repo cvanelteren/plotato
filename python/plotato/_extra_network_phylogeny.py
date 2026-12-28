@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -117,7 +120,7 @@ def _parse_linkage_tree(z: np.ndarray) -> _TreeNode:
 
 
 def phylogeny(
-    ax: Any,
+    ax: Axes,
     tree: Any,
     orientation: str = "right",
     branch_color: str = "#22252A",

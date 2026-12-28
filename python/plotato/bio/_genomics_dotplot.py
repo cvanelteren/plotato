@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any
+from .._typing import ColorLike, ColorSequence, ColormapLike, NormLike
 
 import numpy as np
 
@@ -70,15 +71,15 @@ def dotplot(
     *,
     genes: Sequence[str] | None = None,
     groups: Sequence[str] | None = None,
-    cmap: Any = "Viridis",
+    cmap: ColormapLike = "Viridis",
     cmap_kw: Mapping[str, Any] | None = None,
-    norm: Any = None,
+    norm: NormLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     min_dot_size: float = 8.0,
     max_dot_size: float = 220.0,
     min_pct_threshold: float = 0.0,
-    edgecolor: Any = None,
+    edgecolor: ColorLike | ColorSequence | None = None,
     edgewidth: float = 0.55,
     alpha: float = 0.95,
     show_grid: bool = True,
@@ -264,7 +265,9 @@ def dotplot(
             )
 
     resolved_cmap = _resolve_cmap(ax, cmap, cmap_kw=cmap_kw)
-    eff_norm = norm.to_plotato_spec() if hasattr(norm, "to_plotato_spec") else norm
+    eff_norm = (
+        getattr(norm, "to_plotato_spec")() if hasattr(norm, "to_plotato_spec") else norm
+    )
 
     axes_bridge(ax).call_axes(
         "add_scrna_dotplot",

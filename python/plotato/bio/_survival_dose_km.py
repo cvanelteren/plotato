@@ -6,6 +6,7 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+from .._typing import AxisLimit, DataContainer, DataKeyOrArray
 
 import numpy as np
 
@@ -113,8 +114,8 @@ def _ensure_risk_table_left_margin(
 def _apply_pre_format(
     ax: Axes,
     *,
-    xlim: Any = None,
-    ylim: Any = None,
+    xlim: AxisLimit | None = None,
+    ylim: AxisLimit | None = None,
     title: str | None = None,
     xlabel: str | None = None,
     ylabel: str | None = None,
@@ -145,10 +146,10 @@ def kaplan_meier(
     time: Any = None,
     event: Any = None,
     group: Any = None,
-    hue: Any = None,
-    by: Any = None,
-    groups: Any = None,
-    data: Any = None,
+    hue: DataKeyOrArray | None = None,
+    by: DataKeyOrArray | None = None,
+    groups: DataKeyOrArray | None = None,
+    data: DataContainer | None = None,
     ax: Axes | None = None,
     label: str | None = None,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,

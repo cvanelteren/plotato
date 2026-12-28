@@ -5,7 +5,11 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, TransformLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -17,11 +21,11 @@ from .colors import Colormap
 
 
 def bed(
-    ax: Any,
+    ax: Axes,
     bed_records: Sequence[Any],
     *,
     color: str | None = None,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     row_height: float = 0.6,
     alpha: float = 0.88,
     edgecolor: str = "#22252A",
@@ -178,10 +182,10 @@ def _extract_geo_rings(geom: Any) -> list[np.ndarray]:
 
 
 def choropleth(
-    ax: Any,
+    ax: Axes,
     geometries: Any,
-    values: Any = None,
-    cmap: Any = "Viridis",
+    values: ArrayLike | None = None,
+    cmap: ColormapLike = "Viridis",
     vmin: float | None = None,
     vmax: float | None = None,
     edgecolor: str | None = None,
@@ -192,7 +196,7 @@ def choropleth(
     *,
     country: bool = False,
     layer: str | None = None,
-    crs: Any = None,
+    crs: TransformLike | None = None,
     missing_kw: Mapping[str, Any] | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
     zorder: int | None = None,

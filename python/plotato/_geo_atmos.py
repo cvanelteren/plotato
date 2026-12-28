@@ -5,7 +5,19 @@ from __future__ import annotations
 import datetime as _dt
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -31,9 +43,9 @@ _STD_PRESSURE_TICKS: tuple[float, ...] = (
 
 
 def _extract_pressure_section_inputs(
-    x: Any,
+    x: DataKeyOrArray,
     pressure_hpa: Any,
-    data: Any,
+    data: ArrayLike | DataContainer,
     *,
     auto_pa_to_hpa: bool,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, str | None, str | None, str | None]:
@@ -121,25 +133,25 @@ def _extract_pressure_section_inputs(
 
 
 def pressure_section(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: DataKeyOrArray,
     pressure_hpa: Any = None,
-    data: Any = None,
+    data: DataContainer | None = None,
     *,
     kind: str = "contourf",
-    cmap: Any = None,
-    levels: Any = None,
+    cmap: ColormapLike | None = None,
+    levels: LevelsLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     vcenter: float | None = None,
-    norm: Any = None,
+    norm: NormLike | None = None,
     contours: Any = None,
     contour_levels: int | Sequence[float] = 8,
     contour_color: str = "#111111",
     contour_linewidth: float = 0.8,
     contour_labels: bool = False,
-    u: Any = None,
-    w: Any = None,
+    u: DataKeyOrArray | None = None,
+    w: DataKeyOrArray | None = None,
     wind_kind: str = "quiver",
     wind_stride: int | tuple[int, int] = 2,
     w_scale: float = 1.0,
@@ -154,7 +166,7 @@ def pressure_section(
     xlabel: str | None = None,
     ylabel: str = "Pressure ($p$, hPa)",
     title: str | None = None,
-    colorbar: Any = "b",
+    colorbar: GuidePlacement = "b",
     colorbar_kw: Mapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> Any:
@@ -472,20 +484,20 @@ def _convert_time_coord(
 
 
 def hovmoller(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: DataKeyOrArray,
     time: Any = None,
-    data: Any = None,
+    data: DataContainer | None = None,
     *,
     orientation: str = "vertical",
     kind: str = "contourf",
-    cmap: Any = None,
-    levels: Any = None,
+    cmap: ColormapLike | None = None,
+    levels: LevelsLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     vcenter: float | None = None,
     diverging: bool | None = None,
-    norm: Any = None,
+    norm: NormLike | None = None,
     contours: Any = None,
     contour_levels: int | Sequence[float] = 6,
     contour_color: str = "#111111",
@@ -493,7 +505,7 @@ def hovmoller(
     xlabel: str | None = None,
     ylabel: str | None = None,
     title: str | None = None,
-    colorbar: Any = "r",
+    colorbar: GuidePlacement = "r",
     colorbar_kw: Mapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> Any:
@@ -593,7 +605,7 @@ def hovmoller(
             getattr(s_coord, "values", np.arange(da.shape[dims.index(s_dim)])),
             dtype=np.float64,
         ).ravel()
-        z_arr = np.asarray(da.values, dtype=np.float64)
+        z_arr = np.asarray(getattr(da, "values"), dtype=np.float64)
         if dims[0] != t_dim:
             z_arr = z_arr.T
         auto_space_label = _xarray_cf.format_cf_label(s_coord, fallback=s_dim)

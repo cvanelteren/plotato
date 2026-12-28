@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -63,7 +67,7 @@ def _resolve_grain_width(bed: Mapping[str, Any], lith: str, base_width: float) -
 
 
 def _draw_lithology_pattern(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     lith: str,
     x0: float,
     x1: float,
@@ -267,7 +271,7 @@ def _draw_lithology_pattern(
 
 
 def stratigraphic_column(
-    ax: Any,
+    ax: Axes,
     beds: Sequence[Mapping[str, Any]] | Any,
     *,
     depth_mode: str = "depth",

@@ -12,7 +12,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _FigureExportReprMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureExportReprMixin(_MixinBase):
     """Jupyter/IPython rich display `_repr_*_` methods for Plotato Figure."""
 
     # Zed REPL / Jupytext / Jupyter / Marimo rich display protocol

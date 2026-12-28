@@ -4,7 +4,18 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+)
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 from ._clinical_common import (
     _WATERFALL_CAT_COLS,
@@ -23,18 +34,18 @@ from ._common import (
 
 
 def waterfall(
-    ax: Any,
+    ax: Axes,
     changes: Any,
     *,
     patient_ids: Any = None,
     categories: Any = None,
-    responses: Any = None,
-    data: Any = None,
+    responses: DataKeyOrArray | None = None,
+    data: ArrayLike | DataContainer | None = None,
     recist_lines: bool = True,
     sort_descending: bool = True,
     bar_width: float = 0.78,
     alpha: float = 0.92,
-    edgecolor: Any = None,
+    edgecolor: ColorLike | ColorSequence | None = None,
     edgewidth: float = 0.45,
     pd_threshold: float = 20.0,
     pr_threshold: float = -30.0,
@@ -52,7 +63,7 @@ def waterfall(
     xlabel: str | None = None,
     ylabel: str | None = None,
     title: str | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> WaterfallResult:
     r"""Plot a clinical RECIST 1.1 tumor-change waterfall chart onto ``ax``.

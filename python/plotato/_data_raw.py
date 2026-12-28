@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
+from ._typing import ArrayLike, DataContainer
 
 import numpy as np
 import numpy.typing as npt
@@ -42,17 +43,19 @@ def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarra
         fill = complex(np.nan, np.nan) if np.iscomplexobj(raw) else np.nan
         return np.asarray(np.ma.filled(raw, fill))
 
-    if hasattr(raw, "to_numpy") and callable(raw.to_numpy):
+    if hasattr(raw, "to_numpy") and callable(getattr(raw, "to_numpy")):
         if not preserve_complex:
             try:
-                return np.asarray(raw.to_numpy(dtype=np.float64, na_value=np.nan))
+                return np.asarray(
+                    getattr(raw, "to_numpy")(dtype=np.float64, na_value=np.nan)
+                )
             except (TypeError, ValueError):
                 pass
         try:
-            arr = raw.to_numpy()
+            arr = getattr(raw, "to_numpy")()
         except (TypeError, ValueError, RuntimeError):
             try:
-                arr = raw.to_numpy(zero_copy_only=False)
+                arr = getattr(raw, "to_numpy")(zero_copy_only=False)
             except (TypeError, ValueError, RuntimeError):
                 if hasattr(raw, "to_list") and callable(raw.to_list):
                     arr = np.asarray(raw.to_list())
@@ -61,7 +64,7 @@ def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarra
         return np.asarray(arr)
 
     if hasattr(raw, "values") and not isinstance(raw, Mapping):
-        return np.asarray(unwrap_container(raw.values, unwrap_pint=True))
+        return np.asarray(unwrap_container(getattr(raw, "values"), unwrap_pint=True))
 
     return np.asarray(raw)
 
@@ -69,7 +72,7 @@ def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarra
 def coerce_1d(
     values: Any,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     name: str = "values",
     allow_scalar: bool = False,
     allow_none_empty: bool = False,

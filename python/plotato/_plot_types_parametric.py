@@ -3,7 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    LevelsLike,
+    NormLike,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -12,13 +23,13 @@ from .rc import rc
 
 
 def _resolve_color_mapping(
-    values: Any,
+    values: LevelsLike,
     *,
-    cmap: Any = None,
+    cmap: ColormapLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
-    norm: Any = None,
-    levels: Any = None,
+    norm: NormLike | None = None,
+    levels: LevelsLike | None = None,
     discrete: bool | None = None,
     robust: bool | float | Sequence[float] = False,
     symmetric: bool = False,
@@ -58,9 +69,9 @@ def _resolve_color_mapping(
     eff_vmax = float(vmax) if vmax is not None else dmax
     if eff_norm is not None:
         if vmin is None and getattr(eff_norm, "vmin", None) is not None:
-            eff_vmin = float(eff_norm.vmin)
+            eff_vmin = float(getattr(eff_norm, "vmin", None))
         if vmax is None and getattr(eff_norm, "vmax", None) is not None:
-            eff_vmax = float(eff_norm.vmax)
+            eff_vmax = float(getattr(eff_norm, "vmax", None))
 
     if symmetric:
         vc = 0.0 if vcenter is None else float(vcenter)
@@ -132,7 +143,9 @@ def _resolve_color_mapping(
     return cm, eff_vmin, eff_vmax, eff_norm, ax_norm, resolved_levels
 
 
-def _eval_norm_array(vals: np.ndarray, lo: float, hi: float, norm: Any) -> np.ndarray:
+def _eval_norm_array(
+    vals: np.ndarray, lo: float, hi: float, norm: NormLike
+) -> np.ndarray:
     """Evaluate scalar or array `vals` into `[0, 1]` using `norm` and bounds `(lo, hi)`."""
     arr = np.asarray(vals, dtype=np.float64)
     if norm is None:
@@ -182,7 +195,7 @@ def _build_colorbar_kw(
     extend: str | None = None,
     levels: list[float] | None = None,
     discrete: bool | None = None,
-    norm: Any = None,
+    norm: NormLike | None = None,
 ) -> dict[str, Any]:
     cb_kw: dict[str, Any] = dict(colorbar_kw) if colorbar_kw is not None else {}
     if label is not None:
@@ -199,10 +212,10 @@ def _build_colorbar_kw(
 
 
 def parametric(
-    ax: Any,
-    x: Any,
-    y: Any = None,
-    c: Any = None,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike | None = None,
+    c: ColorLike | ColorSequence | None = None,
     cmap: str | Colormap | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
@@ -213,8 +226,8 @@ def parametric(
     *,
     lw: float | None = None,
     cmap_kw: Mapping[str, Any] | None = None,
-    norm: Any = None,
-    levels: Any = None,
+    norm: NormLike | None = None,
+    levels: LevelsLike | None = None,
     discrete: bool | None = None,
     robust: bool | float | Sequence[float] = False,
     symmetric: bool = False,

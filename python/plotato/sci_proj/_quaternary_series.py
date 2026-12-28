@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from .._typing import ArrayLike, ColormapLike, DataContainer, GuidePlacement
 
 import numpy as np
 import numpy.typing as npt
@@ -39,13 +40,13 @@ def quaternary_scatter(
     c: ArrayOrColumn,
     d: ArrayOrColumn,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     azim: float | None = None,
     elev: float | None = None,
     color: ColorLike | None = None,
     c_values: ArrayOrColumn | None = None,
-    cmap: Any = None,
-    colormap: Any = None,
+    cmap: ColormapLike | None = None,
+    colormap: ColormapLike | None = None,
     cmap_kw: dict[str, Any] | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
@@ -65,9 +66,9 @@ def quaternary_scatter(
     drop_line_alpha: float = 0.45,
     depth_size_scale: float = 0.0,
     zorder: int | None = None,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: dict[str, Any] | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> Mappable | _ArtistHandle:
     r"""Plot 4-component quaternary compositions ``(a, b, c, d)`` as depth-sorted scatter points.
@@ -306,7 +307,7 @@ def quaternary_line(
     c: ArrayOrColumn,
     d: ArrayOrColumn,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     azim: float | None = None,
     elev: float | None = None,
     color: ColorLike | None = None,
@@ -320,7 +321,7 @@ def quaternary_line(
     alpha: float = 1.0,
     label: str | None = None,
     zorder: int | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> _ArtistHandle:
     """Plot a 4-component quaternary composition path ``(a, b, c, d)`` inside the tetrahedron.

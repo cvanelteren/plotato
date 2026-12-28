@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import FormatterLike, LocatorLike
+from ._typing import ColormapLike, LevelsLike, NormLike
 import numpy as np
 from ._axes_helpers import (
     _INSET_COLORBAR_LOCS,
@@ -27,7 +29,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGuidesColorbarMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGuidesColorbarMixin(_MixinBase):
     """Axes colorbar placement method for Plotato Axes."""
 
     def colorbar(
@@ -36,13 +44,13 @@ class _AxesGuidesColorbarMixin:
         *,
         loc: str = "r",
         side: str | None = None,
-        cmap: Any = None,
+        cmap: ColormapLike | None = None,
         cmap_kw: dict[str, Any] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         label: str | None = None,
         labels: Sequence[str] | None = None,
-        ticks: Any = None,
+        ticks: LocatorLike | None = None,
         ticklabels: Sequence[str] | None = None,
         width: float | str | None = None,
         pad: float | str | None = None,
@@ -66,16 +74,16 @@ class _AxesGuidesColorbarMixin:
         extendsize: float | str | None = None,
         extendfrac: float | None = None,
         extendrect: bool | None = None,
-        values: Any = None,
+        values: LevelsLike | None = None,
         center_levels: bool | None = None,
         frame: bool | None = None,
         frameon: bool | None = None,
         framealpha: float | None = None,
         discrete: bool | None = None,
-        levels: Any = None,
-        norm: Any = None,
-        locator: Any = None,
-        formatter: Any = None,
+        levels: LevelsLike | None = None,
+        norm: NormLike | None = None,
+        locator: LocatorLike | None = None,
+        formatter: FormatterLike | None = None,
         format: Any = None,
         align: str | None = None,
         queue: bool = False,
@@ -522,4 +530,4 @@ class _AxesGuidesColorbarMixin:
             axes_id=self._id,
             **cb_kw,
         )
-        return self
+        return cast("Axes", self)

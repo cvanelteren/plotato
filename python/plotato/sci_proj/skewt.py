@@ -9,6 +9,10 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeAlias, TypedDict
+from .._typing import ArrayLike, DataContainer, GuidePlacement
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
 
 import numpy as np
 import numpy.typing as npt
@@ -148,7 +152,7 @@ def skew_x(
 
 
 def inv_skew_x(
-    x: Any,
+    x: ArrayLike,
     pressure: Any,
     *,
     p_ref: float = 1000.0,
@@ -244,7 +248,7 @@ def _surface_lcl(
 
 
 def _emit_clamped_lcl_marker(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     handle: Any,
     axes_id: int,
     p_lcl: float,
@@ -437,7 +441,7 @@ def skewt_grid(
     p_top, p_bottom = float(p_min), float(p_max)
     p_ref_f, skew_deg_f = float(p_ref), float(skew_deg)
 
-    def _opt_1d(arr: Any, name: str) -> npt.NDArray[np.float64] | None:
+    def _opt_1d(arr: ArrayLike | None, name: str) -> npt.NDArray[np.float64] | None:
         return _coerce_1d_float64(arr, name=name) if arr is not None else None
 
     handle.add_skewt_grid(
@@ -491,7 +495,7 @@ def skewt_sounding(
     *,
     shade_cin: bool = False,
     lcl_marker: bool = False,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     p_ref: float | None = None,
     skew_deg: float | None = None,
     temp_color: ColorLike | None = None,
@@ -508,7 +512,7 @@ def skewt_sounding(
     dewpoint_label: str | None = None,
     parcel_label: str | None = None,
     zorder: int = 10,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> SkewTSoundingSummary:
     """Plot an atmospheric sounding profile on a Skew-T log-P ``Axes``.

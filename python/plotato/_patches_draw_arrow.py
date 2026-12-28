@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -36,7 +40,7 @@ from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_and_host
 
 
 def _fallback_cartesian_state(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     p_a: tuple[float, float],
     p_b: tuple[float, float],
 ) -> dict[str, Any]:
@@ -84,7 +88,7 @@ def _fallback_cartesian_state(
     }
 
 
-def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
+def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     pair = getattr(patch, "_posA_posB", None)
     if pair is None or len(pair) < 2 or pair[0] is None or pair[1] is None:
@@ -490,7 +494,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
         )
 
 
-def _draw_line2d(ax: Any, line: Any) -> None:
+def _draw_line2d(ax: Axes | _AxesMixinHost, line: Any) -> None:
     xdata = (
         line.get_xdata()
         if callable(getattr(line, "get_xdata", None))

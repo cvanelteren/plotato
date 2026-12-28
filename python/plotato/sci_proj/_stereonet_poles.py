@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import ArrayLike, ColorSequence, DataContainer
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 from numpy.typing import NDArray
@@ -37,15 +41,15 @@ from ._stereonet_planes import (
 
 
 def stereonet_poles(
-    ax: Any,
+    ax: Axes,
     trends_or_strikes: Any,
     plunges_or_dips: Any = None,
     from_planes: bool = False,
     *,
     kind: StereonetKind | str | None = None,
     color: ColorLike | None = None,
-    c_values: Any = None,
-    c: Any = None,
+    c_values: ArrayLike | None = None,
+    c: ColorLike | ColorSequence | None = None,
     colormap: str | Any | None = None,
     cmap: str | Any | None = None,
     vmin: float | None = None,
@@ -61,7 +65,7 @@ def stereonet_poles(
     point_labels: Sequence[Any] | Any | None = None,
     label_fontsize: float = 8.0,
     zorder: int = 10,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     colorbar: bool | str = False,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
@@ -267,7 +271,7 @@ def stereonet_poles(
 
 
 def stereonet_small_circle(
-    ax: Any,
+    ax: Axes,
     trend: float,
     plunge: float,
     half_angle: float,
@@ -366,7 +370,7 @@ def stereonet_small_circle(
 
 
 def ipf_triangle(
-    ax: Any,
+    ax: Axes,
     orientations: Any = None,
     *,
     kind: StereonetKind | str = "wulff",

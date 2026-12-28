@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -79,7 +83,7 @@ def _sankey_is_layered(flows: Any, nodes: Any, links: Any) -> bool:
 
 
 def _render_classic_sankey(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     flows: Any,
     *,
     labels: Sequence[str] | None = None,

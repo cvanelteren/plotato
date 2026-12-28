@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -12,7 +15,7 @@ from ._extra_helpers import _find_axes_bounds_from_layout
 
 
 def align_text(
-    ax: Any,
+    ax: Axes,
     texts_or_points: Sequence[Any] | None = None,
     *,
     x: Sequence[float] | np.ndarray | None = None,

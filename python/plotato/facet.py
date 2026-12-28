@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
+from ._typing import ArrayLike, DataContainer
 
 import numpy as np
 
@@ -127,7 +128,7 @@ class FacetGrid(
 
 
 def facet(
-    data: Any,
+    data: ArrayLike | DataContainer,
     *,
     x: str | None = None,
     y: str | None = None,

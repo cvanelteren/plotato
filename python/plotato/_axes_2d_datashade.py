@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, ColormapLike, GuidePlacement, NormLike
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -16,21 +17,27 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes2DDatashadeMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DDatashadeMixin(_MixinBase):
     """Datashader-style point/line rasterization method (`datashade`) for Plotato Axes."""
 
     def datashade(
         self,
-        x: Any,
-        y: Any,
+        x: ArrayLike,
+        y: ArrayLike,
         *,
-        values: Any = None,
+        values: ArrayLike | None = None,
         categories: Any = None,
         color_key: Any = None,
         kind: str = "points",
         agg: str = "count",
         how: str | None = None,
-        cmap: Any = "viridis",
+        cmap: ColormapLike = "viridis",
         nx: int | None = None,
         ny: int | None = None,
         bins: int | tuple[int, int] | None = None,
@@ -39,14 +46,14 @@ class _Axes2DDatashadeMixin:
         ylim: tuple[float, float] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         spread: int = 0,
         dynspread: bool = False,
         alpha: float = 1.0,
         min_alpha: float = 0.15,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         zorder: int | None = None,
         label: str | None = None,
@@ -151,7 +158,7 @@ class _Axes2DDatashadeMixin:
         >>> fig.save("datashade_cloud.svg")
         """
 
-        def _prep_1d(arr: Any) -> Any:
+        def _prep_1d(arr: ArrayLike) -> Any:
             if isinstance(arr, np.ndarray):
                 if arr.ndim == 1:
                     return arr

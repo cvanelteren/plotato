@@ -9,7 +9,10 @@ identical vector/raster output across all five backends (``wgpu``, ``SVG``,
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 from ._bridge import axes_bridge
 from ._card_geometry import (
@@ -38,7 +41,7 @@ from ._card_geometry import (
 
 
 def draw_card(
-    ax: Any,
+    ax: Axes,
     x: float,
     y: float,
     width: float,

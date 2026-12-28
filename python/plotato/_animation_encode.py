@@ -9,7 +9,11 @@ import subprocess
 import tempfile
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 import numpy as np
 from PIL import Image
@@ -28,7 +32,7 @@ def _is_native_figure(obj: Any) -> bool:
     )
 
 
-def _snapshot_native_handle(fig: Any) -> Any:
+def _snapshot_native_handle(fig: Figure | _FigureMixinHost) -> Any:
     fig._flush_guide_queue()
     return figure_bridge(fig).clone_handle()
 

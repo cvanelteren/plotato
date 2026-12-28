@@ -5,7 +5,11 @@ from __future__ import annotations
 import io
 import json
 import re
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 from PIL import Image
@@ -233,7 +237,7 @@ def inject_external_overlays_into_json(
         return spec_json
     spec = json.loads(spec_json)
 
-    def _inject_ax(ax: Any) -> None:
+    def _inject_ax(ax: Axes | _AxesMixinHost) -> None:
         if not isinstance(ax, dict):
             return
         aid = int(ax.get("id", -1))

@@ -14,6 +14,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
+from ._typing import ColorLike, ColorSequence
 
 import numpy as np
 
@@ -56,7 +57,9 @@ def _validate_severity(severity: float) -> float:
     return val
 
 
-def _coerce_rgba_f64(color: Any) -> tuple[float, float, float, float]:
+def _coerce_rgba_f64(
+    color: ColorLike | ColorSequence,
+) -> tuple[float, float, float, float]:
     """Coerce a hex/named color string or RGB/RGBA sequence into validated `(r, g, b, a)` floats in `[0, 1]`."""
     if isinstance(color, str):
         from .colors import parse_color_rgba
@@ -106,7 +109,7 @@ def _coerce_rgba_f64(color: Any) -> tuple[float, float, float, float]:
     raise ValueError(f"invalid color specification: {color!r}")
 
 
-def _coerce_rgb_u8(color: Any) -> tuple[int, int, int]:
+def _coerce_rgb_u8(color: ColorLike | ColorSequence) -> tuple[int, int, int]:
     """Coerce a hex/named color string or RGB/RGBA sequence into validated `(r, g, b)` uint8."""
     r, g, b, _ = _coerce_rgba_f64(color)
     return (round(r * 255.0), round(g * 255.0), round(b * 255.0))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, ColormapLike, GuidePlacement, NormLike, TransformLike
 import numpy as np
 from ._axes_helpers import Mappable, _format_xarray_label
 
@@ -11,14 +12,20 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesGeoBioHillshadeMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioHillshadeMixin(_MixinBase):
     """Terrain hillshade rendering method for Plotato Axes."""
 
     def hillshade(
         self,
-        elevation: Any,
+        elevation: ArrayLike,
         *,
-        cmap: Any = "topo_hypsometric",
+        cmap: ColormapLike = "topo_hypsometric",
         azdeg: float = 315.0,
         altdeg: float = 45.0,
         multidirectional: bool = True,
@@ -31,18 +38,18 @@ class _AxesGeoBioHillshadeMixin:
         fraction: float = 1.0,
         vmin: float | None = None,
         vmax: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         extent: Sequence[float] | None = None,
-        lon: Any = None,
-        lat: Any = None,
-        crs: Any = None,
+        lon: ArrayLike | None = None,
+        lat: ArrayLike | None = None,
+        crs: TransformLike | None = None,
         affine: Sequence[float] | None = None,
         origin: str = "upper",
         interp: str = "bilinear",
         nodata: float | None = None,
         out_shape: tuple[int, int] = (256, 512),
         alpha: float = 1.0,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
         zorder: int | None = None,
@@ -234,7 +241,7 @@ class _AxesGeoBioHillshadeMixin:
 
         eff_norm = norm
         norm_spec = (
-            eff_norm.to_plotato_spec()
+            getattr(eff_norm, "to_plotato_spec")()
             if eff_norm is not None and hasattr(eff_norm, "to_plotato_spec")
             else eff_norm
         )
@@ -242,9 +249,9 @@ class _AxesGeoBioHillshadeMixin:
         eff_vmax = vmax
         if eff_norm is not None:
             if eff_vmin is None and getattr(eff_norm, "vmin", None) is not None:
-                eff_vmin = float(eff_norm.vmin)
+                eff_vmin = float(getattr(eff_norm, "vmin", None))
             if eff_vmax is None and getattr(eff_norm, "vmax", None) is not None:
-                eff_vmax = float(eff_norm.vmax)
+                eff_vmax = float(getattr(eff_norm, "vmax", None))
 
         eff_nodata = float(nodata) if nodata is not None else detected_nodata
         out_rows, out_cols = int(out_shape[0]), int(out_shape[1])

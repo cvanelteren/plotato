@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+from .._typing import ArrayLike
 
 import numpy as np
 
@@ -488,7 +489,7 @@ def _alphabet_symbols(alphabet: str | Sequence[str]) -> list[str]:
 
 def seqlogo(
     ax: Axes,
-    matrix: Any,
+    matrix: ArrayLike,
     *,
     alphabet: str | Sequence[str] = "dna",
     column_width: float = 0.86,

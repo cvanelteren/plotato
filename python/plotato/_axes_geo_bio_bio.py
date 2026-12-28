@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike
 from ._axes_helpers import Mappable
 
 if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioBioMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioBioMixin(_MixinBase):
     """Bioinformatics, clinical cohort, structural biology, and cytometry methods for Plotato Axes."""
 
     def dotplot(self, pct_expressed: Any, mean_expr: Any, **kwargs: Any) -> Mappable:
@@ -57,6 +64,8 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import genomics as _genomics
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _genomics.dotplot(self, pct_expressed, mean_expr, **kwargs)
 
     def gene_track(self, exons: Any, **kwargs: Any) -> Axes:
@@ -103,9 +112,11 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import genomics as _genomics
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _genomics.gene_track(self, exons, **kwargs)
 
-    def seqlogo(self, matrix: Any, **kwargs: Any) -> Axes:
+    def seqlogo(self, matrix: ArrayLike, **kwargs: Any) -> Axes:
         r"""Plot a DNA, RNA, or protein information-content sequence logo.
 
         Delegates to :func:`plotato.bio.seqlogo` targeting this axes, stacking
@@ -151,6 +162,8 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import genomics as _genomics
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _genomics.seqlogo(self, matrix, **kwargs)
 
     def phylo_tree(self, newick: Any, **kwargs: Any) -> dict[str, tuple[float, float]]:
@@ -185,6 +198,8 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import phylogeny as _phylogeny
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _phylogeny.phylo_tree(self, newick, **kwargs)
 
     def waterfall(self, changes: Any, **kwargs: Any) -> Any:
@@ -228,6 +243,8 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import clinical as _clinical
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _clinical.waterfall(self, changes, **kwargs)
 
     def swimmer(self, durations: Any, **kwargs: Any) -> Any:
@@ -268,6 +285,8 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import clinical as _clinical
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _clinical.swimmer(self, durations, **kwargs)
 
     def oncoprint(self, alterations: Any, **kwargs: Any) -> Any:
@@ -308,9 +327,11 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import clinical as _clinical
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _clinical.oncoprint(self, alterations, **kwargs)
 
-    def ramachandran(self, phi: Any, psi: Any = None, **kwargs: Any) -> Any:
+    def ramachandran(self, phi: ArrayLike, psi: Any = None, **kwargs: Any) -> Any:
         r"""Plot protein backbone torsion angles on a Ramachandran plot.
 
         Delegates to :func:`plotato.bio.ramachandran` targeting this axes,
@@ -356,9 +377,13 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import clinical as _clinical
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _clinical.ramachandran(self, phi, psi=psi, **kwargs)
 
-    def cytometry_gate(self, x: Any, y: Any, polygon: Any, **kwargs: Any) -> Any:
+    def cytometry_gate(
+        self, x: ArrayLike, y: ArrayLike, polygon: Any, **kwargs: Any
+    ) -> Any:
         """Plot flow cytometry events with a polygon gate and inside/outside statistics.
 
         Delegates to :func:`plotato.bio.cytometry_gate` targeting this axes,
@@ -407,4 +432,6 @@ class _AxesGeoBioBioMixin:
         """
         from .bio import cytometry_circos as _cytometry_circos
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _cytometry_circos.cytometry_gate(self, x, y, polygon, **kwargs)

@@ -4,7 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -35,10 +46,10 @@ class _TreeNode:
 
 
 def chord(
-    ax: Any,
-    matrix: Any,
+    ax: Axes,
+    matrix: ArrayLike,
     labels: Sequence[str] | None = None,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     gap_deg: float = 1.2,
     alpha: float = 0.52,
     radius: float = 1.0,
@@ -109,7 +120,7 @@ def chord(
     >>> fig.save("chord_commuter_flows.svg")
     """
     if labels is None and hasattr(matrix, "index"):
-        labels = [str(v) for v in matrix.index]
+        labels = [str(v) for v in getattr(matrix, "index")]
     mat = np.asarray(matrix, dtype=np.float64)
     if mat.ndim != 2 or mat.shape[0] != mat.shape[1]:
         raise ValueError(f"chord() expects a square 2D matrix, got shape {mat.shape}")
@@ -146,23 +157,23 @@ def chord(
 
 
 def parallel_coords(
-    ax: Any,
-    data: Any,
+    ax: Axes,
+    data: ArrayLike | DataContainer,
     columns: Sequence[str] | None = None,
     *,
-    groups: Any = None,
+    groups: DataKeyOrArray | None = None,
     group_ids: Sequence[int] | None = None,
     group_labels: Sequence[str] | None = None,
     class_column: str | None = None,
-    hue: Any = None,
+    hue: DataKeyOrArray | None = None,
     normalize: bool = True,
     curved: bool = False,
     curve_steps: int = 16,
     linewidth: float = 1.25,
     alpha: float = 0.65,
     show_bounds: bool = True,
-    colors: Any = None,
-    legend: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
+    legend: GuidePlacement | None = None,
 ) -> Any:
     r"""Draw a native parallel coordinates plot across multidimensional features.
 
@@ -245,7 +256,7 @@ def parallel_coords(
         eff_groups = None
 
     if hasattr(data, "columns") and hasattr(data, "__getitem__"):
-        df_cols = [str(c) for c in data.columns]
+        df_cols = [str(c) for c in getattr(data, "columns")]
         if eff_class_col is not None and eff_class_col in df_cols:
             eff_groups = list(data[eff_class_col])
             feat_cols = (
@@ -354,11 +365,11 @@ def parallel_coords(
 
 
 def radar(
-    ax: Any,
+    ax: Axes,
     values: Sequence[float] | np.ndarray | Mapping[str, Sequence[float]],
     labels: Sequence[str] | None = None,
     *,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     fill: bool = True,
     alpha: float | None = None,
     fill_alpha: float = 0.24,
@@ -378,7 +389,7 @@ def radar(
     grid_interval_ratio: float | None = None,
     start_angle_deg: float = 90.0,
     fontsize: float = 8.2,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
 ) -> Any:
     r"""Draw a native multi-variable radar (spider) chart across radial spokes.
 

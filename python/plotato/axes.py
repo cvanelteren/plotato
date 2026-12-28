@@ -113,7 +113,9 @@ from ._axes_stats import _AxesStatsMixin
 from .rc import rc
 
 if TYPE_CHECKING:
+    from ._plotato import FigureHandle
     from .colors import Colormap
+    from .figure import Figure
     from .wcs import WcsCoordsProxy
 
 Mappable.__module__ = __name__
@@ -159,12 +161,13 @@ class Axes(
     """
 
     if TYPE_CHECKING:
-        _figure: Any
-        _handle: Any
+        _figure: Figure | None
+        _handle: FigureHandle
         _id: int
         _is_3d: bool
         _is_ternary: bool
         _ternary_cfg: dict[str, Any]
+        _skewt_cfg: dict[str, Any]
         _last_mappable: Mappable | None
         _invert_x: bool
         _invert_y: bool
@@ -242,11 +245,15 @@ class Axes(
         _bounds_in_figure: bool
         _pre_axis_off_state: dict[str, Any] | None
         _pre_frame_off_state: dict[str, Any] | None
+        _subplotspec: Any
+        _is_internal_backing_canvas: bool
+        _is_figure_overlay: bool
+        _lollipop_cycle_idx: int
 
     def __init__(
         self,
-        figure: Any,
-        handle: Any,
+        figure: Figure | None,
+        handle: FigureHandle,
         axes_id: int,
         is_3d: bool = False,
         *,
@@ -303,7 +310,7 @@ class Axes(
     embed_matplotlib = _axes_embed_matplotlib
 
     @property
-    def figure(self) -> Any:
+    def figure(self) -> Figure | None:
         """Parent :class:`Figure` owning this subplot axes."""
         return self._figure
 

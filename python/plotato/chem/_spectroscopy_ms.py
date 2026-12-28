@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray
 
 import numpy as np
 
@@ -222,9 +223,9 @@ def ms_mirror(
 def _single_sided_ms_spectrum(
     ax: Axes,
     mz: Any,
-    intensity: Any,
+    intensity: DataKeyOrArray,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     normalize: bool = True,
     peaks: bool | int = True,
     max_peaks: int = 10,
@@ -348,11 +349,11 @@ _GENERIC_AXIS_DEFAULTS: dict[str, tuple[str, str]] = {
 
 def _generic_trace_spectrum(
     ax: Axes,
-    x: Any,
-    y: Any,
+    x: DataKeyOrArray,
+    y: DataKeyOrArray,
     *,
     norm_kind: str,
-    data: Any = None,
+    data: DataContainer | None = None,
     color: ColorSpec | None = None,
     linewidth: float = 1.4,
     linestyle: str = "-",
@@ -400,7 +401,7 @@ def _generic_trace_spectrum(
 
 
 def spectrum(
-    ax: Axes, x: Any, y: Any, kind: str = "nmr", **kwargs: Any
+    ax: Axes, x: ArrayLike, y: ArrayLike, kind: str = "nmr", **kwargs: Any
 ) -> (
     NmrSpectrumResult
     | IrSpectrumResult

@@ -11,7 +11,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-class _FacetGridExportMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _FacetGridMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FacetGridExportMixin(_MixinBase):
     """Mixin providing methods for ``FacetGrid``."""
 
     # ── Display & export delegation ─────────────────────────────────────────

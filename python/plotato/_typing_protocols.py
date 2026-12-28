@@ -8,23 +8,16 @@ Re-exported by :mod:`plotato._typing` and :mod:`plotato.typing`.
 from __future__ import annotations
 
 import datetime as _dt
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias, runtime_checkable
 
 if TYPE_CHECKING:
-    from ._axes_helpers import (
-        Mappable,
-        _ArtistHandle,
-        _AxisProxy,
-        _GridlinerProxy,
-        _SpineProxy,
-        _TextProxy,
+    from ._typing_hosts import (
+        _AxesMixinHost as _AxesMixinHost,  # noqa: PLC0414
     )
-    from ._figure_grid import AxesGrid
-    from ._plotato import FigureHandle
-    from .axes import Axes
-    from .colors import Colormap
-    from .figure import Figure
+    from ._typing_hosts import (
+        _FigureMixinHost as _FigureMixinHost,  # noqa: PLC0414
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -75,13 +68,37 @@ class _SupportsCRS(Protocol):
 
 
 @runtime_checkable
+class _SupportsTransform(Protocol):
+    """Plotato or Matplotlib coordinate transform exposing ``.transform(...)``."""
+
+    def transform(self, *args: Any, **kwargs: Any) -> Any: ...
+
+
+@runtime_checkable
+class _SupportsProj(Protocol):
+    """Plotato ``Proj`` specification exposing ``.name`` and ``.to_dict()``."""
+
+    @property
+    def name(self) -> str: ...
+
+    def to_dict(self) -> dict[str, Any]: ...
+
+
+@runtime_checkable
+class _CycleProtocol(Protocol):
+    """Plotato ``Cycle`` or Matplotlib ``Cycler`` exposing ``.by_key()``."""
+
+    def by_key(self) -> Mapping[str, Any]: ...
+
+
+@runtime_checkable
 class _ColormapProtocol(Protocol):
     """Plotato or Matplotlib Colormap instance."""
 
     @property
     def name(self) -> str: ...
 
-    def __call__(self, x: Any, *args: Any, **kwargs: Any) -> Any: ...
+    def __call__(self, x: Any, /) -> Any: ...
 
 
 @runtime_checkable
@@ -94,7 +111,7 @@ class _NormProtocol(Protocol):
     @property
     def vmax(self) -> float | None: ...
 
-    def __call__(self, value: Any, *args: Any, **kwargs: Any) -> Any: ...
+    def __call__(self, value: Any, /) -> Any: ...
 
 
 @runtime_checkable
@@ -399,9 +416,9 @@ MarkerLike: TypeAlias = MarkerName | str
 
 ColormapLike: TypeAlias = str | _ColormapProtocol | Sequence[ColorLike]
 
-CycleLike: TypeAlias = str | Sequence[ColorLike] | _ColormapProtocol
+CycleLike: TypeAlias = str | Sequence[ColorLike] | _ColormapProtocol | _CycleProtocol
 
-NormLike: TypeAlias = str | _NormProtocol | Mapping[str, Any]
+NormLike: TypeAlias = str | _NormProtocol | _LocatorProtocol | Mapping[str, Any]
 
 ScaleLike: TypeAlias = ScaleName | str | _ScaleProtocol | tuple[Any, ...]
 
@@ -417,202 +434,23 @@ LabelLike: TypeAlias = str | Sequence[str]
 
 GuidePlacement: TypeAlias = bool | PanelSide | LegendLoc | str
 
-TransformLike: TypeAlias = str | _SupportsCRS | Mapping[str, Any]
+TransformLike: TypeAlias = (
+    str | _SupportsCRS | _SupportsTransform | _SupportsProj | Mapping[str, Any]
+)
 
 LocatorLike: TypeAlias = str | float | Sequence[float] | _LocatorProtocol | ArrayLike
 
-FormatterLike: TypeAlias = str | Sequence[str] | _FormatterProtocol
+FormatterLike: TypeAlias = (
+    str | bool | Sequence[str] | _FormatterProtocol | Callable[..., Any]
+)
 
 UpSetMembershipsLike: TypeAlias = (
     Mapping[str, Iterable[Any]] | Sequence[Iterable[Any]] | DataContainer
 )
 
 
-# ---------------------------------------------------------------------------
-# Static Mixin Host Protocols (TYPE_CHECKING only -- zero runtime MRO impact)
-# ---------------------------------------------------------------------------
-
-if TYPE_CHECKING:
-
-    class _AxesMixinHost(Protocol):  # noqa: PYI046
-        """Static host protocol describing attributes/methods provided by ``Axes`` to mixins."""
-
-        _figure: Figure | None
-        _handle: FigureHandle
-        _id: int
-        _is_3d: bool
-        _is_ternary: bool
-        _ternary_cfg: dict[str, Any]
-        _last_mappable: Mappable | None
-        _invert_x: bool
-        _invert_y: bool
-        _auto_inverted_x: bool
-        _auto_inverted_y: bool
-        _seen_non_decreasing_x: bool
-        _seen_non_decreasing_y: bool
-        _user_xlim: bool
-        _user_ylim: bool
-        _user_invert_x: bool
-        _user_invert_y: bool
-        _user_aspect: bool
-        _is_datetime_x: bool
-        _is_datetime_y: bool
-        _x_unit: Any
-        _y_unit: Any
-        _datashade_layers: list[dict[str, Any]]
-        _insets: list[Axes]
-        _twins: list[Axes]
-        _color_norm_kind: str | None
-        _is_inset: bool
-        _call_cycle_state: tuple[Any, int] | None
-        _wcs_frame: str | None
-        _yrotation: float | None
-        _format_meta: dict[str, Any]
-        _tick_params_meta: dict[str, Any]
-        _spine_offsets: dict[str, Any]
-        _is_twin_x: bool
-        _is_twin_y: bool
-        _last_legend_entries: list[dict[str, Any]] | None
-        _last_legend_ref: Any
-        _cmap_counter: int
-        _registered_cmaps: dict[str, Colormap]
-        _facecolor: str | None
-        _spines_proxy: dict[str, _SpineProxy] | None
-        _xaxis_proxy: _AxisProxy | None
-        _yaxis_proxy: _AxisProxy | None
-        _external: bool
-        _minorlocator: Any
-        _xticklen_pt: float
-        _yticklen_pt: float
-        _xtickwidth_pt: float
-        _ytickwidth_pt: float
-        texts: list[_TextProxy]
-        containers: list[Any]
-        collections: list[Any]
-        patches: list[Any]
-        lines: list[Any]
-        _labeled_handles: list[_ArtistHandle]
-        _panel_dict: dict[str, list[Axes]]
-        _panel_side: str | None
-        _panel_parent: Axes | None
-        _gridlines_major: _GridlinerProxy | None
-        _gridlines_minor: _GridlinerProxy | None
-        _gridliner_overrides: dict[str, bool]
-        _xlabel_visible: bool
-        _ylabel_visible: bool
-        _axisbelow: bool | str
-        _axis_on: bool
-        _frame_on: bool
-        _deleted: bool
-
-        @property
-        def figure(self) -> Figure | None: ...
-
-        @property
-        def number(self) -> int: ...
-
-        @property
-        def spines(self) -> dict[str, _SpineProxy]: ...
-
-        def format(self, **kwargs: Any) -> Axes: ...
-
-        def plot(self, *args: Any, **kwargs: Any) -> Any: ...
-
-        def get_xlim(self) -> tuple[float, float]: ...
-
-        def get_ylim(self) -> tuple[float, float]: ...
-
-        def set_xlim(
-            self,
-            left: float | tuple[float | None, float | None] | None = None,
-            right: float | None = None,
-            **kwargs: Any,
-        ) -> tuple[float, float]: ...
-
-        def set_ylim(
-            self,
-            bottom: float | tuple[float | None, float | None] | None = None,
-            top: float | None = None,
-            **kwargs: Any,
-        ) -> tuple[float, float]: ...
-
-        def _maybe_add_guides(self, *args: Any, **kwargs: Any) -> None: ...
-
-        def _apply_auto_axis_types(self, *args: Any, **kwargs: Any) -> None: ...
-
-        def _register_cmap(self, cmap: Any) -> str: ...
-
-        def _resolve_2d_style(self, *args: Any, **kwargs: Any) -> Any: ...
-
-        def _resolve_call_cycle(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    class _FigureMixinHost(Protocol):  # noqa: PYI046
-        """Static host protocol describing attributes/methods provided by ``Figure`` to mixins."""
-
-        _handle: FigureHandle
-        _nrows: int
-        _ncols: int
-        _backend: str | None
-        _text_mode_explicit: bool
-        _typst_preamble_explicit: bool
-        _figure_defaults: dict[str, Any]
-        _axes: list[Axes]
-        _grid: AxesGrid | None
-        _external_slots: dict[int, Any]
-        _datashade_axes: dict[int, Any]
-        _guide_queue: dict[tuple[str, tuple[Any, ...], str], dict[str, Any]]
-        _pending_1d_colorbars: dict[tuple[tuple[Any, ...], str], dict[str, Any]]
-        _layout_options: dict[str, Any]
-        _tight_effective: bool
-        _wspace_explicit: bool
-        _hspace_explicit: bool
-        _wspace_derived: bool
-        _hspace_derived: bool
-        _innerpad_pt: float | None
-        _is_fresh_figure: bool
-        _refnum: int
-        _refwidth_target: float | None
-        _refheight_target: float | None
-        _refaspect_target: float
-        _refaspect_explicit: bool
-        _dpi: float
-        stale: bool
-        _last_legend_entries: list[dict[str, Any]] | None
-        _last_legend_ref: Any
-        _has_streams: bool
-        patches: list[Any]
-        artists: list[Any]
-        lines: list[Any]
-        _added_axes: list[Axes]
-
-        def _flush_guide_queue(self) -> None: ...
-
-        def _snapshot_flushed_handle(self) -> FigureHandle: ...
-
-        def _export_text_mode_context(self) -> Any: ...
-
-        def _ensure_typst_cli(self) -> str: ...
-
-        def _effective_backend(self, backend: str | None = None) -> str: ...
-
-        def _effective_repr_dpi(self) -> float: ...
-
-        def _emit_colorbar_from_kw(self, *args: Any, **kwargs: Any) -> Any: ...
-
-        def to_svg(self, *args: Any, **kwargs: Any) -> str: ...
-
-        def to_pdf(self, *args: Any, **kwargs: Any) -> bytes: ...
-
-        def to_png(self, *args: Any, **kwargs: Any) -> bytes: ...
-
-        def to_rgba(self, *args: Any, **kwargs: Any) -> Any: ...
-
-        def to_typst(self, *args: Any, **kwargs: Any) -> str: ...
-
-        def format(self, **kwargs: Any) -> Figure: ...
-
-        def save(self, path: Any, *args: Any, **kwargs: Any) -> None: ...
-
+# Static Mixin Host Protocols (_AxesMixinHost, _FigureMixinHost) live in
+# ``plotato._typing_hosts`` and are re-exported above under ``if TYPE_CHECKING:``.
 
 __all__ = [
     "AlphaLike",

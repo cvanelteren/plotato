@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence, ColormapLike, NormLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -34,7 +38,7 @@ def _make_curved_quiver_line_collection(
     vmax: float,
     axes_id: int,
     levels: list[float] | None,
-    norm: Any,
+    norm: NormLike,
     colors_list: list[str],
     linewidths: list[float],
     alpha: float,
@@ -242,10 +246,10 @@ def _tile_fits_label(w0: float, h0: float, text: str, fontsize: float) -> bool:
 
 
 def treemap(
-    ax: Any,
+    ax: Axes,
     values: Sequence[float] | np.ndarray | Mapping[str, Any],
     labels: Sequence[str] | None = None,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     pad: float = 0.015,
     alpha: float = 0.9,
     edgecolor: str = "#FFFFFF",
@@ -256,8 +260,8 @@ def treemap(
     *,
     group_pad: float = 0.025,
     group_labels: bool = True,
-    cmap: Any = None,
-    norm: Any = None,
+    cmap: ColormapLike | None = None,
+    norm: NormLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     text_kw: Mapping[str, Any] | None = None,

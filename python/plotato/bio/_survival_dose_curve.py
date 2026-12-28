@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
+from .._typing import DataContainer, DataKeyOrArray
 
 import numpy as np
 
@@ -241,10 +242,10 @@ def _build_dose_curves_from_vectors(
 
 
 def _extract_dose_curves(
-    doses: Any,
-    responses: Any,
+    doses: DataKeyOrArray,
+    responses: DataKeyOrArray,
     *,
-    data: Any = None,
+    data: DataContainer | None = None,
     group: Any = None,
     curves: Any = None,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
@@ -329,18 +330,18 @@ def _extract_dose_curves(
 
 def dose_response(
     ax: Axes | Any,
-    doses: Any = None,
-    responses: Any = None,
+    doses: DataKeyOrArray | None = None,
+    responses: DataKeyOrArray | None = None,
     *,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
     show_ic50: bool = True,
     show_ic50_lines: bool | None = None,
     show_ic50_badge: bool | None = None,
     dose_unit: str | None = None,
-    data: Any = None,
+    data: DataContainer | None = None,
     group: Any = None,
-    hue: Any = None,
-    by: Any = None,
+    hue: DataKeyOrArray | None = None,
+    by: DataKeyOrArray | None = None,
     curves: Any = None,
     colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
     markers: str | Sequence[str] | Mapping[Any, str] | None = None,

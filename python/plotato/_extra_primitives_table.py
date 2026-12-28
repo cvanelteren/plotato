@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -14,7 +17,7 @@ from .colors import contrasting_text_color
 
 
 def arrow(
-    ax: Any,
+    ax: Axes,
     x: float,
     y: float,
     dx: float,
@@ -107,7 +110,7 @@ def arrow(
 
 
 def fill(
-    ax: Any,
+    ax: Axes,
     *args: Any,
     color: str | None = None,
     facecolor: str | None = None,
@@ -240,7 +243,7 @@ def fill(
 
 
 def table(
-    ax: Any,
+    ax: Axes,
     cellText: Sequence[Sequence[Any]] | None = None,
     *,
     rowLabels: Sequence[str] | None = None,

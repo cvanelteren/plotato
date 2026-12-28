@@ -2,7 +2,20 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    AlphaLike,
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+    NormLike,
+    SizeLike,
+)
 import numpy as np
 from . import data as _mp_data
 from ._axes_helpers import (
@@ -22,7 +35,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _Axes1DScalesMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DScalesMixin(_MixinBase):
     """Log-scale plot shortcuts and scatter argument/style helpers for Plotato Axes."""
 
     def semilogx(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
@@ -58,7 +77,7 @@ class _Axes1DScalesMixin:
         """
         self.plot(*args, **kwargs)
         self.set_xscale("log", base=float(base))
-        return self
+        return cast("Axes", self)
 
     def semilogy(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
         r"""Plot 2D lines with a logarithmic y-axis scale.
@@ -93,7 +112,7 @@ class _Axes1DScalesMixin:
         """
         self.plot(*args, **kwargs)
         self.set_yscale("log", base=float(base))
-        return self
+        return cast("Axes", self)
 
     def loglog(
         self,
@@ -141,30 +160,30 @@ class _Axes1DScalesMixin:
         self.plot(*args, **kwargs)
         self.set_xscale("log", base=float(basex if basex is not None else base))
         self.set_yscale("log", base=float(basey if basey is not None else base))
-        return self
+        return cast("Axes", self)
 
     def _scatter_rasterize(
         self,
         args: tuple[Any, ...],
         *,
-        x: Any,
-        y: Any,
-        c: Any,
-        data: Any,
-        color: Any,
-        cmap: Any,
-        colormap: Any,
+        x: DataKeyOrArray,
+        y: DataKeyOrArray,
+        c: ColorLike | ColorSequence,
+        data: DataContainer,
+        color: ColorLike | ColorSequence,
+        cmap: ColormapLike,
+        colormap: ColormapLike,
         vmin: float | None,
         vmax: float | None,
-        norm: Any,
-        values: Any,
-        alpha: Any,
-        label: Any,
-        labels: Any,
+        norm: NormLike,
+        values: DataKeyOrArray,
+        alpha: AlphaLike,
+        label: LabelLike,
+        labels: bool | LabelLike,
         zorder: int | None,
-        colorbar: Any,
+        colorbar: GuidePlacement,
         colorbar_kw: dict[str, Any] | None,
-        legend: Any,
+        legend: GuidePlacement,
         legend_kw: dict[str, Any] | None,
         extra_kwargs: dict[str, Any],
     ) -> Mappable:
@@ -314,11 +333,11 @@ class _Axes1DScalesMixin:
         self,
         args: tuple[Any, ...],
         *,
-        data: Any,
+        data: DataContainer,
         x: Any,
         y: Any,
         s: Any,
-        c: Any,
+        c: ColorLike | ColorSequence,
     ) -> tuple[Any, Any, Any, Any, bool]:
         """Unpack ternary or Cartesian positional scatter arguments and 1-arg ``scatter(y)``."""
         if args:
@@ -382,12 +401,12 @@ class _Axes1DScalesMixin:
     @staticmethod
     def _scatter_resolve_sizes(
         *,
-        data: Any,
-        s: Any,
-        size: Any,
-        sizes: Any,
-        ms: Any,
-        markersize: Any,
+        data: ArrayLike | DataContainer,
+        s: SizeLike,
+        size: SizeLike,
+        sizes: SizeLike,
+        ms: SizeLike,
+        markersize: SizeLike,
         area_size: bool | None,
         absolute_size: bool | None,
         smin: float | None,
@@ -448,9 +467,9 @@ class _Axes1DScalesMixin:
     @staticmethod
     def _scatter_resolve_colors(
         *,
-        data: Any,
-        c: Any,
-        color: Any,
+        data: ArrayLike | DataContainer,
+        c: ColorLike | ColorSequence,
+        color: ColorLike | ColorSequence,
         eff_fc: Any,
     ) -> tuple[Any, Any, list[str] | None]:
         """Resolve scatter ``color``/``facecolor``/``c`` into scalar color, numeric ``c_values``, or string list."""

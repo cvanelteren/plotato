@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    ArrayLike,
+    DataContainer,
+    DataKeyOrArray,
+    LineStyleLike,
+    NumericScalar,
+)
 import numpy as np
 from ._axes_helpers import (
     _ArtistHandle,
@@ -26,24 +33,30 @@ def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
     return sys.modules[f"{__package__}._axes_1d"]._parse_mpl_fmt(fmt)
 
 
-class _Axes1DErrorbarMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DErrorbarMixin(_MixinBase):
     """Errorbar and stem plotting methods for Plotato Axes."""
 
     def errorbar(
         self,
-        x: Any,
-        y: Any,
-        yerr: Any = None,
-        xerr: Any = None,
+        x: DataKeyOrArray,
+        y: DataKeyOrArray,
+        yerr: ArrayLike | NumericScalar | None = None,
+        xerr: ArrayLike | NumericScalar | None = None,
         fmt: str = "",
         *,
         ecolor: str | None = None,
         elinewidth: float | None = None,
         capsize: float = 3.0,
         capthick: float | None = None,
-        linestyle: Any = None,
-        ls: Any = None,
-        data: Any = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
+        data: DataContainer | None = None,
         color: str | None = None,
         c: str | None = None,
         linewidth: float | None = None,
@@ -365,14 +378,14 @@ class _Axes1DErrorbarMixin:
             alpha=eff_eb_alpha,
         )
         self.lines.append(eb_handle)
-        return self
+        return cast("Axes", self)
 
     def stem(
         self,
         *args: Any,
-        data: Any = None,
-        x: Any = None,
-        y: Any = None,
+        data: DataContainer | None = None,
+        x: DataKeyOrArray | None = None,
+        y: DataKeyOrArray | None = None,
         bottom: float = 0.0,
         baseline: float | None = None,
         linefmt: str | None = None,
@@ -491,12 +504,12 @@ class _Axes1DErrorbarMixin:
             label=label,
             zorder=zorder,
         )
-        return self
+        return cast("Axes", self)
 
     def stemx(
         self,
-        y: Any,
-        x: Any = None,
+        y: ArrayLike,
+        x: ArrayLike | None = None,
         *,
         bottom: float = 0.0,
         baseline: float | None = None,
@@ -578,7 +591,7 @@ class _Axes1DErrorbarMixin:
                 f"stemx() y length ({y_arr.size}) != x length ({x_arr.size})"
             )
         if y_arr.size == 0:
-            return self
+            return cast("Axes", self)
         base_val = float(baseline) if baseline is not None else float(bottom)
         lc = (
             line_color
@@ -604,4 +617,4 @@ class _Axes1DErrorbarMixin:
             alpha=float(alpha),
             label=label,
         )
-        return self
+        return cast("Axes", self)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
+from ._typing import CycleLike
 
 import numpy as np
 
@@ -538,7 +539,7 @@ class Cycle:
         return f"Cycle({self.name!r}, props={self._props!r})"
 
 
-def _extract_cycler_colors(cycle: Any) -> list[str] | None:
+def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
     """Extract normalized hex color strings from a Matplotlib ``cycler.Cycler`` object."""
     if not (hasattr(cycle, "by_key") and callable(cycle.by_key)):
         return None
@@ -564,7 +565,7 @@ def _extract_cycler_colors(cycle: Any) -> list[str] | None:
     return None
 
 
-def resolve_cycle_spec(cycle: Any) -> Any:
+def resolve_cycle_spec(cycle: CycleLike) -> Any:
     """Convert a ``Cycle``, ``Colormap``, or Matplotlib ``Cycler`` into a spec acceptable by Rust ``parse_cycle``.
 
     Parameters

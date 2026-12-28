@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, GuidePlacement
 import numpy as np
 from ._axes_helpers import Mappable, _coerce_single_color
 
@@ -11,12 +12,18 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesGeoBioHealpixMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioHealpixMixin(_MixinBase):
     """HEALPix and unstructured geographic mesh methods for Plotato Axes."""
 
     def healpix(
         self,
-        values: Any,
+        values: ArrayLike,
         *,
         nest: bool = False,
         ordering: str | None = None,
@@ -24,17 +31,17 @@ class _AxesGeoBioHealpixMixin:
         out_shape: tuple[int, int] = (256, 512),
         boundary_step: int = 2,
         nodata: float | None = None,
-        cmap: Any = None,
+        cmap: ColormapLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         alpha: float = 1.0,
-        edgecolor: Any = None,
-        edgecolors: Any = None,
-        ec: Any = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
+        edgecolors: ColorLike | ColorSequence | None = None,
+        ec: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         linewidths: float | None = None,
         lw: float | None = None,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
         zorder: int | None = None,
@@ -206,27 +213,27 @@ class _AxesGeoBioHealpixMixin:
     def geo_mesh(
         self,
         cell_vertices: Any,
-        values: Any = None,
+        values: ArrayLike | None = None,
         *,
         mesh_type: str | None = None,
-        triangles: Any = None,
+        triangles: ArrayLike | None = None,
         nest: bool = False,
         ordering: str | None = None,
         rasterize: bool = True,
         out_shape: tuple[int, int] = (256, 512),
         boundary_step: int = 2,
         nodata: float | None = None,
-        cmap: Any = None,
+        cmap: ColormapLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         alpha: float = 1.0,
-        edgecolor: Any = None,
-        edgecolors: Any = None,
-        ec: Any = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
+        edgecolors: ColorLike | ColorSequence | None = None,
+        ec: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         linewidths: float | None = None,
         lw: float | None = None,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
         zorder: int | None = None,

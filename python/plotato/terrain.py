@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from typing import Any
+from ._typing import ColorLike
+from ._typing import ArrayLike, ColormapLike, DataContainer, NormLike
 
 import numpy as np
 
@@ -28,7 +30,7 @@ def _coerce_origin_lower(origin: str | None) -> bool:
     raise ValueError(f"origin must be 'upper' or 'lower', got {origin!r}")
 
 
-def _coerce_rgb_u8(rgb: Any) -> tuple[np.ndarray, bool]:
+def _coerce_rgb_u8(rgb: ColorLike) -> tuple[np.ndarray, bool]:
     """Convert `(H, W, 3|4)` float `[0, 1]` or uint8 array into contiguous RGBA uint8."""
     arr = np.asarray(rgb)
     if arr.ndim != 3 or arr.shape[2] not in (3, 4):
@@ -78,7 +80,7 @@ def _coerce_lights(
 
 
 def _resolve_cmap_and_lut(
-    cmap: Any,
+    cmap: ColormapLike,
 ) -> tuple[str | None, list[list[int]] | None]:
     if cmap is None:
         return None, None
@@ -205,7 +207,7 @@ class LightSource:
 
     def gradient(
         self,
-        elevation: Any,
+        elevation: ArrayLike,
         *,
         dx: float = 1.0,
         dy: float = 1.0,
@@ -239,7 +241,7 @@ class LightSource:
 
     def hillshade(
         self,
-        elevation: Any,
+        elevation: ArrayLike,
         *,
         vert_exag: float = 1.0,
         dx: float = 1.0,
@@ -294,8 +296,8 @@ class LightSource:
 
     def blend_hsv(
         self,
-        rgb: Any,
-        intensity: Any,
+        rgb: ColorLike,
+        intensity: ArrayLike,
         *,
         hsv_max_sat: float | None = None,
         hsv_max_val: float | None = None,
@@ -343,8 +345,8 @@ class LightSource:
 
     def blend_overlay(
         self,
-        rgb: Any,
-        intensity: Any,
+        rgb: ColorLike,
+        intensity: ArrayLike,
         *,
         fraction: float = 1.0,
     ) -> np.ndarray:
@@ -376,8 +378,8 @@ class LightSource:
 
     def blend_soft_light(
         self,
-        rgb: Any,
-        intensity: Any,
+        rgb: ColorLike,
+        intensity: ArrayLike,
         *,
         fraction: float = 1.0,
     ) -> np.ndarray:
@@ -409,8 +411,8 @@ class LightSource:
 
     def blend_multiply(
         self,
-        rgb: Any,
-        intensity: Any,
+        rgb: ColorLike,
+        intensity: ArrayLike,
         *,
         fraction: float = 1.0,
     ) -> np.ndarray:
@@ -442,8 +444,8 @@ class LightSource:
 
     def shade_rgb(
         self,
-        rgb: Any,
-        elevation: Any,
+        rgb: ColorLike,
+        elevation: ArrayLike,
         *,
         fraction: float = 1.0,
         blend_mode: str = "hsv",
@@ -501,10 +503,10 @@ class LightSource:
 
     def shade(
         self,
-        data: Any,
-        cmap: Any = "topo_hypsometric",
+        data: ArrayLike | DataContainer,
+        cmap: ColormapLike = "topo_hypsometric",
         *,
-        norm: Any = None,
+        norm: NormLike | None = None,
         blend_mode: str = "hsv",
         vmin: float | None = None,
         vmax: float | None = None,
@@ -553,7 +555,7 @@ class LightSource:
         arr = np.ascontiguousarray(data, dtype=np.float64)
         cmap_name, custom_lut = _resolve_cmap_and_lut(cmap)
         norm_spec = (
-            norm.to_plotato_spec()
+            getattr(norm, "to_plotato_spec")()
             if norm is not None and hasattr(norm, "to_plotato_spec")
             else norm
         )
@@ -561,9 +563,9 @@ class LightSource:
         eff_vmax = vmax
         if norm is not None:
             if eff_vmin is None and getattr(norm, "vmin", None) is not None:
-                eff_vmin = float(norm.vmin)
+                eff_vmin = float(getattr(norm, "vmin", None))
             if eff_vmax is None and getattr(norm, "vmax", None) is not None:
-                eff_vmax = float(norm.vmax)
+                eff_vmax = float(getattr(norm, "vmax", None))
         out_u8 = _rust_shade_elevation_rgba(
             arr,
             colormap=cmap_name,

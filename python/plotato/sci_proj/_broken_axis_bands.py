@@ -4,6 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
+from .._typing import ArrayLike, NumericScalar
+from .._typing import (
+    ColorLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+)
 
 import numpy as np
 
@@ -32,20 +41,20 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
 
     def fill_between(
         self,
-        x: Any = None,
-        y1: Any = None,
-        y2: Any = 0.0,
+        x: DataKeyOrArray | None = None,
+        y1: NumericScalar | ArrayLike | None = None,
+        y2: NumericScalar | ArrayLike = 0.0,
         *,
-        where: Any = None,
-        data: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        color: Any = None,
+        where: ArrayLike | None = None,
+        data: DataContainer | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        color: ColorLike | ColorSequence | None = None,
         alpha: float | None = 0.35,
         step: str | None = None,
-        label: Any = None,
+        label: LabelLike | None = None,
         zorder: int | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> BrokenAxes:

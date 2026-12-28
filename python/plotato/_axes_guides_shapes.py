@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 import numpy as np
 
 if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGuidesShapesMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGuidesShapesMixin(_MixinBase):
     """Rectangle, circle, and polygon patch methods for Plotato Axes."""
 
     def add_rect(
@@ -98,7 +104,7 @@ class _AxesGuidesShapesMixin:
             hatch=hatch,
             zorder=round(float(zorder)) if zorder is not None else None,
         )
-        return self
+        return cast("Axes", self)
 
     def add_circle(
         self,
@@ -183,7 +189,7 @@ class _AxesGuidesShapesMixin:
             hatch=hatch,
             zorder=round(float(zorder)) if zorder is not None else None,
         )
-        return self
+        return cast("Axes", self)
 
     def add_polygon(
         self,
@@ -249,4 +255,4 @@ class _AxesGuidesShapesMixin:
             hatch=hatch,
             zorder=round(float(zorder)) if zorder is not None else None,
         )
-        return self
+        return cast("Axes", self)

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, LabelLike, SizeLike
 import numpy as np
 from ._figure_grid import AxesGrid
 from ._figure_helpers import (
@@ -28,7 +29,13 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureGuidesLegendMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureGuidesLegendMixin(_MixinBase):
     """Figure-level legend, entry/category/numeric/size/geo legend, and text getters."""
 
     def legend(
@@ -54,8 +61,8 @@ class _FigureGuidesLegendMixin:
         center: bool | None = None,
         alphabetize: bool | None = None,
         reverse: bool | None = None,
-        facecolor: Any = None,
-        edgecolor: Any = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         frame_alpha: float | None = None,
         framealpha: float | None = None,
         fancybox: bool | None = None,
@@ -67,7 +74,7 @@ class _FigureGuidesLegendMixin:
         | tuple[float, float, float, float]
         | None = None,
         queue: bool = False,
-        labelcolor: Any = None,
+        labelcolor: ColorLike | None = None,
         **extra_kwargs: Any,
     ) -> Figure:
         """Add a figure-level or spanning legend across one or more subplots.
@@ -298,7 +305,7 @@ class _FigureGuidesLegendMixin:
             if lc_spec is not None and (lc_spec[0] != "single" or queued_slot):
                 ref.apply_labelcolor(lc_spec)
             self._last_legend_ref = ref
-        return self
+        return cast("Figure", self)
 
     def get_texts(self) -> list[Any]:
         """Return live text proxies of the last figure legend's labels in display order.
@@ -353,7 +360,12 @@ class _FigureGuidesLegendMixin:
 
         return _legends.entrylegend(self, entries, **kwargs)  # type: ignore[return-value]
 
-    def catlegend(self, labels: Any, colors: Any = None, **kwargs: Any) -> Figure:
+    def catlegend(
+        self,
+        labels: LabelLike,
+        colors: ColorLike | ColorSequence | None = None,
+        **kwargs: Any,
+    ) -> Figure:
         """Add a figure-level or spanning categorical swatch legend.
 
         Parameters
@@ -376,7 +388,7 @@ class _FigureGuidesLegendMixin:
 
         return _legends.catlegend(self, labels, colors=colors, **kwargs)  # type: ignore[return-value]
 
-    def numlegend(self, values: Any = None, **kwargs: Any) -> Figure:
+    def numlegend(self, values: ArrayLike | None = None, **kwargs: Any) -> Figure:
         """Add a figure-level or spanning numeric-level legend.
 
         Parameters
@@ -397,7 +409,7 @@ class _FigureGuidesLegendMixin:
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
-    def sizelegend(self, sizes: Any = None, **kwargs: Any) -> Figure:
+    def sizelegend(self, sizes: SizeLike | None = None, **kwargs: Any) -> Figure:
         """Add a figure-level or spanning marker-size legend.
 
         Parameters
@@ -419,7 +431,10 @@ class _FigureGuidesLegendMixin:
         return _legends.sizelegend(self, sizes, **kwargs)  # type: ignore[return-value]
 
     def geolegend(
-        self, entries_or_labels: Any, colors: Any = None, **kwargs: Any
+        self,
+        entries_or_labels: Any,
+        colors: ColorLike | ColorSequence | None = None,
+        **kwargs: Any,
     ) -> Figure:
         """Add a figure-level or spanning geographic or choropleth patch legend.
 

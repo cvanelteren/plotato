@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
+from ._typing import ArrayLike, DataContainer
 
 import numpy as np
 
@@ -201,7 +202,9 @@ class CFMetadata:
         }
 
 
-def extract_cf_metadata(da: Any, *, dataset: Any = None) -> CFMetadata:
+def extract_cf_metadata(
+    da: ArrayLike, *, dataset: ArrayLike | DataContainer | None = None
+) -> CFMetadata:
     """Extract CF-Conventions coordinates, labels, CRS, diverging norm, and `cftime` metadata.
 
     Works on real `xarray.DataArray` instances as well as duck-typed labeled
@@ -333,7 +336,7 @@ def extract_cf_metadata(da: Any, *, dataset: Any = None) -> CFMetadata:
 
     # Diverging field detection
     try:
-        vals_f = np.asarray(da.values, dtype=np.float64)
+        vals_f = np.asarray(getattr(da, "values"), dtype=np.float64)
     except (TypeError, ValueError):
         vals_f = np.array([], dtype=np.float64)
     is_div, rec_vmin, rec_vmax, rec_vcenter = _detect_diverging(

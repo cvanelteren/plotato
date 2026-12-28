@@ -4,6 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from ._typing import (
+    AlphaLike,
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    CycleLike,
+    DataContainer,
+    DataKeyOrArray,
+)
 import numpy as np
 from ._axes_helpers import (
     _ArtistList,
@@ -17,13 +27,19 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesStatsBoxMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesStatsBoxMixin(_MixinBase):
     """Box plot and violin plot methods for Plotato Axes."""
 
     def boxplot(
         self,
-        x: Any = None,
-        positions: Any = None,
+        x: DataKeyOrArray | None = None,
+        positions: DataKeyOrArray | None = None,
         widths: float | None = None,
         vert: bool = True,
         *,
@@ -38,35 +54,35 @@ class _AxesStatsBoxMixin:
         medians: bool = False,
         median: bool = False,
         fill: bool | None = None,
-        fillalpha: Any = None,
-        data: Any = None,
-        y: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        color: Any = None,
+        fillalpha: AlphaLike | None = None,
+        data: DataContainer | None = None,
+        y: DataKeyOrArray | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        color: ColorLike | ColorSequence | None = None,
         fillcolor: Any = None,
-        facecolor: Any = None,
-        fc: Any = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        fc: ColorLike | ColorSequence | None = None,
         edgecolor: str | None = None,
-        alpha: Any = 0.8,
+        alpha: AlphaLike = 0.8,
         label: str | None = None,
         labels: list[str] | None = None,
         zorder: int | None = None,
-        hatch: Any = None,
-        hatches: Any = None,
+        hatch: str | Sequence[str] | None = None,
+        hatches: str | Sequence[str] | None = None,
         lw: float | None = None,
         linewidth: float | None = None,
         boxlw: Any = None,
         notch: bool = False,
         whis: Any = None,
-        barstds: Any = None,
-        boxstds: Any = None,
-        shadestds: Any = None,
+        barstds: bool | float | Sequence[float] | None = None,
+        boxstds: bool | float | Sequence[float] | None = None,
+        shadestds: bool | float | Sequence[float] | None = None,
         whiskerprops: Mapping[str, Any] | None = None,
         boxprops: Mapping[str, Any] | None = None,
         medianprops: Mapping[str, Any] | None = None,
         meanprops: Mapping[str, Any] | None = None,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> _ArtistList:
@@ -284,7 +300,9 @@ class _AxesStatsBoxMixin:
 
     box = boxplot
 
-    def boxh(self, data: Any = None, *args: Any, **kwargs: Any) -> _ArtistList:
+    def boxh(
+        self, data: ArrayLike | DataContainer | None = None, *args: Any, **kwargs: Any
+    ) -> _ArtistList:
         r"""Draw a horizontal box-and-whisker plot (wrapper for ``boxplot(..., vert=False)``).
 
         Parameters
@@ -324,8 +342,8 @@ class _AxesStatsBoxMixin:
 
     def violinplot(
         self,
-        dataset: Any = None,
-        positions: Any = None,
+        dataset: ArrayLike | DataContainer | None = None,
+        positions: DataKeyOrArray | None = None,
         widths: float | None = None,
         vert: bool = True,
         *,
@@ -340,33 +358,33 @@ class _AxesStatsBoxMixin:
         mean: bool = False,
         medians: bool | None = None,
         median: bool | None = None,
-        barstds: Any = None,
-        boxstds: Any = None,
-        shadestds: Any = None,
+        barstds: bool | float | Sequence[float] | None = None,
+        boxstds: bool | float | Sequence[float] | None = None,
+        shadestds: bool | float | Sequence[float] | None = None,
         whiskerprops: Mapping[str, Any] | None = None,
         boxprops: Mapping[str, Any] | None = None,
         medianprops: Mapping[str, Any] | None = None,
         meanprops: Mapping[str, Any] | None = None,
-        hatch: Any = None,
-        hatches: Any = None,
-        fillalpha: Any = None,
+        hatch: str | Sequence[str] | None = None,
+        hatches: str | Sequence[str] | None = None,
+        fillalpha: AlphaLike | None = None,
         lw: float | None = None,
         linewidth: float | None = None,
-        data: Any = None,
-        x: Any = None,
-        y: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        color: Any = None,
+        data: DataContainer | None = None,
+        x: DataKeyOrArray | None = None,
+        y: DataKeyOrArray | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        color: ColorLike | ColorSequence | None = None,
         fillcolor: Any = None,
-        facecolor: Any = None,
-        fc: Any = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        fc: ColorLike | ColorSequence | None = None,
         edgecolor: str | None = None,
-        alpha: Any = 0.75,
+        alpha: AlphaLike = 0.75,
         label: str | None = None,
         labels: list[str] | None = None,
         zorder: int | None = None,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
         **extra_kwargs: Unpack[ViolinPlotExtraKwargs],
     ) -> _ArtistList:
@@ -559,7 +577,9 @@ class _AxesStatsBoxMixin:
 
     violin = violinplot
 
-    def violinh(self, data: Any = None, *args: Any, **kwargs: Any) -> _ArtistList:
+    def violinh(
+        self, data: ArrayLike | DataContainer | None = None, *args: Any, **kwargs: Any
+    ) -> _ArtistList:
         r"""Draw a horizontal KDE violin plot (wrapper for ``violinplot(..., vert=False)``).
 
         Parameters

@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal, TYPE_CHECKING, TypeAlias
+from .._typing import ArrayLike, DataContainer
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
+    from ..axes import Axes
 
 import numpy as np
 from numpy.typing import NDArray
@@ -72,14 +77,14 @@ def _normalize_kind(kind: StereonetKind | str) -> str:
     )
 
 
-def _resolve_kind(ax: Any, kind: StereonetKind | str | None) -> str:
+def _resolve_kind(ax: Axes | _AxesMixinHost, kind: StereonetKind | str | None) -> str:
     if kind is not None:
         return _normalize_kind(kind)
     stored = getattr(ax, "_stereonet_kind", None)
     return _normalize_kind(stored) if isinstance(stored, str) else "schmidt"
 
 
-def _to_float64_1d(values: Any) -> NDArray[np.float64]:
+def _to_float64_1d(values: ArrayLike) -> NDArray[np.float64]:
     return _common_coerce_1d_float64(
         values,
         name="stereonet",
@@ -123,7 +128,7 @@ def _extract_angle_pair(
     first: Any,
     second: Any,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     first_name: str,
     second_name: str,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -240,7 +245,7 @@ def _normalize_point_labels(
     labels: Sequence[Any] | Any | None,
     expected_len: int,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     name: str = "point_labels",
 ) -> list[str] | None:
     if labels is None:
@@ -259,7 +264,7 @@ def _normalize_point_labels(
 
 
 def stereonet_grid(
-    ax: Any,
+    ax: Axes,
     kind: StereonetKind | str = "schmidt",
     *,
     grid_spacing_deg: float = 10.0,
@@ -384,7 +389,7 @@ def stereonet_grid(
 
 
 def stereonet_planes(
-    ax: Any,
+    ax: Axes,
     strikes: Any,
     dips: Any = None,
     *,
@@ -402,7 +407,7 @@ def stereonet_planes(
     pole_marker: str = "o",
     pole_markersize: float = 30.0,
     zorder: int = 8,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
 ) -> Any:
     """Plot right-hand-rule planar features as lower-hemisphere stereonet great circles.
 

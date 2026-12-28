@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from ._typing import ArrayLike, GuidePlacement
 import numpy as np
 from ._axes_helpers import (
     _ArtistHandle,
@@ -18,28 +20,34 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes1DEmit2DMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DEmit2DMixin(_MixinBase):
     """2D array multi-column line emission helper for Plotato Axes."""
 
     def _plot_emit_2d_y(
         self,
         *,
-        x: Any,
-        y: Any,
+        x: ArrayLike,
+        y: ArrayLike,
         y_2d: np.ndarray,
         raw_x_temporal: Any,
         autoformat: bool,
         has_stat_reduction: bool,
         eff_means: bool,
         eff_medians: bool,
-        barstds: Any,
-        boxstds: Any,
-        shadestds: Any,
-        fadestds: Any,
-        barpctiles: Any,
-        boxpctiles: Any,
-        shadepctiles: Any,
-        fadepctiles: Any,
+        barstds: bool | float | Sequence[float],
+        boxstds: bool | float | Sequence[float],
+        shadestds: bool | float | Sequence[float],
+        fadestds: bool | float | Sequence[float],
+        barpctiles: bool | float | Sequence[float],
+        boxpctiles: bool | float | Sequence[float],
+        shadepctiles: bool | float | Sequence[float],
+        fadepctiles: bool | float | Sequence[float],
         style: dict[str, Any],
         dashes: Any,
         eff_label: Any,
@@ -48,9 +56,9 @@ class _Axes1DEmit2DMixin:
         negpos: bool,
         negcolor: str | None,
         poscolor: str | None,
-        colorbar: Any,
+        colorbar: GuidePlacement,
         colorbar_kw: dict[str, Any] | None,
-        legend: Any,
+        legend: GuidePlacement,
         legend_kw: dict[str, Any] | None,
     ) -> _ArtistList:
         """Emit 2D ``y`` input via statistical reduction or column-by-column line iteration."""
@@ -158,7 +166,7 @@ class _Axes1DEmit2DMixin:
             if isinstance(eff_label, (list, tuple)):
                 lbls = list(eff_label)
             elif eff_label is None and hasattr(y, "columns"):
-                lbls = [str(col_n) for col_n in y.columns]
+                lbls = [str(col_n) for col_n in getattr(y, "columns")]
             else:
                 lbls = [eff_label if i == 0 else None for i in range(ncols)]
             for col_idx in range(ncols):

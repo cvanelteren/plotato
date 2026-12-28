@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike
 
 
 from ._figure_grid import (
@@ -23,10 +24,16 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureCoreAxesMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureCoreAxesMixin(_MixinBase):
     """Sizing, journal presets, clearing, `add_subplot`, `add_patch`, `add_artist`, and `add_axes`."""
 
-    def set_size_inches(self, w: Any, h: float | None = None) -> Figure:
+    def set_size_inches(self, w: ArrayLike, h: float | None = None) -> Figure:
         """Set figure dimensions in inches.
 
         Parameters
@@ -53,7 +60,7 @@ class _FigureCoreAxesMixin:
         self._refheight_target = None
         if self._subplots_adjust_params:
             self._apply_subplots_adjust()
-        return self
+        return cast("Figure", self)
 
     def apply_journal(
         self,
@@ -102,7 +109,7 @@ class _FigureCoreAxesMixin:
         self._refwidth_target = None
         self._refheight_target = None
         self._notify_live_viewer()
-        return self
+        return cast("Figure", self)
 
     def clear(self) -> Figure:
         """Clear all axes contents, overlays, figure artists, guide queues, and suptitle on this figure.
@@ -172,7 +179,7 @@ class _FigureCoreAxesMixin:
                 self._handle.set_axes_visibility(
                     ax._id, axis_on=False, internal_backing_canvas=True
                 )
-        return self
+        return cast("Figure", self)
 
     def add_subplot(self, *args: Any, **kwargs: Any) -> Axes:
         """Retrieve or create a subplot :class:`Axes` on this figure.
@@ -635,4 +642,4 @@ class _FigureCoreAxesMixin:
         Figure
             ``self`` for method chaining.
         """
-        return self
+        return cast("Figure", self)

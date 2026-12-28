@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColormapLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -26,8 +30,8 @@ def _build_window(nfft: int, window: Any = None) -> np.ndarray:
 
 
 def _welch_csd(
-    x: Any,
-    y: Any,
+    x: ArrayLike,
+    y: ArrayLike,
     *,
     NFFT: int = 256,
     Fs: float = 2.0,
@@ -82,14 +86,14 @@ def _welch_csd(
 
 
 def specgram(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: ArrayLike,
     *,
     NFFT: int = 256,
     Fs: float = 2.0,
     noverlap: int = 128,
     window: Any = None,
-    cmap: Any = "Viridis",
+    cmap: ColormapLike = "Viridis",
     mode: str = "psd",
     scale: str = "dB",
     vmin: float | None = None,
@@ -233,8 +237,8 @@ def specgram(
 
 
 def psd(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: ArrayLike,
     *,
     NFFT: int = 256,
     Fs: float = 2.0,
@@ -313,9 +317,9 @@ def psd(
 
 
 def csd(
-    ax: Any,
-    x: Any,
-    y: Any,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
     *,
     NFFT: int = 256,
     Fs: float = 2.0,
@@ -397,9 +401,9 @@ def csd(
 
 
 def cohere(
-    ax: Any,
-    x: Any,
-    y: Any,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
     *,
     NFFT: int = 256,
     Fs: float = 2.0,

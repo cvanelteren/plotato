@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 
 from ._figure_helpers import (
@@ -20,7 +20,13 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureCoreLayoutMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureCoreLayoutMixin(_MixinBase):
     """Auto-layout, `subplots_adjust`, gridspec, and axis-sharing methods for Plotato Figure."""
 
     def auto_layout(self) -> Figure:
@@ -108,7 +114,7 @@ class _FigureCoreLayoutMixin:
                         prev_fw, prev_fh, prev_rw, prev_rh = cur_fw, cur_fh, rw1, rh1
                         self._handle.set_size_in(next_fw, next_fh)
         self._handle.layout_json()
-        return self
+        return cast("Figure", self)
 
     def subplots_adjust(
         self,
@@ -146,7 +152,7 @@ class _FigureCoreLayoutMixin:
         >>> assert len(fig.to_svg()) > 0
         """
         if all(v is None for v in (left, bottom, right, top, wspace, hspace)):
-            return self
+            return cast("Figure", self)
 
         def _check_finite(val: float, name: str) -> float:
             if isinstance(val, bool):
@@ -199,7 +205,7 @@ class _FigureCoreLayoutMixin:
 
         self._subplots_adjust_params.update(vals)
         self._apply_subplots_adjust()
-        return self
+        return cast("Figure", self)
 
     def get_size_inches(self) -> tuple[float, float]:
         """Return the current figure size ``(width, height)`` in inches.
@@ -457,4 +463,4 @@ class _FigureCoreLayoutMixin:
                 share_x=str(mode).lower() if w in ("both", "x") else None,
                 share_y=str(mode).lower() if w in ("both", "y") else None,
             )
-        return self
+        return cast("Figure", self)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence
 
 import numpy as np
 
@@ -46,7 +47,7 @@ def sizelegend(
     absolute_size: bool | None = None,
     minsize: float | None = None,
     n: int = 4,
-    color: Any = "#1f77b4",
+    color: ColorLike | ColorSequence = "#1f77b4",
     marker: str = "o",
     fmt: str | Callable[[float], str] = "{:g}",
     loc: str = "ur",
@@ -236,7 +237,7 @@ def geolegend(
     *,
     labels: Sequence[str] | None = None,
     hatches: Sequence[str | None] | str | None = None,
-    facecolor: Any = None,
+    facecolor: ColorLike | ColorSequence | None = None,
     country_reso: str = "110m",
     country_territories: bool = False,
     country_proj: Any = None,

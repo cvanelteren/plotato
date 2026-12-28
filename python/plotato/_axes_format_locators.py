@@ -6,6 +6,7 @@ import sys
 import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import FormatterLike, LocatorLike
 import numpy as np
 from . import data as _mp_data
 from ._axes_helpers import (
@@ -24,21 +25,27 @@ def _coerce_single_color(val: Any) -> str | None:
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
 
-class _AxesFormatLocatorsMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesFormatLocatorsMixin(_MixinBase):
     """Axes format helpers for locators, formatters, cached metadata, and theme styles."""
 
     def _format_resolve_ticks_locators_formatters(
         self,
         *,
-        xticks: Any,
-        yticks: Any,
+        xticks: LocatorLike,
+        yticks: LocatorLike,
         xticklabels: Sequence[str] | None,
         yticklabels: Sequence[str] | None,
-        xlocator: Any,
-        ylocator: Any,
-        xformatter: Any,
-        yformatter: Any,
-        rlines: Any,
+        xlocator: LocatorLike,
+        ylocator: LocatorLike,
+        xformatter: FormatterLike,
+        yformatter: FormatterLike,
+        rlines: LocatorLike,
         rlim: tuple[float, float] | None,
         rmax: float | None,
         eff_xlim: tuple[float, float] | None,

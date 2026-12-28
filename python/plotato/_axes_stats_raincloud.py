@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, DataContainer
 import numpy as np
 from . import plot_types as _plot_types
 from ._axes_helpers import (
@@ -18,18 +19,25 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesStatsRaincloudMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesStatsRaincloudMixin(_MixinBase):
     """Raincloud, flow, KDE, radar, parallel coordinates, and beeswarm methods for Plotato Axes."""
 
     @staticmethod
     def _normalize_distribution_groups(
-        data: Any,
+        data: ArrayLike | DataContainer,
     ) -> tuple[list[np.ndarray], list[str] | None]:
         """Normalize dict, DataFrame, 2D array, or sequence-of-arrays into `(groups, labels)`."""
         if hasattr(data, "columns") and hasattr(data, "iloc"):
-            cols = [str(c) for c in data.columns]
+            cols = [str(c) for c in getattr(data, "columns")]
             groups = [
-                np.asarray(data[c], dtype=np.float64).ravel() for c in data.columns
+                np.asarray(data[c], dtype=np.float64).ravel()
+                for c in getattr(data, "columns")
             ]
             return groups, cols
         if isinstance(data, Mapping):
@@ -46,7 +54,7 @@ class _AxesStatsRaincloudMixin:
         return [np.asarray(data, dtype=np.float64).ravel()], None
 
     @staticmethod
-    def _normalize_color_list(colors: Any) -> list[str] | None:
+    def _normalize_color_list(colors: ColorLike | ColorSequence) -> list[str] | None:
         if colors is None:
             return None
         if isinstance(colors, str):
@@ -59,13 +67,13 @@ class _AxesStatsRaincloudMixin:
 
     def raincloud(
         self,
-        data: Any,
+        data: ArrayLike | DataContainer,
         labels: Sequence[str] | None = None,
         horizontal: bool | None = None,
         *,
         orientation: str | None = None,
         positions: Sequence[float] | None = None,
-        colors: Any = None,
+        colors: ColorLike | ColorSequence | None = None,
         width: float = 0.38,
         box_width: float = 0.10,
         cloud_offset: float = 0.07,
@@ -251,7 +259,7 @@ class _AxesStatsRaincloudMixin:
             edgecolor=str(edgecolor) if edgecolor is not None else None,
             edgewidth=float(edgewidth),
         )
-        return self
+        return cast("Axes", self)
 
     def sankey(self, flows: Any = None, **kwargs: Any) -> Any:
         r"""Draw a classic or layered multi-stage Sankey flow diagram on this axes.
@@ -292,9 +300,11 @@ class _AxesStatsRaincloudMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.sankey(self, flows, **kwargs)
 
-    def treemap(self, values: Any, **kwargs: Any) -> Axes:
+    def treemap(self, values: ArrayLike, **kwargs: Any) -> Axes:
         r"""Draw a flat or hierarchical squarified treemap partitioning area by ``values``.
 
         Delegates to :func:`plotato.extra_plots.treemap` using the
@@ -326,6 +336,8 @@ class _AxesStatsRaincloudMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.treemap(self, values, **kwargs)
 
     def ribbon(self, matrix_or_dict: Any, **kwargs: Any) -> Axes:
@@ -362,9 +374,13 @@ class _AxesStatsRaincloudMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.ribbon(self, matrix_or_dict, **kwargs)
 
-    def hist2d(self, x: Any, y: Any, bins: Any = 25, **kwargs: Any) -> Mappable:
+    def hist2d(
+        self, x: ArrayLike, y: ArrayLike, bins: Any = 25, **kwargs: Any
+    ) -> Mappable:
         r"""Draw a 2D bivariate histogram using ``numpy.histogram2d`` and ``pcolormesh``.
 
         Convenience method delegating to :func:`plotato.plot_types.hist2d`.
@@ -401,9 +417,11 @@ class _AxesStatsRaincloudMixin:
         >>> ax.format(xlabel="Velocity ($v_x$, m/s)", ylabel="Velocity ($v_y$, m/s)")
         >>> fig.save("ax_hist2d_velocity.svg")
         """
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot_types.hist2d(self, x, y, bins=bins, **kwargs)
 
-    def kde(self, data: Any, **kwargs: Any) -> Axes:
+    def kde(self, data: ArrayLike | DataContainer, **kwargs: Any) -> Axes:
         r"""Draw a 1D Gaussian kernel density estimate curve with optional shading and rug.
 
         Convenience method delegating to :func:`plotato.plot_types.kde`.
@@ -435,10 +453,12 @@ class _AxesStatsRaincloudMixin:
         >>> ax.legend(loc="ur")
         >>> fig.save("ax_kde_lifetime.svg")
         """
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot_types.kde(self, data, **kwargs)
 
     def radar(
-        self, values: Any, labels: Sequence[str] | None = None, **kwargs: Any
+        self, values: ArrayLike, labels: Sequence[str] | None = None, **kwargs: Any
     ) -> Axes:
         r"""Draw a multi-variable radar (spider) chart with closed polygonal or circular rings.
 
@@ -474,6 +494,8 @@ class _AxesStatsRaincloudMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.radar(self, values, labels=labels, **kwargs)
 
     radar_chart = radar
@@ -481,7 +503,10 @@ class _AxesStatsRaincloudMixin:
     spider = radar
 
     def parallel_coords(
-        self, data: Any, columns: Sequence[str] | None = None, **kwargs: Any
+        self,
+        data: ArrayLike | DataContainer,
+        columns: Sequence[str] | None = None,
+        **kwargs: Any,
     ) -> Axes:
         r"""Draw a parallel coordinates plot across multidimensional numeric features.
 
@@ -524,6 +549,8 @@ class _AxesStatsRaincloudMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.parallel_coords(self, data, columns=columns, **kwargs)
 
     parallel_coordinates = parallel_coords
@@ -568,4 +595,6 @@ class _AxesStatsRaincloudMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.beeswarm(self, *args, **kwargs)

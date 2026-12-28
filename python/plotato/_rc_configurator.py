@@ -6,7 +6,7 @@ import os
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 from ._rc_aliases import (
     _MISSING,
@@ -22,7 +22,13 @@ if TYPE_CHECKING:
     from .rc import RcConfigurator
 
 
-class _RcConfiguratorMappingMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _RcConfiguratorMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _RcConfiguratorMappingMixin(_MixinBase):
     """Mixin providing methods for ``RcConfigurator``."""
 
     def __init__(self, defaults: Mapping[str, Any] | None = None) -> None:
@@ -419,7 +425,7 @@ class _RcConfiguratorMappingMixin:
             ]
             target = next((p for p in candidates if p.is_file()), None)  # type: ignore[assignment]
             if target is None:
-                return self
+                return cast("RcConfigurator", self)
 
         text = target.read_text(encoding="utf-8")
         for raw_line in text.splitlines():
@@ -436,7 +442,7 @@ class _RcConfiguratorMappingMixin:
                 self[key] = _parse_rc_scalar(v_part)
             except Exception:
                 continue
-        return self
+        return cast("RcConfigurator", self)
 
     def reset(self) -> RcConfigurator:
         """Restore all ``rc`` settings to their built-in UltraPlot defaults.
@@ -450,7 +456,7 @@ class _RcConfiguratorMappingMixin:
         dict.update(self, _DEFAULT_RC)
         self._explicit.clear()
         object.__setattr__(self, "_theme_override_cache", None)
-        return self
+        return cast("RcConfigurator", self)
 
     def context(self, *args: Any, **kwargs: Any) -> _RcContext:
         """Temporarily override ``rc`` settings inside a ``with rc.context(...):`` block.
@@ -488,7 +494,7 @@ class _RcConfiguratorMappingMixin:
                 updates[_canonical_key(key)] = value
         for key, value in kwargs.items():
             updates[_canonical_key(key)] = value
-        return _RcContext(self, updates)
+        return _RcContext(cast("RcConfigurator", self), updates)
 
     def _is_modified(self, *keys: str) -> tuple[bool, Any]:
         for k in keys:

@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, LevelsLike
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -27,7 +32,7 @@ _BOX_FACES: tuple[
 )
 
 
-def _is_single_color(color: Any) -> bool:
+def _is_single_color(color: ColorLike | ColorSequence) -> bool:
     if isinstance(color, str):
         return True
     if isinstance(color, (tuple, list, np.ndarray)):
@@ -60,9 +65,9 @@ def _shade_rgba(
 
 
 def _record_or_make_mappable(
-    ax: Any,
-    values: Any,
-    cmap: Any,
+    ax: Axes | _AxesMixinHost,
+    values: LevelsLike,
+    cmap: ColormapLike,
     vmin: float | None = None,
     vmax: float | None = None,
     *,
@@ -118,18 +123,18 @@ def _append_box(
 
 
 def bar3d(
-    ax: Any,
-    x: Any,
-    y: Any,
-    z: Any,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
+    z: ArrayLike,
     dx: Any,
     dy: Any,
     dz: Any,
     *,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     shade: bool = True,
     alpha: float = 1.0,
-    cmap: Any = None,
+    cmap: ColormapLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     label: str | None = None,
@@ -324,10 +329,10 @@ def bar3d(
 
 
 def quiver3d(
-    ax: Any,
-    X: Any,
-    Y: Any,
-    Z: Any,
+    ax: Axes,
+    X: ArrayLike,
+    Y: ArrayLike,
+    Z: ArrayLike,
     U: Any,
     V: Any,
     W: Any,
@@ -335,7 +340,7 @@ def quiver3d(
     length: float = 1.0,
     normalize: bool = False,
     arrow_length_ratio: float = 0.3,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     linewidth: float = 1.2,
     alpha: float = 1.0,
     label: str | None = None,

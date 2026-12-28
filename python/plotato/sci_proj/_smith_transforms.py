@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+from .._typing import ArrayLike, LineStyleLike, MarkerLike
 
 import numpy as np
 
@@ -67,7 +68,7 @@ _COMPLEX_COL_CANDIDATES: tuple[str, ...] = ("z", "impedance", "z_ohm")
 _FREQ_COL_NAMES: frozenset[str] = frozenset({"freq", "freqs", "frequency", "f", "f_hz"})
 
 
-def _normalize_linestyle(linestyle: Any) -> str:
+def _normalize_linestyle(linestyle: LineStyleLike) -> str:
     if linestyle is None:
         return "none"
     if isinstance(linestyle, str):
@@ -75,7 +76,7 @@ def _normalize_linestyle(linestyle: Any) -> str:
     raise TypeError(f"linestyle must be a str or None, got {type(linestyle).__name__}")
 
 
-def _normalize_marker(marker: Any) -> str:
+def _normalize_marker(marker: MarkerLike) -> str:
     if marker is None:
         return "none"
     if isinstance(marker, str):
@@ -218,7 +219,7 @@ def _extract_from_table_or_mapping(obj: Any) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
-def _extract_impedance_pair(z: Any) -> tuple[np.ndarray, np.ndarray]:
+def _extract_impedance_pair(z: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
     z = unwrap_container(z, unwrap_pint=False)
     if isinstance(z, Mapping) or _is_pandas_dataframe(z) or _is_polars_dataframe(z):
         return _extract_from_table_or_mapping(z)

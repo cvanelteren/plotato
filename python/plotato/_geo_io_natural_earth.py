@@ -7,6 +7,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from ._typing import TransformLike
 
 from ._geo_io_crs import _is_geographic_crs, parse_builtin_crs
 from ._geo_io_shapefile import parse_wkb
@@ -18,7 +19,7 @@ def read_geoparquet(
     geometry_column: str | None = None,
     *,
     allow_projected: bool = False,
-    crs: Any = None,
+    crs: TransformLike | None = None,
 ) -> dict[str, Any]:
     """Read a GeoParquet file via ``pyarrow.parquet`` or ``polars`` with pure-Rust WKB decoding.
 
@@ -189,7 +190,7 @@ def load_topojson(
     *,
     object_name: str | None = None,
     allow_projected: bool = False,
-    crs: Any = None,
+    crs: TransformLike | None = None,
 ) -> dict[str, Any]:
     """Decode a TopoJSON file, string, or dict into a GeoJSON ``FeatureCollection`` in pure Rust.
 

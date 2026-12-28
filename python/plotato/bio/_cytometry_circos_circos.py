@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 
@@ -59,7 +63,10 @@ def _normalize_bands(
 
 
 def _chrom_entry(
-    name: str, length: float, color: Any = None, bands: Any = None
+    name: str,
+    length: float,
+    color: ColorLike | ColorSequence | None = None,
+    bands: Any = None,
 ) -> dict[str, Any]:
     entry: dict[str, Any] = {"name": name, "length": length}
     if (col := _norm_color(color)) is not None:
@@ -401,7 +408,7 @@ def _normalize_ribbons(
 
 
 def circos(
-    ax: Any,
+    ax: Axes,
     chromosomes: Any,
     *,
     tracks: Sequence[Mapping[str, Any]] | None = None,

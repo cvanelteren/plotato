@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 from typing import TYPE_CHECKING, Any
+from ._typing import FormatterLike, LocatorLike
+from ._typing import ArrayLike, LabelLike
 import numpy as np
 
 if TYPE_CHECKING:
@@ -21,7 +23,7 @@ class _GeoFormatterProxy:
         self._minute_symbol = "\u2032"
         self._second_symbol = "\u2033"
 
-    def __call__(self, x: Any, pos: Any = None) -> str:
+    def __call__(self, x: ArrayLike, pos: Any = None) -> str:
         val = float(x)
         if not np.isfinite(val):
             return ""
@@ -138,7 +140,12 @@ class _AxisProxy:
         self._ax.grid(visible=visible, which=which, axis=self._which, **kwargs)
 
     def set_ticks(
-        self, ticks: Any, labels: Any = None, *, minor: bool = False, **kwargs: Any
+        self,
+        ticks: LocatorLike,
+        labels: LabelLike | None = None,
+        *,
+        minor: bool = False,
+        **kwargs: Any,
     ) -> list[Any]:
         tick_list = [float(v) for v in ticks] if ticks is not None else []
         str_labels = [str(s) for s in labels] if labels is not None else None
@@ -196,7 +203,7 @@ class _AxisProxy:
         ]
 
     def set_ticklabels(
-        self, labels: Any, *, minor: bool = False, **kwargs: Any
+        self, labels: LabelLike, *, minor: bool = False, **kwargs: Any
     ) -> list[Any]:
         lbl_list = [str(s) for s in labels] if labels is not None else []
         if not minor:
@@ -216,7 +223,7 @@ class _AxisProxy:
         else:
             self._ax.format(yticks=ticks, yticklabels=lbls)
 
-    def update_units(self, x: Any) -> bool:
+    def update_units(self, x: ArrayLike) -> bool:
         added = False
         try:
             if isinstance(x, str):
@@ -271,7 +278,7 @@ class _AxisProxy:
     def have_units(self) -> bool:
         return self._units is not None
 
-    def set_units(self, u: Any) -> None:
+    def set_units(self, u: ArrayLike) -> None:
         self._units = u
 
     def get_units(self) -> Any:
@@ -319,7 +326,7 @@ class _AxisProxy:
 
     def get_transform(self) -> Any:
         class _IdentityAxisTransform:
-            def transform(self, values: Any) -> Any:
+            def transform(self, values: ArrayLike) -> Any:
                 try:
                     return np.asarray(values, dtype=np.float64)
                 except (ValueError, TypeError):
@@ -330,28 +337,28 @@ class _AxisProxy:
 
         return _IdentityAxisTransform()
 
-    def set_major_locator(self, locator: Any) -> None:
+    def set_major_locator(self, locator: LocatorLike) -> None:
         self._major_locator = locator
         if self._which == "x":
             self._ax.format(xlocator=locator)
         else:
             self._ax.format(ylocator=locator)
 
-    def set_minor_locator(self, locator: Any) -> None:
+    def set_minor_locator(self, locator: LocatorLike) -> None:
         self._minor_locator = locator
         if self._which == "x":
             self._ax.format(xminorlocator=locator)
         else:
             self._ax.format(yminorlocator=locator)
 
-    def set_major_formatter(self, formatter: Any) -> None:
+    def set_major_formatter(self, formatter: FormatterLike) -> None:
         self._major_formatter = formatter
         if self._which == "x":
             self._ax.format(xformatter=formatter)
         else:
             self._ax.format(yformatter=formatter)
 
-    def set_minor_formatter(self, formatter: Any) -> None:
+    def set_minor_formatter(self, formatter: FormatterLike) -> None:
         self._minor_formatter = formatter
 
     def get_label_text(self) -> str:

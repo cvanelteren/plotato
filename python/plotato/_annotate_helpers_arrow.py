@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 from ._annotate_helpers_clip import _compute_custom_arrow_geometry
 from ._annotate_helpers_coords import (
@@ -33,13 +37,13 @@ from .data import coerce_coord_scalar
 
 
 def draw_styled_arrow(
-    ax: Any,
+    ax: Axes,
     xy: Sequence[float],
     xytext: Sequence[float],
     arrowprops: Mapping[str, Any] | None = None,
     *,
     text: str | None = None,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     fontsize: float | str | None = None,
     linewidth: float | None = None,
     ha: str | None = None,

@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 from ._widget_esm import (
     _CSS,
@@ -15,7 +19,13 @@ from ._widget_esm import (
 )
 
 
-class _PlotatoWidgetMixinEvents:
+if TYPE_CHECKING:
+    from ._typing_hosts import _PlotatoWidgetMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _PlotatoWidgetMixinEvents(_MixinBase):
     """Mixin providing methods for ``_PlotatoWidgetMixin``."""
 
     _esm: str = _ESM
@@ -25,7 +35,7 @@ class _PlotatoWidgetMixinEvents:
     def _init_widget_state(
         self,
         *,
-        fig: Any | None = None,
+        fig: Figure | _FigureMixinHost | None = None,
         width: int | float | str | None = None,
         height: int | float | str | None = None,
         dpi: float = 144,
@@ -52,7 +62,7 @@ class _PlotatoWidgetMixinEvents:
         self._last_seen_seq_by_view: dict[str, int] = {}
         self._patch_counter: int = 0
 
-    def _wire_figure_callbacks(self, fig: Any | None) -> None:
+    def _wire_figure_callbacks(self, fig: Figure | _FigureMixinHost | None) -> None:
         """Auto-wire control and brush callbacks registered on a Plotato `Figure`."""
         if fig is None:
             return

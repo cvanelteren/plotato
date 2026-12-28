@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, GuidePlacement
 from ._axes_helpers import Mappable, _coerce_single_color
 from ._typing import StabilityKind
 
@@ -11,7 +12,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioInsetMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioInsetMixin(_MixinBase):
     """Geographic zoom insets, dynamical systems, and choropleth methods for Plotato Axes."""
 
     def geo_inset_zoom(
@@ -20,8 +27,8 @@ class _AxesGeoBioInsetMixin:
         bounds: Sequence[float] = (0.04, 0.04, 0.30, 0.28),
         *,
         proj: str | None = None,
-        edgecolor: Any = "#d62728",
-        facecolor: Any = None,
+        edgecolor: ColorLike | ColorSequence = "#d62728",
+        facecolor: ColorLike | ColorSequence | None = None,
         fill_alpha: float = 0.14,
         linewidth: float = 1.2,
         dashed: bool = False,
@@ -129,7 +136,7 @@ class _AxesGeoBioInsetMixin:
         stability: StabilityKind | Sequence[StabilityKind] | Any,
         *,
         labels: Sequence[str | None] | None = None,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         bifurcation_color: Any = None,
         s: float = 48.0,
         size: float | None = None,
@@ -141,7 +148,7 @@ class _AxesGeoBioInsetMixin:
         saddle_label: str = "Saddle / half-stable",
         bifurcation_label: str = "Bifurcation",
         zorder: int | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
         """Plot Strogatz-style equilibrium and bifurcation markers on a phase portrait.
@@ -238,17 +245,17 @@ class _AxesGeoBioInsetMixin:
         )
         if want_legend:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
-        return self
+        return cast("Axes", self)
 
     equilibria = fixed_points
 
     def bifurcation(
         self,
-        x: Any,
-        y: Any,
+        x: ArrayLike,
+        y: ArrayLike,
         stable: Any,
         *,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         unstable_color: Any = None,
         lw: float = 2.0,
         linewidth: float | None = None,
@@ -262,7 +269,7 @@ class _AxesGeoBioInsetMixin:
         unstable_label: str | None = "Unstable",
         alpha: float = 1.0,
         zorder: int | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
         """Plot a bifurcation diagram branch split into solid (stable) and dashed (unstable) curves.
@@ -363,14 +370,14 @@ class _AxesGeoBioInsetMixin:
         )
         if legend is not None and legend is not False:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
-        return self
+        return cast("Axes", self)
 
     def trajectory(
         self,
-        x: Any,
-        y: Any,
+        x: ArrayLike,
+        y: ArrayLike,
         *,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         lw: float = 1.6,
         linewidth: float | None = None,
         ls: str = "-",
@@ -384,7 +391,7 @@ class _AxesGeoBioInsetMixin:
         end_marker: bool = False,
         label: str | None = None,
         zorder: int | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
         """Plot a NaN-safe phase-space trajectory with arc-length-spaced directional arrows.
@@ -468,12 +475,12 @@ class _AxesGeoBioInsetMixin:
         )
         if legend is not None and legend is not False:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
-        return self
+        return cast("Axes", self)
 
     def choropleth(
         self,
         geometries: Any,
-        values: Any = None,
+        values: ArrayLike | None = None,
         **kwargs: Any,
     ) -> Mappable:
         """Draw color-mapped geographic polygons on Cartesian or projected geo axes.
@@ -511,4 +518,6 @@ class _AxesGeoBioInsetMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.choropleth(self, geometries, values, **kwargs)

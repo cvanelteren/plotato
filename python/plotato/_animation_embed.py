@@ -6,7 +6,7 @@ import base64
 import html as _html
 import json
 import uuid
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from ._animation_encode import _render_native_handle_to_rgba, _rgba_to_png_b64
 from ._animation_runtime import (
@@ -18,7 +18,13 @@ from ._animation_runtime import (
 )
 
 
-class _BaseAnimationEmbedMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _BaseAnimationMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _BaseAnimationEmbedMixin(_MixinBase):
     """Mixin providing methods for ``_BaseAnimation``."""
 
     def to_embed_html(

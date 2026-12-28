@@ -4,24 +4,25 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
 
 
 def _resolve_axes_id(ax: Any) -> int:
     """Resolve an `Axes` wrapper or integer axis ID into an integer axes_id."""
     if isinstance(ax, bool):
-        raise TypeError(
-            "axes reference must be an Axes instance or integer ID, not bool"
-        )
+        raise TypeError("axes reference must be an Axes or int, not bool")
     if isinstance(ax, int):
         return int(ax)
     if hasattr(ax, "_id"):
         return int(ax._id)
     if hasattr(ax, "_axes_id"):
         return int(ax._axes_id)
-    raise TypeError(
-        f"Expected Axes instance or integer axes ID, got {type(ax).__name__}"
-    )
+    raise TypeError(f"Expected Axes or int axes ID, got {type(ax).__name__}")
 
 
 def _normalize_scale_spec(scale: Any) -> dict[str, Any] | str:
@@ -29,7 +30,7 @@ def _normalize_scale_spec(scale: Any) -> dict[str, Any] | str:
     if isinstance(scale, dict):
         return dict(scale)
     if not isinstance(scale, str):
-        raise TypeError(f"Scale must be a string or dict, got {type(scale).__name__}")
+        raise TypeError(f"Scale must be a str or dict, got {type(scale).__name__}")
     import math
 
     mapping: dict[str, dict[str, Any] | str] = {
@@ -45,9 +46,7 @@ def _normalize_scale_spec(scale: Any) -> dict[str, Any] | str:
     key = scale.strip().lower()
     if key in mapping:
         return mapping[key]
-    raise ValueError(
-        f"Unsupported scale {scale!r}; expected 'linear', 'log', 'log2', 'ln', 'symlog', or 'logit'"
-    )
+    raise ValueError(f"Unsupported scale {scale!r}")
 
 
 def _normalize_camera_dict(cam: Mapping[str, Any]) -> dict[str, Any]:
@@ -104,7 +103,7 @@ def _normalize_keyframe_stop(frame: Mapping[str, Any], idx: int) -> dict[str, An
     return out
 
 
-class _FigureInteractiveMixin:
+class _FigureInteractiveMixin(_MixinBase):
     """Declarative interactive controls, links, selection brushes, and keyframes on `Figure`."""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:

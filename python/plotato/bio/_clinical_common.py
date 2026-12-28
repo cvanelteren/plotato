@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, TypedDict, cast
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray
 
 import numpy as np
 from numpy.typing import NDArray
@@ -292,7 +293,7 @@ _RAMA_BASIN_LABELS: tuple[tuple[str, float, float], ...] = (
 
 
 def _to_float_1d(
-    values: Any, *, data: Any = None, name: str = "values"
+    values: DataKeyOrArray, *, data: DataContainer | None = None, name: str = "values"
 ) -> NDArray[np.float64]:
     return _common_to_float_1d(values, data=data, name=name, blank_str_as_nan=True)
 
@@ -306,7 +307,7 @@ def _table_column_values(table: Any, col_name: str) -> list[Any]:
 def _extract_clinical_cohort(
     primary: Any,
     *,
-    data: Any,
+    data: ArrayLike | DataContainer,
     patient_ids: Any,
     categories: Any,
     primary_name: str,

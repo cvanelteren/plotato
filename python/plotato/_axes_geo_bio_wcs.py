@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 from .wcs import WcsCoordsProxy, WcsOverlayProxy, WcsTransform, _to_deg
 
 if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioWcsMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioWcsMixin(_MixinBase):
     """WCS coordinate helpers and stereonet/IPF projection methods for Plotato Axes."""
 
     @property
     def coords(self) -> WcsCoordsProxy:
         """Return the drop-in Astropy `WCSAxes.coords` proxy for this axes."""
         if self._coords_proxy is None:
-            self._coords_proxy = WcsCoordsProxy(self)
+            self._coords_proxy = WcsCoordsProxy(cast("Axes", self))
         return self._coords_proxy
 
     def get_transform(self, frame: str = "world") -> WcsTransform:
@@ -33,6 +39,8 @@ class _AxesGeoBioWcsMixin:
         WcsTransform
             Coordinate transform handle bound to this WCS axes and frame.
         """
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return WcsTransform(self, frame=frame)
 
     def get_coords_overlay(
@@ -109,6 +117,8 @@ class _AxesGeoBioWcsMixin:
             label_lon=label_lon,
             label_lat=label_lat,
         )
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return WcsOverlayProxy(self, overlay_idx, str(frame))
 
     def add_beam(
@@ -180,7 +190,7 @@ class _AxesGeoBioWcsMixin:
             frame=bool(frame),
             pad_frac=float(pad),
         )
-        return self
+        return cast("Axes", self)
 
     def add_scalebar(
         self,
@@ -247,7 +257,7 @@ class _AxesGeoBioWcsMixin:
             frame=bool(frame),
             pad_frac=float(pad),
         )
-        return self
+        return cast("Axes", self)
 
     def pixel_to_world(self, px: float, py: float) -> tuple[float, float] | None:
         """Convert 0-indexed pixel `(px, py)` to sky `(ra_deg, dec_deg)` on a native WCS axes.
@@ -341,6 +351,8 @@ class _AxesGeoBioWcsMixin:
         """
         from .sci_proj import stereonet as _stereonet
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _stereonet.stereonet_grid(self, kind=kind, **kwargs)
 
     def stereonet_planes(self, strikes: Any, dips: Any = None, **kwargs: Any) -> Any:
@@ -374,6 +386,8 @@ class _AxesGeoBioWcsMixin:
         """
         from .sci_proj import stereonet as _stereonet
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _stereonet.stereonet_planes(self, strikes, dips, **kwargs)
 
     def stereonet_poles(
@@ -419,6 +433,8 @@ class _AxesGeoBioWcsMixin:
         """
         from .sci_proj import stereonet as _stereonet
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _stereonet.stereonet_poles(
             self,
             trends_or_strikes,
@@ -460,6 +476,8 @@ class _AxesGeoBioWcsMixin:
         """
         from .sci_proj import stereonet as _stereonet
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _stereonet.stereonet_small_circle(
             self, trend, plunge, half_angle, **kwargs
         )
@@ -495,4 +513,6 @@ class _AxesGeoBioWcsMixin:
         """
         from .sci_proj import stereonet as _stereonet
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _stereonet.ipf_triangle(self, orientations, **kwargs)

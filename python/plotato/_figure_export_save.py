@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence
 from ._figure_helpers import _normalize_figure_facecolor
 from ._typing import BackendName
 
@@ -13,7 +14,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _FigureExportSaveMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureExportSaveMixin(_MixinBase):
     """File save, guide snapshot/restore, and payload methods for Plotato Figure."""
 
     def save(
@@ -23,8 +30,8 @@ class _FigureExportSaveMixin:
         backend: BackendName | str | None = None,
         format: str | None = None,
         *,
-        facecolor: Any = None,
-        edgecolor: Any = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         transparent: bool | None = None,
         bbox_inches: Any = None,
         pad_inches: float | None = None,

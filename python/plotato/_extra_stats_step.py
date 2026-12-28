@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import NumericScalar
+from ._typing import ArrayLike, ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -20,9 +25,9 @@ from .rc import rc
 
 
 def step(
-    ax: Any,
-    x: Any,
-    y: Any = None,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike | None = None,
     where: str = "pre",
     **kwargs: Any,
 ) -> Any:
@@ -88,9 +93,9 @@ def step(
 
 
 def stepx(
-    ax: Any,
-    y: Any,
-    x: Any = None,
+    ax: Axes,
+    y: ArrayLike,
+    x: ArrayLike | None = None,
     where: str = "pre",
     **kwargs: Any,
 ) -> Any:
@@ -155,11 +160,11 @@ def stepx(
 
 
 def fill_betweenx(
-    ax: Any,
-    y: Any,
-    x1: Any,
-    x2: Any = 0.0,
-    where: Any = None,
+    ax: Axes,
+    y: ArrayLike,
+    x1: NumericScalar | ArrayLike,
+    x2: NumericScalar | ArrayLike = 0.0,
+    where: ArrayLike | None = None,
     negpos: bool = False,
     negcolor: str | None = None,
     poscolor: str | None = None,
@@ -355,12 +360,12 @@ def fill_betweenx(
 
 
 def hlines(
-    ax: Any,
-    y: Any,
-    xmin: Any,
-    xmax: Any,
-    colors: Any = None,
-    color: Any = None,
+    ax: Axes,
+    y: ArrayLike,
+    xmin: NumericScalar | ArrayLike,
+    xmax: NumericScalar | ArrayLike,
+    colors: ColorLike | ColorSequence | None = None,
+    color: ColorLike | ColorSequence | None = None,
     linestyles: str | Sequence[str] = "solid",
     lw: float = 1.2,
     alpha: float = 1.0,

@@ -21,7 +21,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesBarsCoreMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesBarsCoreMixin(_MixinBase):
     """Core bar implementation, vector-property bars, and bar errorbar helpers for Plotato Axes."""
 
     def _bar_impl_vector_props(

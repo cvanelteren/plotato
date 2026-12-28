@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import TransformLike
 from . import data as _mp_data
 from ._axes_helpers import (
     _classify_transform,
@@ -19,7 +20,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGuidesAnnotateMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGuidesAnnotateMixin(_MixinBase):
     """Arrow annotation and twin-x axis methods for Plotato Axes."""
 
     def annotate(
@@ -45,7 +52,7 @@ class _AxesGuidesAnnotateMixin:
         style: str | None = None,
         linespacing: float | None = None,
         align: str | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         in_axes_fraction: bool = False,
         linewidth: float | None = None,
         lw: float | None = None,
@@ -348,7 +355,7 @@ class _AxesGuidesAnnotateMixin:
             props.setdefault("head_length", props.get("headlength", head_length))
             props.setdefault("head_width", props.get("headwidth", head_width))
             _draw_styled_arrow(
-                self,
+                cast("Axes", self),
                 xy_resolved,
                 (tx, ty),
                 props,
@@ -362,7 +369,7 @@ class _AxesGuidesAnnotateMixin:
                 linespacing=float(linespacing) if linespacing is not None else None,
                 bbox_kw=style_kw if style_kw else None,
             )
-            return self
+            return cast("Axes", self)
 
         tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
         if direct_fig_ann:
@@ -383,7 +390,7 @@ class _AxesGuidesAnnotateMixin:
                 linespacing=float(linespacing) if linespacing is not None else None,
                 **fig_style_kw,
             )
-            return self
+            return cast("Axes", self)
 
         ann_idx_before: int | None = None
         if blended_record is not None and (
@@ -424,7 +431,7 @@ class _AxesGuidesAnnotateMixin:
 
             blended_record["ann_idx"] = ann_idx_before
             _register_blended_annotation_record(direct_target_ax, blended_record)
-        return self
+        return cast("Axes", self)
 
     def twinx(self, **kwargs: Any) -> Axes:
         """Create a twin axes sharing the X-axis with an independent right-hand Y-axis.

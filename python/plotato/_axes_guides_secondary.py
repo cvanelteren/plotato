@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 import numpy as np
 from ._axes_helpers import (
     _compute_nice_ticks,
@@ -17,7 +17,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGuidesSecondaryMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGuidesSecondaryMixin(_MixinBase):
     """Secondary/dual axes, hawkeye, curved text, and zoom indicator methods for Plotato Axes."""
 
     def _secondary_axis_impl(
@@ -116,7 +122,7 @@ class _AxesGuidesSecondaryMixin:
             tick_labels=tick_labels,
             label=label,
         )
-        return self
+        return cast("Axes", self)
 
     def secondary_xaxis(
         self,
@@ -360,6 +366,8 @@ class _AxesGuidesSecondaryMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.hawkeye(self, extent, **kwargs)
 
     def curvedtext(self, x: Any, y: Any, text: str, **kwargs: Any) -> Axes:
@@ -394,6 +402,8 @@ class _AxesGuidesSecondaryMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.curvedtext(self, x, y, text, **kwargs)
 
     def auto_align_text(self, texts_or_points: Any = None, **kwargs: Any) -> Axes:
@@ -425,6 +435,8 @@ class _AxesGuidesSecondaryMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.align_text(self, texts_or_points, **kwargs)
 
     def indicate_inset_zoom(self, inset_ax: Any = None, **kwargs: Any) -> Axes:
@@ -454,4 +466,4 @@ class _AxesGuidesSecondaryMixin:
         >>> ax.indicate_inset_zoom(ix)
         >>> assert len(fig.to_svg()) > 0
         """
-        return self
+        return cast("Axes", self)

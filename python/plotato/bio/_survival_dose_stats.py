@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray
 
 import numpy as np
 
@@ -59,11 +60,11 @@ def _is_km_group_mapping(obj: Any) -> bool:
 def _extract_km_groups(
     pos_args: tuple[Any, ...],
     *,
-    data: Any = None,
+    data: DataContainer | None = None,
     time: Any = None,
     event: Any = None,
     group: Any = None,
-    groups: Any = None,
+    groups: DataKeyOrArray | None = None,
     label: str | None = None,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
     colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
@@ -330,7 +331,7 @@ def _build_km_groups_from_vectors(
 
 
 def compute_kaplan_meier(
-    times: Any, events: Any, *, alpha_ci: float = 0.05
+    times: ArrayLike, events: ArrayLike, *, alpha_ci: float = 0.05
 ) -> dict[str, Any]:
     """Compute a Kaplan-Meier survival curve with Greenwood log-log confidence bounds.
 
@@ -413,7 +414,7 @@ def logrank_test(
     return _native.log_rank_test_py(cleaned)
 
 
-def compute_number_at_risk(times: Any, eval_times: Any) -> list[int]:
+def compute_number_at_risk(times: ArrayLike, eval_times: Any) -> list[int]:
     """Count subjects still at risk (``time >= t``) at each finite evaluation time ``t``.
 
     Parameters
@@ -449,7 +450,7 @@ def compute_number_at_risk(times: Any, eval_times: Any) -> list[int]:
     ]
 
 
-def fit_hill_4pl(doses: Any, responses: Any) -> HillFitResult:
+def fit_hill_4pl(doses: ArrayLike, responses: ArrayLike) -> HillFitResult:
     """Fit a 4-parameter logistic (Hill) curve in log10-concentration space.
 
     Estimates ``bottom``, ``top``, ``ic50``, ``hill_slope``, and ``r_squared``

@@ -4,6 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from ._typing import (
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    LabelLike,
+    LevelsLike,
+    NormLike,
+)
 import numpy as np
 from . import plot_types as _plot_types
 from ._axes_helpers import (
@@ -25,24 +34,30 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes2DStyleMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DStyleMixin(_MixinBase):
     """Shared 2D colormap/norm style resolution and cell annotation helpers for Plotato Axes."""
 
     def _resolve_2d_style(
         self,
-        values: Any,
+        values: LevelsLike,
         *,
-        cmap: Any = None,
-        colormap: Any = None,
-        colors: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
+        colors: ColorLike | ColorSequence | None = None,
         cmap_kw: dict[str, Any] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
         qualitative: bool = False,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
+        levels: LevelsLike | None = None,
         values_centers: Any = None,
         discrete: bool | None = None,
         vmin: float | None = None,
@@ -109,9 +124,9 @@ class _Axes2DStyleMixin:
         hi: float | None = float(vmax) if vmax is not None else None
         if eff_norm is not None:
             if lo is None and getattr(eff_norm, "vmin", None) is not None:
-                lo = float(eff_norm.vmin)
+                lo = float(getattr(eff_norm, "vmin", None))
             if hi is None and getattr(eff_norm, "vmax", None) is not None:
-                hi = float(eff_norm.vmax)
+                hi = float(getattr(eff_norm, "vmax", None))
 
         arr = np.asarray(values, dtype=np.float64)
         finite = arr[np.isfinite(arr)]
@@ -278,7 +293,7 @@ class _Axes2DStyleMixin:
         alpha: float = 1.0,
         fmt: Any = None,
         default_fontsize: float = 7.5,
-        labels: Any = True,
+        labels: LabelLike = True,
         labels_kw: Mapping[str, Any] | None = None,
     ) -> None:
         """Emit per-cell numeric labels on 2D plots with automatic dark/light contrast."""
@@ -366,14 +381,14 @@ class _Axes2DStyleMixin:
         *,
         means: bool,
         medians: bool,
-        barstds: Any,
-        boxstds: Any,
-        shadestds: Any,
-        fadestds: Any,
-        barpctiles: Any,
-        boxpctiles: Any,
-        shadepctiles: Any,
-        fadepctiles: Any,
+        barstds: bool | float | Sequence[float],
+        boxstds: bool | float | Sequence[float],
+        shadestds: bool | float | Sequence[float],
+        fadestds: bool | float | Sequence[float],
+        barpctiles: bool | float | Sequence[float],
+        boxpctiles: bool | float | Sequence[float],
+        shadepctiles: bool | float | Sequence[float],
+        fadepctiles: bool | float | Sequence[float],
         color: str | None,
         alpha: float,
         zorder: int | None,

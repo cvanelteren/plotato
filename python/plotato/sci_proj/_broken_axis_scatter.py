@@ -3,6 +3,17 @@
 from __future__ import annotations
 
 from typing import Any
+from .._typing import (
+    AlphaLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+    SizeLike,
+)
 
 import numpy as np
 
@@ -25,24 +36,24 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
     def scatter(
         self,
         *args: Any,
-        x: Any = None,
-        y: Any = None,
-        s: Any = None,
-        c: Any = None,
-        data: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        color: Any = None,
-        cmap: Any = None,
+        x: DataKeyOrArray | None = None,
+        y: DataKeyOrArray | None = None,
+        s: SizeLike | None = None,
+        c: ColorLike | ColorSequence | None = None,
+        data: DataContainer | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        color: ColorLike | ColorSequence | None = None,
+        cmap: ColormapLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         marker: str | None = None,
-        alpha: Any = 1.0,
-        label: Any = None,
+        alpha: AlphaLike = 1.0,
+        label: LabelLike | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable | _ArtistHandle:

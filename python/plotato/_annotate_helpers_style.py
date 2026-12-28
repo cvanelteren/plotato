@@ -6,7 +6,11 @@ import contextlib
 import math
 import unicodedata
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -364,7 +368,7 @@ def _estimate_rust_text_size_pt(
 
 
 def _active_font_family_for_axes(
-    ax: Any, spec_doc: Mapping[str, Any] | None = None
+    ax: Axes | _AxesMixinHost, spec_doc: Mapping[str, Any] | None = None
 ) -> str:
     """Resolve the active font family stack for `ax` (`theme_override.font_family` -> rc -> base theme)."""
     doc = spec_doc
@@ -396,7 +400,7 @@ def _active_font_family_for_axes(
 
 
 def _active_text_mode_for_axes(
-    ax: Any, spec_doc: Mapping[str, Any] | None = None
+    ax: Axes | _AxesMixinHost, spec_doc: Mapping[str, Any] | None = None
 ) -> str:
     """Resolve the active `text_mode` (`"mathtext"`, `"typst"`, or `"plain"`) for `ax`."""
     if isinstance(spec_doc, Mapping):

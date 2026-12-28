@@ -6,7 +6,11 @@ import contextlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -69,7 +73,9 @@ def _find_axes_layout(
     return find_axes_layout(layout, axes_id, inherit_host_plot_box=True)
 
 
-def _get_axes_bounds(ax: Any) -> tuple[tuple[float, float], tuple[float, float]]:
+def _get_axes_bounds(
+    ax: Axes | _AxesMixinHost,
+) -> tuple[tuple[float, float], tuple[float, float]]:
     """Return ``((x0, x1), (y0, y1))`` data bounds with ``(0.0, 1.0)`` fallback."""
     xlim = (0.0, 1.0)
     ylim = (0.0, 1.0)
@@ -96,7 +102,7 @@ def _get_axes_bounds(ax: Any) -> tuple[tuple[float, float], tuple[float, float]]
 
 
 def _get_layout_metrics_pt(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
 ) -> tuple[float, float, float, float, float, float, float]:
     """Return ``(box_left_pt, box_bottom_pt, box_w_pt, box_h_pt, fig_w_pt, fig_h_pt, dpi)``.
 
@@ -214,7 +220,7 @@ def _get_layout_metrics_pt(
     return (box_left_pt, box_bottom_pt, width_pt, height_pt, fig_w_pt, fig_h_pt, dpi)
 
 
-def _get_axes_metrics_pt(ax: Any) -> tuple[float, float, float]:
+def _get_axes_metrics_pt(ax: Axes | _AxesMixinHost) -> tuple[float, float, float]:
     """Return ``(axes_width_pt, axes_height_pt, dpi)`` for point/pixel conversions."""
     _, _, width_pt, height_pt, _, _, dpi = _get_layout_metrics_pt(ax)
     return (width_pt, height_pt, dpi)
@@ -224,7 +230,9 @@ def _normalize_coord_name(name: Any) -> str:
     return " ".join(str(name).strip().lower().replace("_", " ").split())
 
 
-def _get_axes_scale_and_inversion(ax: Any) -> tuple[Any, Any, bool, bool]:
+def _get_axes_scale_and_inversion(
+    ax: Axes | _AxesMixinHost,
+) -> tuple[Any, Any, bool, bool]:
     """Return ``(xscale_spec, yscale_spec, invert_x, invert_y)`` for ``ax`` (including twins)."""
     invert_x = bool(getattr(ax, "_invert_x", False))
     invert_y = bool(getattr(ax, "_invert_y", False))
@@ -353,7 +361,9 @@ def _resolve_axis_coord(
     raise ValueError(f"Unsupported coordinate system: {coord!r}")
 
 
-def _coord_spec_for_axis(ax: Any, spec: Any, axis: str) -> tuple[str, Any]:
+def _coord_spec_for_axis(
+    ax: Axes | _AxesMixinHost, spec: Any, axis: str
+) -> tuple[str, Any]:
     """Normalize a single-axis coordinate spec (str or Transform) to ``(coord_name, owner_ax)``."""
     if isinstance(spec, str):
         return (spec, None)
@@ -410,7 +420,7 @@ def _data_to_axes_frac(
 
 
 def resolve_coord(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     pt: Sequence[float],
     coords: Any = "data",
     *,

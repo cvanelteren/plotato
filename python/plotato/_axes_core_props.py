@@ -6,6 +6,11 @@ import json
 import math
 from typing import TYPE_CHECKING, Any
 
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+if TYPE_CHECKING:
+    from ._plotato import FigureHandle
+
 from ._axes_helpers import (
     _Bbox,
     _ExternalContext,
@@ -19,9 +24,9 @@ if TYPE_CHECKING:
 
 
 def _axes_init(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     figure: Any,
-    handle: Any,
+    handle: FigureHandle,
     axes_id: int,
     is_3d: bool = False,
     *,
@@ -133,7 +138,7 @@ def _axes_init(
         figure._live_axes_wrappers.add(self)
 
 
-def _axes_set(self: Any, **kwargs: Any) -> Axes:
+def _axes_set(self: Axes | _AxesMixinHost, **kwargs: Any) -> Axes:
     """Matplotlib-compatible bulk property setter delegating to :meth:`format`.
 
     Parameters
@@ -181,7 +186,7 @@ def _axes_set(self: Any, **kwargs: Any) -> Axes:
     return self
 
 
-def _axes_add_artist(self: Any, artist: Any) -> Any:
+def _axes_add_artist(self: Axes | _AxesMixinHost, artist: Any) -> Any:
     """Render a Plotato or duck-typed Matplotlib artist onto this axes.
 
     Parameters
@@ -201,7 +206,9 @@ def _axes_add_artist(self: Any, artist: Any) -> Any:
     return artist
 
 
-def _axes_add_collection(self: Any, collection: Any, autolim: bool = True) -> Any:
+def _axes_add_collection(
+    self: Axes | _AxesMixinHost, collection: Any, autolim: bool = True
+) -> Any:
     """Register a Matplotlib-compatible artist collection on this axes.
 
     Parameters
@@ -221,7 +228,7 @@ def _axes_add_collection(self: Any, collection: Any, autolim: bool = True) -> An
     return collection
 
 
-def _axes_add_patch(self: Any, patch: Any) -> Any:
+def _axes_add_patch(self: Axes | _AxesMixinHost, patch: Any) -> Any:
     """Render a Plotato :class:`Patch` (or duck-typed Matplotlib patch) onto this axes.
 
     Parameters
@@ -242,7 +249,7 @@ def _axes_add_patch(self: Any, patch: Any) -> Any:
     return patch
 
 
-def _axes_add_line(self: Any, line: Any) -> Any:
+def _axes_add_line(self: Axes | _AxesMixinHost, line: Any) -> Any:
     """Render a :class:`Line2D` artist onto this axes.
 
     Parameters
@@ -263,7 +270,9 @@ def _axes_add_line(self: Any, line: Any) -> Any:
     return line
 
 
-def _axes_get_legend_handles_labels(self: Any) -> tuple[list[Any], list[str]]:
+def _axes_get_legend_handles_labels(
+    self: Axes | _AxesMixinHost,
+) -> tuple[list[Any], list[str]]:
     """Return deduplicated labeled artist handles and their legend strings.
 
     Returns
@@ -283,7 +292,7 @@ def _axes_get_legend_handles_labels(self: Any) -> tuple[list[Any], list[str]]:
     return (handles, labels)
 
 
-def _axes_get_legend(self: Any) -> Any:
+def _axes_get_legend(self: Axes | _AxesMixinHost) -> Any:
     """Return a live Matplotlib-style legend proxy for this axes' legend, or ``None``.
 
     Returns
@@ -296,7 +305,9 @@ def _axes_get_legend(self: Any) -> Any:
     return _legends_mod._legend_proxy_for(self)
 
 
-def _axes_autoscale_view(self: Any, *args: Any, **kwargs: Any) -> None:
+def _axes_autoscale_view(
+    self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any
+) -> None:
     """No-op Matplotlib compatibility method (Plotato autoscales data bounds automatically).
 
     Parameters
@@ -309,7 +320,7 @@ def _axes_autoscale_view(self: Any, *args: Any, **kwargs: Any) -> None:
     return None
 
 
-def _axes_relim(self: Any, *args: Any, **kwargs: Any) -> None:
+def _axes_relim(self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any) -> None:
     """No-op Matplotlib compatibility method (data limits are tracked natively in Rust).
 
     Parameters
@@ -322,7 +333,7 @@ def _axes_relim(self: Any, *args: Any, **kwargs: Any) -> None:
     return None
 
 
-def _axes_set_autoscale_on(self: Any, b: bool) -> None:
+def _axes_set_autoscale_on(self: Axes | _AxesMixinHost, b: bool) -> None:
     """No-op Matplotlib compatibility setter for autoscaling state.
 
     Parameters
@@ -333,7 +344,7 @@ def _axes_set_autoscale_on(self: Any, b: bool) -> None:
     return None
 
 
-def _axes_get_autoscale_on(self: Any) -> bool:
+def _axes_get_autoscale_on(self: Axes | _AxesMixinHost) -> bool:
     """Return whether autoscaling is active on this axes.
 
     Returns
@@ -344,7 +355,9 @@ def _axes_get_autoscale_on(self: Any) -> bool:
     return True
 
 
-def _axes_findobj(self: Any, match: Any = None, include_self: bool = True) -> list[Any]:
+def _axes_findobj(
+    self: Axes | _AxesMixinHost, match: Any = None, include_self: bool = True
+) -> list[Any]:
     """Return child text/artist proxies matching a Matplotlib-style ``findobj`` query.
 
     Parameters
@@ -365,7 +378,7 @@ def _axes_findobj(self: Any, match: Any = None, include_self: bool = True) -> li
     return [_TextProxy("")]
 
 
-def _axes_get_texts(self: Any) -> list[_TextProxy]:
+def _axes_get_texts(self: Axes | _AxesMixinHost) -> list[_TextProxy]:
     """Return legend text proxies (compatible with ``leg = ax.legend(); leg.get_texts()``).
 
     When this axes has a legend, the proxies are live: ``set_color(...)`` recolors the
@@ -422,7 +435,7 @@ def _axes_get_texts(self: Any) -> list[_TextProxy]:
     return labels_out
 
 
-def _axes_get_window_extent(self: Any, renderer: Any = None) -> _Bbox:
+def _axes_get_window_extent(self: Axes | _AxesMixinHost, renderer: Any = None) -> _Bbox:
     """Return this axes' plot box in bottom-origin display pixels as a ``_Bbox``.
 
     Parameters
@@ -467,7 +480,9 @@ def _axes_get_window_extent(self: Any, renderer: Any = None) -> _Bbox:
     return _Bbox.from_bounds(0.0, 0.0, 300.0, 200.0)
 
 
-def _axes_external(self: Any, *args: Any, **kwargs: Any) -> _ExternalContext:
+def _axes_external(
+    self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any
+) -> _ExternalContext:
     """Context manager enabling UltraPlot-compatible external plotting mode on this axes.
 
     Parameters
@@ -485,7 +500,7 @@ def _axes_external(self: Any, *args: Any, **kwargs: Any) -> _ExternalContext:
     return _ExternalContext(self)
 
 
-def _axes_get_external(self: Any) -> bool:
+def _axes_get_external(self: Axes | _AxesMixinHost) -> bool:
     """Return whether external plotting mode is currently enabled on this axes.
 
     Returns
@@ -496,7 +511,7 @@ def _axes_get_external(self: Any) -> bool:
     return self._external
 
 
-def _axes_set_external(self: Any, value: bool = True) -> Axes:
+def _axes_set_external(self: Axes | _AxesMixinHost, value: bool = True) -> Axes:
     """Toggle UltraPlot-compatible external plotting mode on this axes.
 
     Parameters

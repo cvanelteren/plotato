@@ -3,7 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    DataContainer,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+)
 import numpy as np
 from . import plot_types as _plot_types
 from ._axes_helpers import (
@@ -16,10 +26,16 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _Axes2DFieldsMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DFieldsMixin(_MixinBase):
     """Heatmap, matrix, barb, triplot, and vector key methods for Plotato Axes."""
 
-    def heatmap(self, data: Any, **kwargs: Any) -> Mappable:
+    def heatmap(self, data: ArrayLike | DataContainer, **kwargs: Any) -> Mappable:
         r"""Draw a 2D matrix heatmap with optional cell annotations and tick labels.
 
         Convenience method delegating to :func:`plotato.plot_types.heatmap`
@@ -67,6 +83,8 @@ class _Axes2DFieldsMixin:
         if want_labels:
             call_kw["annot"] = False
             call_kw["labels"] = False
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         mappable = _plot_types.heatmap(self, data, **call_kw)
         if want_labels:
             arr = np.asarray(data, dtype=np.float64)
@@ -90,7 +108,9 @@ class _Axes2DFieldsMixin:
             )
         return mappable
 
-    def curved_quiver(self, x: Any, y: Any, u: Any, v: Any, **kwargs: Any) -> Any:
+    def curved_quiver(
+        self, x: ArrayLike, y: ArrayLike, u: ArrayLike, v: ArrayLike, **kwargs: Any
+    ) -> Any:
         r"""Draw curved streamline-following vector arrows for a 2D flow field.
 
         Convenience method delegating to :func:`plotato.extra_plots.curved_quiver`
@@ -136,9 +156,11 @@ class _Axes2DFieldsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.curved_quiver(self, x, y, u, v, **kwargs)
 
-    def spy(self, Z: Any, **kwargs: Any) -> Axes:
+    def spy(self, Z: ArrayLike, **kwargs: Any) -> Axes:
         r"""Plot the sparsity pattern of a 2D dense array or SciPy-like sparse matrix.
 
         Convenience method delegating to :func:`plotato.extra_plots.spy`.
@@ -170,9 +192,11 @@ class _Axes2DFieldsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.spy(self, Z, **kwargs)
 
-    def matshow(self, Z: Any, **kwargs: Any) -> Mappable:
+    def matshow(self, Z: ArrayLike, **kwargs: Any) -> Mappable:
         r"""Display a 2D matrix as a raster with top-left origin and equal aspect.
 
         Convenience method delegating to :func:`plotato.extra_plots.matshow`.
@@ -204,9 +228,13 @@ class _Axes2DFieldsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.matshow(self, Z, **kwargs)
 
-    def triplot(self, *args: Any, data: Any = None, **kwargs: Any) -> Axes:
+    def triplot(
+        self, *args: Any, data: ArrayLike | DataContainer | None = None, **kwargs: Any
+    ) -> Axes:
         r"""Draw an unstructured 2D triangular mesh wireframe.
 
         Accepts ``(x, y[, triangles[, fmt]])`` or a triangulation object
@@ -292,6 +320,8 @@ class _Axes2DFieldsMixin:
             if f_ls is not None and "linestyle" not in kwargs and "ls" not in kwargs:
                 kwargs["linestyle"] = f_ls
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.triplot(self, x, y, triangles, **kwargs)
 
     def clabel(self, cs: Any = None, **kwargs: Any) -> Axes:
@@ -351,6 +381,8 @@ class _Axes2DFieldsMixin:
             kw.pop("size", None)
         if "fontsize" in kw and isinstance(kw["fontsize"], str):
             kw["fontsize"] = _coerce_fontsize_pt(kw["fontsize"])
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.clabel(self, target, **kw)
 
     def quiverkey(self, *args: Any, **kwargs: Any) -> Axes:
@@ -394,21 +426,25 @@ class _Axes2DFieldsMixin:
 
         if len(args) == 5:
             _, x_pos, y_pos, u_val, label = args
+            if TYPE_CHECKING:
+                self = cast("Axes", self)
             return _extra_plots.quiverkey(self, x_pos, y_pos, u_val, label, **kwargs)
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.quiverkey(self, *args, **kwargs)
 
     def barbs(
         self,
         *args: Any,
         color: str | None = None,
-        c: Any = None,
-        cmap: Any = None,
-        colormap: Any = None,
+        c: ColorLike | ColorSequence | None = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         cmap_kw: dict[str, Any] | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
-        values: Any = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
@@ -429,9 +465,9 @@ class _Axes2DFieldsMixin:
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
         r"""Plot WMO meteorological wind barbs with optional color-mapping and hemisphere auto-flip.
@@ -661,4 +697,4 @@ class _Axes2DFieldsMixin:
         )
         if mappable is not None:
             return mappable
-        return self
+        return cast("Axes", self)

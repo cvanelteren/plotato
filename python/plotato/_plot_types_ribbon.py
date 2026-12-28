@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -43,7 +48,7 @@ def _sum_tree_node(val: Any) -> float:
 
 def _resolve_topic_colors(
     topics: Sequence[str],
-    colors: Any,
+    colors: ColorLike | ColorSequence,
     group_map: Mapping[Any, Any] | None,
     group_colors: Mapping[Any, str] | None,
 ) -> list[str]:
@@ -114,7 +119,7 @@ def _extract_long_form_rows(
 
 
 def _ribbon_long_form(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     table_obj: Any,
     *,
     id_col: str | None,
@@ -126,7 +131,7 @@ def _ribbon_long_form(
     group_map: Mapping[Any, Any] | None,
     group_colors: Mapping[Any, str] | None,
     flow_curvature: float,
-    colors: Any,
+    colors: ColorLike | ColorSequence,
     alpha: float,
     gap: float,
     smooth_steps: int,

@@ -17,6 +17,7 @@ from .deprecations import PlotatoDeprecationWarning
 from .rc import rc
 
 if TYPE_CHECKING:
+    from ._typing import ArrayLike
     from .colors import Colormap
 
 
@@ -104,10 +105,10 @@ colormaps = _ColormapsProxy()
 
 def transform_vectors(
     projection: str,
-    lon: Any,
-    lat: Any,
-    u: Any,
-    v: Any,
+    lon: ArrayLike,
+    lat: ArrayLike,
+    u: ArrayLike,
+    v: ArrayLike,
     *,
     center_lon: float | None = None,
     center_lat: float | None = None,

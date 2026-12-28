@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
+from ._typing import ColorLike, ColorSequence, LabelLike, LineStyleLike, TransformLike
 
 import numpy as np
 
@@ -83,19 +84,19 @@ class Line2D:
         xdata: Sequence[float] | np.ndarray,
         ydata: Sequence[float] | np.ndarray,
         *,
-        color: Any = None,
-        c: Any = None,
+        color: ColorLike | ColorSequence | None = None,
+        c: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        linestyle: Any = None,
-        ls: Any = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
         marker: str | None = None,
         markersize: float | None = None,
         ms: float | None = None,
-        markerfacecolor: Any = None,
-        mfc: Any = None,
-        markeredgecolor: Any = None,
-        mec: Any = None,
+        markerfacecolor: ColorLike | None = None,
+        mfc: ColorLike | None = None,
+        markeredgecolor: ColorLike | None = None,
+        mec: ColorLike | None = None,
         markeredgewidth: float | None = None,
         mew: float | None = None,
         drawstyle: str | None = None,
@@ -103,7 +104,7 @@ class Line2D:
         alpha: float | None = 1.0,
         label: str | None = None,
         zorder: float | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         visible: bool = True,
         **extra_kwargs: Any,
     ) -> None:
@@ -223,7 +224,7 @@ class Line2D:
         """
         return self._color
 
-    def set_color(self, color: Any) -> None:
+    def set_color(self, color: ColorLike | ColorSequence) -> None:
         """Set the line stroke color specification.
 
         Parameters
@@ -265,7 +266,7 @@ class Line2D:
         """
         return self._linestyle
 
-    def set_linestyle(self, ls: Any) -> None:
+    def set_linestyle(self, ls: LineStyleLike) -> None:
         """Set the line dash style specification.
 
         Parameters
@@ -329,7 +330,7 @@ class Line2D:
         """
         return self._markerfacecolor
 
-    def set_markerfacecolor(self, color: Any) -> None:
+    def set_markerfacecolor(self, color: ColorLike | ColorSequence) -> None:
         """Set the marker interior fill color specification.
 
         Parameters
@@ -352,7 +353,7 @@ class Line2D:
         """
         return self._markeredgecolor
 
-    def set_markeredgecolor(self, color: Any) -> None:
+    def set_markeredgecolor(self, color: ColorLike | ColorSequence) -> None:
         """Set the marker outline color specification.
 
         Parameters
@@ -442,7 +443,7 @@ class Line2D:
         """
         return self._label
 
-    def set_label(self, label: Any) -> None:
+    def set_label(self, label: LabelLike) -> None:
         """Set the legend label string for this line.
 
         Parameters
@@ -482,7 +483,7 @@ class Line2D:
         """
         return self._transform
 
-    def set_transform(self, transform: Any) -> None:
+    def set_transform(self, transform: TransformLike) -> None:
         """Set the coordinate transform used when rendering this line.
 
         Parameters

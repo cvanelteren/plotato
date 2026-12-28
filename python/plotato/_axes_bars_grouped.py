@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, NumericScalar
+from ._typing import DataContainer, LabelLike
 import numpy as np
 from ._axes_helpers import (
     _ArtistHandle,
@@ -21,17 +23,23 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesBarsGroupedMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesBarsGroupedMixin(_MixinBase):
     """Grouped hue/stacked and 2D matrix bar rendering helpers for Plotato Axes."""
 
     def _bar_impl_grouped_hue(
         self,
         *,
         groups: list[tuple[Any, dict[str, Any]]],
-        data: Any,
+        data: DataContainer,
         pos_arg: Any,
         val_arg: Any,
-        bottom: Any,
+        bottom: NumericScalar | ArrayLike,
         horizontal: bool,
         stacked: bool,
         scalar_width: float,
@@ -40,7 +48,7 @@ class _AxesBarsGroupedMixin:
         scalar_ec: str | None,
         scalar_hatch: str | None,
         edgewidth: float | None,
-        label: Any,
+        label: LabelLike,
         zorder: int | None,
         call_colors: list[str] | None,
         eff_bar_width: Callable[[float, np.ndarray], float],
@@ -200,7 +208,7 @@ class _AxesBarsGroupedMixin:
         pos_arg: Any,
         df_index_cats: list[str] | None,
         tick_label: list[str] | None,
-        bottom: Any,
+        bottom: NumericScalar | ArrayLike,
         horizontal: bool,
         stacked: bool,
         scalar_width: float,
@@ -209,7 +217,7 @@ class _AxesBarsGroupedMixin:
         scalar_ec: str | None,
         scalar_hatch: str | None,
         edgewidth: float | None,
-        label: Any,
+        label: LabelLike,
         zorder: int | None,
         call_colors: list[str] | None,
         eff_bar_width: Callable[[float, np.ndarray], float],

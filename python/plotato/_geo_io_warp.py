@@ -6,13 +6,17 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
+from ._typing import ArrayLike
+from ._typing import TransformLike
 
 import numpy as np
 
 from ._geo_io_crs import _format_crs_label, _is_geographic_crs, parse_builtin_crs
 
 
-def _unsupported_crs_error(crs: Any, context: str = "Geospatial data") -> ValueError:
+def _unsupported_crs_error(
+    crs: TransformLike, context: str = "Geospatial data"
+) -> ValueError:
     return ValueError(
         f"{context} uses projected CRS {_format_crs_label(crs)!r} which is outside Plotato's "
         "built-in pure-Rust CRS set (EPSG:4326, EPSG:3857, UTM EPSG:32601-32660 / "
@@ -21,7 +25,7 @@ def _unsupported_crs_error(crs: Any, context: str = "Geospatial data") -> ValueE
     )
 
 
-def _reject_malformed_epsg_str(crs: Any, *, context: str) -> None:
+def _reject_malformed_epsg_str(crs: TransformLike, *, context: str) -> None:
     if isinstance(crs, str):
         stripped = crs.strip()
         if re.match(r"^epsg\s*:", stripped, re.IGNORECASE) and not re.fullmatch(
@@ -69,7 +73,11 @@ def _get_pyproj_transformer(
 
 
 def reproject_coords_to_wgs84(
-    xs: Any, ys: Any, crs: Any, *, context: str = "Geospatial coordinates"
+    xs: ArrayLike,
+    ys: ArrayLike,
+    crs: TransformLike,
+    *,
+    context: str = "Geospatial coordinates",
 ) -> tuple[np.ndarray, np.ndarray]:
     """Transform 1D ``(xs, ys)`` arrays from ``crs`` to WGS84 ``(lon_deg, lat_deg)``.
 
@@ -123,7 +131,7 @@ def reproject_coords_to_wgs84(
 
 
 def reproject_geojson_to_wgs84(
-    fc: dict[str, Any], crs: Any, *, context: str = "Vector source"
+    fc: dict[str, Any], crs: TransformLike, *, context: str = "Vector source"
 ) -> dict[str, Any]:
     """Batch-reproject all vertices of a GeoJSON FeatureCollection from ``crs`` to WGS84.
 
@@ -235,7 +243,7 @@ def reproject_geojson_to_wgs84(
 def warp_raster_to_wgs84_pyproj(
     arr: np.ndarray,
     *,
-    crs: Any,
+    crs: TransformLike,
     extent: tuple[float, float, float, float] | None = None,
     affine: Sequence[float] | None = None,
     interp: str = "bilinear",

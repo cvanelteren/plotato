@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 import numpy as np
 from ._axes_helpers import (
@@ -11,6 +12,20 @@ from ._axes_helpers import (
     _normalize_linestyle_and_dashes,
     _to_float_array,
 )
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    CycleLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+    LineStyleLike,
+    MarkerLike,
+    StepWhere,
+    TransformLike,
+)
 from .data import (
     extract_grouped_hue,
     to_numeric_or_categorical,
@@ -18,67 +33,69 @@ from .data import (
 from .rc import rc
 
 if TYPE_CHECKING:
-    from .axes import Axes
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
 
 
-class _Axes1DPlotMixin:
+class _Axes1DPlotMixin(_MixinBase):
     """Primary `plot` and horizontal `linex` methods for Plotato Axes."""
 
     def plot(
         self,
-        *args: Any,
-        data: Any = None,
-        x: Any = None,
-        y: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        label: Any = None,
-        labels: Any = None,
-        color: str | None = None,
-        c: str | None = None,
+        *args: ArrayLike | str,
+        data: DataContainer | None = None,
+        x: DataKeyOrArray | None = None,
+        y: DataKeyOrArray | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        label: LabelLike | None = None,
+        labels: Sequence[str] | None = None,
+        color: ColorLike | ColorSequence | None = None,
+        c: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        linestyle: Any = None,
-        ls: Any = None,
-        dashes: Any = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
+        dashes: Sequence[float] | None = None,
         solid_capstyle: str | None = None,
         dash_capstyle: str | None = None,
-        marker: str | None = None,
+        marker: MarkerLike | None = None,
         markersize: float | None = None,
         ms: float | None = None,
-        mec: str | None = None,
-        markeredgecolor: str | None = None,
-        mfc: str | None = None,
-        markerfacecolor: str | None = None,
+        mec: ColorLike | None = None,
+        markeredgecolor: ColorLike | None = None,
+        mfc: ColorLike | None = None,
+        markerfacecolor: ColorLike | None = None,
         mew: float | None = None,
         markeredgewidth: float | None = None,
         alpha: float = 1.0,
-        step: str | None = None,
+        step: StepWhere | str | None = None,
         drawstyle: str | None = None,
-        transform: Any = None,
-        zorder: int | None = None,
+        transform: TransformLike | None = None,
+        zorder: int | float | None = None,
         negpos: bool = False,
-        negcolor: str | None = None,
-        poscolor: str | None = None,
+        negcolor: ColorLike | None = None,
+        poscolor: ColorLike | None = None,
         autoformat: bool | None = None,
         means: bool = False,
         medians: bool = False,
         mean: bool = False,
         median: bool = False,
-        barstds: Any = None,
-        boxstds: Any = None,
-        shadestds: Any = None,
-        fadestds: Any = None,
-        barpctiles: Any = None,
-        boxpctiles: Any = None,
-        shadepctiles: Any = None,
-        fadepctiles: Any = None,
-        cycle: Any = None,
+        barstds: bool | float | Sequence[float] | None = None,
+        boxstds: bool | float | Sequence[float] | None = None,
+        shadestds: bool | float | Sequence[float] | None = None,
+        fadestds: bool | float | Sequence[float] | None = None,
+        barpctiles: bool | float | Sequence[float] | None = None,
+        boxpctiles: bool | float | Sequence[float] | None = None,
+        shadepctiles: bool | float | Sequence[float] | None = None,
+        fadepctiles: bool | float | Sequence[float] | None = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
         inbounds: bool | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         rasterize: bool = False,
         **extra_kwargs: Any,
@@ -571,7 +588,9 @@ class _Axes1DPlotMixin:
 
     line = plot
 
-    def linex(self, y: Any, x: Any = None, **kwargs: Any) -> Axes:
+    def linex(
+        self, y: ArrayLike, x: ArrayLike | None = None, **kwargs: Any
+    ) -> _ArtistList | Mappable:
         r"""Plot vertical-profile lines with swapped positional order ``(y, x)``.
 
         Convenience counterpart to :meth:`plot` suited to vertical atmospheric

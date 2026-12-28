@@ -9,7 +9,12 @@ Follows the standard equilateral triangle convention (matching ``mpltern``):
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -26,7 +31,7 @@ SQRT3_OVER_2: float = math.sqrt(3.0) / 2.0
 def barycentric_to_cartesian(
     t: Any,
     l: Any,
-    r: Any,
+    r: ArrayLike,
     *,
     scale: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -193,7 +198,7 @@ def _fmt_tick(val: float, scale: float) -> str:
     return f"{val:g}"
 
 
-def _is_dark_axes(ax: Any) -> bool:
+def _is_dark_axes(ax: Axes | _AxesMixinHost) -> bool:
     try:
         fig = getattr(ax, "_figure", None)
         theme = getattr(fig, "_theme", None)
@@ -205,7 +210,7 @@ def _is_dark_axes(ax: Any) -> bool:
 
 
 def init_ternary_axes(
-    ax: Any,
+    ax: Axes,
     *,
     scale: float = 1.0,
     nticks: int = 5,
@@ -464,7 +469,12 @@ def init_ternary_axes(
 
 
 def set_ternary_label(
-    ax: Any, side: str, text: str, *, color: str | None = None, fontsize: float = 9.5
+    ax: Axes | _AxesMixinHost,
+    side: str,
+    text: str,
+    *,
+    color: str | None = None,
+    fontsize: float = 9.5,
 ) -> Any:
     """Draw a vertex label for the top ('t'), bottom-left ('l'), or bottom-right ('r') ternary corner.
 

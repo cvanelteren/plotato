@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -16,11 +20,11 @@ from ._extra_helpers import _pick_colors
 
 
 def ribbon(
-    ax: Any,
+    ax: Axes,
     matrix_or_dict: Any,
     x: Sequence[float] | np.ndarray | None = None,
     labels: Sequence[str] | None = None,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     alpha: float = 0.75,
     gap: float = 0.05,
     smooth_steps: int = 24,

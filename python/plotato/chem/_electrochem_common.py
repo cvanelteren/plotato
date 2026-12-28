@@ -6,6 +6,10 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeAlias, TypedDict
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
 
 import numpy as np
 import numpy.typing as npt
@@ -304,7 +308,7 @@ _REAL_1D_KW: dict[str, Any] = {"reject_none_or_bool": True, "reject_complex": Tr
 
 
 def _coerce_1d(
-    values: Any, *, data: Any = None, name: str = "values"
+    values: DataKeyOrArray, *, data: DataContainer | None = None, name: str = "values"
 ) -> npt.NDArray[np.float64]:
     return _common_coerce_1d(values, data=data, name=name, **_REAL_1D_KW)
 
@@ -313,7 +317,7 @@ def _coerce_impedance_arrays(
     z_real: Any,
     z_imag: Any = None,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     allow_real_only: bool = False,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """Extract contiguous ``(z_real, z_imag)`` ``float64`` arrays from real pairs or complex ``z``."""
@@ -382,7 +386,10 @@ def _coerce_impedance_arrays(
 
 
 def _polish_cv_peak_labels(
-    ax: Any, axes_id: int, res: CyclicVoltammetryResult, pot: npt.NDArray[np.float64]
+    ax: Axes | _AxesMixinHost,
+    axes_id: int,
+    res: CyclicVoltammetryResult,
+    pot: npt.NDArray[np.float64],
 ) -> None:
     """Offset ``E_pa``/``E_pc`` labels away from the vertical dashed ``E_1/2`` line."""
     pa, pc, eh = res["anodic_peak"], res["cathodic_peak"], res["e_half"]
@@ -447,7 +454,7 @@ def _detect_warburg_split_x(
 
 
 def _polish_nyquist_frequency_labels(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     axes_id: int,
     res: NyquistResult,
     zr: npt.NDArray[np.float64],

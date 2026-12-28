@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike
 
 import numpy as np
 
@@ -450,8 +451,8 @@ def _plot_bar_or_barh(
     grid: FacetGrid,
     *,
     kind: str,
-    x: Any,
-    y: Any,
+    x: ArrayLike,
+    y: ArrayLike,
     x_cats: list[str] | None,
     y_cats: list[str] | None,
     plot_kwargs: Mapping[str, Any],

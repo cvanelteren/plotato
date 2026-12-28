@@ -6,6 +6,7 @@ import inspect
 import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence, NormLike
 
 import numpy as np
 
@@ -44,8 +45,8 @@ def entrylegend(
     center: bool | None = None,
     alphabetize: bool | None = None,
     reverse: bool | None = None,
-    facecolor: Any = None,
-    edgecolor: Any = None,
+    facecolor: ColorLike | ColorSequence | None = None,
+    edgecolor: ColorLike | ColorSequence | None = None,
     frame_alpha: float | None = None,
     fancybox: bool | None = None,
     shadow: bool | None = None,
@@ -207,7 +208,7 @@ def catlegend(
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     line: bool | None = None,
     handle_kw: Mapping[str, Any] | None = None,
     add: bool = True,
@@ -353,7 +354,7 @@ def _normalize_scalar(
     val: float,
     lo: float,
     hi: float,
-    norm: Any = None,
+    norm: NormLike | None = None,
 ) -> float:
     if not math.isfinite(val):
         return 0.0
@@ -368,7 +369,7 @@ def _normalize_scalar(
                 return 0.5
             return min(1.0, max(0.0, (math.log(val) - lmin) / (lmax - lmin)))
         if kind == "twoslope":
-            vc = float(norm.vcenter)
+            vc = float(getattr(norm, "vcenter", None))
             if val <= vc:
                 return (
                     0.5

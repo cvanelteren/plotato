@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence
 import numpy as np
 from . import plot_types as _plot_types
 from ._axes_helpers import (
@@ -17,7 +18,13 @@ if TYPE_CHECKING:
     from .streaming import StreamPlot
 
 
-class _Axes1DSpectraMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DSpectraMixin(_MixinBase):
     """Table, spectral analysis, correlation, and live streaming methods for Plotato Axes."""
 
     def table(self, cellText: Any = None, **kwargs: Any) -> Axes:
@@ -51,9 +58,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.table(self, cellText=cellText, **kwargs)
 
-    def specgram(self, x: Any, **kwargs: Any) -> Mappable:
+    def specgram(self, x: ArrayLike, **kwargs: Any) -> Mappable:
         r"""Compute and plot a short-time Fourier transform (STFT) spectrogram of ``x``.
 
         Convenience method delegating to :func:`plotato.extra_plots.specgram`.
@@ -86,9 +95,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.specgram(self, x, **kwargs)
 
-    def psd(self, x: Any, **kwargs: Any) -> Any:
+    def psd(self, x: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the Welch power spectral density (dB) of a 1D signal ``x``.
 
         Convenience method delegating to :func:`plotato.extra_plots.psd`.
@@ -122,9 +133,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.psd(self, x, **kwargs)
 
-    def csd(self, x: Any, y: Any, **kwargs: Any) -> Any:
+    def csd(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the Welch cross-spectral density magnitude (dB) between ``x`` and ``y``.
 
         Convenience method delegating to :func:`plotato.extra_plots.csd`.
@@ -162,9 +175,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.csd(self, x, y, **kwargs)
 
-    def cohere(self, x: Any, y: Any, **kwargs: Any) -> Any:
+    def cohere(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the magnitude-squared coherence between two 1D signals ``x`` and ``y``.
 
         Convenience method delegating to :func:`plotato.extra_plots.cohere`.
@@ -202,9 +217,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.cohere(self, x, y, **kwargs)
 
-    def acorr(self, x: Any, **kwargs: Any) -> Any:
+    def acorr(self, x: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the autocorrelation of a 1D signal ``x`` across symmetric lags.
 
         Convenience method delegating to :func:`plotato.extra_plots.acorr`.
@@ -236,9 +253,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.acorr(self, x, **kwargs)
 
-    def xcorr(self, x: Any, y: Any, **kwargs: Any) -> Any:
+    def xcorr(self, x: ArrayLike, y: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the cross-correlation between two equal-length 1D signals ``x`` and ``y``.
 
         Convenience method delegating to :func:`plotato.extra_plots.xcorr`.
@@ -273,9 +292,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.xcorr(self, x, y, **kwargs)
 
-    def magnitude_spectrum(self, x: Any, **kwargs: Any) -> Any:
+    def magnitude_spectrum(self, x: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the FFT amplitude (magnitude) spectrum of a 1D signal ``x``.
 
         Convenience method delegating to
@@ -310,9 +331,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.magnitude_spectrum(self, x, **kwargs)
 
-    def phase_spectrum(self, x: Any, **kwargs: Any) -> Any:
+    def phase_spectrum(self, x: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the unwrapped FFT phase spectrum (radians) of a 1D signal ``x``.
 
         Convenience method delegating to
@@ -346,9 +369,11 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.phase_spectrum(self, x, **kwargs)
 
-    def angle_spectrum(self, x: Any, **kwargs: Any) -> Any:
+    def angle_spectrum(self, x: ArrayLike, **kwargs: Any) -> Any:
         r"""Plot the wrapped FFT phase angle spectrum (radians in ``[-pi, pi]``) of ``x``.
 
         Convenience method delegating to
@@ -382,6 +407,8 @@ class _Axes1DSpectraMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.angle_spectrum(self, x, **kwargs)
 
     def correlation_to_angle(self, corr: Any) -> float | np.ndarray:
@@ -419,7 +446,9 @@ class _Axes1DSpectraMixin:
             return float(ang.item())
         return ang
 
-    def plot_corr(self, correlation: Any, stddev: Any, **kwargs: Any) -> Axes:
+    def plot_corr(
+        self, correlation: ArrayLike, stddev: ArrayLike, **kwargs: Any
+    ) -> Axes:
         r"""Plot ``(correlation, stddev)`` curves or markers on a Taylor diagram axes.
 
         Convenience method delegating to :func:`plotato.plot_types.plot_corr`.
@@ -455,10 +484,12 @@ class _Axes1DSpectraMixin:
         >>> ax.legend(loc="ur")
         >>> fig.save("ax_plot_corr_taylor.svg")
         """
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot_types.plot_corr(self, correlation, stddev, **kwargs)
 
     def scatter_corr(
-        self, correlation: Any, stddev: Any, **kwargs: Any
+        self, correlation: ArrayLike, stddev: ArrayLike, **kwargs: Any
     ) -> Mappable | Axes:
         r"""Scatter ``(correlation, stddev)`` markers on a Taylor diagram axes.
 
@@ -494,6 +525,8 @@ class _Axes1DSpectraMixin:
         >>> ax.format(xlabel="Standard deviation ($\\sigma_x$)", ylabel="Standard deviation ($\\sigma_y$)")
         >>> fig.save("ax_scatter_corr_taylor.svg")
         """
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot_types.scatter_corr(self, correlation, stddev, **kwargs)
 
     def stream_plot(
@@ -504,7 +537,7 @@ class _Axes1DSpectraMixin:
         channels: int = 1,
         label: str | None = None,
         labels: Sequence[str | None] | None = None,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         colors: Sequence[Any] | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
@@ -644,6 +677,8 @@ class _Axes1DSpectraMixin:
             max_points=int(max_points),
         )
         self._figure._has_streams = True
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return StreamPlot(
             self,
             stream_id,

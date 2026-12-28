@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -24,7 +28,7 @@ from .colors import to_hex
 
 
 def sankey(
-    ax: Any,
+    ax: Axes,
     flows: Any = None,
     *,
     nodes: Any = None,
@@ -33,7 +37,7 @@ def sankey(
     layer_order: Sequence[int] | None = None,
     node_order: Sequence[Any] | Mapping[int, Sequence[Any]] | None = None,
     style: str | None = None,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     flow_cycle: Sequence[str] | None = None,
     group_cycle: Sequence[str] | None = None,
     node_facecolor: str = "#bfbfbf",

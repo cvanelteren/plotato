@@ -7,7 +7,11 @@ import html as _html
 import logging
 import math
 import re
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 from ._plotato import embed_html_runtime_js as _embed_html_runtime_js
 
@@ -336,7 +340,7 @@ def _format_css_dim(
 
 
 def render_widget_html(
-    fig: Any,
+    fig: Figure,
     *,
     width: int | float | str | None = None,
     height: int | float | str | None = None,
@@ -437,7 +441,9 @@ def render_widget_html(
     return inner
 
 
-def _extract_initial_control_values(fig: Any | None) -> dict[str, Any]:
+def _extract_initial_control_values(
+    fig: Figure | _FigureMixinHost | None,
+) -> dict[str, Any]:
     if fig is None or not callable(getattr(fig, "interactive_spec", None)):
         return {}
     try:

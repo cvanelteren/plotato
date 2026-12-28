@@ -12,7 +12,11 @@ import traceback
 import uuid
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 from ._sphinx_ext_options import (
     _ALIGN_VALUES,
@@ -219,7 +223,9 @@ def _compute_cache_key(
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()[:16]
 
 
-def _render_single_format(fig: Any, fmt: str, dpi: float, dest: Path) -> None:
+def _render_single_format(
+    fig: Figure | _FigureMixinHost, fmt: str, dpi: float, dest: Path
+) -> None:
     if fmt == "svg":
         dest.write_text(fig.to_svg(), encoding="utf-8")
     elif fmt == "png":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
+from .._typing import ArrayLike, ColormapLike, DataContainer, NormLike
 
 from ._clustermap_data import ClusterGrid, _AxisSpec
 from ._clustermap_render import (
@@ -14,7 +15,7 @@ from ._clustermap_render import (
 
 
 def clustermap(
-    data: Any,
+    data: ArrayLike | DataContainer,
     *,
     metric: str = "euclidean",
     method: str = "ward",
@@ -24,7 +25,7 @@ def clustermap(
     col_colors: Any = None,
     z_score: _AxisSpec | None = None,
     standard_scale: _AxisSpec | None = None,
-    cmap: Any = "RdBu_r",
+    cmap: ColormapLike = "RdBu_r",
     figsize: tuple[float, float] | None = None,
     center: float | None = None,
     vmin: float | None = None,
@@ -56,7 +57,7 @@ def clustermap(
     row_color_edgecolor: str = "none",
     col_color_edgecolor: str = "none",
     mask: Any = None,
-    norm: Any = None,
+    norm: NormLike | None = None,
     linewidths: float = 0.0,
     linecolor: str = "white",
     theme: str | None = None,
