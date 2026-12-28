@@ -1,8 +1,21 @@
+mod derived;
+mod lang_idioms;
 mod search;
 #[cfg(test)]
 mod tests;
 mod topics;
 
+pub use derived::{
+    control_variant_name, geo_projection_variant_name, layer_variant_name, paint_cmd_variant_name,
+    scale_variant_name, series_variant_name,
+};
+pub use lang_idioms::{SUPPORTED_SCHEMA_LANGS, SchemaLang};
+
+use derived::{
+    CONTROL_VARIANTS, LAYER_VARIANTS, PAINT_CMD_VARIANTS, SERIES_VARIANTS,
+    derived_geo_projection_names, topic_controls, topic_display_list, topic_layers,
+};
+use lang_idioms::idioms_for_topic;
 use plotato_core::{
     FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, SeriesSpec,
     figure_spec_json_schema,
@@ -27,6 +40,9 @@ pub const SCHEMA_TOPICS: &[&str] = &[
     "overview",
     "spec",
     "series",
+    "layers",
+    "controls",
+    "display_list",
     "scales",
     "themes",
     "journals",
@@ -60,9 +76,10 @@ pub(super) struct TopicEntry {
 pub(super) const TOPIC_CATALOG: &[TopicEntry] = &[
     TopicEntry {
         name: "overview",
-        summary: "Server capabilities, 9 pure-Rust MCP tools, output formats, and workflow",
+        summary: "Server capabilities, unified plotato_exec & compact 3-tool mode, output formats, and workflow",
         keywords: &[
-            "mcp", "tools", "render", "grammar", "compose", "inspect", "schema", "formats",
+            "mcp", "tools", "exec", "patch", "render", "grammar", "compose", "inspect", "schema",
+            "formats", "compact",
         ],
     },
     TopicEntry {
@@ -76,11 +93,12 @@ pub(super) const TOPIC_CATALOG: &[TopicEntry] = &[
             "grid",
             "guides",
             "annotations",
+            "patch",
         ],
     },
     TopicEntry {
         name: "series",
-        summary: "All SeriesSpec variants (Line, Scatter, Bar, Image, GeoRaster, Contour, 3D, etc.)",
+        summary: "All 27 SeriesSpec variants (Line, Scatter, Bar, Image, GeoRaster, Contour, 3D, DisplayList, Layer)",
         keywords: &[
             "line",
             "scatter",
@@ -106,10 +124,64 @@ pub(super) const TOPIC_CATALOG: &[TopicEntry] = &[
             "barbs",
             "tricolor",
             "tricontour",
+            "displaylist",
+            "layer",
             "marker",
             "markershape",
             "hline",
             "vline",
+        ],
+    },
+    TopicEntry {
+        name: "layers",
+        summary: "Unified 3D & multidimensional LayerSpec kinds (mesh, points, volume, isosurface, cube)",
+        keywords: &[
+            "layer",
+            "layerspec",
+            "mesh",
+            "points",
+            "points3d",
+            "volume",
+            "isosurface",
+            "cube",
+            "image_cube",
+            "raymarch",
+            "3d",
+        ],
+    },
+    TopicEntry {
+        name: "controls",
+        summary: "Declarative interactive ControlSpec kinds (slider, toggle, dropdown, custom) and axis/camera links",
+        keywords: &[
+            "control",
+            "controls",
+            "interactive",
+            "slider",
+            "toggle",
+            "dropdown",
+            "custom",
+            "binding",
+            "link_axes",
+            "link_cameras",
+        ],
+    },
+    TopicEntry {
+        name: "display_list",
+        summary: "Backend-agnostic 2D DisplayList and all 11 PaintCmd primitives for recipes and plugins",
+        keywords: &[
+            "display_list",
+            "displaylist",
+            "paintcmd",
+            "polyline",
+            "polygon",
+            "circle",
+            "arc",
+            "wedge",
+            "rect",
+            "text",
+            "raster",
+            "clip",
+            "recipe",
         ],
     },
     TopicEntry {
@@ -394,10 +466,36 @@ pub fn query_schema(
     query: Option<&str>,
     limit: usize,
 ) -> Result<Value, String> {
+    query_schema_with_lang(topic, query, limit, None)
+}
+
+/// Dispatch `plotato_schema` with optional language-specific compact idioms (`lang`).
+pub fn query_schema_with_lang(
+    topic: Option<&str>,
+    query: Option<&str>,
+    limit: usize,
+    lang: Option<&str>,
+) -> Result<Value, String> {
+    let parsed_lang = match lang {
+        None => SchemaLang::Json,
+        Some(raw) if raw.trim().is_empty() => SchemaLang::Json,
+        Some(raw) => SchemaLang::parse(raw)?,
+    };
+
     if let Some(q) = query {
         let trimmed = q.trim();
         if !trimmed.is_empty() {
-            return Ok(search_schema(trimmed, limit));
+            let mut res = search_schema(trimmed, limit);
+            if let Some(obj) = res.as_object_mut() {
+                obj.insert("lang".to_string(), json!(parsed_lang.as_str()));
+                if lang.is_some() {
+                    obj.insert(
+                        "idioms".to_string(),
+                        idioms_for_topic("overview", parsed_lang),
+                    );
+                }
+            }
+            return Ok(res);
         }
     }
 
@@ -406,39 +504,62 @@ pub fn query_schema(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "overview".to_string());
 
-    match topic_key.as_str() {
-        "overview" => Ok(topic_overview()),
-        "spec" => Ok(topic_spec()),
-        "series" => Ok(topic_series()),
-        "scales" => Ok(topic_scales()),
-        "themes" => Ok(topic_themes()),
-        "journals" => Ok(topic_journals()),
-        "colormaps" => Ok(topic_colormaps(limit)),
-        "palettes" => Ok(topic_palettes()),
-        "geo" => Ok(topic_geo()),
-        "grammar" => Ok(topic_grammar()),
-        "compose" => Ok(topic_compose()),
-        "datashade" => Ok(topic_datashade()),
-        "streaming" => Ok(topic_streaming()),
-        "wasm" => Ok(topic_wasm()),
-        "cvd" => Ok(topic_cvd()),
-        "lint" => Ok(topic_lint()),
-        other => Err(format!(
-            "Unknown schema topic {other:?}. Valid topics: {}",
-            SCHEMA_TOPICS.join(", ")
-        )),
+    let canonical_topic = match topic_key.as_str() {
+        "interactive" => "controls",
+        other => other,
+    };
+
+    let mut doc = match canonical_topic {
+        "overview" => topic_overview(),
+        "spec" => topic_spec(),
+        "series" => topic_series(),
+        "layers" => topic_layers(),
+        "controls" => topic_controls(),
+        "display_list" => topic_display_list(),
+        "scales" => topic_scales(),
+        "themes" => topic_themes(),
+        "journals" => topic_journals(),
+        "colormaps" => topic_colormaps(limit),
+        "palettes" => topic_palettes(),
+        "geo" => topic_geo(),
+        "grammar" => topic_grammar(),
+        "compose" => topic_compose(),
+        "datashade" => topic_datashade(),
+        "streaming" => topic_streaming(),
+        "wasm" => topic_wasm(),
+        "cvd" => topic_cvd(),
+        "lint" => topic_lint(),
+        other => {
+            return Err(format!(
+                "Unknown schema topic {other:?}. Valid topics: {}",
+                SCHEMA_TOPICS.join(", ")
+            ));
+        }
+    };
+
+    if let Some(obj) = doc.as_object_mut() {
+        obj.insert("lang".to_string(), json!(parsed_lang.as_str()));
+        obj.insert(
+            "idioms".to_string(),
+            idioms_for_topic(canonical_topic, parsed_lang),
+        );
     }
+    Ok(doc)
 }
 
 fn topic_overview() -> Value {
     let tools = vec![
         json!({
             "name": "plotato_schema",
-            "purpose": "Inspect FigureSpec 1.0 JSON schema, series/scales, themes, journals, colormaps, curated palettes, Next-Gen Geo, declarative grammar, compose, datashade, streaming, WASM, CVD, and QA rules."
+            "purpose": "Inspect auto-derived FigureSpec 1.0 schema, series/layer/control/display_list/scale variants, themes, journals, colormaps, palettes, geo projections, grammar, compose, and QA rules with optional multi-language idioms (lang)."
+        }),
+        json!({
+            "name": "plotato_exec",
+            "purpose": "Unified token-efficient execution tool: render spec, grammar+data, display_list, compose tree, or incremental RFC 6902 patch on a cached figure_id to png/svg/pdf/typst/html/embed/tiff/json with optional QA."
         }),
         json!({
             "name": "plotato_render",
-            "purpose": "Render a FigureSpec JSON or cached figure_id to png (fast CPU), svg, pdf, html, embed, typst, or json."
+            "purpose": "Render a FigureSpec JSON or cached figure_id to png (fast CPU), svg, pdf, html, embed, typst, tiff, or json."
         }),
         json!({
             "name": "plotato_compose",
@@ -466,7 +587,7 @@ fn topic_overview() -> Value {
         }),
         json!({
             "name": "plotato_render_grammar",
-            "purpose": "Compile a declarative Arrow-compatible GrammarSpec JSON + inline columnar JSON table via plotato-grammar into FigureSpec 1.0, render to png/svg/pdf/html/embed/typst/json, cache under figure_id, and optionally attach a QA summary."
+            "purpose": "Compile a declarative Arrow-compatible GrammarSpec JSON + inline columnar JSON table via plotato-grammar into FigureSpec 1.0, render to png/svg/pdf/html/embed/typst/tiff/json, cache under figure_id, and optionally attach a QA summary."
         }),
     ];
     let tool_count = tools.len();
@@ -478,15 +599,22 @@ fn topic_overview() -> Value {
         "schema_version": FIGURE_SPEC_SCHEMA_VERSION,
         "runtime": "native-rust-zero-python",
         "tool_count": tool_count,
+        "compact_tools": ["plotato_schema", "plotato_exec", "plotato_inspect"],
+        "supported_langs": SUPPORTED_SCHEMA_LANGS,
         "tools": tools,
         "topics": TOPIC_CATALOG
             .iter()
             .map(|t| json!({"name": t.name, "summary": t.summary}))
             .collect::<Vec<_>>(),
-        "formats": ["png", "svg", "pdf", "html", "embed", "typst", "json"],
+        "formats": ["png", "svg", "pdf", "html", "embed", "typst", "tiff", "json"],
         "builtin_counts": {
             "tools": tool_count,
             "schema_topics": SCHEMA_TOPICS.len(),
+            "series_variants": SERIES_VARIANTS.len(),
+            "layer_variants": LAYER_VARIANTS.len(),
+            "control_variants": CONTROL_VARIANTS.len(),
+            "paint_commands": PAINT_CMD_VARIANTS.len(),
+            "geo_projections": derived_geo_projection_names().len(),
             "colormaps": Colormap::builtin_names().len(),
             "color_cycles": ColorCycle::builtin_names().len(),
             "curated_palettes": all_palettes().len(),

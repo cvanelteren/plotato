@@ -1,8 +1,9 @@
 //! Direct CPU rasterization of 1D series: lines, scatter, bars, histograms, fills, errorbars.
 
+use plotato_core::marks::lower_series;
 use plotato_core::{
-    BoxGroupData, FigureSpec, SeriesSpec, StepMode, ViolinGroupData, ViolinSide, compute_box_stats,
-    compute_histogram, compute_violin_stats,
+    FigureSpec, SeriesSpec, StepMode, ViolinGroupData, ViolinSide, compute_histogram,
+    compute_violin_stats,
 };
 use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{
@@ -207,7 +208,7 @@ fn try_build_minmax_decimated_path(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_line_direct(
+pub(super) fn render_line_direct(
     pixmap: &mut Pixmap,
     x: &[f64],
     y: &[f64],
@@ -763,207 +764,6 @@ fn render_histogram_direct(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_boxplot_direct(
-    pixmap: &mut Pixmap,
-    groups: &[BoxGroupData],
-    positions: &[f64],
-    width: f64,
-    horizontal: bool,
-    show_fliers: bool,
-    show_means: bool,
-    color: Color,
-    edgecolor: Color,
-    alpha: f32,
-    hatch: HatchPattern,
-    mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    scale: f32,
-    clip_mask: &Mask,
-) {
-    let hw = 0.5 * width.abs();
-    let cw = 0.25 * width.abs();
-    let stroke_w = theme.patch_linewidth.max(0.8);
-    let stroke_px = (stroke_w as f32) * scale;
-    let median_px = ((stroke_w * 1.8).max(1.3) as f32) * scale;
-    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    let hatch_col = resolve_hatch_color(color, fill_alpha, Some(edgecolor), theme);
-    let base_stroke = Stroke {
-        width: stroke_px,
-        line_cap: LineCap::Round,
-        ..Stroke::default()
-    };
-    let median_stroke = Stroke {
-        width: median_px,
-        line_cap: LineCap::Round,
-        ..Stroke::default()
-    };
-
-    for (i, group) in groups.iter().enumerate() {
-        if !group.values.iter().any(|v| v.is_finite()) {
-            continue;
-        }
-        let pos = positions.get(i).copied().unwrap_or(i as f64);
-        if !pos.is_finite() {
-            continue;
-        }
-        let stats = compute_box_stats(&group.values);
-        let map_pv = |p: f64, v: f64| -> Option<(f32, f32)> {
-            if horizontal {
-                mapper.map_point_px(v, p)
-            } else {
-                mapper.map_point_px(p, v)
-            }
-        };
-
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos, stats.min_whisker), map_pv(pos, stats.q1))
-        {
-            stroke_segment(
-                pixmap,
-                x0,
-                y0,
-                x1,
-                y1,
-                edgecolor,
-                alpha,
-                &base_stroke,
-                Some(clip_mask),
-            );
-        }
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos, stats.q3), map_pv(pos, stats.max_whisker))
-        {
-            stroke_segment(
-                pixmap,
-                x0,
-                y0,
-                x1,
-                y1,
-                edgecolor,
-                alpha,
-                &base_stroke,
-                Some(clip_mask),
-            );
-        }
-        for &wval in &[stats.min_whisker, stats.max_whisker] {
-            if let (Some((x0, y0)), Some((x1, y1))) =
-                (map_pv(pos - cw, wval), map_pv(pos + cw, wval))
-            {
-                stroke_segment(
-                    pixmap,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                    edgecolor,
-                    alpha,
-                    &base_stroke,
-                    Some(clip_mask),
-                );
-            }
-        }
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos - hw, stats.q1), map_pv(pos + hw, stats.q3))
-        {
-            let rx = x0.min(x1);
-            let ry = y0.min(y1);
-            let rw = (x1 - x0).abs();
-            let rh = (y1 - y0).abs();
-            fill_and_stroke_rect_px(
-                pixmap,
-                rx,
-                ry,
-                rw,
-                rh,
-                color,
-                fill_alpha,
-                None,
-                0.0,
-                alpha,
-                true,
-                Some(clip_mask),
-            );
-            if !hatch.is_none() {
-                fill_rect_with_hatch(
-                    pixmap,
-                    rx,
-                    ry,
-                    rw,
-                    rh,
-                    hatch,
-                    hatch_col,
-                    alpha,
-                    scale,
-                    Some(clip_mask),
-                );
-            }
-            fill_and_stroke_rect_px(
-                pixmap,
-                rx,
-                ry,
-                rw,
-                rh,
-                Color::TRANSPARENT,
-                0.0,
-                Some(edgecolor),
-                stroke_px,
-                alpha,
-                true,
-                Some(clip_mask),
-            );
-        }
-        if let (Some((x0, y0)), Some((x1, y1))) = (
-            map_pv(pos - hw, stats.median),
-            map_pv(pos + hw, stats.median),
-        ) {
-            stroke_segment(
-                pixmap,
-                x0,
-                y0,
-                x1,
-                y1,
-                edgecolor,
-                alpha,
-                &median_stroke,
-                Some(clip_mask),
-            );
-        }
-        if show_means && let Some((mx, my)) = map_pv(pos, stats.mean) {
-            draw_marker_px(
-                pixmap,
-                MarkerShape::Diamond,
-                mx,
-                my,
-                ((theme.marker_size * 1.15).max(4.5) as f32) * scale,
-                Color::WHITE,
-                Some(edgecolor),
-                stroke_px,
-                alpha,
-                Some(clip_mask),
-            );
-        }
-        if show_fliers {
-            for &flier in &stats.fliers {
-                if let Some((fx, fy)) = map_pv(pos, flier) {
-                    draw_marker_px(
-                        pixmap,
-                        MarkerShape::Circle,
-                        fx,
-                        fy,
-                        3.5 * scale,
-                        Color::TRANSPARENT,
-                        Some(edgecolor),
-                        stroke_px,
-                        alpha,
-                        Some(clip_mask),
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
 fn render_violinplot_direct(
     pixmap: &mut Pixmap,
     groups: &[ViolinGroupData],
@@ -1270,197 +1070,6 @@ fn render_fill_between_direct(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_errorbar_direct(
-    pixmap: &mut Pixmap,
-    x: &[f64],
-    y: &[f64],
-    xerr: Option<&[f64]>,
-    yerr: Option<&[f64]>,
-    xerr_low: Option<&[f64]>,
-    yerr_low: Option<&[f64]>,
-    color: Color,
-    ecolor: Option<Color>,
-    linewidth: f64,
-    elinewidth: Option<f64>,
-    capsize: f64,
-    capthick: Option<f64>,
-    marker: MarkerShape,
-    markersize: f64,
-    alpha: f32,
-    mapper: &DirectMapper<'_>,
-    scale: f32,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
-    decimate_lines: bool,
-) {
-    let n = x.len().min(y.len());
-    if n == 0 {
-        return;
-    }
-    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    let err_col = ecolor.unwrap_or(color);
-    let err_alpha = (err_col.a * alpha).clamp(0.0, 1.0);
-    let stem_lw = elinewidth
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or_else(|| linewidth.max(0.8));
-    let cap_lw = capthick
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(stem_lw);
-    let stem_lw_px = (stem_lw as f32) * scale;
-    let cap_lw_px = (cap_lw as f32) * scale;
-    let cap_px = (capsize as f32) * scale;
-
-    if linewidth > 0.0 && eff_alpha > 0.0 {
-        render_line_direct(
-            pixmap,
-            x,
-            y,
-            color,
-            linewidth,
-            LineStyle::Solid,
-            None,
-            None,
-            None,
-            MarkerShape::None,
-            0.0,
-            None,
-            None,
-            None,
-            alpha,
-            StepMode::None,
-            mapper,
-            scale,
-            clip_box_px,
-            clip_mask,
-            decimate_lines,
-        );
-    }
-
-    if err_alpha > 0.0 {
-        let mut stem_pb = PathBuilder::new();
-        let mut cap_pb = PathBuilder::new();
-        let mut has_stems = false;
-        let mut has_caps = false;
-        for i in 0..n {
-            let Some((px, py)) = mapper.map_point_px(x[i], y[i]) else {
-                continue;
-            };
-            let x_up = xerr
-                .and_then(|v| v.get(i).copied())
-                .filter(|v| v.is_finite() && *v >= 0.0);
-            let x_dn = match xerr_low {
-                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
-                None => x_up,
-            };
-            if (x_up.is_some() || x_dn.is_some())
-                && let (Some((x_lo, _)), Some((x_hi, _))) = (
-                    mapper.map_point_px(x[i] - x_dn.unwrap_or(0.0), y[i]),
-                    mapper.map_point_px(x[i] + x_up.unwrap_or(0.0), y[i]),
-                )
-            {
-                if stem_lw_px > 0.0 {
-                    stem_pb.move_to(x_lo, py);
-                    stem_pb.line_to(x_hi, py);
-                    has_stems = true;
-                }
-                if cap_px > 0.0 && cap_lw_px > 0.0 {
-                    if x_dn.is_some() {
-                        cap_pb.move_to(x_lo, py - cap_px);
-                        cap_pb.line_to(x_lo, py + cap_px);
-                        has_caps = true;
-                    }
-                    if x_up.is_some() {
-                        cap_pb.move_to(x_hi, py - cap_px);
-                        cap_pb.line_to(x_hi, py + cap_px);
-                        has_caps = true;
-                    }
-                }
-            }
-            let y_up = yerr
-                .and_then(|v| v.get(i).copied())
-                .filter(|v| v.is_finite() && *v >= 0.0);
-            let y_dn = match yerr_low {
-                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
-                None => y_up,
-            };
-            if (y_up.is_some() || y_dn.is_some())
-                && let (Some((_, y_lo)), Some((_, y_hi))) = (
-                    mapper.map_point_px(x[i], y[i] - y_dn.unwrap_or(0.0)),
-                    mapper.map_point_px(x[i], y[i] + y_up.unwrap_or(0.0)),
-                )
-            {
-                if stem_lw_px > 0.0 {
-                    stem_pb.move_to(px, y_lo);
-                    stem_pb.line_to(px, y_hi);
-                    has_stems = true;
-                }
-                if cap_px > 0.0 && cap_lw_px > 0.0 {
-                    if y_dn.is_some() {
-                        cap_pb.move_to(px - cap_px, y_lo);
-                        cap_pb.line_to(px + cap_px, y_lo);
-                        has_caps = true;
-                    }
-                    if y_up.is_some() {
-                        cap_pb.move_to(px - cap_px, y_hi);
-                        cap_pb.line_to(px + cap_px, y_hi);
-                        has_caps = true;
-                    }
-                }
-            }
-        }
-        let paint = solid_paint(err_col, alpha, true);
-        if has_stems && let Some(path) = stem_pb.finish() {
-            let stroke = Stroke {
-                width: stem_lw_px,
-                line_cap: LineCap::Round,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(
-                &path,
-                &paint,
-                &stroke,
-                Transform::identity(),
-                Some(clip_mask),
-            );
-        }
-        if has_caps && let Some(path) = cap_pb.finish() {
-            let stroke = Stroke {
-                width: cap_lw_px,
-                line_cap: LineCap::Round,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(
-                &path,
-                &paint,
-                &stroke,
-                Transform::identity(),
-                Some(clip_mask),
-            );
-        }
-    }
-
-    if marker != MarkerShape::None && markersize > 0.0 {
-        let size_px = (markersize as f32) * scale;
-        for i in 0..n {
-            if let Some((px, py)) = mapper.map_point_px(x[i], y[i]) {
-                draw_marker_px(
-                    pixmap,
-                    marker,
-                    px,
-                    py,
-                    size_px,
-                    color,
-                    None,
-                    0.0,
-                    alpha,
-                    Some(clip_mask),
-                );
-            }
-        }
-    }
-}
-
 #[inline]
 pub(super) fn is_bg_raster_series(series: &SeriesSpec) -> bool {
     matches!(
@@ -1629,37 +1238,6 @@ pub(super) fn render_single_series_direct(
                 clip_mask,
             );
         }
-        SeriesSpec::BoxPlot {
-            groups,
-            positions,
-            width,
-            horizontal,
-            show_fliers,
-            show_means,
-            color,
-            edgecolor,
-            alpha,
-            hatch,
-            ..
-        } => {
-            render_boxplot_direct(
-                pixmap,
-                groups,
-                positions,
-                *width,
-                *horizontal,
-                *show_fliers,
-                *show_means,
-                *color,
-                *edgecolor,
-                *alpha,
-                resolve_hatch(*hatch, axes_hatch),
-                mapper,
-                theme,
-                scale,
-                clip_mask,
-            );
-        }
         SeriesSpec::ViolinPlot {
             groups,
             positions,
@@ -1719,46 +1297,20 @@ pub(super) fn render_single_series_direct(
                 clip_mask,
             );
         }
-        SeriesSpec::ErrorBar {
-            x,
-            y,
-            xerr,
-            yerr,
-            xerr_low,
-            yerr_low,
-            color,
-            ecolor,
-            linewidth,
-            elinewidth,
-            capsize,
-            capthick,
-            marker,
-            markersize,
-            alpha,
-            ..
-        } => {
-            render_errorbar_direct(
-                pixmap,
-                x,
-                y,
-                xerr.as_deref(),
-                yerr.as_deref(),
-                xerr_low.as_deref(),
-                yerr_low.as_deref(),
-                *color,
-                *ecolor,
-                *linewidth,
-                *elinewidth,
-                *capsize,
-                *capthick,
-                *marker,
-                *markersize,
-                *alpha,
-                mapper,
-                scale,
-                clip_box_px,
-                clip_mask,
-                decimate_lines,
+        SeriesSpec::ErrorBar { .. } | SeriesSpec::BoxPlot { .. } => {
+            lower_series(
+                series,
+                axes_hatch,
+                theme,
+                &mut super::sink::CpuSink::new(
+                    pixmap,
+                    mapper,
+                    theme,
+                    scale,
+                    clip_box_px,
+                    clip_mask,
+                    decimate_lines,
+                ),
             );
         }
         SeriesSpec::Image {

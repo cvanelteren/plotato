@@ -349,12 +349,13 @@ fn subprocess_stdio_end_to_end_lifecycle_and_latency() {
         }),
     );
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 10);
     let tool_names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(
         tool_names,
         vec![
             "plotato_schema",
+            "plotato_exec",
             "plotato_render",
             "plotato_compose",
             "plotato_inspect",

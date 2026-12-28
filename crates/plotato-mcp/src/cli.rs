@@ -19,6 +19,9 @@ pub struct ServerConfig {
     pub max_figures: usize,
     /// Hard byte cap for a single stdio JSON-RPC line/frame (prevents OOM).
     pub max_line_bytes: usize,
+    /// When `true`, `tools/list` exposes only the 3 compact tools
+    /// (`plotato_schema`, `plotato_exec`, `plotato_inspect`) to minimize prompt tokens.
+    pub compact_tools: bool,
 }
 
 impl Default for ServerConfig {
@@ -27,6 +30,7 @@ impl Default for ServerConfig {
             allow_output_dir: None,
             max_figures: DEFAULT_MAX_FIGURES,
             max_line_bytes: DEFAULT_MAX_LINE_BYTES,
+            compact_tools: false,
         }
     }
 }
@@ -53,6 +57,8 @@ pub fn help_text() -> &'static str {
         "OPTIONS:\n",
         "    --allow-output-dir <DIR>   Enable sandboxed output_path writes inside DIR\n",
         "                               (disabled by default; inline base64/text only)\n",
+        "    --compact-tools            Expose only 3 token-efficient tools in tools/list\n",
+        "                               (plotato_schema, plotato_exec, plotato_inspect)\n",
         "    --max-figures <N>          Max cached figure_id handles in LRU cache (default: 64)\n",
         "    --max-line-bytes <N>       Max stdio frame size in bytes (default: 33554432 = 32 MiB)\n",
         "    -V, --version              Print version information and exit\n",
@@ -81,6 +87,10 @@ where
         }
         if arg == "--help" || arg == "-h" {
             return Ok(CliAction::PrintHelp);
+        }
+        if arg == "--compact-tools" {
+            config.compact_tools = true;
+            continue;
         }
         if let Some(val) = arg.strip_prefix("--allow-output-dir=") {
             if val.trim().is_empty() {
@@ -173,6 +183,7 @@ mod tests {
         let parsed = parse_cli_args([
             "--allow-output-dir",
             "/tmp/out",
+            "--compact-tools",
             "--max-figures=12",
             "--max-line-bytes",
             "65536",
@@ -184,6 +195,7 @@ mod tests {
                 allow_output_dir: Some(PathBuf::from("/tmp/out")),
                 max_figures: 12,
                 max_line_bytes: 65536,
+                compact_tools: true,
             })
         );
     }

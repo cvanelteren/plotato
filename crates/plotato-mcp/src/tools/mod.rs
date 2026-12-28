@@ -1,10 +1,13 @@
 mod compose;
 mod definitions;
+mod exec;
 mod grammar;
 mod qa;
 mod render;
 
-pub use definitions::tool_definitions;
+pub use definitions::{tool_definitions, tool_definitions_compact};
+pub use exec::apply_patch_to_spec;
+pub use qa::inspect_spec_value;
 
 use std::path::Path;
 
@@ -12,6 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::cache::FigureCache;
 use compose::handle_compose;
+use exec::handle_exec;
 use grammar::handle_render_grammar;
 use qa::{
     handle_check_figure_qa, handle_inspect, handle_list_journal_presets, handle_render_figure_svg,
@@ -88,6 +92,7 @@ pub fn call_tool(
 ) -> Result<ToolOutput, ToolError> {
     match name {
         "plotato_schema" => handle_schema(args),
+        "plotato_exec" => handle_exec(args, cache, allow_output_dir),
         "plotato_render" => handle_render(args, cache, allow_output_dir),
         "plotato_compose" => handle_compose(args, cache, allow_output_dir),
         "plotato_inspect" => handle_inspect(args, cache),

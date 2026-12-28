@@ -1,8 +1,37 @@
 //! Bar, histogram, box plot, and violin plot rendering for PDF.
 
+use super::super::axes_2d::DataMapper2D;
 use super::super::prelude::*;
 use super::super::primitives::*;
 use super::Series2DContext;
+
+/// Map a bar/histogram baseline value onto an axis, falling back to the plot-box
+/// origin edge when baseline `0.0` cannot be represented on a logarithmic axis.
+fn map_val_with_log_base_fallback(v: f64, mapper: &DataMapper2D<'_>, is_x: bool) -> Option<f64> {
+    let mapped = if is_x {
+        mapper.map_x(v)
+    } else {
+        mapper.map_y(v)
+    };
+    if mapped.is_some() {
+        return mapped;
+    }
+    if v == 0.0 {
+        Some(if is_x {
+            if mapper.invert_x {
+                mapper.plot_box.right()
+            } else {
+                mapper.plot_box.x
+            }
+        } else if mapper.invert_y {
+            mapper.plot_box.y
+        } else {
+            mapper.plot_box.bottom()
+        })
+    } else {
+        None
+    }
+}
 
 pub(super) fn render(
     surface: &mut Surface<'_>,
@@ -48,19 +77,27 @@ pub(super) fn render(
                 if !pos.is_finite() || !h.is_finite() || !b.is_finite() {
                     continue;
                 }
-                let (x0, x1, y0, y1) = if *horizontal {
-                    (b, b + h, pos - half_w, pos + half_w)
+                let (Some(cx0), Some(cy0), Some(cx1), Some(cy1)) = (if *horizontal {
+                    (
+                        map_val_with_log_base_fallback(b, mapper, true),
+                        mapper.map_y(pos - half_w),
+                        mapper.map_x(b + h),
+                        mapper.map_y(pos + half_w),
+                    )
                 } else {
-                    (pos - half_w, pos + half_w, b, b + h)
-                };
-                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1))
-                else {
+                    (
+                        mapper.map_x(pos - half_w),
+                        map_val_with_log_base_fallback(b, mapper, false),
+                        mapper.map_x(pos + half_w),
+                        mapper.map_y(b + h),
+                    )
+                }) else {
                     continue;
                 };
-                let rx = p0[0].min(p1[0]);
-                let ry = p0[1].min(p1[1]);
-                let rw = (p0[0] - p1[0]).abs();
-                let rh = (p0[1] - p1[1]).abs();
+                let rx = cx0.min(cx1);
+                let ry = cy0.min(cy1);
+                let rw = (cx0 - cx1).abs();
+                let rh = (cy0 - cy1).abs();
                 let bar_rect = Rect::new(rx, ry, rw, rh);
                 fill_stroke_rect(surface, bar_rect, Some(fill), None);
                 if !eff_hatch.is_none() {
@@ -99,19 +136,27 @@ pub(super) fn render(
                 }
                 let e0 = hist.edges[i];
                 let e1 = hist.edges[i + 1];
-                let (x0, x1, y0, y1) = if *horizontal {
-                    (0.0, count, e0, e1)
+                let (Some(cx0), Some(cy0), Some(cx1), Some(cy1)) = (if *horizontal {
+                    (
+                        map_val_with_log_base_fallback(0.0, mapper, true),
+                        mapper.map_y(e0),
+                        mapper.map_x(count),
+                        mapper.map_y(e1),
+                    )
                 } else {
-                    (e0, e1, 0.0, count)
-                };
-                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1))
-                else {
+                    (
+                        mapper.map_x(e0),
+                        map_val_with_log_base_fallback(0.0, mapper, false),
+                        mapper.map_x(e1),
+                        mapper.map_y(count),
+                    )
+                }) else {
                     continue;
                 };
-                let rx = p0[0].min(p1[0]);
-                let ry = p0[1].min(p1[1]);
-                let rw = (p0[0] - p1[0]).abs();
-                let rh = (p0[1] - p1[1]).abs();
+                let rx = cx0.min(cx1);
+                let ry = cy0.min(cy1);
+                let rw = (cx0 - cx1).abs();
+                let rh = (cy0 - cy1).abs();
                 let bin_rect = Rect::new(rx, ry, rw, rh);
                 fill_stroke_rect(surface, bin_rect, Some(fill), None);
                 if !eff_hatch.is_none() {
@@ -119,147 +164,6 @@ pub(super) fn render(
                 }
                 if stroke.is_some() {
                     fill_stroke_rect(surface, bin_rect, None, stroke);
-                }
-            }
-        }
-
-        SeriesSpec::BoxPlot {
-            groups,
-            positions,
-            width,
-            horizontal,
-            show_fliers,
-            show_means,
-            color,
-            edgecolor,
-            alpha,
-            hatch,
-            ..
-        } => {
-            let fill = color.with_alpha(color.a * alpha);
-            let edge = edgecolor.with_alpha(edgecolor.a * alpha);
-            let lw = theme.patch_linewidth.max(0.7);
-            let half_w = 0.5 * width.abs();
-            let cap_hw = 0.25 * width.abs();
-            let eff_hatch = effective_hatch(*hatch, axes_hatch);
-            let hcol = hatch_stroke_color(Some(*edgecolor), *alpha, theme);
-
-            for (i, g) in groups.iter().enumerate() {
-                if !g.values.iter().any(|v| v.is_finite()) {
-                    continue;
-                }
-                let pos = positions.get(i).copied().unwrap_or(i as f64);
-                let stats = compute_box_stats(&g.values);
-
-                let map_cv = |c: f64, v: f64| -> Option<[f64; 2]> {
-                    if *horizontal {
-                        mapper.map_point(v, c)
-                    } else {
-                        mapper.map_point(c, v)
-                    }
-                };
-
-                if let (Some(a), Some(b)) = (map_cv(pos, stats.min_whisker), map_cv(pos, stats.q1))
-                {
-                    stroke_line(
-                        surface,
-                        a[0],
-                        a[1],
-                        b[0],
-                        b[1],
-                        edge,
-                        lw,
-                        &[],
-                        LineCap::Butt,
-                    );
-                }
-                if let (Some(a), Some(b)) = (map_cv(pos, stats.q3), map_cv(pos, stats.max_whisker))
-                {
-                    stroke_line(
-                        surface,
-                        a[0],
-                        a[1],
-                        b[0],
-                        b[1],
-                        edge,
-                        lw,
-                        &[],
-                        LineCap::Butt,
-                    );
-                }
-                for wval in [stats.min_whisker, stats.max_whisker] {
-                    if let (Some(a), Some(b)) =
-                        (map_cv(pos - cap_hw, wval), map_cv(pos + cap_hw, wval))
-                    {
-                        stroke_line(
-                            surface,
-                            a[0],
-                            a[1],
-                            b[0],
-                            b[1],
-                            edge,
-                            lw,
-                            &[],
-                            LineCap::Butt,
-                        );
-                    }
-                }
-                if let (Some(p0), Some(p1)) = (
-                    map_cv(pos - half_w, stats.q1),
-                    map_cv(pos + half_w, stats.q3),
-                ) {
-                    let rx = p0[0].min(p1[0]);
-                    let ry = p0[1].min(p1[1]);
-                    let rw = (p0[0] - p1[0]).abs().max(0.5);
-                    let rh = (p0[1] - p1[1]).abs().max(0.5);
-                    let box_rect = Rect::new(rx, ry, rw, rh);
-                    fill_stroke_rect(surface, box_rect, Some(fill), None);
-                    if !eff_hatch.is_none() {
-                        draw_hatch_in_rect(surface, box_rect, mapper.plot_box, eff_hatch, hcol)?;
-                    }
-                    fill_stroke_rect(surface, box_rect, None, Some((edge, lw)));
-                }
-                if let (Some(a), Some(b)) = (
-                    map_cv(pos - half_w, stats.median),
-                    map_cv(pos + half_w, stats.median),
-                ) {
-                    stroke_line(
-                        surface,
-                        a[0],
-                        a[1],
-                        b[0],
-                        b[1],
-                        edge,
-                        (lw * 1.6).max(1.2),
-                        &[],
-                        LineCap::Butt,
-                    );
-                }
-                if *show_means && let Some(m) = map_cv(pos, stats.mean) {
-                    draw_marker(
-                        surface,
-                        m[0],
-                        m[1],
-                        0.45 * theme.marker_size,
-                        MarkerShape::Diamond,
-                        Color::WHITE,
-                        Some((edge, lw)),
-                    );
-                }
-                if *show_fliers {
-                    for &fv in &stats.fliers {
-                        if let Some(fp) = map_cv(pos, fv) {
-                            draw_marker(
-                                surface,
-                                fp[0],
-                                fp[1],
-                                0.38 * theme.marker_size,
-                                MarkerShape::Circle,
-                                Color::TRANSPARENT,
-                                Some((edge, lw)),
-                            );
-                        }
-                    }
                 }
             }
         }

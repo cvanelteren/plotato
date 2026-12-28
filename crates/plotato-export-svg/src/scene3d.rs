@@ -5,90 +5,11 @@ use plotato_core::depth3d::{
     DEFAULT_TILE_SIZE, DepthTri3D, ScreenTiles, ScreenTri, SegmentSplitter,
     split_intersecting_triangles_3d,
 };
-use plotato_core::{
-    AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, scale_normalize,
-};
+use plotato_core::scene3d::Frame3D;
+use plotato_core::{AxesSpec, Camera3D, ColorNorm, DisplayRect, FigureSpec, SeriesSpec};
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use std::fmt::Write as _;
-
-struct Mapper3D<'a> {
-    cam: &'a Camera3D,
-    pb_x: f64,
-    pb_y: f64,
-    pb_w: f64,
-    pb_h: f64,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    z_bounds: (f64, f64),
-    xscale: &'a ScaleKind,
-    yscale: &'a ScaleKind,
-    zscale: &'a ScaleKind,
-    invert_x: bool,
-    invert_y: bool,
-    color_norm: &'a ColorNorm,
-}
-
-impl<'a> Mapper3D<'a> {
-    fn to_norm(&self, x: f64, y: f64, z: f64) -> Option<Vec3> {
-        let mut nx = scale_normalize(x, self.x_bounds.0, self.x_bounds.1, self.xscale);
-        let mut ny = scale_normalize(y, self.y_bounds.0, self.y_bounds.1, self.yscale);
-        let nz = scale_normalize(z, self.z_bounds.0, self.z_bounds.1, self.zscale);
-        if !nx.is_finite() || !ny.is_finite() || !nz.is_finite() {
-            return None;
-        }
-        if self.invert_x {
-            nx = 1.0 - nx;
-        }
-        if self.invert_y {
-            ny = 1.0 - ny;
-        }
-        Some(Vec3::new(
-            (nx - 0.5) as f32,
-            (ny - 0.5) as f32,
-            (nz - 0.5) as f32,
-        ))
-    }
-
-    #[inline]
-    fn project_norm(&self, p: Vec3) -> [f64; 3] {
-        self.cam
-            .project_normalized(p, self.pb_x, self.pb_y, self.pb_w, self.pb_h)
-    }
-
-    #[inline]
-    fn norm_x(&self, x: f64) -> Option<f32> {
-        let mut nx = scale_normalize(x, self.x_bounds.0, self.x_bounds.1, self.xscale);
-        if !nx.is_finite() {
-            return None;
-        }
-        if self.invert_x {
-            nx = 1.0 - nx;
-        }
-        Some((nx - 0.5) as f32)
-    }
-
-    #[inline]
-    fn norm_y(&self, y: f64) -> Option<f32> {
-        let mut ny = scale_normalize(y, self.y_bounds.0, self.y_bounds.1, self.yscale);
-        if !ny.is_finite() {
-            return None;
-        }
-        if self.invert_y {
-            ny = 1.0 - ny;
-        }
-        Some((ny - 0.5) as f32)
-    }
-
-    #[inline]
-    fn norm_z(&self, z: f64) -> Option<f32> {
-        let nz = scale_normalize(z, self.z_bounds.0, self.z_bounds.1, self.zscale);
-        if !nz.is_finite() {
-            return None;
-        }
-        Some((nz - 0.5) as f32)
-    }
-}
 
 enum PrimKind {
     Quad {
@@ -147,22 +68,15 @@ pub fn render_axes_3d(
     out.push_str("/>\n");
 
     let z_bounds = al.z_bounds.unwrap_or((0.0, 1.0));
-    let mapper = Mapper3D {
-        cam,
-        pb_x: pb.x,
-        pb_y: pb.y,
-        pb_w: pb.width,
-        pb_h: pb.height,
-        x_bounds: al.x_bounds,
-        y_bounds: al.y_bounds,
+    let frame = Frame3D::from_axes_spec(
+        cam.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ax,
+        al.x_bounds,
+        al.y_bounds,
         z_bounds,
-        xscale: &ax.config.xscale,
-        yscale: &ax.config.yscale,
-        zscale: &ax.config.zscale,
-        invert_x: ax.config.invert_x,
-        invert_y: ax.config.invert_y,
-        color_norm: &ax.config.color_norm,
-    };
+    );
+    let color_norm = &ax.config.color_norm;
 
     let eye = cam.eye_position();
     let bx: f32 = if eye.x >= 0.0 { -0.5 } else { 0.5 };
@@ -198,7 +112,7 @@ pub fn render_axes_3d(
         ],
     ];
     for face in &back_faces {
-        let pts: Vec<[f64; 3]> = face.iter().map(|&p| mapper.project_norm(p)).collect();
+        let pts: Vec<[f64; 3]> = face.iter().map(|&p| frame.project_pt(p)).collect();
         let _ = write!(
             out,
             "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
@@ -222,12 +136,12 @@ pub fn render_axes_3d(
 
     // X grid lines across XY(bz) and XZ(by)
     for t in &al.x_ticks.major {
-        if let Some(nx) = mapper.norm_x(t.value)
+        if let Some(nx) = frame.norm_x(t.value)
             && (-0.501..=0.501).contains(&nx)
         {
             push_3d_line(
                 out,
-                &mapper,
+                &frame,
                 Vec3::new(nx, by, bz),
                 Vec3::new(nx, fy, bz),
                 grid_col,
@@ -236,7 +150,7 @@ pub fn render_axes_3d(
             );
             push_3d_line(
                 out,
-                &mapper,
+                &frame,
                 Vec3::new(nx, by, bz),
                 Vec3::new(nx, by, fz),
                 grid_col,
@@ -247,12 +161,12 @@ pub fn render_axes_3d(
     }
     // Y grid lines across XY(bz) and YZ(bx)
     for t in &al.y_ticks.major {
-        if let Some(ny) = mapper.norm_y(t.value)
+        if let Some(ny) = frame.norm_y(t.value)
             && (-0.501..=0.501).contains(&ny)
         {
             push_3d_line(
                 out,
-                &mapper,
+                &frame,
                 Vec3::new(bx, ny, bz),
                 Vec3::new(fx, ny, bz),
                 grid_col,
@@ -261,7 +175,7 @@ pub fn render_axes_3d(
             );
             push_3d_line(
                 out,
-                &mapper,
+                &frame,
                 Vec3::new(bx, ny, bz),
                 Vec3::new(bx, ny, fz),
                 grid_col,
@@ -273,12 +187,12 @@ pub fn render_axes_3d(
     // Z grid lines across XZ(by) and YZ(bx)
     if let Some(zt) = &al.z_ticks {
         for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
+            if let Some(nz) = frame.norm_z(t.value)
                 && (-0.501..=0.501).contains(&nz)
             {
                 push_3d_line(
                     out,
-                    &mapper,
+                    &frame,
                     Vec3::new(bx, by, nz),
                     Vec3::new(fx, by, nz),
                     grid_col,
@@ -287,7 +201,7 @@ pub fn render_axes_3d(
                 );
                 push_3d_line(
                     out,
-                    &mapper,
+                    &frame,
                     Vec3::new(bx, by, nz),
                     Vec3::new(bx, fy, nz),
                     grid_col,
@@ -313,7 +227,7 @@ pub fn render_axes_3d(
         (Vec3::new(bx, by, fz), Vec3::new(bx, fy, fz)),
     ];
     for (a, b) in back_edges {
-        push_3d_line(out, &mapper, a, b, edge_col, edge_lw, edge_col.a);
+        push_3d_line(out, &frame, a, b, edge_col, edge_lw, edge_col.a);
     }
 
     // 3. Collect and depth-sort all 3D series primitives.
@@ -364,7 +278,8 @@ pub fn render_axes_3d(
                         collect_surface_3d_tris(
                             &mut raw_tris,
                             series_id,
-                            &mapper,
+                            &frame,
+                            color_norm,
                             spec,
                             x,
                             y,
@@ -396,7 +311,7 @@ pub fn render_axes_3d(
                         collect_mesh_3d_tris(
                             &mut raw_tris,
                             series_id,
-                            &mapper,
+                            &frame,
                             vertices,
                             indices,
                             vertex_colors.as_deref(),
@@ -417,9 +332,9 @@ pub fn render_axes_3d(
             let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)> =
                 Vec::with_capacity(split_tris.len());
             for tri in &split_tris {
-                let p0 = mapper.project_norm(tri.verts[0]);
-                let p1 = mapper.project_norm(tri.verts[1]);
-                let p2 = mapper.project_norm(tri.verts[2]);
+                let p0 = frame.project_pt(tri.verts[0]);
+                let p1 = frame.project_pt(tri.verts[1]);
+                let p2 = frame.project_pt(tri.verts[2]);
                 let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
                 let opaque = tri.meta.fill.a * tri.meta.alpha >= 0.99;
                 proj_tris.push((p0, p1, p2, depth, opaque));
@@ -451,7 +366,8 @@ pub fn render_axes_3d(
                         let start = prims.len();
                         collect_scatter_3d(
                             &mut prims,
-                            &mapper,
+                            &frame,
+                            color_norm,
                             spec,
                             x,
                             y,
@@ -478,7 +394,7 @@ pub fn render_axes_3d(
                     } => {
                         collect_line_3d_split(
                             &mut prims,
-                            &mapper,
+                            &frame,
                             x,
                             y,
                             z,
@@ -510,7 +426,8 @@ pub fn render_axes_3d(
                     } => {
                         collect_surface_3d(
                             &mut prims,
-                            &mapper,
+                            &frame,
+                            color_norm,
                             spec,
                             x,
                             y,
@@ -536,7 +453,7 @@ pub fn render_axes_3d(
                     } => {
                         collect_mesh_3d(
                             &mut prims,
-                            &mapper,
+                            &frame,
                             vertices,
                             indices,
                             vertex_colors.as_deref(),
@@ -560,7 +477,8 @@ pub fn render_axes_3d(
                     } => {
                         collect_scatter_3d(
                             &mut prims,
-                            &mapper,
+                            &frame,
+                            color_norm,
                             spec,
                             x,
                             y,
@@ -584,7 +502,7 @@ pub fn render_axes_3d(
                         alpha,
                         ..
                     } => {
-                        collect_line_3d(&mut prims, &mapper, x, y, z, *color, *linewidth, *alpha);
+                        collect_line_3d(&mut prims, &frame, x, y, z, *color, *linewidth, *alpha);
                     }
                     _ => {}
                 }
@@ -606,7 +524,7 @@ pub fn render_axes_3d(
                     {
                         collect_surface_proj_tris(
                             &mut proj_tris,
-                            &mapper,
+                            &frame,
                             x,
                             y,
                             z,
@@ -628,14 +546,12 @@ pub fn render_axes_3d(
                                 vertices.get(i0 as usize),
                                 vertices.get(i1 as usize),
                                 vertices.get(i2 as usize),
-                            ) && let (Some(n0), Some(n1), Some(n2)) = (
-                                mapper.to_norm(v0[0], v0[1], v0[2]),
-                                mapper.to_norm(v1[0], v1[1], v1[2]),
-                                mapper.to_norm(v2[0], v2[1], v2[2]),
-                            ) {
-                                let p0 = mapper.project_norm(n0);
-                                let p1 = mapper.project_norm(n1);
-                                let p2 = mapper.project_norm(n2);
+                            ) && let (Some(n0), Some(n1), Some(n2)) =
+                                (frame.to_unit(v0), frame.to_unit(v1), frame.to_unit(v2))
+                            {
+                                let p0 = frame.project_pt(n0);
+                                let p1 = frame.project_pt(n1);
+                                let p2 = frame.project_pt(n2);
                                 let d = (p0[2] + p1[2] + p2[2]) / 3.0;
                                 proj_tris.push((p0, p1, p2, d, opaque));
                             }
@@ -775,7 +691,7 @@ pub fn render_axes_3d(
         (Vec3::new(fx, fy, fz), Vec3::new(fx, fy, bz)),
     ];
     for (a, b) in front_edges {
-        push_3d_line(out, &mapper, a, b, edge_col, edge_lw * 0.7, 0.35);
+        push_3d_line(out, &frame, a, b, edge_col, edge_lw * 0.7, 0.35);
     }
 
     // 5. Tick marks & tick labels along front bottom X/Y edges and side Z edge
@@ -784,14 +700,14 @@ pub fn render_axes_3d(
     let tick_col = theme.tick_color;
 
     if al.show_x_ticklabels {
-        let p_in = mapper.project_norm(Vec3::new(0.0, by, bz));
-        let p_out = mapper.project_norm(Vec3::new(0.0, fy, bz));
+        let p_in = frame.project_pt(Vec3::new(0.0, by, bz));
+        let p_out = frame.project_pt(Vec3::new(0.0, fy, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         for t in &al.x_ticks.major {
-            if let Some(nx) = mapper.norm_x(t.value)
+            if let Some(nx) = frame.norm_x(t.value)
                 && (-0.501..=0.501).contains(&nx)
             {
-                let p = mapper.project_norm(Vec3::new(nx, fy, bz));
+                let p = frame.project_pt(Vec3::new(nx, fy, bz));
                 let _ = writeln!(
                     out,
                     "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_lw:.2}\"/>",
@@ -819,14 +735,14 @@ pub fn render_axes_3d(
     }
 
     if al.show_y_ticklabels {
-        let p_in = mapper.project_norm(Vec3::new(bx, 0.0, bz));
-        let p_out = mapper.project_norm(Vec3::new(fx, 0.0, bz));
+        let p_in = frame.project_pt(Vec3::new(bx, 0.0, bz));
+        let p_out = frame.project_pt(Vec3::new(fx, 0.0, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         for t in &al.y_ticks.major {
-            if let Some(ny) = mapper.norm_y(t.value)
+            if let Some(ny) = frame.norm_y(t.value)
                 && (-0.501..=0.501).contains(&ny)
             {
-                let p = mapper.project_norm(Vec3::new(fx, ny, bz));
+                let p = frame.project_pt(Vec3::new(fx, ny, bz));
                 let _ = writeln!(
                     out,
                     "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_lw:.2}\"/>",
@@ -854,15 +770,15 @@ pub fn render_axes_3d(
     }
 
     if let Some(zt) = &al.z_ticks {
-        let cand_a = mapper.project_norm(Vec3::new(fx, by, 0.0));
-        let cand_b = mapper.project_norm(Vec3::new(bx, fy, 0.0));
-        let center = mapper.project_norm(Vec3::ZERO);
+        let cand_a = frame.project_pt(Vec3::new(fx, by, 0.0));
+        let cand_b = frame.project_pt(Vec3::new(bx, fy, 0.0));
+        let center = frame.project_pt(Vec3::ZERO);
         let (zx, zy) = if (cand_a[0] - center[0]).abs() >= (cand_b[0] - center[0]).abs() {
             (fx, by)
         } else {
             (bx, fy)
         };
-        let edge_pt = mapper.project_norm(Vec3::new(zx, zy, 0.0));
+        let edge_pt = frame.project_pt(Vec3::new(zx, zy, 0.0));
         let ox = if edge_pt[0] >= center[0] { 1.0 } else { -1.0 };
         let align = if ox > 0.0 {
             TextAlign::Left
@@ -870,10 +786,10 @@ pub fn render_axes_3d(
             TextAlign::Right
         };
         for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
+            if let Some(nz) = frame.norm_z(t.value)
                 && (-0.501..=0.501).contains(&nz)
             {
-                let p = mapper.project_norm(Vec3::new(zx, zy, nz));
+                let p = frame.project_pt(Vec3::new(zx, zy, nz));
                 let _ = writeln!(
                     out,
                     "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_lw:.2}\"/>",
@@ -904,7 +820,7 @@ pub fn render_axes_3d(
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            let p_mid = mapper.project_norm(Vec3::new(zx, zy, 0.0));
+            let p_mid = frame.project_pt(Vec3::new(zx, zy, 0.0));
             let label_offset = tick_len + theme.tick_major_pad + 26.0;
             push_text(
                 out,
@@ -925,15 +841,15 @@ pub fn render_axes_3d(
 
 fn push_3d_line(
     out: &mut String,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     a: Vec3,
     b: Vec3,
     color: Color,
     width: f64,
     alpha: f32,
 ) {
-    let pa = mapper.project_norm(a);
-    let pb = mapper.project_norm(b);
+    let pa = frame.project_pt(a);
+    let pb = frame.project_pt(b);
     let _ = write!(
         out,
         "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
@@ -986,7 +902,8 @@ fn shade_lambert(color: Color, n: Vec3, light_dir: Vec3) -> Color {
 #[allow(clippy::too_many_arguments)]
 fn collect_surface_3d(
     prims: &mut Vec<Prim3D>,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
+    color_norm: &ColorNorm,
     spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
@@ -1034,18 +951,18 @@ fn collect_surface_3d(
             let (x3, y3, z3) = get_xyz(r + 1, c);
 
             let (Some(n0), Some(n1), Some(n2), Some(n3)) = (
-                mapper.to_norm(x0, y0, z0),
-                mapper.to_norm(x1, y1, z1),
-                mapper.to_norm(x2, y2, z2),
-                mapper.to_norm(x3, y3, z3),
+                frame.to_unit([x0, y0, z0]),
+                frame.to_unit([x1, y1, z1]),
+                frame.to_unit([x2, y2, z2]),
+                frame.to_unit([x3, y3, z3]),
             ) else {
                 continue;
             };
 
-            let p0 = mapper.project_norm(n0);
-            let p1 = mapper.project_norm(n1);
-            let p2 = mapper.project_norm(n2);
-            let p3 = mapper.project_norm(n3);
+            let p0 = frame.project_pt(n0);
+            let p1 = frame.project_pt(n1);
+            let p2 = frame.project_pt(n2);
+            let p3 = frame.project_pt(n3);
             let depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
 
             let shaded = if let Some(vc) = valid_vc {
@@ -1064,7 +981,7 @@ fn collect_surface_3d(
                 let base_col = cmap
                     .as_ref()
                     .unwrap()
-                    .sample(mapper.color_norm.normalize(mean_z, lo, hi));
+                    .sample(color_norm.normalize(mean_z, lo, hi));
                 let normal = (n2 - n0).cross(n3 - n1);
                 shade_lambert(base_col, normal, light_dir)
             };
@@ -1099,7 +1016,7 @@ fn collect_surface_3d(
 #[allow(clippy::too_many_arguments)]
 fn collect_mesh_3d(
     prims: &mut Vec<Prim3D>,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     vertices: &[[f64; 3]],
     indices: &[[u32; 3]],
     vertex_colors: Option<&[Color]>,
@@ -1115,16 +1032,14 @@ fn collect_mesh_3d(
         ) else {
             continue;
         };
-        let (Some(n0), Some(n1), Some(n2)) = (
-            mapper.to_norm(v0[0], v0[1], v0[2]),
-            mapper.to_norm(v1[0], v1[1], v1[2]),
-            mapper.to_norm(v2[0], v2[1], v2[2]),
-        ) else {
+        let (Some(n0), Some(n1), Some(n2)) =
+            (frame.to_unit(v0), frame.to_unit(v1), frame.to_unit(v2))
+        else {
             continue;
         };
-        let p0 = mapper.project_norm(n0);
-        let p1 = mapper.project_norm(n1);
-        let p2 = mapper.project_norm(n2);
+        let p0 = frame.project_pt(n0);
+        let p1 = frame.project_pt(n1);
+        let p2 = frame.project_pt(n2);
         let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
 
         let base_col = if let Some(vc) = vertex_colors
@@ -1166,7 +1081,8 @@ fn collect_mesh_3d(
 #[allow(clippy::too_many_arguments)]
 fn collect_scatter_3d(
     prims: &mut Vec<Prim3D>,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
+    color_norm: &ColorNorm,
     spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
@@ -1194,7 +1110,7 @@ fn collect_scatter_3d(
 
     let default_area = theme.marker_size * theme.marker_size;
     for i in 0..n {
-        let Some(np) = mapper.to_norm(x[i], y[i], z[i]) else {
+        let Some(np) = frame.to_unit([x[i], y[i], z[i]]) else {
             continue;
         };
         let area = if sizes.is_empty() {
@@ -1213,11 +1129,11 @@ fn collect_scatter_3d(
             if !v.is_finite() {
                 continue;
             }
-            cmap.sample(mapper.color_norm.normalize(v, lo, hi))
+            cmap.sample(color_norm.normalize(v, lo, hi))
         } else {
             color
         };
-        let p = mapper.project_norm(np);
+        let p = frame.project_pt(np);
         prims.push(Prim3D {
             depth: p[2],
             kind: PrimKind::Point {
@@ -1234,7 +1150,7 @@ fn collect_scatter_3d(
 #[allow(clippy::too_many_arguments)]
 fn collect_line_3d(
     prims: &mut Vec<Prim3D>,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -1248,8 +1164,8 @@ fn collect_line_3d(
     }
     let mut prev: Option<[f64; 3]> = None;
     for i in 0..n {
-        if let Some(np) = mapper.to_norm(x[i], y[i], z[i]) {
-            let cur = mapper.project_norm(np);
+        if let Some(np) = frame.to_unit([x[i], y[i], z[i]]) {
+            let cur = frame.project_pt(np);
             if let Some(p0) = prev {
                 prims.push(Prim3D {
                     depth: 0.5 * (p0[2] + cur[2]),
@@ -1273,7 +1189,8 @@ fn collect_line_3d(
 fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> M>(
     out: &mut Vec<DepthTri3D<M>>,
     series_id: usize,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
+    color_norm: &ColorNorm,
     spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
@@ -1319,10 +1236,10 @@ fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> 
             let (x2, y2, z2) = get_xyz(r + 1, c + 1);
             let (x3, y3, z3) = get_xyz(r + 1, c);
             let (Some(n0), Some(n1), Some(n2), Some(n3)) = (
-                mapper.to_norm(x0, y0, z0),
-                mapper.to_norm(x1, y1, z1),
-                mapper.to_norm(x2, y2, z2),
-                mapper.to_norm(x3, y3, z3),
+                frame.to_unit([x0, y0, z0]),
+                frame.to_unit([x1, y1, z1]),
+                frame.to_unit([x2, y2, z2]),
+                frame.to_unit([x3, y3, z3]),
             ) else {
                 continue;
             };
@@ -1342,7 +1259,7 @@ fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> 
                 let base_col = cmap
                     .as_ref()
                     .unwrap()
-                    .sample(mapper.color_norm.normalize(mean_z, lo, hi));
+                    .sample(color_norm.normalize(mean_z, lo, hi));
                 let normal = (n2 - n0).cross(n3 - n1);
                 shade_lambert(base_col, normal, light_dir)
             };
@@ -1373,7 +1290,7 @@ fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> 
 fn collect_mesh_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> M>(
     out: &mut Vec<DepthTri3D<M>>,
     series_id: usize,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     vertices: &[[f64; 3]],
     indices: &[[u32; 3]],
     vertex_colors: Option<&[Color]>,
@@ -1390,11 +1307,9 @@ fn collect_mesh_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> M>(
         ) else {
             continue;
         };
-        let (Some(n0), Some(n1), Some(n2)) = (
-            mapper.to_norm(v0[0], v0[1], v0[2]),
-            mapper.to_norm(v1[0], v1[1], v1[2]),
-            mapper.to_norm(v2[0], v2[1], v2[2]),
-        ) else {
+        let (Some(n0), Some(n1), Some(n2)) =
+            (frame.to_unit(v0), frame.to_unit(v1), frame.to_unit(v2))
+        else {
             continue;
         };
         let base_col = if let Some(vc) = vertex_colors
@@ -1430,7 +1345,7 @@ fn collect_mesh_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> M>(
 #[allow(clippy::too_many_arguments)]
 fn collect_surface_proj_tris(
     out: &mut Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)>,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -1461,17 +1376,17 @@ fn collect_surface_proj_tris(
             let (x2, y2, z2) = get_xyz(r + 1, c + 1);
             let (x3, y3, z3) = get_xyz(r + 1, c);
             let (Some(n0), Some(n1), Some(n2), Some(n3)) = (
-                mapper.to_norm(x0, y0, z0),
-                mapper.to_norm(x1, y1, z1),
-                mapper.to_norm(x2, y2, z2),
-                mapper.to_norm(x3, y3, z3),
+                frame.to_unit([x0, y0, z0]),
+                frame.to_unit([x1, y1, z1]),
+                frame.to_unit([x2, y2, z2]),
+                frame.to_unit([x3, y3, z3]),
             ) else {
                 continue;
             };
-            let p0 = mapper.project_norm(n0);
-            let p1 = mapper.project_norm(n1);
-            let p2 = mapper.project_norm(n2);
-            let p3 = mapper.project_norm(n3);
+            let p0 = frame.project_pt(n0);
+            let p1 = frame.project_pt(n1);
+            let p2 = frame.project_pt(n2);
+            let p3 = frame.project_pt(n3);
             let quad_depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
             out.push((p0, p1, p2, quad_depth, opaque));
             out.push((p0, p2, p3, quad_depth, opaque));
@@ -1504,7 +1419,7 @@ fn adjust_scatter_depths_against_tris(
 #[allow(clippy::too_many_arguments)]
 fn collect_line_3d_split<M>(
     prims: &mut Vec<Prim3D>,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -1520,11 +1435,11 @@ fn collect_line_3d_split<M>(
     let splitter = SegmentSplitter::new(tris);
     let mut prev: Option<Vec3> = None;
     for i in 0..n {
-        if let Some(cur) = mapper.to_norm(x[i], y[i], z[i]) {
+        if let Some(cur) = frame.to_unit([x[i], y[i], z[i]]) {
             if let Some(p0) = prev {
                 for (sa, sb) in splitter.split(p0, cur) {
-                    let pa = mapper.project_norm(sa);
-                    let pb = mapper.project_norm(sb);
+                    let pa = frame.project_pt(sa);
+                    let pb = frame.project_pt(sb);
                     prims.push(Prim3D {
                         depth: 0.5 * (pa[2] + pb[2]),
                         kind: PrimKind::Line {

@@ -242,6 +242,14 @@ def _render_figure(
             "size_bytes": len(text.encode("utf-8")),
             "text": text,
         }
+    if fmt == "tiff":
+        raw = fig.to_tiff(dpi=dpi)
+        return {
+            "output_format": "tiff",
+            "mime_type": "image/tiff",
+            "size_bytes": len(raw),
+            "data_base64": base64.b64encode(raw).decode("ascii"),
+        }
     if fmt == "json":
         text = fig.to_json()
         return {

@@ -9,6 +9,8 @@ use plotato_core::depth3d::{
     DEFAULT_TILE_SIZE, DepthTri3D, ScreenTiles, ScreenTri, SegmentSplitter,
     split_intersecting_triangles_3d,
 };
+use plotato_core::display_list::DisplayRect;
+use plotato_core::scene3d::Frame3D;
 
 // ---------------------------------------------------------------------------
 // Globe3D Rendering (Crisp Vector Orthographic Projection)
@@ -386,31 +388,16 @@ pub(super) fn render_axes_3d(
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     fill_rect(surface, pb, bg);
 
-    let proj = |nx: f32, ny: f32, nz: f32| -> [f64; 3] {
-        cam.project_normalized(Vec3::new(nx, ny, nz), pb.x, pb.y, pb.width, pb.height)
-    };
-    let map_norm = |x: f64, y: f64, z: f64| -> Option<Vec3> {
-        let tx = scale_normalize(
-            x,
-            ax_layout.x_bounds.0,
-            ax_layout.x_bounds.1,
-            &ax.config.xscale,
-        );
-        let ty = scale_normalize(
-            y,
-            ax_layout.y_bounds.0,
-            ax_layout.y_bounds.1,
-            &ax.config.yscale,
-        );
-        let tz = scale_normalize(z, z_bounds.0, z_bounds.1, &ax.config.zscale);
-        if !tx.is_finite() || !ty.is_finite() || !tz.is_finite() {
-            return None;
-        }
-        let nx = if ax.config.invert_x { 1.0 - tx } else { tx } - 0.5;
-        let ny = if ax.config.invert_y { 1.0 - ty } else { ty } - 0.5;
-        let nz = tz - 0.5;
-        Some(Vec3::new(nx as f32, ny as f32, nz as f32))
-    };
+    let frame = Frame3D::from_axes_spec(
+        cam.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ax,
+        ax_layout.x_bounds,
+        ax_layout.y_bounds,
+        z_bounds,
+    );
+    let proj = |nx: f32, ny: f32, nz: f32| frame.project_pt(Vec3::new(nx, ny, nz));
+    let map_norm = |x: f64, y: f64, z: f64| frame.to_unit([x, y, z]);
 
     // 1. Back panes and grid on the 3 cube faces facing away from the camera
     let eye = cam.eye_position();
@@ -1314,7 +1301,7 @@ pub(super) fn render_axes_3d(
         })?;
     }
 
-    render_3d_axis_labels(surface, ax, ax_layout, cam, theme, fonts);
+    render_3d_axis_labels(surface, ax, ax_layout, &frame, theme, fonts);
 
     if let Some(ref t) = ax_layout.title {
         draw_styled_positioned_text(
@@ -1354,18 +1341,15 @@ pub(super) fn render_3d_axis_labels(
     surface: &mut Surface<'_>,
     ax: &AxesSpec,
     ax_layout: &AxesLayout,
-    cam: &Camera3D,
+    frame: &Frame3D,
     theme: &Theme,
     fonts: &FontPack,
 ) {
-    let pb = ax_layout.plot_box;
-    let z_bounds = ax_layout.z_bounds.unwrap_or((-1.0, 1.0));
-    let center = cam.project_normalized(Vec3::ZERO, pb.x, pb.y, pb.width, pb.height);
-    let proj = |v: Vec3| cam.project_normalized(v, pb.x, pb.y, pb.width, pb.height);
+    let center = frame.project_pt(Vec3::ZERO);
 
     let x_y = {
-        let p_neg = proj(Vec3::new(0.0, -0.5, -0.5));
-        let p_pos = proj(Vec3::new(0.0, 0.5, -0.5));
+        let p_neg = frame.project_pt(Vec3::new(0.0, -0.5, -0.5));
+        let p_pos = frame.project_pt(Vec3::new(0.0, 0.5, -0.5));
         if p_neg[1] >= p_pos[1] {
             -0.5_f32
         } else {
@@ -1373,24 +1357,17 @@ pub(super) fn render_3d_axis_labels(
         }
     };
     let x_dir = {
-        let m = proj(Vec3::new(0.0, x_y, -0.5));
+        let m = frame.project_pt(Vec3::new(0.0, x_y, -0.5));
         let dx = m[0] - center[0];
         let dy = m[1] - center[1];
         let len = (dx * dx + dy * dy).sqrt().max(1.0);
         [dx / len, dy / len]
     };
     for t in &ax_layout.x_ticks.major {
-        let tx = scale_normalize(
-            t.value,
-            ax_layout.x_bounds.0,
-            ax_layout.x_bounds.1,
-            &ax.config.xscale,
-        );
-        if !tx.is_finite() {
+        let Some(nx) = frame.norm_x(t.value) else {
             continue;
-        }
-        let nx = (if ax.config.invert_x { 1.0 - tx } else { tx } - 0.5) as f32;
-        let p = proj(Vec3::new(nx, x_y, -0.5));
+        };
+        let p = frame.project_pt(Vec3::new(nx, x_y, -0.5));
         draw_text_anchored(
             surface,
             fonts,
@@ -1405,7 +1382,7 @@ pub(super) fn render_3d_axis_labels(
         );
     }
     if let Some(ref lbl) = ax.config.xlabel {
-        let m = proj(Vec3::new(0.0, x_y, -0.5));
+        let m = frame.project_pt(Vec3::new(0.0, x_y, -0.5));
         draw_text_anchored(
             surface,
             fonts,
@@ -1421,8 +1398,8 @@ pub(super) fn render_3d_axis_labels(
     }
 
     let y_x = {
-        let p_neg = proj(Vec3::new(-0.5, 0.0, -0.5));
-        let p_pos = proj(Vec3::new(0.5, 0.0, -0.5));
+        let p_neg = frame.project_pt(Vec3::new(-0.5, 0.0, -0.5));
+        let p_pos = frame.project_pt(Vec3::new(0.5, 0.0, -0.5));
         if p_neg[1] >= p_pos[1] {
             -0.5_f32
         } else {
@@ -1430,24 +1407,17 @@ pub(super) fn render_3d_axis_labels(
         }
     };
     let y_dir = {
-        let m = proj(Vec3::new(y_x, 0.0, -0.5));
+        let m = frame.project_pt(Vec3::new(y_x, 0.0, -0.5));
         let dx = m[0] - center[0];
         let dy = m[1] - center[1];
         let len = (dx * dx + dy * dy).sqrt().max(1.0);
         [dx / len, dy / len]
     };
     for t in &ax_layout.y_ticks.major {
-        let ty = scale_normalize(
-            t.value,
-            ax_layout.y_bounds.0,
-            ax_layout.y_bounds.1,
-            &ax.config.yscale,
-        );
-        if !ty.is_finite() {
+        let Some(ny) = frame.norm_y(t.value) else {
             continue;
-        }
-        let ny = (if ax.config.invert_y { 1.0 - ty } else { ty } - 0.5) as f32;
-        let p = proj(Vec3::new(y_x, ny, -0.5));
+        };
+        let p = frame.project_pt(Vec3::new(y_x, ny, -0.5));
         draw_text_anchored(
             surface,
             fonts,
@@ -1462,7 +1432,7 @@ pub(super) fn render_3d_axis_labels(
         );
     }
     if let Some(ref lbl) = ax.config.ylabel {
-        let m = proj(Vec3::new(y_x, 0.0, -0.5));
+        let m = frame.project_pt(Vec3::new(y_x, 0.0, -0.5));
         draw_text_anchored(
             surface,
             fonts,
@@ -1481,19 +1451,17 @@ pub(super) fn render_3d_axis_labels(
     let z_corner = *z_corners
         .iter()
         .max_by(|a, b| {
-            let pa = proj(Vec3::new(a[0], a[1], 0.0))[0];
-            let pb_x = proj(Vec3::new(b[0], b[1], 0.0))[0];
+            let pa = frame.project_pt(Vec3::new(a[0], a[1], 0.0))[0];
+            let pb_x = frame.project_pt(Vec3::new(b[0], b[1], 0.0))[0];
             pa.total_cmp(&pb_x)
         })
         .unwrap();
     if let Some(ref zt) = ax_layout.z_ticks {
         for t in &zt.major {
-            let tz = scale_normalize(t.value, z_bounds.0, z_bounds.1, &ax.config.zscale);
-            if !tz.is_finite() {
+            let Some(nz) = frame.norm_z(t.value) else {
                 continue;
-            }
-            let nz = (tz - 0.5) as f32;
-            let p = proj(Vec3::new(z_corner[0], z_corner[1], nz));
+            };
+            let p = frame.project_pt(Vec3::new(z_corner[0], z_corner[1], nz));
             draw_text_anchored(
                 surface,
                 fonts,
@@ -1509,7 +1477,7 @@ pub(super) fn render_3d_axis_labels(
         }
     }
     if let Some(ref lbl) = ax.config.zlabel {
-        let m = proj(Vec3::new(z_corner[0], z_corner[1], 0.0));
+        let m = frame.project_pt(Vec3::new(z_corner[0], z_corner[1], 0.0));
         draw_text_anchored(
             surface,
             fonts,

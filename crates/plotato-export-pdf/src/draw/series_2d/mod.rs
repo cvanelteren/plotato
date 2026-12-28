@@ -4,8 +4,11 @@ mod contours;
 mod distributions;
 mod lines;
 mod raster;
+mod sink;
 mod triangles;
 mod vectors;
+
+pub(super) use sink::PdfSink;
 
 use super::axes_2d::*;
 use super::prelude::*;
@@ -34,6 +37,14 @@ pub(super) fn render_series_2d(
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
+    let mut sink = sink::PdfSink {
+        surface,
+        mapper,
+        theme,
+    };
+    if plotato_core::marks::lower_series(series, axes_hatch, theme, &mut sink) {
+        return Ok(());
+    }
     let ctx = Series2DContext {
         spec,
         mapper,

@@ -61,9 +61,7 @@ def _normalize_camera_dict(cam: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _to_float_list(vals: Any) -> list[float] | None:
-    if vals is None:
-        return None
-    return [float(v) for v in vals]
+    return None if vals is None else [float(v) for v in vals]
 
 
 def _normalize_keyframe_stop(frame: Mapping[str, Any], idx: int) -> dict[str, Any]:
@@ -72,32 +70,39 @@ def _normalize_keyframe_stop(frame: Mapping[str, Any], idx: int) -> dict[str, An
         if frame.get(k) is not None:
             out[k] = str(frame[k])
     if frame.get("series_deltas"):
-        s_list: list[dict[str, Any]] = []
-        for sd in frame["series_deltas"]:
-            e: dict[str, Any] = {
+        out["series_deltas"] = [
+            {
                 "axes_id": _resolve_axes_id(sd.get("axes_id", sd.get("ax", 0))),
                 "series_index": int(sd.get("series_index", 0)),
+                **{
+                    vk: _to_float_list(sd[vk])
+                    for vk in ("x", "y", "z", "sizes", "c_values", "heights")
+                    if sd.get(vk) is not None
+                },
+                **(
+                    {"alpha": float(sd["alpha"])} if sd.get("alpha") is not None else {}
+                ),
             }
-            for vk in ("x", "y", "z", "sizes", "c_values", "heights"):
-                if sd.get(vk) is not None:
-                    e[vk] = _to_float_list(sd[vk])
-            if sd.get("alpha") is not None:
-                e["alpha"] = float(sd["alpha"])
-            s_list.append(e)
-        out["series_deltas"] = s_list
+            for sd in frame["series_deltas"]
+        ]
     if frame.get("axes_deltas"):
-        a_list: list[dict[str, Any]] = []
-        for ad in frame["axes_deltas"]:
-            e = {"axes_id": _resolve_axes_id(ad.get("axes_id", ad.get("ax", 0)))}
-            for lim_k in ("xlim", "ylim"):
-                if ad.get(lim_k) is not None:
-                    e[lim_k] = [float(ad[lim_k][0]), float(ad[lim_k][1])]
-            if ad.get("title") is not None:
-                e["title"] = str(ad["title"])
-            if ad.get("camera") is not None:
-                e["camera"] = _normalize_camera_dict(ad["camera"])
-            a_list.append(e)
-        out["axes_deltas"] = a_list
+        out["axes_deltas"] = [
+            {
+                "axes_id": _resolve_axes_id(ad.get("axes_id", ad.get("ax", 0))),
+                **{
+                    lk: [float(ad[lk][0]), float(ad[lk][1])]
+                    for lk in ("xlim", "ylim")
+                    if ad.get(lk) is not None
+                },
+                **({"title": str(ad["title"])} if ad.get("title") is not None else {}),
+                **(
+                    {"camera": _normalize_camera_dict(ad["camera"])}
+                    if ad.get("camera") is not None
+                    else {}
+                ),
+            }
+            for ad in frame["axes_deltas"]
+        ]
     if frame.get("patch"):
         out["patch"] = list(frame["patch"])
     return out
@@ -147,21 +152,43 @@ class _FigureInteractiveMixin(_MixinBase):
         >>> assert "demo_dial" in fig.to_html()
         >>> _ = plt.unregister_control("demo_dial")
         """
+        from ._plugins_registry import _prepare_custom_control_handler
+
         lbl = str(label) if label is not None else str(id)
+        cfg = dict(config) if config is not None else {}
+        handler = _prepare_custom_control_handler(str(plugin_kind), cfg, on_change)
         bindings_json = json.dumps([dict(b) for b in bindings]) if bindings else None
-        handle: Any = getattr(self, "_handle")
-        handle.add_custom_control(
+        getattr(self, "_handle").add_custom_control(
             str(id),
             lbl,
             str(plugin_kind),
             value_json=json.dumps(value),
-            config_json=json.dumps(dict(config) if config is not None else {}),
+            config_json=json.dumps(cfg),
             bindings_json=bindings_json,
-            host_callback=on_change is not None,
+            host_callback=handler is not None,
         )
-        if on_change is not None:
-            self.on_control_change(str(id), on_change)
+        if handler is not None:
+            self.on_control_change(str(id), handler)
         return self
+
+    def evaluate_custom_control(self, control_id: str, value: object) -> object:
+        """Evaluate a custom control's registered ``py_evaluator`` on ``value``.
+
+        Parameters
+        ----------
+        control_id : str
+            Identifier of a custom control registered via :meth:`add_custom_control`.
+        value : object
+            Raw control value passed through the plugin's ``py_evaluator``.
+
+        Returns
+        -------
+        object
+            Evaluated value, or ``value`` unchanged if no ``py_evaluator`` is registered.
+        """
+        from ._plugins_registry import _evaluate_figure_custom_control
+
+        return _evaluate_figure_custom_control(self, control_id, value)
 
     def add_slider(
         self,
@@ -190,34 +217,22 @@ class _FigureInteractiveMixin(_MixinBase):
         ----------
         id : str
             Unique identifier for this slider control within the figure's interactive spec.
-        vmin : float
-            Minimum slider value.
-        vmax : float
-            Maximum slider value.
-        step : float, optional
-            Slider increment step. Defaults to ``(vmax - vmin) / 100.0`` when
-            ``vmax > vmin``, otherwise ``1.0``.
-        value : float, optional
-            Initial slider value (defaults to ``vmin``).
-        label : str, optional
-            Human-readable control label displayed in the UI dock (defaults to ``id``).
-        unit : str, optional
-            Unit suffix formatted next to the readout value (for example ``"ms"`` or ``"K"``).
-        format : str, optional
-            Numeric readout format specifier (for example ``".2f"``).
-        play : bool, default False
-            When ``True``, attach play/pause transport controls driven at ``fps``.
+        vmin, vmax : float
+            Minimum and maximum slider values.
+        step, value : float, optional
+            Increment step (defaults to ``(vmax - vmin) / 100.0`` if ``vmax > vmin`` else ``1.0``) and initial value (defaults to ``vmin``).
+        label, unit, format : str, optional
+            Display label (defaults to ``id``), unit suffix (e.g. ``"ms"``), and numeric format specifier (e.g. ``".2f"``).
+        play, autoplay : bool, default False
+            Enable play/pause transport controls and optional auto-start on mount.
         fps : float, default 24.0
             Playback frame rate in frames per second when ``play=True``.
         loop_mode : {'loop', 'once', 'pingpong'}, default 'loop'
             Playback repeat mode when reaching ``vmax``.
-        autoplay : bool, default False
-            When ``True`` and ``play=True``, begin playback automatically on mount.
         bindings : sequence of mapping, optional
             Explicit declarative binding dictionaries evaluated client-side on change.
         bind_track : str, optional
-            Keyframe track identifier (registered via :meth:`add_keyframes`) to scrub
-            client-side with this slider.
+            Keyframe track identifier (registered via :meth:`add_keyframes`) to scrub client-side.
         interpolate : bool, default True
             Whether to interpolate between adjacent stops on ``bind_track``.
         throttle_ms : int, default 33
@@ -347,10 +362,11 @@ class _FigureInteractiveMixin(_MixinBase):
 
         if bind_series is not None:
             ax_ref, indices = bind_series
-            if isinstance(indices, int):
-                idx_list = [int(indices)]
-            else:
-                idx_list = [int(i) for i in indices]
+            idx_list = (
+                [int(indices)]
+                if isinstance(indices, int)
+                else [int(i) for i in indices]
+            )
             all_bindings.append(
                 {
                     "kind": "series_visibility",
@@ -361,15 +377,12 @@ class _FigureInteractiveMixin(_MixinBase):
             )
 
         if bind_scale is not None:
-            if len(bind_scale) == 3:
-                ax_ref, axis_ch, when_true = bind_scale
-                when_false: Any = "linear"
-            elif len(bind_scale) == 4:
-                ax_ref, axis_ch, when_true, when_false = bind_scale
-            else:
+            if len(bind_scale) not in (3, 4):
                 raise ValueError(
                     "bind_scale must be (ax, axis, when_true) or (ax, axis, when_true, when_false)"
                 )
+            ax_ref, axis_ch, when_true = bind_scale[:3]
+            when_false: Any = bind_scale[3] if len(bind_scale) == 4 else "linear"
             all_bindings.append(
                 {
                     "kind": "axis_scale",
@@ -381,10 +394,11 @@ class _FigureInteractiveMixin(_MixinBase):
             )
 
         if bind_grid is not None:
-            if isinstance(bind_grid, (list, tuple, set)):
-                grid_ids = [_resolve_axes_id(a) for a in bind_grid]
-            else:
-                grid_ids = [_resolve_axes_id(bind_grid)]
+            grid_ids = (
+                [_resolve_axes_id(a) for a in bind_grid]
+                if isinstance(bind_grid, (list, tuple, set))
+                else [_resolve_axes_id(bind_grid)]
+            )
             all_bindings.append({"kind": "grid_visibility", "axes_ids": grid_ids})
 
         bindings_json = json.dumps(all_bindings) if all_bindings else None
@@ -418,21 +432,15 @@ class _FigureInteractiveMixin(_MixinBase):
         id : str
             Unique identifier for this dropdown control within the figure.
         options : sequence of str, tuple of (str, str), or mapping
-            Selectable choices supplied as strings, ``(value, label)`` pairs, or
-            mappings with ``"value"`` and optional ``"label"`` keys.
-        selected : str, optional
-            Initially selected option value (defaults to the first option).
-        label : str, optional
-            Human-readable label displayed next to the dropdown (defaults to ``id``).
+            Selectable choices supplied as strings, ``(value, label)`` pairs, or mappings with ``"value"`` and optional ``"label"``.
+        selected, label : str, optional
+            Initially selected option value (defaults to first option) and display label (defaults to ``id``).
         bindings : sequence of mapping, optional
             Additional declarative client-side binding dictionaries.
         bind_camera : tuple of (Axes or int, mapping), optional
-            Shortcut ``(ax, presets)`` mapping each option value to a 3D camera dict
-            with keys such as ``elev_deg``/``elev``, ``azim_deg``/``azim``,
-            ``distance``/``dist``, ``fov_deg``/``fov``, and ``orthographic``/``ortho``.
+            Shortcut ``(ax, presets)`` mapping each option value to a 3D camera dict (``elev``/``azim``/``dist``/``fov``/``ortho``).
         bind_track : str, optional
-            Keyframe track identifier (registered via :meth:`add_keyframes`) whose
-            named stops are selected discretely by this dropdown.
+            Keyframe track identifier (registered via :meth:`add_keyframes`) selected discretely by this dropdown.
         on_change : callable, optional
             Python host callback invoked when the selection changes in a live session.
 
@@ -566,43 +574,30 @@ class _FigureInteractiveMixin(_MixinBase):
         }
         self._handle.add_keyframes(json.dumps(track))
 
-        if slider is not None:
+        for cid, interp in ((slider, bool(interpolate)), (dropdown, False)):
+            if cid is None:
+                continue
             spec = self.interactive_spec() or {}
             existing = next(
-                (c for c in spec.get("controls", []) if c.get("id") == slider), None
+                (c for c in spec.get("controls", []) if c.get("id") == cid), None
             )
             if existing is not None:
                 existing.setdefault("bindings", []).append(
                     {
                         "kind": "keyframe_track",
                         "track_id": str(track_id),
-                        "interpolate": bool(interpolate),
+                        "interpolate": interp,
                     }
                 )
                 self._handle.set_interactive_json(json.dumps(spec))
-            elif len(norm_frames) >= 2:
+            elif cid == slider and len(norm_frames) >= 2:
                 self.add_slider(
-                    slider,
+                    cid,
                     norm_frames[0]["at"],
                     norm_frames[-1]["at"],
                     bind_track=track_id,
                     interpolate=interpolate,
                 )
-
-        if dropdown is not None:
-            spec = self.interactive_spec() or {}
-            existing = next(
-                (c for c in spec.get("controls", []) if c.get("id") == dropdown), None
-            )
-            if existing is not None:
-                existing.setdefault("bindings", []).append(
-                    {
-                        "kind": "keyframe_track",
-                        "track_id": str(track_id),
-                        "interpolate": False,
-                    }
-                )
-                self._handle.set_interactive_json(json.dumps(spec))
         return self
 
     def link_axes(

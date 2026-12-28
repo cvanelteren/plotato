@@ -1,43 +1,248 @@
 use plotato_layout::{DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_SERIES_CONTRAST};
 use serde_json::{Value, json};
 
-use crate::schema::SCHEMA_TOPICS;
+use crate::schema::{SCHEMA_TOPICS, SUPPORTED_SCHEMA_LANGS};
 
-/// Return MCP `tools/list` definitions for all 9 pure-Rust Plotato tools.
-pub fn tool_definitions() -> Vec<Value> {
+fn schema_tool_def() -> Value {
     let mut topic_enum: Vec<Value> = SCHEMA_TOPICS.iter().map(|t| json!(t)).collect();
     topic_enum.push(Value::Null);
+    let mut lang_enum: Vec<Value> = SUPPORTED_SCHEMA_LANGS.iter().map(|l| json!(l)).collect();
+    lang_enum.push(Value::Null);
 
-    vec![
-        json!({
-            "name": "plotato_schema",
-            "description": "Inspect Plotato's live FigureSpec 1.0 JSON schema, series/scale variants, built-in themes, publication journals, colormaps, curated Sanzo Wada/editorial/hypsometric palettes, Next-Gen Geo capabilities, declarative Arrow grammar, compose trees, datashade, streaming, WASM interactive export, CVD modes, and all 13 publication QA rules.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "topic": {
-                        "type": ["string", "null"],
-                        "enum": topic_enum,
-                        "description": format!("Schema topic ({}). Defaults to 'overview'.", SCHEMA_TOPICS.join(", "))
-                    },
-                    "query": {
-                        "type": ["string", "null"],
-                        "description": "Keyword search across all schema topics, themes, journals, color cycles, and built-in colormaps."
-                    },
-                    "limit": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 200,
-                        "default": 50,
-                        "description": "Maximum number of colormap or search items returned."
-                    }
+    json!({
+        "name": "plotato_schema",
+        "description": "Inspect Plotato's auto-derived FigureSpec 1.0 schema, series/layer/control/display_list/scale variants, built-in themes, journals, colormaps, curated palettes, geo projections, grammar, compose, datashade, streaming, WASM, CVD, and QA rules with optional multi-language idioms.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "topic": {
+                    "type": ["string", "null"],
+                    "enum": topic_enum,
+                    "description": format!("Schema topic ({}). Defaults to 'overview'.", SCHEMA_TOPICS.join(", "))
                 },
-                "additionalProperties": false
-            }
-        }),
+                "query": {
+                    "type": ["string", "null"],
+                    "description": "Keyword search across schema topics, variants, projections, themes, journals, palettes, cycles, and colormaps."
+                },
+                "lang": {
+                    "type": ["string", "null"],
+                    "enum": lang_enum,
+                    "description": "Optional target language for compact idioms ('json' default, 'python', 'rust', 'julia', 'r', 'ts')."
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 50,
+                    "description": "Maximum number of colormap or search items returned."
+                }
+            },
+            "additionalProperties": false
+        }
+    })
+}
+
+fn exec_tool_def() -> Value {
+    json!({
+        "name": "plotato_exec",
+        "description": "Unified token-efficient execution tool: render a FigureSpec 1.0 (`spec`), Arrow grammar (`grammar` + `data`), 2D `display_list`, patchwork `compose` tree, or incremental RFC 6902 `patch` on a cached `figure_id` to png, svg, pdf, typst, html, embed, tiff, or json with optional QA.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "spec": {
+                    "oneOf": [{"type": "object"}, {"type": "string"}, {"type": "null"}],
+                    "description": "Declarative FigureSpec 1.0 JSON object or string."
+                },
+                "grammar": {
+                    "oneOf": [{"type": "object"}, {"type": "string"}, {"type": "null"}],
+                    "description": "Declarative GrammarSpec JSON object or string."
+                },
+                "data": {
+                    "oneOf": [{"type": "object"}, {"type": "string"}, {"type": "null"}],
+                    "description": "Columnar JSON table paired with `grammar` (optional when `grammar.data` is set)."
+                },
+                "display_list": {
+                    "oneOf": [{"type": "object"}, {"type": "string"}, {"type": "null"}],
+                    "description": "DisplayList JSON appended onto `axes_id` (standalone or layered onto spec/grammar/compose/figure_id)."
+                },
+                "axes_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1024,
+                    "default": 0,
+                    "description": "Target axes ID when attaching `display_list` (default 0)."
+                },
+                "display_list_label": {
+                    "type": ["string", "null"],
+                    "description": "Optional legend label for an attached `display_list`."
+                },
+                "compose": {
+                    "description": "Patchwork compose layout: 1D/2D array, {hstack|vstack} tree, or options object {figures, abc?, suptitle?, collect_legends?, ...}."
+                },
+                "patch": {
+                    "oneOf": [{"type": "array"}, {"type": "object"}, {"type": "string"}, {"type": "null"}],
+                    "description": "RFC 6902 JSON Patch array of ops (or single op object) applied to `figure_id` or the created spec."
+                },
+                "figure_id": {
+                    "type": ["string", "null"],
+                    "description": "Cached figure_id to re-render or incrementally update with `patch` / `display_list`."
+                },
+                "fmt": {
+                    "type": "string",
+                    "enum": ["png", "svg", "pdf", "html", "embed", "typst", "tiff", "json"],
+                    "default": "png",
+                    "description": "Output format (default 'png'). Alias: `format`."
+                },
+                "format": {
+                    "type": "string",
+                    "enum": ["png", "svg", "pdf", "html", "embed", "typst", "tiff", "json"],
+                    "description": "Alias for `fmt`."
+                },
+                "dpi": {
+                    "type": ["number", "null"],
+                    "exclusiveMinimum": 0,
+                    "maximum": 1200,
+                    "default": 150.0,
+                    "description": "Rasterization DPI in (0, 1200] (default 150.0)."
+                },
+                "transparent": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "output_path": {
+                    "type": ["string", "null"],
+                    "description": "Optional file path inside --allow-output-dir."
+                },
+                "return_content": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "include_qa": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, run publication/CVD QA and attach a concise `qa` block."
+                },
+                "journal": {
+                    "type": ["string", "null"],
+                    "description": "Optional target journal preset when QA is enabled."
+                },
+                "strict": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "cvd": {
+                    "type": "boolean",
+                    "default": true
+                }
+            },
+            "additionalProperties": false
+        }
+    })
+}
+
+fn inspect_tool_def() -> Value {
+    json!({
+        "name": "plotato_inspect",
+        "description": "Solve layout geometry and run all 13 pure-Rust publication QA & CVD accessibility rules on a cached figure_id or inline FigureSpec. Optionally renders a simulated CVD PNG preview.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "figure_id": {
+                    "type": ["string", "null"],
+                    "description": "Cached figure_id from plotato_exec, plotato_render, or plotato_compose. Mutually exclusive with spec."
+                },
+                "spec": {
+                    "oneOf": [{"type": "object"}, {"type": "string"}, {"type": "null"}],
+                    "description": "Inline FigureSpec JSON object or string. Mutually exclusive with figure_id."
+                },
+                "compact": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, return a concise token-efficient layout + QA summary."
+                },
+                "cvd": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Run CVD palette separability and rainbow colormap checks (default true)."
+                },
+                "cvd_severity": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "default": 1.0,
+                    "description": "CVD simulation severity in [0.0, 1.0] (default 1.0)."
+                },
+                "journal": {
+                    "type": ["string", "null"],
+                    "description": "Optional target journal or page preset (nature, science, pnas, cell, ieee, aps, lancet, nejm, elsevier, agu, a4, single_col, double_col)."
+                },
+                "custom_journal": {
+                    "type": ["object", "null"],
+                    "description": "Optional custom JournalQaSpec object ({name, col1_mm, col2_mm, col15_mm?, max_height_mm?, min_font_pt?, min_dpi?})."
+                },
+                "strict": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, warning-severity findings also fail ok."
+                },
+                "min_font_pt": {
+                    "type": ["number", "null"],
+                    "exclusiveMinimum": 0,
+                    "maximum": 200,
+                    "description": "Optional minimum readable font size in points (0, 200]."
+                },
+                "min_contrast": {
+                    "type": "number",
+                    "minimum": 1.0,
+                    "maximum": 21.0,
+                    "default": DEFAULT_MIN_CONTRAST,
+                    "description": "Minimum WCAG 2.1 text contrast ratio (default 3.0)."
+                },
+                "min_series_contrast": {
+                    "type": "number",
+                    "minimum": 1.0,
+                    "maximum": 21.0,
+                    "default": DEFAULT_MIN_SERIES_CONTRAST,
+                    "description": "Minimum WCAG 2.1 contrast ratio for series vs axes background (default 1.5)."
+                },
+                "min_cvd_delta_e": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 150,
+                    "default": DEFAULT_MIN_CVD_DELTA_E,
+                    "description": "Minimum CIEDE2000 delta-E between categorical colors under CVD (0, 150] (default 12.0)."
+                },
+                "simulate_cvd": {
+                    "type": ["string", "null"],
+                    "enum": ["protanopia", "deuteranopia", "tritanopia", "achromatopsia", null],
+                    "description": "When set, renders and returns a simulated CVD PNG image block alongside lint diagnostics."
+                },
+                "dpi": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1200,
+                    "default": 150.0,
+                    "description": "DPI used when simulate_cvd renders a preview PNG (default 150.0)."
+                }
+            },
+            "additionalProperties": false
+        }
+    })
+}
+
+/// Return MCP `tools/list` definitions for the token-efficient 3-tool mode (`--compact-tools`).
+pub fn tool_definitions_compact() -> Vec<Value> {
+    vec![schema_tool_def(), exec_tool_def(), inspect_tool_def()]
+}
+
+/// Return MCP `tools/list` definitions for all 10 pure-Rust Plotato tools.
+pub fn tool_definitions() -> Vec<Value> {
+    vec![
+        schema_tool_def(),
+        exec_tool_def(),
         json!({
             "name": "plotato_render",
-            "description": "Render a declarative FigureSpec JSON (schema_version=1) or cached figure_id directly in native Rust (zero Python) to PNG (fast CPU), SVG, PDF, HTML, embeddable HTML fragment, Typst, or canonical JSON.",
+            "description": "Render a declarative FigureSpec JSON (schema_version=1) or cached figure_id directly in native Rust (zero Python) to PNG (fast CPU), SVG, PDF, HTML, embeddable HTML fragment, Typst, TIFF, or canonical JSON.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -47,11 +252,11 @@ pub fn tool_definitions() -> Vec<Value> {
                     },
                     "figure_id": {
                         "type": "string",
-                        "description": "Cached figure_id returned by an earlier plotato_render or plotato_compose call. Mutually exclusive with spec."
+                        "description": "Cached figure_id returned by an earlier plotato_render, plotato_exec, or plotato_compose call. Mutually exclusive with spec."
                     },
                     "format": {
                         "type": "string",
-                        "enum": ["png", "svg", "pdf", "html", "embed", "typst", "json"],
+                        "enum": ["png", "svg", "pdf", "html", "embed", "typst", "tiff", "json"],
                         "default": "png",
                         "description": "Output format (default 'png')."
                     },
@@ -146,7 +351,7 @@ pub fn tool_definitions() -> Vec<Value> {
                     },
                     "format": {
                         "type": "string",
-                        "enum": ["png", "svg", "pdf", "html", "embed", "typst", "json"],
+                        "enum": ["png", "svg", "pdf", "html", "embed", "typst", "tiff", "json"],
                         "default": "png"
                     },
                     "dpi": {
@@ -170,88 +375,7 @@ pub fn tool_definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
-        json!({
-            "name": "plotato_inspect",
-            "description": "Solve layout geometry and run all 13 pure-Rust publication QA & CVD accessibility rules on a cached figure_id or inline FigureSpec. Optionally renders a simulated CVD PNG preview.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "figure_id": {
-                        "type": ["string", "null"],
-                        "description": "Cached figure_id from plotato_render or plotato_compose. Mutually exclusive with spec."
-                    },
-                    "spec": {
-                        "oneOf": [{"type": "object"}, {"type": "string"}, {"type": "null"}],
-                        "description": "Inline FigureSpec JSON object or string. Mutually exclusive with figure_id."
-                    },
-                    "cvd": {
-                        "type": "boolean",
-                        "default": true,
-                        "description": "Run CVD palette separability and rainbow colormap checks (default true)."
-                    },
-                    "cvd_severity": {
-                        "type": "number",
-                        "minimum": 0.0,
-                        "maximum": 1.0,
-                        "default": 1.0,
-                        "description": "CVD simulation severity in [0.0, 1.0] (default 1.0)."
-                    },
-                    "journal": {
-                        "type": ["string", "null"],
-                        "description": "Optional target journal or page preset (nature, science, pnas, cell, ieee, aps, lancet, nejm, elsevier, agu, a4, single_col, double_col)."
-                    },
-                    "custom_journal": {
-                        "type": ["object", "null"],
-                        "description": "Optional custom JournalQaSpec object ({name, col1_mm, col2_mm, col15_mm?, max_height_mm?, min_font_pt?, min_dpi?})."
-                    },
-                    "strict": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "When true, warning-severity findings also fail ok."
-                    },
-                    "min_font_pt": {
-                        "type": ["number", "null"],
-                        "exclusiveMinimum": 0,
-                        "maximum": 200,
-                        "description": "Optional minimum readable font size in points (0, 200]."
-                    },
-                    "min_contrast": {
-                        "type": "number",
-                        "minimum": 1.0,
-                        "maximum": 21.0,
-                        "default": DEFAULT_MIN_CONTRAST,
-                        "description": "Minimum WCAG 2.1 text contrast ratio (default 3.0)."
-                    },
-                    "min_series_contrast": {
-                        "type": "number",
-                        "minimum": 1.0,
-                        "maximum": 21.0,
-                        "default": DEFAULT_MIN_SERIES_CONTRAST,
-                        "description": "Minimum WCAG 2.1 contrast ratio for series vs axes background (default 1.5)."
-                    },
-                    "min_cvd_delta_e": {
-                        "type": "number",
-                        "exclusiveMinimum": 0,
-                        "maximum": 150,
-                        "default": DEFAULT_MIN_CVD_DELTA_E,
-                        "description": "Minimum CIEDE2000 delta-E between categorical colors under CVD (0, 150] (default 12.0)."
-                    },
-                    "simulate_cvd": {
-                        "type": ["string", "null"],
-                        "enum": ["protanopia", "deuteranopia", "tritanopia", "achromatopsia", null],
-                        "description": "When set, renders and returns a simulated CVD PNG image block alongside lint diagnostics."
-                    },
-                    "dpi": {
-                        "type": "number",
-                        "exclusiveMinimum": 0,
-                        "maximum": 1200,
-                        "default": 150.0,
-                        "description": "DPI used when simulate_cvd renders a preview PNG (default 150.0)."
-                    }
-                },
-                "additionalProperties": false
-            }
-        }),
+        inspect_tool_def(),
         json!({
             "name": "validate_figure_spec",
             "description": "Validate a FigureSpec 1.0 JSON object or JSON string against Plotato's versioned schema, structural/data invariants, and canonical round-trip serialization.",
@@ -400,7 +524,7 @@ pub fn tool_definitions() -> Vec<Value> {
                     },
                     "format": {
                         "type": "string",
-                        "enum": ["png", "svg", "pdf", "html", "embed", "typst", "json"],
+                        "enum": ["png", "svg", "pdf", "html", "embed", "typst", "tiff", "json"],
                         "default": "png",
                         "description": "Output format (default 'png')."
                     },

@@ -144,7 +144,31 @@ def _describe_symbol(
     return entry
 
 
-def _build_spec_schema_doc() -> dict[str, Any]:
+def _build_spec_schema_doc(*, lang: str | None = None) -> dict[str, Any]:
+    rust_doc = _query_rust_schema(topic="spec", lang=lang)
+    if rust_doc is not None:
+        raw_sv = rust_doc.get("schema_version", 1)
+        schema_ver = int(raw_sv) if isinstance(raw_sv, (int, float, str)) else 1
+        return {
+            "topic": "spec",
+            "description": _SPECIAL_TOPICS["spec"],
+            "kind": "field_inventory",
+            "spec_version": rust_doc.get("spec_version", "1.0"),
+            "schema_version": schema_ver,
+            "top_level_keys": rust_doc.get("top_level_keys", []),
+            "axes_keys": rust_doc.get("axes_keys", []),
+            "axes_config_keys": rust_doc.get("axes_config_keys", []),
+            "text_modes": rust_doc.get("text_modes", ["mathtext", "typst", "plain"]),
+            "lang": rust_doc.get("lang", "json"),
+            "idioms": rust_doc.get("idioms", {}),
+            "notes": [
+                "Backed directly by Plotato's auto-derived Rust MCP schema core.",
+                "Pass a FigureSpec JSON string or dict to plotato_exec(spec=...) for direct Rust rendering without Python exec.",
+                "Iterate incrementally with plotato_exec(figure_id=..., patch=[...]) using RFC 6902 JSON Patch ops.",
+                "Use plotato_inspect(spec) to validate layout bounds, overlaps, canvas clipping, and CVD/WCAG QA.",
+            ],
+            "minimal_example": rust_doc.get("minimal_example", {}),
+        }
     sample_fig, sample_ax = plt.subplots(figsize=(4.0, 3.0))
     sample_ax.plot([0.0, 1.0, 2.0], [0.0, 1.0, 4.0], label="y = x^2")
     sample_ax.format(title="Sample", xlabel="Time ($t$)", ylabel="Value ($y$)")
@@ -165,13 +189,46 @@ def _build_spec_schema_doc() -> dict[str, Any]:
             else []
         ),
         "notes": [
-            "This endpoint returns a live field inventory and a working minimal FigureSpec example (not a JSON Schema validator).",
             "Pass a FigureSpec JSON string or dict to plotato_exec(spec=...) for direct Rust rendering without Python exec.",
             "Round-trip any Python-built Figure with fig.to_json() and Figure.from_json(json_str).",
             "Use plotato_inspect(spec) to validate layout bounds, overlaps, and canvas clipping.",
         ],
         "minimal_example": sample_spec,
     }
+
+
+def _query_rust_schema(
+    *,
+    topic: str | None = None,
+    query: str | None = None,
+    limit: int = 50,
+    lang: str | None = None,
+) -> dict[str, object] | None:
+    try:
+        from plotato._plotato import mcp_query_schema_json
+    except (ImportError, AttributeError):
+        return None
+    raw = mcp_query_schema_json(topic=topic, query=query, limit=limit, lang=lang)
+    parsed = json.loads(raw)
+    return parsed if isinstance(parsed, dict) else None
+
+
+_RUST_SCHEMA_TOPICS: frozenset[str] = frozenset(
+    {
+        "series",
+        "layers",
+        "controls",
+        "display_list",
+        "scales",
+        "palettes",
+        "journals",
+        "datashade",
+        "streaming",
+        "wasm",
+        "cvd",
+        "lint",
+    }
+)
 
 
 def _build_rc_schema(detail: Literal["compact", "full"], limit: int) -> dict[str, Any]:
@@ -399,6 +456,13 @@ def _search_symbols(
         result["colormap_matches"] = cmap_matches
     if proj_matches:
         result["geo_projection_matches"] = proj_matches
+    rust_search = _query_rust_schema(query=query, limit=min(limit, 20))
+    if rust_search is not None:
+        rust_matches = rust_search.get("matches")
+        if isinstance(rust_matches, dict):
+            variants = rust_matches.get("variants") or []
+            if variants:
+                result["spec_variant_matches"] = variants
     return result
 
 
@@ -406,6 +470,8 @@ def plotato_schema(
     topic: str | None = None,
     *,
     query: str | None = None,
+    search: str | None = None,
+    lang: str | None = None,
     detail: Literal["compact", "full"] = "compact",
     limit: int = 25,
 ) -> dict[str, Any]:
@@ -414,13 +480,22 @@ def plotato_schema(
     Parameters
     ----------
     topic : str, optional
-        Category name (e.g. ``"1d"``, ``"2d"``, ``"stats"``, ``"geo"``,
-        ``"figure"``, ``"axes"``, ``"bio"``, ``"chem"``, ``"sci_proj"``,
-        ``"rc"``, ``"spec"``) or exact symbol (e.g. ``"Axes.plot"``,
+        Category name (e.g. ``"1d"``, ``"2d"``, ``"stats"``, ``"geo"``, ``"3d"``,
+        ``"grammar"``, ``"interactive"``, ``"extensibility"``, ``"figure"``,
+        ``"axes"``, ``"bio"``, ``"chem"``, ``"sci_proj"``, ``"rc"``, ``"spec"``,
+        or Rust backend topics such as ``"series"``, ``"layers"``, ``"controls"``,
+        ``"display_list"``, ``"lint"``) or exact symbol (e.g. ``"Axes.plot"``,
         ``"plt.subplots"``). Omit to list all available topics and quickstart info.
     query : str, optional
-        Case-insensitive keyword search across public Plotato symbols, ``rc``
-        keys, colormaps, and geo projections.
+        Case-insensitive keyword search across live public Plotato symbols
+        (``plt.__all__``, ``Figure``, ``Axes``), ``rc`` keys, colormaps, and geo projections.
+    search : str, optional
+        Ergonomic alias for ``query`` that live-scans ``plt.__all__``, ``Figure``,
+        and ``Axes`` so newly added public APIs are immediately discoverable.
+    lang : str, optional
+        Optional target language (``"json"``, ``"python"``, ``"rust"``, ``"julia"``,
+        ``"r"``, ``"ts"``). Non-Python languages delegate directly to Plotato's
+        auto-derived Rust MCP schema core.
     detail : {"compact", "full"}, default "compact"
         ``"compact"`` returns short signatures and 1-line summaries; ``"full"``
         includes parsed parameter lists and extended docstrings.
@@ -441,16 +516,31 @@ def plotato_schema(
     """
     topic_str = _require_str_or_none(topic, "topic")
     query_str = _require_str_or_none(query, "query")
+    search_str = _require_str_or_none(search, "search")
+    lang_str = _require_str_or_none(lang, "lang")
+    if query_str is not None and search_str is not None and query_str != search_str:
+        raise ValueError("Pass either `query` or `search`, not two conflicting values.")
+    effective_query = search_str if search_str is not None else query_str
     if not isinstance(detail, str) or detail not in ("compact", "full"):
         raise ValueError(f"detail must be 'compact' or 'full', got {detail!r}")
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValueError(f"limit must be a positive integer, got {limit!r}")
     eff_limit = min(limit, 100)
 
-    if query_str is not None and (
+    if lang_str is not None and lang_str.strip().lower() not in ("", "python", "py"):
+        rust_doc = _query_rust_schema(
+            topic=topic_str,
+            query=effective_query,
+            limit=eff_limit,
+            lang=lang_str,
+        )
+        if rust_doc is not None:
+            return rust_doc
+
+    if effective_query is not None and (
         topic_str is None or topic_str.strip().lower() == "search"
     ):
-        return _search_symbols(query_str, detail=detail, limit=eff_limit)
+        return _search_symbols(effective_query, detail=detail, limit=eff_limit)
 
     if topic_str is None:
         topics_summary: list[dict[str, Any]] = []
@@ -461,10 +551,12 @@ def plotato_schema(
             )
         for k, desc in _SPECIAL_TOPICS.items():
             topics_summary.append({"topic": k, "description": desc})
-        return {
+        overview_out: dict[str, object] = {
             "package": "plotato",
             "version": plt.version(),
             "topics": topics_summary,
+            "rust_topics": sorted(_RUST_SCHEMA_TOPICS),
+            "supported_langs": ["json", "python", "rust", "julia", "r", "ts"],
             "backends": list(plt.available_backends()),
             "text_modes": ["mathtext", "typst", "plain"],
             "journals": list(plt.available_journals()),
@@ -480,18 +572,33 @@ def plotato_schema(
             "usage": {
                 "topic_lookup": 'plotato_schema(topic="1d")',
                 "symbol_lookup": 'plotato_schema(topic="Axes.pcolormesh", detail="full")',
-                "search": 'plotato_schema(query="violin")',
+                "search": 'plotato_schema(search="violin")',
                 "spec_schema": 'plotato_schema(topic="spec")',
+                "lang_idioms": 'plotato_schema(topic="layers", lang="rust")',
             },
         }
+        if lang_str is not None:
+            rust_py = _query_rust_schema(topic="overview", lang="python")
+            if rust_py is not None:
+                overview_out["lang"] = "python"
+                overview_out["idioms"] = rust_py.get("idioms", {})
+        return overview_out
 
     key = topic_str.strip().lower()
     if key == "spec":
-        return _build_spec_schema_doc()
+        return _build_spec_schema_doc(lang=lang_str)
     if key == "rc":
         return _build_rc_schema(detail, eff_limit)
     if key in ("bio", "chem", "sci_proj"):
         return _build_submodule_schema(key, detail, eff_limit)
+    if key in _RUST_SCHEMA_TOPICS:
+        rust_doc = _query_rust_schema(
+            topic=key,
+            limit=eff_limit,
+            lang=lang_str or "json",
+        )
+        if rust_doc is not None:
+            return rust_doc
     if key in _TOPIC_SPECS:
         desc, entries = _TOPIC_SPECS[key]
         resolved, unavailable = _resolve_topic_entries(entries)
@@ -528,6 +635,11 @@ def plotato_schema(
         elif key == "geo":
             out["projections"] = list(plt.available_geo_projections())
             out["basemaps"] = list(plt.available_basemaps())
+        if lang_str is not None:
+            rust_py = _query_rust_schema(topic="overview", lang="python")
+            if rust_py is not None:
+                out["lang"] = "python"
+                out["idioms"] = rust_py.get("idioms", {})
         return out
 
     exact = _resolve_exact_symbol(topic_str)
@@ -544,6 +656,8 @@ def plotato_schema(
     return {
         "topic": topic_str,
         "found": False,
-        "available_topics": sorted([*_TOPIC_SPECS.keys(), *_SPECIAL_TOPICS.keys()]),
+        "available_topics": sorted(
+            [*_TOPIC_SPECS.keys(), *_SPECIAL_TOPICS.keys(), *_RUST_SCHEMA_TOPICS]
+        ),
         "suggestions": suggestions.get("matches", []),
     }

@@ -6,8 +6,8 @@ use crate::WasmError;
 use plotato_core::display_list::DisplayRect;
 use plotato_core::scene3d::{Frame3D, lower_layer};
 use plotato_core::{
-    AxesSpec, Camera3D, FigureSpec, LayerSpec, ScaleKind, SeriesSpec, compute_streamlines,
-    delaunay_triangulate, scale_normalize,
+    AxesSpec, Camera3D, FigureSpec, LayerSpec, SeriesSpec, compute_streamlines,
+    delaunay_triangulate,
 };
 use plotato_geo::{
     build_globe_mesh, lonlat_to_sphere3d, point_in_land, world_borders, world_coastlines,
@@ -16,15 +16,21 @@ use plotato_geo::{
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, Theme};
 
-fn norm_coord(v: f64, bounds: (f64, f64), scale: &ScaleKind, invert: bool) -> Option<f32> {
-    let mut t = scale_normalize(v, bounds.0, bounds.1, scale);
-    if !t.is_finite() {
-        return None;
-    }
-    if invert {
-        t = 1.0 - t;
-    }
-    Some((t - 0.5) as f32)
+fn make_frame_3d(ax: &AxesSpec, al: &AxesLayout, z_bounds: (f64, f64)) -> Frame3D {
+    let pb = al.plot_box;
+    let cam = match &ax.projection {
+        plotato_core::AxesProjection::ThreeD(c)
+        | plotato_core::AxesProjection::Globe3D { camera: c, .. } => c.clone(),
+        _ => Camera3D::default(),
+    };
+    Frame3D::from_axes_spec(
+        cam,
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ax,
+        al.x_bounds,
+        al.y_bounds,
+        z_bounds,
+    )
 }
 
 pub(super) fn extract_ticks_3d(
@@ -33,12 +39,13 @@ pub(super) fn extract_ticks_3d(
     z_bounds: (f64, f64),
     theme: &Theme,
 ) -> Ticks3DMeta {
+    let frame = make_frame_3d(ax, al, z_bounds);
     let x = al
         .x_ticks
         .major
         .iter()
         .filter_map(|t| {
-            let nx = norm_coord(t.value, al.x_bounds, &ax.config.xscale, ax.config.invert_x)?;
+            let nx = frame.norm_x(t.value)?;
             if (-0.501..=0.501).contains(&nx) {
                 Some(TickEntryMeta {
                     norm: nx,
@@ -54,7 +61,7 @@ pub(super) fn extract_ticks_3d(
         .major
         .iter()
         .filter_map(|t| {
-            let ny = norm_coord(t.value, al.y_bounds, &ax.config.yscale, ax.config.invert_y)?;
+            let ny = frame.norm_y(t.value)?;
             if (-0.501..=0.501).contains(&ny) {
                 Some(TickEntryMeta {
                     norm: ny,
@@ -72,7 +79,7 @@ pub(super) fn extract_ticks_3d(
             zt.major
                 .iter()
                 .filter_map(|t| {
-                    let nz = norm_coord(t.value, z_bounds, &ax.config.zscale, false)?;
+                    let nz = frame.norm_z(t.value)?;
                     if (-0.501..=0.501).contains(&nz) {
                         Some(TickEntryMeta {
                             norm: nz,
@@ -339,12 +346,9 @@ pub(super) fn extract_3d_series(
     z_bounds: (f64, f64),
     theme: &Theme,
 ) -> Result<Option<Series3DMeta>, WasmError> {
+    let frame = make_frame_3d(ax, al, z_bounds);
     let to_norm = |x: f64, y: f64, z: f64| -> Option<[f32; 3]> {
-        Some([
-            norm_coord(x, al.x_bounds, &ax.config.xscale, ax.config.invert_x)?,
-            norm_coord(y, al.y_bounds, &ax.config.yscale, ax.config.invert_y)?,
-            norm_coord(z, z_bounds, &ax.config.zscale, false)?,
-        ])
+        frame.to_unit([x, y, z]).map(|v| v.to_array())
     };
 
     match series {
@@ -771,26 +775,6 @@ pub(super) fn extract_3d_series(
                 // volume raymarching is out of scope for v0.9.
                 return Ok(None);
             }
-            let pb = al.plot_box;
-            let cam = match &ax.projection {
-                plotato_core::AxesProjection::ThreeD(c)
-                | plotato_core::AxesProjection::Globe3D { camera: c, .. } => c.clone(),
-                _ => Camera3D::default(),
-            };
-            let frame = Frame3D::from_axes_bounds(
-                cam,
-                DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
-                al.x_bounds,
-                al.y_bounds,
-                z_bounds,
-                [
-                    ax.config.xscale.clone(),
-                    ax.config.yscale.clone(),
-                    ax.config.zscale.clone(),
-                ],
-                ax.config.invert_x,
-                ax.config.invert_y,
-            );
             let content = lower_layer(spec, layer, &frame)
                 .map_err(|e| WasmError::Svg(plotato_export_svg::SvgError::Core(e)))?;
             if let Some(mesh) = content.meshes.first() {

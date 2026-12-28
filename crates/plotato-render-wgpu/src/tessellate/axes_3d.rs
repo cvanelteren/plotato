@@ -17,7 +17,7 @@ use super::axes_3d_frame::{
     sort_translucent_triangles_3d, tessellate_axes_3d_back_chrome, tessellate_axes_3d_front_chrome,
     tessellate_axes_3d_ticks_and_labels,
 };
-use super::{Mapper3D, MeshBuilder3D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax};
+use super::{MeshBuilder3D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tessellate_axes_3d(
@@ -39,21 +39,14 @@ pub(super) fn tessellate_axes_3d(
     let b3 = &mut sb.b3;
 
     let z_bounds = al.z_bounds.unwrap_or((0.0, 1.0));
-    let mapper = Mapper3D {
-        cam,
-        pb_x: pb.x,
-        pb_y: pb.y,
-        pb_w: pb.width,
-        pb_h: pb.height,
-        x_bounds: al.x_bounds,
-        y_bounds: al.y_bounds,
+    let frame3d = Frame3D::from_axes_spec(
+        cam.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ax,
+        al.x_bounds,
+        al.y_bounds,
         z_bounds,
-        xscale: &ax.config.xscale,
-        yscale: &ax.config.yscale,
-        zscale: &ax.config.zscale,
-        invert_x: ax.config.invert_x,
-        invert_y: ax.config.invert_y,
-    };
+    );
 
     let eye_dir = cam.eye_position().normalize_or_zero();
 
@@ -67,20 +60,6 @@ pub(super) fn tessellate_axes_3d(
     // `translucent_solid_range` so alpha blending never corrupts the hardware depth buffer.
     let mut translucent_b3 = MeshBuilder3D::new();
     let mut layer_scene_content = SceneContent::default();
-    let frame3d = Frame3D::from_axes_bounds(
-        cam.clone(),
-        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
-        al.x_bounds,
-        al.y_bounds,
-        z_bounds,
-        [
-            ax.config.xscale.clone(),
-            ax.config.yscale.clone(),
-            ax.config.zscale.clone(),
-        ],
-        ax.config.invert_x,
-        ax.config.invert_y,
-    );
     let solid_start = b3.idx_pos();
     for series in &ax.series {
         match series {
@@ -110,7 +89,7 @@ pub(super) fn tessellate_axes_3d(
                 tessellate_surface_3d(
                     target,
                     spec,
-                    &mapper,
+                    &frame3d,
                     x,
                     y,
                     z,
@@ -145,7 +124,7 @@ pub(super) fn tessellate_axes_3d(
                 };
                 tessellate_mesh_3d(
                     target,
-                    &mapper,
+                    &frame3d,
                     vertices,
                     indices,
                     vertex_colors.as_deref(),
@@ -175,7 +154,7 @@ pub(super) fn tessellate_axes_3d(
                 tessellate_scatter_3d(
                     target,
                     spec,
-                    &mapper,
+                    &frame3d,
                     x,
                     y,
                     z,
@@ -211,7 +190,7 @@ pub(super) fn tessellate_axes_3d(
                 let n = x.len().min(y.len()).min(z.len());
                 let mut prev: Option<Vec3> = None;
                 for i in 0..n {
-                    if let Some(cur) = mapper.to_norm(x[i], y[i], z[i]) {
+                    if let Some(cur) = frame3d.to_unit([x[i], y[i], z[i]]) {
                         if let Some(p0) = prev {
                             b3.push_line(p0, cur, col);
                         }
@@ -232,7 +211,7 @@ pub(super) fn tessellate_axes_3d(
                 ..
             } => {
                 tessellate_surface_wireframe_3d(
-                    b3, &mapper, x, y, z, *nrows, *ncols, *alpha, eye_dir,
+                    b3, &frame3d, x, y, z, *nrows, *ncols, *alpha, eye_dir,
                 );
             }
             _ => {}
@@ -309,7 +288,7 @@ pub(super) fn tessellate_axes_3d(
 pub(crate) fn tessellate_surface_3d(
     b3: &mut MeshBuilder3D,
     spec: &FigureSpec,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -362,7 +341,7 @@ pub(crate) fn tessellate_surface_3d(
                 (x[idx], y[idx])
             };
             let zv = z[idx];
-            positions.push(mapper.to_norm(xv, yv, zv));
+            positions.push(frame.to_unit([xv, yv, zv]));
             let col = if zv.is_finite() {
                 if let Some(vc) = valid_vc {
                     color_to_arr(vc[idx], alpha)
@@ -440,7 +419,7 @@ pub(crate) fn tessellate_surface_3d(
 #[allow(clippy::too_many_arguments)]
 fn tessellate_surface_wireframe_3d(
     b3: &mut MeshBuilder3D,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -479,7 +458,7 @@ fn tessellate_surface_wireframe_3d(
         } else {
             (x[idx], y[idx])
         };
-        mapper.to_norm(xv, yv, z[idx]).map(|p| p + nudge)
+        frame.to_unit([xv, yv, z[idx]]).map(|p| p + nudge)
     };
 
     for ri in 0..row_idx.len() {
@@ -505,7 +484,7 @@ fn tessellate_surface_wireframe_3d(
 
 pub(crate) fn tessellate_mesh_3d(
     b3: &mut MeshBuilder3D,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     vertices: &[[f64; 3]],
     indices: &[[u32; 3]],
     vertex_colors: Option<&[Color]>,
@@ -520,11 +499,9 @@ pub(crate) fn tessellate_mesh_3d(
         ) else {
             continue;
         };
-        let (Some(n0), Some(n1), Some(n2)) = (
-            mapper.to_norm(v0[0], v0[1], v0[2]),
-            mapper.to_norm(v1[0], v1[1], v1[2]),
-            mapper.to_norm(v2[0], v2[1], v2[2]),
-        ) else {
+        let (Some(n0), Some(n1), Some(n2)) =
+            (frame.to_unit(v0), frame.to_unit(v1), frame.to_unit(v2))
+        else {
             continue;
         };
         let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
@@ -554,7 +531,7 @@ pub(crate) fn tessellate_mesh_3d(
 pub(crate) fn tessellate_scatter_3d(
     b3: &mut MeshBuilder3D,
     spec: &FigureSpec,
-    mapper: &Mapper3D<'_>,
+    frame: &Frame3D,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -581,11 +558,15 @@ pub(crate) fn tessellate_scatter_3d(
     };
 
     let default_area = theme.marker_size * theme.marker_size;
-    let pb_scale = mapper.pb_w.min(mapper.pb_h).max(40.0);
+    let pb_scale = frame
+        .plot_rect_pt
+        .width
+        .min(frame.plot_rect_pt.height)
+        .max(40.0);
     let subdivide = n <= 4000;
 
     for i in 0..n {
-        let Some(center) = mapper.to_norm(x[i], y[i], z[i]) else {
+        let Some(center) = frame.to_unit([x[i], y[i], z[i]]) else {
             continue;
         };
         let area = if sizes.is_empty() {

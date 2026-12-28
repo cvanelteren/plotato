@@ -8,6 +8,7 @@ mod guides;
 mod primitives;
 mod series_1d;
 mod series_2d;
+mod sink;
 
 use plotato_core::{AxesProjection, AxesSpec, FigureSpec, RenderOptions};
 use plotato_layout::{AxesLayout, LayoutResult, PositionedText, Rect};
@@ -39,6 +40,7 @@ pub(crate) use primitives::{
 pub(crate) use series_1d::decimate_line_minmax;
 pub(crate) use series_1d::series_zorder;
 pub(crate) use series_2d::{clip_tri_to_band_stack, tessellate_geo_raster};
+pub(crate) use sink::MeshSink;
 
 use axes::{collect_annotations, tessellate_axes_2d, tessellate_single_annotation};
 use axes_3d::tessellate_axes_3d;

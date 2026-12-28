@@ -1,16 +1,16 @@
 {
   "counts": {
-    "python_top": 494,
-    "python_figure": 85,
+    "python_top": 495,
+    "python_figure": 86,
     "python_axes": 331,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1091,
+    "python_total": 1093,
     "rust": 454,
     "julia": 188,
     "r": 176,
     "c_abi": 159,
-    "all": 2068
+    "all": 2070
   },
   "python": {
     "top_level": [
@@ -14427,7 +14427,7 @@
             "name": "force",
             "type": "bool",
             "default": "False",
-            "desc": "Re-scan and re-invoke entry points even if `group` was already loaded."
+            "desc": "Unregister previously tracked entries for `group` and re-invoke entry points."
           }
         ],
         "returns": "dict of str to PluginLoadResult Mapping from entry point name to its load outcome.",
@@ -15641,7 +15641,7 @@
           }
         ],
         "returns": "None",
-        "example": "import plotato as plt\nplt.register_colormap(\"aurora_demo\", [\"#0b132b\", \"#1c2541\", \"#5bc0be\", \"#f0f9e8\"], overwrite=True)\ncmap = plt.Colormap(\"aurora_demo\")\nassert cmap.base_name == \"aurora_demo\"",
+        "example": "import plotato as plt\nplt.register_colormap(\"aurora_demo\", [\"#0b132b\", \"#1c2541\", \"#5bc0be\", \"#f0f9e8\"], overwrite=True)\ncmap = plt.Colormap(\"aurora_demo\")\nassert cmap.base_name == \"aurora_demo\"\n_ = plt.unregister_colormap(\"aurora_demo\")",
         "icon": ""
       },
       {
@@ -15703,7 +15703,7 @@
             "name": "py_evaluator",
             "type": "Callable[..., object] | None",
             "default": "None",
-            "desc": "Optional Python host-side control evaluator."
+            "desc": "Optional Python host-side control evaluator invoked on control updates."
           },
           {
             "name": "overwrite",
@@ -15828,8 +15828,8 @@
         "kind": "function",
         "signature": "plt.register_recipe(name, recipe_or_factory, overwrite=False, description='')",
         "full_signature": "plt.register_recipe(name, recipe_or_factory, overwrite=False, description='')",
-        "desc": "Register a custom plot recipe or recipe factory under `name`.",
-        "full_desc": "Register a custom plot recipe or recipe factory under `name`.",
+        "desc": "Register a custom plot recipe, recipe class, or recipe factory under `name`.",
+        "full_desc": "Register a custom plot recipe, recipe class, or recipe factory under `name`.",
         "params": [
           {
             "name": "name",
@@ -15839,9 +15839,9 @@
           },
           {
             "name": "recipe_or_factory",
-            "type": "PlotRecipe | Callable[..., PlotRecipe | DisplayList]",
+            "type": "PlotRecipe | type[PlotRecipe] | Callable[..., PlotRecipe | Di...",
             "default": "",
-            "desc": "`PlotRecipe` instance/subclass or factory returning one."
+            "desc": "`PlotRecipe` instance, subclass, or factory returning one."
           },
           {
             "name": "overwrite",
@@ -18643,6 +18643,30 @@
             "desc": "If `name` is empty or not currently registered."
           }
         ]
+      },
+      {
+        "slug": "plt-unregister_colormap",
+        "symbol": "plt.unregister_colormap",
+        "name": "unregister_colormap",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "signature": "plt.unregister_colormap(name)",
+        "full_signature": "plt.unregister_colormap(name)",
+        "desc": "Remove a previously registered custom colormap by `name`.",
+        "full_desc": "Remove a previously registered custom colormap by `name`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Custom colormap identifier (matched case-insensitively)."
+          }
+        ],
+        "returns": "bool `True` if a custom colormap was removed, `False` otherwise.",
+        "example": "import plotato as plt\nplt.register_colormap(\"tmp_aurora\", [\"#0b132b\", \"#5bc0be\", \"#f0f9e8\"], overwrite=True)\nremoved = plt.unregister_colormap(\"tmp_aurora\")\nassert removed is True",
+        "icon": ""
       },
       {
         "slug": "plt-unregister_control",
@@ -31483,19 +31507,19 @@
             "name": "options",
             "type": "Sequence[Any]",
             "default": "",
-            "desc": "Selectable choices supplied as strings, `(value, label)` pairs, or mappings with `\"value\"` and optional `\"label\"` keys."
+            "desc": "Selectable choices supplied as strings, `(value, label)` pairs, or mappings with `\"value\"` and optional `\"label\"`."
           },
           {
             "name": "selected",
             "type": "str | None",
             "default": "None",
-            "desc": "Initially selected option value (defaults to the first option)."
+            "desc": "Initially selected option value (defaults to first option) and display label (defaults to `id`)."
           },
           {
             "name": "label",
             "type": "str | None",
             "default": "None",
-            "desc": "Human-readable label displayed next to the dropdown (defaults to `id`)."
+            "desc": "Initially selected option value (defaults to first option) and display label (defaults to `id`)."
           },
           {
             "name": "bindings",
@@ -31507,13 +31531,13 @@
             "name": "bind_camera",
             "type": "tuple[Any, Mapping[str, Mapping[str, Any]]] | None",
             "default": "None",
-            "desc": "Shortcut `(ax, presets)` mapping each option value to a 3D camera dict with keys such as `elev_deg`/`elev`, `azim_deg`/`azim`, `distance`/`dist`, `fov_deg`/`fov`, and `orthographic`/`ortho`."
+            "desc": "Shortcut `(ax, presets)` mapping each option value to a 3D camera dict (`elev`/`azim`/`dist`/`fov`/`ortho`)."
           },
           {
             "name": "bind_track",
             "type": "str | None",
             "default": "None",
-            "desc": "Keyframe track identifier (registered via `add_keyframes`) whose named stops are selected discretely by this dropdown."
+            "desc": "Keyframe track identifier (registered via `add_keyframes`) selected discretely by this dropdown."
           },
           {
             "name": "on_change",
@@ -31634,49 +31658,49 @@
             "name": "vmin",
             "type": "float",
             "default": "",
-            "desc": "Minimum slider value."
+            "desc": "Minimum and maximum slider values."
           },
           {
             "name": "vmax",
             "type": "float",
             "default": "",
-            "desc": "Maximum slider value."
+            "desc": "Minimum and maximum slider values."
           },
           {
             "name": "step",
             "type": "float | None",
             "default": "None",
-            "desc": "Slider increment step. Defaults to `(vmax - vmin) / 100.0` when `vmax > vmin`, otherwise `1.0`."
+            "desc": "Increment step (defaults to `(vmax - vmin) / 100.0` if `vmax > vmin` else `1.0`) and initial value (defaults to `vmin`)."
           },
           {
             "name": "value",
             "type": "float | None",
             "default": "None",
-            "desc": "Initial slider value (defaults to `vmin`)."
+            "desc": "Increment step (defaults to `(vmax - vmin) / 100.0` if `vmax > vmin` else `1.0`) and initial value (defaults to `vmin`)."
           },
           {
             "name": "label",
             "type": "str | None",
             "default": "None",
-            "desc": "Human-readable control label displayed in the UI dock (defaults to `id`)."
+            "desc": "Display label (defaults to `id`), unit suffix (e.g. `\"ms\"`), and numeric format specifier (e.g. `\".2f\"`)."
           },
           {
             "name": "unit",
             "type": "str | None",
             "default": "None",
-            "desc": "Unit suffix formatted next to the readout value (for example `\"ms\"` or `\"K\"`)."
+            "desc": "Display label (defaults to `id`), unit suffix (e.g. `\"ms\"`), and numeric format specifier (e.g. `\".2f\"`)."
           },
           {
             "name": "format",
             "type": "str | None",
             "default": "None",
-            "desc": "Numeric readout format specifier (for example `\".2f\"`)."
+            "desc": "Display label (defaults to `id`), unit suffix (e.g. `\"ms\"`), and numeric format specifier (e.g. `\".2f\"`)."
           },
           {
             "name": "play",
             "type": "bool",
             "default": "False",
-            "desc": "When `True`, attach play/pause transport controls driven at `fps`."
+            "desc": "Enable play/pause transport controls and optional auto-start on mount."
           },
           {
             "name": "fps",
@@ -31694,7 +31718,7 @@
             "name": "autoplay",
             "type": "bool",
             "default": "False",
-            "desc": "When `True` and `play=True`, begin playback automatically on mount."
+            "desc": "Enable play/pause transport controls and optional auto-start on mount."
           },
           {
             "name": "bindings",
@@ -31706,7 +31730,7 @@
             "name": "bind_track",
             "type": "str | None",
             "default": "None",
-            "desc": "Keyframe track identifier (registered via `add_keyframes`) to scrub client-side with this slider."
+            "desc": "Keyframe track identifier (registered via `add_keyframes`) to scrub client-side."
           },
           {
             "name": "interpolate",
@@ -32615,6 +32639,36 @@
         "returns": "Figure `self` for method chaining.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [1, 2, 3])\nentries = [\n    plt.LegendEntry(label=\"Baseline\", color=\"tab:blue\"),\n    plt.LegendEntry(label=\"Threshold\", color=\"tab:red\", linestyle=\"--\"),\n]\nfig.entrylegend(entries, loc=\"upper center\", ncol=2)",
         "icon": "/generated/plot_types/legend.svg"
+      },
+      {
+        "slug": "fig-evaluate_custom_control",
+        "symbol": "fig.evaluate_custom_control",
+        "name": "evaluate_custom_control",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.evaluate_custom_control(control_id, value)",
+        "full_signature": "fig.evaluate_custom_control(control_id, value)",
+        "desc": "Evaluate a custom control's registered `py_evaluator` on `value`.",
+        "full_desc": "Evaluate a custom control's registered `py_evaluator` on `value`.",
+        "params": [
+          {
+            "name": "control_id",
+            "type": "str",
+            "default": "",
+            "desc": "Identifier of a custom control registered via `add_custom_control`."
+          },
+          {
+            "name": "value",
+            "type": "object",
+            "default": "",
+            "desc": "Raw control value passed through the plugin's `py_evaluator`."
+          }
+        ],
+        "returns": "object Evaluated value, or `value` unchanged if no `py_evaluator` is registered.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.evaluate_custom_control(control_id, value)",
+        "icon": ""
       },
       {
         "slug": "fig-format",

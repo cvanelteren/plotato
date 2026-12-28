@@ -311,38 +311,14 @@ pub(super) fn parse_compose_node(
     }
 }
 
-pub(super) fn handle_compose(
+/// Build a composed [`FigureSpec`] from a compose argument map without rendering or mutating `cache`.
+pub(super) fn build_composed_spec(
     args: &Map<String, Value>,
-    cache: &mut FigureCache,
-    allow_output_dir: Option<&Path>,
-) -> Result<ToolOutput, ToolError> {
-    reject_unknown_keys(
-        args,
-        &[
-            "figures",
-            "direction",
-            "abc",
-            "suptitle",
-            "collect_legends",
-            "wspace_pt",
-            "hspace_pt",
-            "width_ratios",
-            "height_ratios",
-            "size_in",
-            "share_x",
-            "share_y",
-            "format",
-            "dpi",
-            "transparent",
-            "output_path",
-            "return_content",
-        ],
-        "plotato_compose",
-    )?;
-
+    cache: &FigureCache,
+) -> Result<(FigureSpec, Vec<String>), ToolError> {
     let figures_val = args
         .get("figures")
-        .ok_or_else(|| ToolError::validation("`figures` is required for plotato_compose."))?;
+        .ok_or_else(|| ToolError::validation("`figures` is required for composition."))?;
 
     let direction = match args.get("direction") {
         None => "horizontal",
@@ -398,12 +374,6 @@ pub(super) fn handle_compose(
         None => None,
     };
 
-    let format = OutputFormat::parse(args)?;
-    let dpi = require_dpi(args)?;
-    let transparent = require_bool_default(args, "transparent", false)?;
-    let output_path = require_optional_str(args, "output_path")?;
-    let return_content = require_bool_default(args, "return_content", true)?;
-
     let opts = ComposeOptions {
         abc,
         suptitle,
@@ -427,7 +397,6 @@ pub(super) fn handle_compose(
             let all_rows = outer.iter().all(Value::is_array);
             let any_rows = outer.iter().any(Value::is_array);
             if all_rows {
-                // 2D grid composition.
                 let has_nested_tree = outer.iter().any(|row| {
                     row.as_array().is_some_and(|cells| {
                         cells.iter().any(|c| {
@@ -488,7 +457,6 @@ pub(super) fn handle_compose(
                     "Mixed 1D and 2D entries in `figures` array; use a uniform 2D array or explicit {hstack/vstack} tree.",
                 ));
             } else {
-                // 1D stack (horizontal by default, or vertical when direction='vertical').
                 if !vertical_1d && height_ratios.is_some() {
                     return Err(ToolError::validation(
                         "height_ratios is not applicable to a 1D horizontal stack; use width_ratios or direction='vertical'.",
@@ -587,6 +555,45 @@ pub(super) fn handle_compose(
     composed_spec
         .validate()
         .map_err(|e| ToolError::runtime(format!("Composed figure failed validation: {e}")))?;
+    Ok((composed_spec, used_ids))
+}
+
+pub(super) fn handle_compose(
+    args: &Map<String, Value>,
+    cache: &mut FigureCache,
+    allow_output_dir: Option<&Path>,
+) -> Result<ToolOutput, ToolError> {
+    reject_unknown_keys(
+        args,
+        &[
+            "figures",
+            "direction",
+            "abc",
+            "suptitle",
+            "collect_legends",
+            "wspace_pt",
+            "hspace_pt",
+            "width_ratios",
+            "height_ratios",
+            "size_in",
+            "share_x",
+            "share_y",
+            "format",
+            "dpi",
+            "transparent",
+            "output_path",
+            "return_content",
+        ],
+        "plotato_compose",
+    )?;
+
+    let format = OutputFormat::parse(args)?;
+    let dpi = require_dpi(args)?;
+    let transparent = require_bool_default(args, "transparent", false)?;
+    let output_path = require_optional_str(args, "output_path")?;
+    let return_content = require_bool_default(args, "return_content", true)?;
+
+    let (composed_spec, used_ids) = build_composed_spec(args, cache)?;
 
     let axes_count = composed_spec.axes.len();
     let grid_nrows = composed_spec.grid.nrows;

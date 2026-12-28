@@ -4105,6 +4105,7 @@ dependencies = [
  "plotato-geo",
  "plotato-grammar",
  "plotato-layout",
+ "plotato-mcp",
  "plotato-render-wgpu",
  "plotato-style",
  "plotato-wasm",

@@ -2,8 +2,8 @@
 """Reproducible, version-tracked benchmark suite for Plotato vs Matplotlib & UltraPlot.
 
 Usage:
-    micromamba run -n ultraplot-dev python benchmarks/run_benchmarks.py
-    micromamba run -n ultraplot-dev python benchmarks/run_benchmarks.py --label v0.1.0 --reps 5
+    python3 benchmarks/run_benchmarks.py
+    python3 benchmarks/run_benchmarks.py --label v0.1.0 --reps 5
 """
 
 from __future__ import annotations

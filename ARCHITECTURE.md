@@ -55,7 +55,7 @@ L4 (Rust facade, language bindings & standalone MCP server)
 ├── plotato-ffi            [deps: style, geo, core, grammar, layout, export-svg, export-pdf,
 │                           render-wgpu, wasm; default = ["wgpu"]]
 │                          Stable C99 ABI shared library (`libplotato_ffi`, `include/plotato.h`,
-│                          158 `plotato_*` exports) driving Julia (`Plotato.jl`) and R (`r/`)
+│                          159 `plotato_*` exports) driving Julia (`Plotato.jl`) and R (`r/`)
 ├── plotato-py             [deps: L0-L3 + grammar; optional `in-process-window` -> plotato-window]
 │                          PyO3 `cp310-abi3` native module (`plotato._plotato`) backing
 │                          `python/plotato/` with zero-copy NumPy/Arrow buffer extraction
@@ -128,7 +128,7 @@ All five language surfaces compile to the same `FigureSpec` 1.0 JSON schema:
 
 - **Rust (`crates/plotato`)**: Authoritative native API (`subplots`, `Figure`, `AxesHandle`, `PlotRecipe`, `Grammar`, `StreamPlot`).
 - **Python (`crates/plotato-py` + `python/plotato`)**: PyO3 `cp310-abi3` extension with zero-copy NumPy/Arrow extraction, Matplotlib/UltraPlot ergonomics, immutable `+` grammar, `xarray` CF plotting, and Jupyter `PlotatoWidget`. Type stubs in `python/plotato/_plotato.pyi` are checked against `crates/plotato-py` by `scripts/generate_pyi_stub.py --check`.
-- **C99 ABI (`crates/plotato-ffi`)**: Exports 158 `pub [unsafe] extern "C" fn plotato_*` symbols declared in `include/plotato.h` and mirrored byte-for-byte in `r/src/plotato.h`. Exact function name, return type, parameter count, `const` qualification, pointer depth, and R header byte identity are verified by `scripts/check_ffi_header.py`.
+- **C99 ABI (`crates/plotato-ffi`)**: Exports 159 `pub [unsafe] extern "C" fn plotato_*` symbols declared in `include/plotato.h` and mirrored byte-for-byte in `r/src/plotato.h`. Exact function name, return type, parameter count, `const` qualification, pointer depth, and R header byte identity are verified by `scripts/check_ffi_header.py`.
 - **Julia (`julia/`) and R (`r/`)**: Thin ergonomic wrappers calling `libplotato_ffi` over the verified C99 ABI (`scripts/check_api_parity.py` tracks cross-language parity).
 - **WebAssembly / TypeScript (`crates/plotato-wasm`, `packages/plotato-wasm`)**: Browser rendering and RFC 6902 JSON Patch updates driven by the same `FigureSpec` JSON.
 

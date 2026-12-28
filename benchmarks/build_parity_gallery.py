@@ -6,6 +6,7 @@ import html
 import io
 import json
 import math
+import os
 import statistics
 import time
 from pathlib import Path
@@ -48,8 +49,9 @@ uplt.rc.update({
 
 DPI = 150
 OUT_DIR = Path(__file__).resolve().parent / "parity_gallery"
-SCRATCH_DIR = Path("/home/casper/.config/orca/chat-scratch/383195a0f8c7a1fec6437062416b1d84")
-SCRATCH_IMG_DIR = SCRATCH_DIR / "parity_gallery"
+_SCRATCH_ENV = os.environ.get("PLOTATO_BENCH_SCRATCH_DIR")
+SCRATCH_DIR = Path(_SCRATCH_ENV) if _SCRATCH_ENV else None
+SCRATCH_IMG_DIR = SCRATCH_DIR / "parity_gallery" if SCRATCH_DIR is not None else None
 
 
 def _save_uplt(fig) -> bytes:
@@ -1227,7 +1229,7 @@ def build_html(records: list[dict], img_prefix: str) -> str:
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    if SCRATCH_DIR.exists():
+    if SCRATCH_DIR is not None and SCRATCH_DIR.exists() and SCRATCH_IMG_DIR is not None:
         SCRATCH_IMG_DIR.mkdir(parents=True, exist_ok=True)
 
     records = []
@@ -1238,7 +1240,7 @@ def main() -> None:
 
         (OUT_DIR / f"{slug}_ultraplot.png").write_bytes(up_bytes)
         (OUT_DIR / f"{slug}_plotato.png").write_bytes(mp_bytes)
-        if SCRATCH_DIR.exists():
+        if SCRATCH_DIR is not None and SCRATCH_DIR.exists() and SCRATCH_IMG_DIR is not None:
             (SCRATCH_IMG_DIR / f"{slug}_ultraplot.png").write_bytes(up_bytes)
             (SCRATCH_IMG_DIR / f"{slug}_plotato.png").write_bytes(mp_bytes)
 
@@ -1255,11 +1257,11 @@ def main() -> None:
 
     (OUT_DIR / "metrics.json").write_text(json.dumps(records, indent=2))
     (OUT_DIR / "index.html").write_text(build_html(records, img_prefix=""))
-    if SCRATCH_DIR.exists():
+    if SCRATCH_DIR is not None and SCRATCH_DIR.exists():
         (SCRATCH_DIR / "ultraplot_vs_plotato_gallery.html").write_text(
             build_html(records, img_prefix="parity_gallery/")
         )
-    print(f"Done! Rendered {len(records)} pairs into {OUT_DIR} and {SCRATCH_DIR}")
+    print(f"Done! Rendered {len(records)} pairs into {OUT_DIR}")
 
 
 if __name__ == "__main__":

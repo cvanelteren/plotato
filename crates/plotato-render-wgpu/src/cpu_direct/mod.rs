@@ -26,6 +26,7 @@ mod scene3d;
 mod scene3d_layers;
 mod series_1d;
 mod series_2d;
+mod sink;
 
 use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, LegendSwatchKind, PatchSpec, ScaleKind, SeriesSpec,

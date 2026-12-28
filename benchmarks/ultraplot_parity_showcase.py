@@ -33,7 +33,8 @@ import ultraplot as uplt
 import plotato as mp
 
 OUT_DIR = Path(__file__).resolve().parent
-SCRATCH_DIR = Path("/home/casper/.config/orca/chat-scratch/383195a0f8c7a1fec6437062416b1d84")
+_SCRATCH_ENV = os.environ.get("PLOTATO_BENCH_SCRATCH_DIR")
+SCRATCH_DIR = Path(_SCRATCH_ENV) if _SCRATCH_ENV else None
 
 
 def _bench(fn, warmup: int = 1, repeats: int = 5) -> float:
@@ -354,7 +355,7 @@ def render_showcase() -> None:
         out_svg = OUT_DIR / "ultraplot_rust_showcase.svg"
         fig.save(out_png, dpi=180)
         fig.save(out_svg)
-        if SCRATCH_DIR.exists():
+        if SCRATCH_DIR is not None and SCRATCH_DIR.exists():
             (SCRATCH_DIR / "ultraplot_rust_showcase.png").write_bytes(out_png.read_bytes())
         print(f"Saved showcase to {out_png} ({out_png.stat().st_size // 1024} KB)")
 
@@ -405,7 +406,7 @@ def render_benchmark_chart(results: dict[str, dict[str, float]]) -> None:
 
     out_png = OUT_DIR / "ultraplot_vs_plotato_parity_bench.png"
     fig.save(out_png, dpi=180)
-    if SCRATCH_DIR.exists():
+    if SCRATCH_DIR is not None and SCRATCH_DIR.exists():
         (SCRATCH_DIR / "ultraplot_vs_plotato_parity_bench.png").write_bytes(out_png.read_bytes())
     (OUT_DIR / "ultraplot_parity_bench_results.json").write_text(json.dumps(results, indent=2))
     print(f"Saved benchmark chart to {out_png}")

@@ -2,7 +2,7 @@ use super::push_simple_line;
 use crate::hatch::{HatchRegistry, resolve_hatch_color};
 use crate::markers::push_marker;
 use crate::util::{DataMapper2D, push_opacity_attr, push_text};
-use plotato_core::{compute_box_stats, compute_histogram, compute_violin_stats};
+use plotato_core::{compute_histogram, compute_violin_stats};
 use plotato_style::{Color, FontWeight, HatchPattern, MarkerShape, TextAlign, Theme};
 use std::fmt::Write as _;
 
@@ -121,7 +121,7 @@ pub(super) fn emit_rect(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn emit_hatched_rect(
+pub(super) fn emit_hatched_rect(
     out: &mut String,
     rx: f64,
     ry: f64,
@@ -258,138 +258,6 @@ pub(super) fn render_histogram(
             alpha,
             hatch_id.as_deref(),
         );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn render_boxplot(
-    out: &mut String,
-    groups: &[plotato_core::BoxGroupData],
-    positions: &[f64],
-    width: f64,
-    horizontal: bool,
-    show_fliers: bool,
-    show_means: bool,
-    color: Color,
-    edgecolor: Color,
-    alpha: f32,
-    hatch: HatchPattern,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-    hatches: &mut HatchRegistry,
-) {
-    let hw = 0.5 * width.abs();
-    let cw = 0.25 * width.abs();
-    let stroke_w = theme.patch_linewidth.max(0.8);
-    let median_w = (stroke_w * 1.8).max(1.3);
-    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    let edge_alpha = (edgecolor.a * alpha).clamp(0.0, 1.0);
-    let hatch_col = resolve_hatch_color(color, fill_alpha, Some(edgecolor), theme);
-    let hatch_id = hatches.register(hatch, hatch_col, alpha);
-
-    for (i, group) in groups.iter().enumerate() {
-        if !group.values.iter().any(|v| v.is_finite()) {
-            continue;
-        }
-        let pos = positions.get(i).copied().unwrap_or(i as f64);
-        if !pos.is_finite() {
-            continue;
-        }
-        let stats = compute_box_stats(&group.values);
-
-        let map_pv = |p: f64, v: f64| -> Option<(f64, f64)> {
-            if horizontal {
-                mapper.map_point(v, p)
-            } else {
-                mapper.map_point(p, v)
-            }
-        };
-
-        // Whiskers
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos, stats.min_whisker), map_pv(pos, stats.q1))
-        {
-            push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
-        }
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos, stats.q3), map_pv(pos, stats.max_whisker))
-        {
-            push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
-        }
-
-        // End caps
-        for &wval in &[stats.min_whisker, stats.max_whisker] {
-            if let (Some((x0, y0)), Some((x1, y1))) =
-                (map_pv(pos - cw, wval), map_pv(pos + cw, wval))
-            {
-                push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
-            }
-        }
-
-        // IQR Box
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos - hw, stats.q1), map_pv(pos + hw, stats.q3))
-        {
-            let rx = x0.min(x1);
-            let ry = y0.min(y1);
-            let rw = (x1 - x0).abs();
-            let rh = (y1 - y0).abs();
-            emit_hatched_rect(
-                out,
-                rx,
-                ry,
-                rw,
-                rh,
-                color,
-                fill_alpha,
-                Some(edgecolor),
-                stroke_w,
-                alpha,
-                hatch_id.as_deref(),
-            );
-        }
-
-        // Median line
-        if let (Some((x0, y0)), Some((x1, y1))) = (
-            map_pv(pos - hw, stats.median),
-            map_pv(pos + hw, stats.median),
-        ) {
-            push_simple_line(out, x0, y0, x1, y1, edgecolor, median_w, edge_alpha);
-        }
-
-        // Mean diamond
-        if show_means && let Some((mx, my)) = map_pv(pos, stats.mean) {
-            push_marker(
-                out,
-                MarkerShape::Diamond,
-                mx,
-                my,
-                (theme.marker_size * 1.15).max(4.5),
-                Color::WHITE,
-                Some(edgecolor),
-                stroke_w,
-                alpha,
-            );
-        }
-
-        // Fliers
-        if show_fliers {
-            for &flier in &stats.fliers {
-                if let Some((fx, fy)) = map_pv(pos, flier) {
-                    push_marker(
-                        out,
-                        MarkerShape::Circle,
-                        fx,
-                        fy,
-                        3.5,
-                        Color::TRANSPARENT,
-                        Some(edgecolor),
-                        stroke_w,
-                        alpha,
-                    );
-                }
-            }
-        }
     }
 }
 
@@ -618,9 +486,9 @@ pub(super) fn render_pie(
                 col.to_svg_rgb()
             );
             push_opacity_attr(out, "fill-opacity", fill_alpha);
-            let _ = write!(
+            let _ = writeln!(
                 out,
-                " stroke=\"{}\" stroke-width=\"0.80\"/>\n",
+                " stroke=\"{}\" stroke-width=\"0.80\"/>",
                 sep_col.to_svg_rgb()
             );
         } else {
@@ -635,9 +503,9 @@ pub(super) fn render_pie(
                 col.to_svg_rgb()
             );
             push_opacity_attr(out, "fill-opacity", fill_alpha);
-            let _ = write!(
+            let _ = writeln!(
                 out,
-                " stroke=\"{}\" stroke-width=\"0.80\" stroke-linejoin=\"round\"/>\n",
+                " stroke=\"{}\" stroke-width=\"0.80\" stroke-linejoin=\"round\"/>",
                 sep_col.to_svg_rgb()
             );
         }
