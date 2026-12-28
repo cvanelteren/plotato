@@ -108,7 +108,7 @@ pub(super) fn with_active_svg_font_family<R>(explicit: &str, f: impl FnOnce(&str
 }
 
 /// Escape XML special characters (`&`, `<`, `>`, `"`, `'`) into `out`.
-pub fn write_escaped_xml(out: &mut String, s: &str) {
+pub(crate) fn write_escaped_xml(out: &mut String, s: &str) {
     if !s
         .bytes()
         .any(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\''))
@@ -128,7 +128,7 @@ pub fn write_escaped_xml(out: &mut String, s: &str) {
     }
 }
 
-pub fn font_weight_str(weight: FontWeight) -> Option<&'static str> {
+pub(crate) fn font_weight_str(weight: FontWeight) -> Option<&'static str> {
     match weight {
         FontWeight::Normal => None,
         FontWeight::Medium => Some("500"),
@@ -136,7 +136,7 @@ pub fn font_weight_str(weight: FontWeight) -> Option<&'static str> {
     }
 }
 
-pub fn text_anchor_str(align: TextAlign) -> &'static str {
+pub(crate) fn text_anchor_str(align: TextAlign) -> &'static str {
     match align {
         TextAlign::Left => "start",
         TextAlign::Center => "middle",
@@ -145,7 +145,7 @@ pub fn text_anchor_str(align: TextAlign) -> &'static str {
 }
 
 #[inline]
-pub fn push_opacity_attr(out: &mut String, attr_name: &str, alpha: f32) {
+pub(crate) fn push_opacity_attr(out: &mut String, attr_name: &str, alpha: f32) {
     let a = if alpha.is_finite() {
         plotato_core::render_math::effective_alpha(f64::from(alpha), 1.0) as f32
     } else {
@@ -175,7 +175,7 @@ pub(crate) fn push_svg_point_pair(out: &mut String, x: f64, y: f64) {
     push_fixed2(out, y);
 }
 
-pub fn push_dash_attr(out: &mut String, linestyle: LineStyle, linewidth: f64) {
+pub(crate) fn push_dash_attr(out: &mut String, linestyle: LineStyle, linewidth: f64) {
     let dashes = linestyle.dash_array(linewidth);
     if dashes.is_empty() {
         return;
@@ -190,7 +190,7 @@ pub fn push_dash_attr(out: &mut String, linestyle: LineStyle, linewidth: f64) {
     out.push('"');
 }
 
-pub fn push_custom_dash_attr(
+pub(crate) fn push_custom_dash_attr(
     out: &mut String,
     linestyle: LineStyle,
     linewidth: f64,
@@ -216,7 +216,7 @@ pub fn push_custom_dash_attr(
     }
 }
 
-pub struct DataMapper2D<'a> {
+pub(crate) struct DataMapper2D<'a> {
     pub plot_box: Rect,
     pub x_bounds: (f64, f64),
     pub y_bounds: (f64, f64),
@@ -229,33 +229,33 @@ pub struct DataMapper2D<'a> {
 
 impl<'a> DataMapper2D<'a> {
     #[inline]
-    pub fn map_x_norm(&self, x: f64) -> f64 {
+    pub(crate) fn map_x_norm(&self, x: f64) -> f64 {
         let t = scale_normalize(x, self.x_bounds.0, self.x_bounds.1, self.xscale);
         if self.invert_x { 1.0 - t } else { t }
     }
 
     #[inline]
-    pub fn map_y_norm(&self, y: f64) -> f64 {
+    pub(crate) fn map_y_norm(&self, y: f64) -> f64 {
         let t = scale_normalize(y, self.y_bounds.0, self.y_bounds.1, self.yscale);
         if self.invert_y { 1.0 - t } else { t }
     }
 
     #[inline]
-    pub fn map_x(&self, x: f64) -> f64 {
+    pub(crate) fn map_x(&self, x: f64) -> f64 {
         let tx = self.map_x_norm(x);
         self.plot_box.x + tx * self.plot_box.width
     }
 
     #[inline]
-    pub fn map_y(&self, y: f64) -> f64 {
+    pub(crate) fn map_y(&self, y: f64) -> f64 {
         let ty = self.map_y_norm(y);
         self.plot_box.y + (1.0 - ty) * self.plot_box.height
     }
 
     #[inline]
-    pub fn map_point(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+    pub(crate) fn map_point(&self, x: f64, y: f64) -> Option<(f64, f64)> {
         plotato_core::render_math::finite_point_2d(self.map_x(x), self.map_y(y))
     }
 }
 
-pub use plotato_core::marks::resolve_vmin_vmax;
+pub(crate) use plotato_core::marks::resolve_vmin_vmax;

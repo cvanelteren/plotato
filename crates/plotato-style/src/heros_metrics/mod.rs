@@ -4,9 +4,9 @@
 //! sans-serif layout (`""`, `"TeX Gyre Heros"`, `"sans-serif"`) is 100% bit-for-bit identical
 //! across Linux, macOS, Windows, CI runners without `tex-gyre` installed, and `wasm32`.
 
-pub const HEROS_UPEM: f64 = 1000.0;
+pub(crate) const HEROS_UPEM: f64 = 1000.0;
 
-pub const HEROS_REGULAR_ASCII: [i16; 128] = [
+pub(crate) const HEROS_REGULAR_ASCII: [i16; 128] = [
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, 278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584,
     278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584,
@@ -16,7 +16,7 @@ pub const HEROS_REGULAR_ASCII: [i16; 128] = [
     500, 500, 500, 334, 260, 334, 584, -1,
 ];
 
-pub const HEROS_BOLD_ASCII: [i16; 128] = [
+pub(crate) const HEROS_BOLD_ASCII: [i16; 128] = [
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, 278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584,
     278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584,
@@ -26,7 +26,7 @@ pub const HEROS_BOLD_ASCII: [i16; 128] = [
     556, 556, 500, 389, 280, 389, 584, -1,
 ];
 
-pub const HEROS_ITALIC_ASCII: [i16; 128] = [
+pub(crate) const HEROS_ITALIC_ASCII: [i16; 128] = [
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, 278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584,
     278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584,
@@ -36,7 +36,7 @@ pub const HEROS_ITALIC_ASCII: [i16; 128] = [
     500, 500, 500, 334, 260, 334, 584, -1,
 ];
 
-pub const HEROS_BOLD_ITALIC_ASCII: [i16; 128] = [
+pub(crate) const HEROS_BOLD_ITALIC_ASCII: [i16; 128] = [
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, 278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584,
     278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584,
@@ -50,14 +50,14 @@ mod bold_table;
 mod dejavu_table;
 mod regular_table;
 
-pub use bold_table::HEROS_BOLD_NON_ASCII;
-pub use dejavu_table::DEJAVU_FALLBACK_ADVANCES;
-pub use regular_table::HEROS_REGULAR_NON_ASCII;
+pub(crate) use bold_table::HEROS_BOLD_NON_ASCII;
+pub(crate) use dejavu_table::DEJAVU_FALLBACK_ADVANCES;
+pub(crate) use regular_table::HEROS_REGULAR_NON_ASCII;
 
 /// Look up the exact `TeX Gyre Heros` advance in em units for `ch`, returning `None` if `ch` is
 /// absent from `TeX Gyre Heros`'s `cmap`.
 #[inline]
-pub fn heros_char_advance_em(ch: char, bold: bool, italic: bool) -> Option<f64> {
+pub(crate) fn heros_char_advance_em(ch: char, bold: bool, italic: bool) -> Option<f64> {
     let code = ch as u32;
     if code < 128 {
         let table = match (bold, italic) {
@@ -88,7 +88,7 @@ pub fn heros_char_advance_em(ch: char, bold: bool, italic: bool) -> Option<f64> 
 /// absent from `TeX Gyre Heros` (used on `wasm32`, fontless hosts, or under
 /// [`CanonicalFontMetricsGuard`]).
 #[inline]
-pub fn dejavu_fallback_char_advance_em(ch: char) -> Option<f64> {
+pub(crate) fn dejavu_fallback_char_advance_em(ch: char) -> Option<f64> {
     let code = ch as u32;
     DEJAVU_FALLBACK_ADVANCES
         .binary_search_by_key(&code, |&(cp, _)| cp)

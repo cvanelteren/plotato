@@ -82,7 +82,7 @@ impl OrthoGlobe3dSink for SvgOrthoGlobeSink<'_> {
     }
 }
 
-pub fn render_axes_globe_3d(
+pub(crate) fn render_axes_globe_3d(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,

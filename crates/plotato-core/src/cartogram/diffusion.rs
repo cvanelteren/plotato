@@ -258,10 +258,10 @@ fn mean_relative_area_error(areas: &[f64], values: &[f64]) -> (f64, Vec<f64>) {
 }
 
 /// Rings belonging to a single cartogram feature.
-pub type FeatureRings = Vec<Vec<[f64; 2]>>;
+pub(super) type FeatureRings = Vec<Vec<[f64; 2]>>;
 
 /// Output tuple from [`solve_contiguous_cartogram`].
-pub type CartogramSolution = (Vec<FeatureRings>, f64, f64, Vec<f64>, Vec<f64>);
+pub(super) type CartogramSolution = (Vec<FeatureRings>, f64, f64, Vec<f64>, Vec<f64>);
 
 /// Run iterative Gastner-Newman 2D diffusion deformation over projected polygon rings.
 pub fn solve_contiguous_cartogram(

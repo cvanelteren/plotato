@@ -25,9 +25,10 @@ use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use std::fmt::Write as _;
 use taylor::render_axes_taylor;
-pub use taylor::{taylor_diagram_geometry, taylor_diagram_rect};
+pub(crate) use taylor::taylor_diagram_geometry;
+pub use taylor::taylor_diagram_rect;
 
-pub fn render_axes(
+pub(crate) fn render_axes(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
@@ -39,7 +40,7 @@ pub fn render_axes(
     render_axes_with_clip(out, spec, ax, al, theme, (&clip_id, false), hatches)
 }
 
-pub fn render_axes_with_clip(
+pub(crate) fn render_axes_with_clip(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,

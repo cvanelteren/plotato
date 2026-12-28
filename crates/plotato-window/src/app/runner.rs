@@ -18,10 +18,10 @@ use crate::ipc::{
 };
 use crate::state::ViewerState;
 use crate::widgets::dock_insets;
-use crate::worker::bgra_to_render_image;
+use crate::worker::{CompletedFrame, RenderWorker, bgra_to_render_image};
 
 /// Launch the interactive native desktop figure viewer window for `spec`.
-pub fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowError> {
+pub(crate) fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowError> {
     show_figure_with_ipc(spec, title, None, false, false)
 }
 
@@ -47,7 +47,7 @@ pub fn show_figure_with_ipc(
     let (ipc_rx, ipc_sink, ipc_stop, ipc_handle) = if stdio_ipc {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = async_channel::unbounded::<HostCommand>();
-        let handle = spawn_stdio_ipc_reader(tx, Arc::clone(&stop));
+        let handle = spawn_stdio_ipc_reader(tx, Arc::clone(&stop))?;
         (Some(rx), Some(stdio_event_sink()), Some(stop), Some(handle))
     } else {
         (None, None, None, None)
@@ -87,6 +87,14 @@ fn run_viewer_window(
         retained.render_interactive(&state.current_spec, opts.dpi, opts.msaa, true)?;
     state.last_render_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let initial_image = bgra_to_render_image(initial_bgra)?;
+    let (frame_tx, frame_rx) = async_channel::bounded::<CompletedFrame>(4);
+    let worker = RenderWorker::spawn(
+        state.original_spec.clone(),
+        state.layout.clone(),
+        state.fast_mode,
+        retained,
+        frame_tx,
+    )?;
 
     let (dock_top, dock_right, dock_bottom, dock_left) =
         dock_insets(state.current_spec.interactive.as_ref(), false);
@@ -122,7 +130,7 @@ fn run_viewer_window(
             state.original_spec.clone(),
             Arc::clone(&stop),
             watch_tx,
-        );
+        )?;
         let guard = WatchSessionGuard {
             stop: Arc::clone(&stop),
             cleanup_path: cleanup_path.clone(),
@@ -164,7 +172,8 @@ fn run_viewer_window(
             cx.new(move |cx| {
                 FigureView::new(
                     state,
-                    retained,
+                    worker,
+                    frame_rx,
                     initial_image,
                     watch_rx,
                     watch_guard,

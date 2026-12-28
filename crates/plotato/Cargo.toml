@@ -15,6 +15,7 @@ polars = ["dep:polars-core"]
 [dependencies]
 plotato-style.workspace = true
 plotato-core.workspace = true
+plotato-geo.workspace = true
 plotato-grammar.workspace = true
 plotato-layout.workspace = true
 plotato-export-svg.workspace = true

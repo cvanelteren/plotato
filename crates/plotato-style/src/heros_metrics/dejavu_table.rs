@@ -1,6 +1,6 @@
 /// Embedded `DejaVu Sans` fallback advances (in 1/10000 em) for Greek/math/script codepoints
 /// absent from `TeX Gyre Heros`, used only when no live fallback font is available on disk.
-pub const DEJAVU_FALLBACK_ADVANCES: &[(u32, u16)] = &[
+pub(crate) const DEJAVU_FALLBACK_ADVANCES: &[(u32, u16)] = &[
     (0x0370, 6543),
     (0x0371, 5679),
     (0x0372, 8618),

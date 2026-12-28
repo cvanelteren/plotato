@@ -304,15 +304,6 @@ pub enum FacetScales {
 }
 
 impl FacetScales {
-    pub fn from_share_flags(share_x: bool, share_y: bool) -> Self {
-        match (share_x, share_y) {
-            (true, true) => Self::Fixed,
-            (false, true) => Self::FreeX,
-            (true, false) => Self::FreeY,
-            (false, false) => Self::Free,
-        }
-    }
-
     pub fn share_x(self) -> bool {
         matches!(self, Self::Fixed | Self::FreeY)
     }

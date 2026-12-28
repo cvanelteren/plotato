@@ -27,7 +27,7 @@ fn cmp_ascii_lower(name: &str, query: &str) -> Ordering {
 }
 
 /// Look up the raw RGB stops for a builtin colormap by case-insensitive name.
-pub fn lookup_colormap(name: &str) -> Option<&'static [[u8; 3]]> {
+pub(crate) fn lookup_colormap(name: &str) -> Option<&'static [[u8; 3]]> {
     let idx = COLORMAP_NAMES
         .binary_search_by(|entry| cmp_ascii_lower(entry, name))
         .ok()?;
@@ -45,7 +45,7 @@ pub fn lookup_colormap(name: &str) -> Option<&'static [[u8; 3]]> {
 }
 
 /// Look up the RGB entries for a builtin color cycle by case-insensitive name.
-pub fn lookup_cycle(name: &str) -> Option<&'static [[u8; 3]]> {
+pub(crate) fn lookup_cycle(name: &str) -> Option<&'static [[u8; 3]]> {
     let idx = CYCLE_NAMES
         .binary_search_by(|entry| cmp_ascii_lower(entry, name))
         .ok()?;
@@ -61,7 +61,7 @@ pub fn lookup_cycle(name: &str) -> Option<&'static [[u8; 3]]> {
 }
 
 /// Look up a named color RGB triplet by ASCII-lowercase name.
-pub fn lookup_named_color(lower: &str) -> Option<[u8; 3]> {
+pub(crate) fn lookup_named_color(lower: &str) -> Option<[u8; 3]> {
     let named_count = read_u32_le(COLORS_BIN, 4);
     let index_offset = read_u32_le(COLORS_BIN, 8);
     let target = lower.as_bytes();
@@ -88,7 +88,7 @@ pub fn lookup_named_color(lower: &str) -> Option<[u8; 3]> {
     None
 }
 
-pub const COLORMAP_NAMES: &[&str] = &[
+pub(crate) const COLORMAP_NAMES: &[&str] = &[
     "acton",
     "afmhot",
     "algae",
@@ -281,7 +281,7 @@ pub const COLORMAP_NAMES: &[&str] = &[
     "ylorrd",
 ];
 
-pub const CMAPS_DIVERGING_PAIRS: &[(&str, &str)] = &[
+pub(crate) const CMAPS_DIVERGING_PAIRS: &[(&str, &str)] = &[
     ("br", "rb"),
     ("brbg", "gbbr"),
     ("burd", "rdbu"),
@@ -310,7 +310,7 @@ pub const CMAPS_DIVERGING_PAIRS: &[(&str, &str)] = &[
     ("wetdry", "drywet"),
 ];
 
-pub const CYCLE_NAMES: &[&str] = &[
+pub(crate) const CYCLE_NAMES: &[&str] = &[
     "538",
     "Accent",
     "bmh",

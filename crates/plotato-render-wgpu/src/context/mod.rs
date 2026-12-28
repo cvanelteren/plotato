@@ -21,11 +21,11 @@ use types::UNIT_QUAD_VERTICES;
 pub(crate) use types::{
     BufferUnmapGuard, FrameBufferPool, GrowingGpuBuffer, compute_readback_layout,
 };
-pub use types::{
+pub(crate) use types::{
     COLOR_FORMAT, CachedImageTexture, CachedRenderTargets, DEPTH_FORMAT, MSAA_SAMPLE_COUNT,
-    MarkerInstance, PipelineSet, Uniforms2D, Uniforms3D, UniformsGlobe, UniformsImage, Vertex2D,
-    Vertex3D, marker_shape_id,
+    PipelineSet, Uniforms2D, Uniforms3D, UniformsGlobe, UniformsImage, marker_shape_id,
 };
+pub use types::{MarkerInstance, Vertex2D, Vertex3D};
 
 const IMAGE_CACHE_CAPACITY: usize = 16;
 const RENDER_TARGET_POOL_CAPACITY: usize = 6;

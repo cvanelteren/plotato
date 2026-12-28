@@ -11,9 +11,8 @@ use crate::util::{
     push_text,
 };
 pub(crate) use orthographic::globe_disc_rect;
-pub use orthographic::{
-    ClippedOrthoPoly, orthographic_clip_polygon, orthographic_clip_polyline, render_axes_globe_3d,
-};
+pub(crate) use orthographic::render_axes_globe_3d;
+pub use orthographic::{ClippedOrthoPoly, orthographic_clip_polygon, orthographic_clip_polyline};
 use paths::{
     append_land_polygon_path, append_mapped_polyline, build_closed_path, render_geo_feature_lines,
 };
@@ -32,7 +31,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 #[derive(Debug, Clone, Copy)]
-pub struct GeoRenderOptions<'a> {
+pub(crate) struct GeoRenderOptions<'a> {
     pub projection: GeoProjection,
     pub show_coastlines: bool,
     pub show_graticules: bool,
@@ -59,7 +58,7 @@ pub struct GeoRenderOptions<'a> {
     pub innerborders_color: Option<Color>,
 }
 
-pub fn render_axes_geo(
+pub(crate) fn render_axes_geo(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,

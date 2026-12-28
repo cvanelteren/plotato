@@ -273,6 +273,9 @@ jobs:
       - name: Run full-workspace cargo clippy (-D warnings)
         if: runner.os == 'Linux'
         run: cargo clippy --workspace --exclude plotato-py --all-targets -- -D warnings
+      - name: Check optional plotato polars feature compiles (--features polars)
+        if: runner.os == 'Linux'
+        run: cargo check -p plotato --features polars
       - name: Run Rust workspace test suite
         run: cargo test --workspace --exclude plotato-py
       - name: Verify internal Rust visual consistency baselines

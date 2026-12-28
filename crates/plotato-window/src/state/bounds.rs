@@ -194,7 +194,7 @@ pub(super) fn wrap_lon_180(lon_deg: f64) -> f64 {
 }
 
 /// Invert projected map coordinates `(mx, my)` back to `(lon_deg, lat_deg)` for any [`GeoProjection`].
-pub fn inverse_project_geo(
+pub(crate) fn inverse_project_geo(
     mx: f64,
     my: f64,
     proj: GeoProjection,

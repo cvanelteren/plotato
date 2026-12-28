@@ -113,16 +113,6 @@ pub struct ReactiveEffect {
     pub touched_axes: Vec<usize>,
 }
 
-/// Plugin extension hook allowing custom controls to evaluate bindings without modifying core enums.
-pub trait BindingEvaluator: Send + Sync {
-    fn evaluate(
-        &self,
-        plugin_kind: &str,
-        value: &ParamValue,
-        spec: &mut FigureSpec,
-    ) -> Result<Option<UpdateTier>, CoreError>;
-}
-
 /// Single-source-of-truth declarative reactive evaluator shared by native window and WASM.
 #[derive(Debug, Clone)]
 pub struct ReactiveRuntime {
@@ -195,19 +185,9 @@ impl ReactiveRuntime {
         control_id: &str,
         value: ParamValue,
     ) -> Result<ReactiveEffect, CoreError> {
-        self.set_param_with_plugins(control_id, value, &[])
-    }
-
-    /// Update a control value and evaluate both built-in bindings and optional plugin evaluators.
-    pub fn set_param_with_plugins(
-        &mut self,
-        control_id: &str,
-        value: ParamValue,
-        evaluators: &[&dyn BindingEvaluator],
-    ) -> Result<ReactiveEffect, CoreError> {
         let coerced = self.coerce_param(control_id, value)?;
         let prev = self.values.insert(control_id.to_string(), coerced);
-        match self.evaluate_all(Some(control_id), evaluators) {
+        match self.evaluate_all(Some(control_id)) {
             Ok(effect) => Ok(effect),
             Err(err) => {
                 // Roll back control value on evaluation failure.
@@ -223,7 +203,7 @@ impl ReactiveRuntime {
 
     /// Evaluate the current parameter map without mutating any parameter.
     pub fn evaluate_current(&self) -> Result<ReactiveEffect, CoreError> {
-        self.evaluate_all(None, &[])
+        self.evaluate_all(None)
     }
 
     /// Reset all control parameters back to their initial defaults and re-evaluate.
@@ -235,7 +215,7 @@ impl ReactiveRuntime {
                     .insert(ctrl.id().to_string(), initial_control_value(ctrl));
             }
         }
-        self.evaluate_all(None, &[])
+        self.evaluate_all(None)
     }
 
     /// Return linked `(peer_axes_id, link_x, link_y)` peers for `axes_id`.
@@ -291,11 +271,7 @@ impl ReactiveRuntime {
         }
     }
 
-    fn evaluate_all(
-        &self,
-        changed_control_id: Option<&str>,
-        evaluators: &[&dyn BindingEvaluator],
-    ) -> Result<ReactiveEffect, CoreError> {
+    fn evaluate_all(&self, changed_control_id: Option<&str>) -> Result<ReactiveEffect, CoreError> {
         let mut spec = self.base_spec.clone();
         let Some(inter) = self.base_spec.interactive.as_ref() else {
             return Ok(ReactiveEffect {
@@ -333,17 +309,6 @@ impl ReactiveRuntime {
                     Some(cur) => cur.combine(b_tier),
                     None => b_tier,
                 });
-            }
-
-            if let ControlSpec::Custom { plugin_kind, .. } = ctrl {
-                for evaluator in evaluators {
-                    if let Some(p_tier) = evaluator.evaluate(plugin_kind, &val, &mut spec)? {
-                        ctrl_tier = Some(match ctrl_tier {
-                            Some(cur) => cur.combine(p_tier),
-                            None => p_tier,
-                        });
-                    }
-                }
             }
 
             if let Some(ct) = ctrl_tier {

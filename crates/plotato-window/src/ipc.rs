@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::selection::{SelectedDataPoint, SelectionBounds};
 
 /// Current `--stdio-ipc` protocol version.
-pub const IPC_PROTOCOL_VERSION: u32 = 1;
+pub(crate) const IPC_PROTOCOL_VERSION: u32 = 1;
 
 /// Events emitted by the native desktop viewer to a host process (`stdout`) or in-process callback.
 #[derive(Debug, Clone, PartialEq)]
@@ -409,19 +409,15 @@ pub trait InteractiveEventSink: Send + Sync {
 }
 
 /// Thread-safe JSONL event sink writing flushed lines to any [`Write`] (typically `stdout`).
-pub struct WriterEventSink<W: Write + Send> {
+pub(crate) struct WriterEventSink<W: Write + Send> {
     writer: Mutex<W>,
 }
 
 impl<W: Write + Send> WriterEventSink<W> {
-    pub fn new(writer: W) -> Self {
+    pub(crate) fn new(writer: W) -> Self {
         Self {
             writer: Mutex::new(writer),
         }
-    }
-
-    pub fn into_inner(self) -> W {
-        self.writer.into_inner().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -438,7 +434,7 @@ impl<W: Write + Send> InteractiveEventSink for WriterEventSink<W> {
 }
 
 /// Event sink wiring an in-process Rust callback directly into the viewer command channel.
-pub struct CallbackEventSink<F>
+pub(crate) struct CallbackEventSink<F>
 where
     F: Fn(InteractiveEvent) -> Option<HostCommand> + Send + 'static,
 {
@@ -450,7 +446,7 @@ impl<F> CallbackEventSink<F>
 where
     F: Fn(InteractiveEvent) -> Option<HostCommand> + Send + 'static,
 {
-    pub fn new(callback: F, cmd_tx: async_channel::Sender<HostCommand>) -> Self {
+    pub(crate) fn new(callback: F, cmd_tx: async_channel::Sender<HostCommand>) -> Self {
         Self {
             callback: Mutex::new(callback),
             cmd_tx,
@@ -474,7 +470,7 @@ where
 }
 
 /// Read newline-delimited [`HostCommand`] lines from `reader` and forward valid commands to `tx`.
-pub fn read_commands_from_bufread<R: BufRead>(
+pub(crate) fn read_commands_from_bufread<R: BufRead>(
     mut reader: R,
     tx: &async_channel::Sender<HostCommand>,
     stop: &AtomicBool,
@@ -502,10 +498,10 @@ pub fn read_commands_from_bufread<R: BufRead>(
 }
 
 /// Spawn a dedicated `plotato-ipc-reader` thread streaming JSONL [`HostCommand`]s from `stdin`.
-pub fn spawn_stdio_ipc_reader(
+pub(crate) fn spawn_stdio_ipc_reader(
     tx: async_channel::Sender<HostCommand>,
     stop: Arc<AtomicBool>,
-) -> std::thread::JoinHandle<()> {
+) -> std::io::Result<std::thread::JoinHandle<()>> {
     std::thread::Builder::new()
         .name("plotato-ipc-reader".to_string())
         .spawn(move || {
@@ -513,17 +509,16 @@ pub fn spawn_stdio_ipc_reader(
             let locked = stdin.lock();
             read_commands_from_bufread(locked, &tx, &stop);
         })
-        .unwrap_or_else(|e| panic!("failed to spawn plotato-ipc-reader thread: {e}"))
 }
 
 /// Create a stdout JSONL sink for `--stdio-ipc` sessions.
-pub fn stdio_event_sink() -> Arc<dyn InteractiveEventSink> {
+pub(crate) fn stdio_event_sink() -> Arc<dyn InteractiveEventSink> {
     Arc::new(WriterEventSink::new(std::io::stdout()))
 }
 
 /// Apply an incoming [`StreamDeltaBatch`] directly onto `spec`, returning `true` when layout
 /// bounds need re-solving.
-pub fn apply_stream_delta_batch(spec: &mut FigureSpec, batch: &StreamDeltaBatch) -> bool {
+pub(crate) fn apply_stream_delta_batch(spec: &mut FigureSpec, batch: &StreamDeltaBatch) -> bool {
     let mut layout_dirty = batch.layout_dirty;
     for stream in &batch.streams {
         layout_dirty |= stream.layout_dirty;

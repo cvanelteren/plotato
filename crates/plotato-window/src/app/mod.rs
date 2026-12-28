@@ -14,9 +14,8 @@ pub(crate) use crate::worker::bgra_to_render_image;
 pub(crate) use hud::HudPalette;
 #[cfg(test)]
 pub(crate) use hud::hud_palette_for_spec;
-pub use runner::{
-    show_figure, show_figure_watching, show_figure_with_callbacks, show_figure_with_ipc,
-};
+pub(crate) use runner::show_figure;
+pub use runner::{show_figure_watching, show_figure_with_callbacks, show_figure_with_ipc};
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -26,7 +25,6 @@ use gpui::{Context, FocusHandle, RenderImage, Window};
 use hud::WatchSessionGuard;
 use plotato_core::{AxesProjection, ControlSpec, FigureSpec, ParamValue};
 use plotato_layout::Rect;
-use plotato_render_wgpu::RetainedGpuScene;
 
 use crate::ipc::{HostCommand, IPC_PROTOCOL_VERSION, InteractiveEvent, InteractiveEventSink};
 use crate::state::ViewerState;
@@ -35,7 +33,7 @@ use crate::worker::{CompletedFrame, RenderWorker};
 
 /// Interactive `gpui` view hosting a live `wgpu`-rendered Plotato figure, docked reactive
 /// widgets, box/lasso selection overlays, hover inspector, 1-click Publish menu, and IPC.
-pub struct FigureView {
+pub(crate) struct FigureView {
     state: ViewerState,
     worker: RenderWorker,
     _watch_guard: Option<WatchSessionGuard>,
@@ -65,7 +63,8 @@ impl FigureView {
     #[allow(clippy::too_many_arguments)]
     fn new(
         state: ViewerState,
-        retained: RetainedGpuScene,
+        worker: RenderWorker,
+        rx: async_channel::Receiver<CompletedFrame>,
         initial_image: Arc<RenderImage>,
         watch_rx: Option<async_channel::Receiver<FigureSpec>>,
         watch_guard: Option<WatchSessionGuard>,
@@ -76,15 +75,6 @@ impl FigureView {
     ) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
-
-        let (tx, rx) = async_channel::bounded::<CompletedFrame>(4);
-        let worker = RenderWorker::spawn(
-            state.original_spec.clone(),
-            state.layout.clone(),
-            state.fast_mode,
-            retained,
-            tx,
-        );
 
         cx.spawn_in(window, async move |weak, cx| {
             while let Ok(mut latest) = rx.recv().await {

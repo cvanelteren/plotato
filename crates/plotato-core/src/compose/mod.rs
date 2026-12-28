@@ -70,14 +70,6 @@ impl ComposeNode {
         }
     }
 
-    /// Create a horizontal stack with explicit relative width ratios.
-    pub fn hstack_with_ratios(children: Vec<ComposeNode>, ratios: Vec<f64>) -> Self {
-        Self::HStack {
-            children,
-            ratios: Some(ratios),
-        }
-    }
-
     /// Create a vertical stack of child nodes with automatic proportional heights.
     pub fn vstack(children: Vec<ComposeNode>) -> Self {
         Self::VStack {
@@ -92,17 +84,6 @@ impl ComposeNode {
             children,
             ratios: Some(ratios),
         }
-    }
-
-    /// Attach relative ratios to an [`HStack`](Self::HStack) or [`VStack`](Self::VStack) node.
-    pub fn with_ratios(mut self, new_ratios: Vec<f64>) -> Self {
-        match &mut self {
-            Self::HStack { ratios, .. } | Self::VStack { ratios, .. } => {
-                *ratios = Some(new_ratios);
-            }
-            Self::Figure(_) | Self::Empty => {}
-        }
-        self
     }
 
     /// Compose this tree into a unified [`FigureSpec`] using `opts`.
@@ -326,12 +307,6 @@ impl ComposeOptions {
         self
     }
 
-    /// Enable automatic panel lettering with an explicit [`AbcConfig`].
-    pub fn with_abc_config(mut self, abc: AbcConfig) -> Self {
-        self.abc = Some(abc);
-        self
-    }
-
     /// Set the composed figure's super-title.
     pub fn with_suptitle(mut self, suptitle: impl Into<String>) -> Self {
         self.suptitle = Some(suptitle.into());
@@ -344,18 +319,6 @@ impl ComposeOptions {
         self
     }
 
-    /// Set horizontal spacing between columns in points.
-    pub fn with_wspace_pt(mut self, pt: f64) -> Self {
-        self.wspace_pt = Some(pt);
-        self
-    }
-
-    /// Set vertical spacing between rows in points.
-    pub fn with_hspace_pt(mut self, pt: f64) -> Self {
-        self.hspace_pt = Some(pt);
-        self
-    }
-
     /// Set explicit composed figure size `(width_in, height_in)` in inches.
     pub fn with_size_in(mut self, width_in: f64, height_in: f64) -> Self {
         self.size_in = Some((width_in, height_in));
@@ -365,30 +328,6 @@ impl ComposeOptions {
     /// Set the base [`Theme`] of the composed plate.
     pub fn with_theme(mut self, theme: Theme) -> Self {
         self.theme = Some(theme);
-        self
-    }
-
-    /// Set `grid.align_labels` on the composed plate.
-    pub fn with_align_labels(mut self, align: bool) -> Self {
-        self.align_labels = Some(align);
-        self
-    }
-
-    /// Set `grid.align_row_titles` on the composed plate.
-    pub fn with_align_row_titles(mut self, align: bool) -> Self {
-        self.align_row_titles = Some(align);
-        self
-    }
-
-    /// Set x-axis sharing mode on the composed plate.
-    pub fn with_share_x(mut self, mode: ShareMode) -> Self {
-        self.share_x = Some(mode);
-        self
-    }
-
-    /// Set y-axis sharing mode on the composed plate.
-    pub fn with_share_y(mut self, mode: ShareMode) -> Self {
-        self.share_y = Some(mode);
         self
     }
 }

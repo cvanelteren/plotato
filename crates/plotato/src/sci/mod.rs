@@ -19,46 +19,34 @@ use plotato_style::{Color, JournalPreset, parse_color_with_cycle};
 
 use crate::{AxesHandle, Figure, PlotatoError};
 
-pub use plotato_core::bio::*;
+pub use plotato_core::bio::{
+    AlterationKind, ChromosomeSpec, CircosConfig, CircosLayout, CircosTrackKind, CircosTrackPoint,
+    CircosTrackSpec, CladeHighlight, CoverageTrack, CytometryGateConfig, DendrogramLayout,
+    DendrogramOrientation, DistanceMetric, DoseCurveInput, DoseResponseConfig, GeneModel,
+    GeneTrackConfig, HillFit, KmConfig, KmGroupInput, KmSummary, LinkageMethod, LogicleParams,
+    ManhattanConfig, MiamiConfig, OncoPrintConfig, OncoPrintLayout, PhyloConfig, PhyloLayoutKind,
+    PhyloTree, RamachandranConfig, RamachandranLayout, RamachandranResidue, ScRnaDotPlotConfig,
+    SeqAlphabet, SeqLogoConfig, SpliceJunction, StatBracket, StatBracketConfig, SwimmerConfig,
+    SwimmerLayout, SwimmerPatient, SyntenyRibbon, UpSetConfig, UpSetData, WaterfallConfig,
+    WaterfallEntry, WaterfallLayout, hierarchical_cluster, parse_newick,
+};
 pub use plotato_core::chem::{
-    ArrheniusConfig, ArrheniusMode, ArrheniusResult, Atom2D, BOLTZMANN_KB, BodeConfig, BodeData,
-    BodeMagnitudeResult, BodePhaseResult, Bond2D, BondOrder, ConnectorStyle, CvConvention, CvPeak,
-    CyclicVoltammetryConfig, CyclicVoltammetryResult, EnergyBracket, EnergyDiagramConfig,
-    EnergyPathway, EnergyState, FrequencyCallout, GAS_CONSTANT_R, IrBandRegion, IrMode,
-    IrSpectrumConfig, IrSpectrumResult, LeverRuleResult, Molecule2D, Molecule2DConfig,
-    MoleculePlacement, MsMirrorConfig, MsMirrorResult, MsNeutralLoss, MsPeakMatch,
-    NmrIntegralRegion, NmrMultipletTree, NmrSpectrumConfig, NmrSpectrumResult, NyquistConfig,
-    NyquistResult, PLANCK_H, RandlesFit, TieLineConfig, apply_arrhenius, apply_bode_magnitude,
-    apply_bode_phase, apply_cyclic_voltammetry, apply_energy_diagram, apply_ir_spectrum,
-    apply_molecule2d, apply_ms_mirror, apply_nmr_spectrum, apply_nyquist, apply_ternary_tie_line,
-    apply_tie_line, compute_arrhenius_celsius_ticks, compute_bode_data, compute_lever_rule,
-    compute_ternary_lever_rule, cpk_color, deconflict_label_positions,
-    default_ir_functional_groups, fit_randles_semicircle, format_frequency_hz, hermite_connector,
-    match_ms_peaks, ms_cosine_similarity, pick_peaks, student_t_critical,
+    ArrheniusConfig, ArrheniusResult, BodeConfig, BodeMagnitudeResult, BodePhaseResult,
+    ConnectorStyle, CyclicVoltammetryConfig, CyclicVoltammetryResult, EnergyBracket,
+    EnergyDiagramConfig, EnergyPathway, EnergyState, IrSpectrumConfig, IrSpectrumResult,
+    LeverRuleResult, Molecule2D, Molecule2DConfig, MsMirrorConfig, MsMirrorResult,
+    NmrSpectrumConfig, NmrSpectrumResult, NyquistConfig, NyquistResult, TieLineConfig,
 };
 pub use plotato_core::sci_proj::{
-    AxisSegment, CP_D, DEFAULT_AZIM_DEG, DEFAULT_ELEV_DEG, DEFAULT_REACTANCE_ARCS,
-    DEFAULT_RESISTANCE_CIRCLES, EPSILON, HorocycleSpec, HyperbolicTiling, IpfTriangleConfig, KAPPA,
-    LV0, P0_HPA, PoincareConfig, PoincareGeodesicConfig, PoincareNodesConfig, QuaternaryConfig,
-    QuaternaryLineConfig, QuaternaryScatterConfig, RD, SkewTConfig, SkewTSoundingConfig,
-    SkewTSoundingSummary, SmithConfig, SmithFreqMarker, SmithImpedanceConfig, StereonetConfig,
-    StereonetKind, StereonetPlanesConfig, StereonetPolesConfig, TET_APEX_Z, TET_BASE_Z,
-    TET_CIRCUMRADIUS, TET_EDGES, TET_FACES, TET_HEIGHT, TET_VERTICES, apply_ipf_triangle,
-    apply_poincare_geodesics, apply_poincare_grid, apply_poincare_nodes, apply_quaternary_frame,
-    apply_quaternary_line, apply_quaternary_scatter, apply_skewt_grid, apply_skewt_sounding,
-    apply_smith_grid, apply_smith_impedance, apply_stereonet_grid, apply_stereonet_plane_poles,
-    apply_stereonet_planes, apply_stereonet_poles, apply_stereonet_small_circle,
-    barycentric4_to_3d, cartesian3d_to_barycentric4, classify_tet_edges, compute_segment_ratios,
-    configure_broken_x_axes, configure_broken_y_axes, dewpoint_from_vapor_pressure_c,
-    dry_adiabat_temp_c, gamma_radius_from_vswr, gamma_to_z, geodesic_circle, geodesic_points,
-    horocycle_points, hyperbolic_distance, hyperbolic_tiling_edges, inv_skew_x, ipf_cubic_color,
-    ipf_triangle_boundary, lcl, mixing_ratio_temp_c, mobius_inverse_translate, mobius_translate,
-    moist_adiabat_profile, parcel_profile, plunge_trend_to_unit_vec, pole_to_plane,
-    potential_temp_c, project_ipf_direction, project_plunge_trend, project_strike_dip_plane,
-    project_tet_3d, reduce_cubic_direction, saturation_vapor_pressure_hpa, skew_x, small_circle,
-    split_xy_into_segments, vswr_from_gamma, y_to_gamma, z_to_gamma,
+    AxisSegment, IpfTriangleConfig, PoincareConfig, PoincareGeodesicConfig, PoincareNodesConfig,
+    QuaternaryConfig, QuaternaryLineConfig, QuaternaryScatterConfig, SkewTConfig,
+    SkewTSoundingConfig, SkewTSoundingSummary, SmithConfig, SmithImpedanceConfig, StereonetConfig,
+    StereonetPlanesConfig, StereonetPolesConfig, split_xy_into_segments,
 };
+// Private globs give the facade wrapper submodules (`use super::*`) unqualified
+// access to the domain lowering functions without lifting them to the crate root.
 pub use plotato_core::{bio, chem, sci_proj};
+use plotato_core::{bio::*, chem::*, sci_proj::*};
 pub use plotato_style::{expand_mhchem_in_text, format_chem_formula};
 
 /// Return all 51 canonical built-in geographic projection names supported by

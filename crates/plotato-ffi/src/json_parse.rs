@@ -14,7 +14,7 @@ pub(crate) mod mini_json {
     const MAX_DEPTH: usize = 64;
 
     #[derive(Debug, Clone)]
-    pub enum Value {
+    pub(crate) enum Value {
         Null,
         Bool(bool),
         Number(f64),
@@ -24,35 +24,35 @@ pub(crate) mod mini_json {
     }
 
     impl Value {
-        pub fn as_object(&self) -> Option<&BTreeMap<String, Value>> {
+        pub(crate) fn as_object(&self) -> Option<&BTreeMap<String, Value>> {
             match self {
                 Self::Object(m) => Some(m),
                 _ => None,
             }
         }
 
-        pub fn as_array(&self) -> Option<&[Value]> {
+        pub(crate) fn as_array(&self) -> Option<&[Value]> {
             match self {
                 Self::Array(v) => Some(v),
                 _ => None,
             }
         }
 
-        pub fn as_str(&self) -> Option<&str> {
+        pub(crate) fn as_str(&self) -> Option<&str> {
             match self {
                 Self::String(s) => Some(s),
                 _ => None,
             }
         }
 
-        pub fn as_f64(&self) -> Option<f64> {
+        pub(crate) fn as_f64(&self) -> Option<f64> {
             match self {
                 Self::Number(x) => Some(*x),
                 _ => None,
             }
         }
 
-        pub fn as_usize(&self) -> Option<usize> {
+        pub(crate) fn as_usize(&self) -> Option<usize> {
             match self {
                 Self::Number(x) if x.is_finite() && *x >= 0.0 && (*x <= (usize::MAX as f64)) => {
                     Some(*x as usize)
@@ -61,23 +61,23 @@ pub(crate) mod mini_json {
             }
         }
 
-        pub fn as_bool(&self) -> Option<bool> {
+        pub(crate) fn as_bool(&self) -> Option<bool> {
             match self {
                 Self::Bool(b) => Some(*b),
                 _ => None,
             }
         }
 
-        pub fn is_null(&self) -> bool {
+        pub(crate) fn is_null(&self) -> bool {
             matches!(self, Self::Null)
         }
 
-        pub fn get(&self, key: &str) -> Option<&Value> {
+        pub(crate) fn get(&self, key: &str) -> Option<&Value> {
             self.as_object()?.get(key)
         }
     }
 
-    pub fn parse(input: &str) -> Result<Value, String> {
+    pub(crate) fn parse(input: &str) -> Result<Value, String> {
         let mut p = Parser {
             bytes: input.as_bytes(),
             pos: 0,

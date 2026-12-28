@@ -27,7 +27,7 @@ fn emit_gradient_stop(out: &mut String, t: f64, col: Color) {
     out.push_str("/>\n");
 }
 
-pub fn write_colorbar_gradient_def(
+pub(crate) fn write_colorbar_gradient_def(
     out: &mut String,
     idx: usize,
     cb: &ColorbarLayout,
@@ -59,7 +59,7 @@ pub fn write_colorbar_gradient_def(
 
 /// Per-role adaptive tagging for an outer colorbar (each role is gated independently).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ColorbarChrome {
+pub(crate) struct ColorbarChrome {
     /// Outline / frame stroke (`axes.edgecolor` role).
     pub edge: bool,
     /// Major and minor tick marks (tick ink role, outward ticks only).
@@ -70,7 +70,7 @@ pub struct ColorbarChrome {
     pub label: bool,
 }
 
-pub fn render_colorbar(
+pub(crate) fn render_colorbar(
     out: &mut String,
     idx: usize,
     cb: &ColorbarLayout,

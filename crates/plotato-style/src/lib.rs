@@ -422,22 +422,6 @@ pub fn estimate_text_size_for_family(
     measure_text_size_for_family(text, font_size_pt, bold, font_family)
 }
 
-pub fn estimate_text_size_for_family_with_linespacing(
-    text: &str,
-    font_size_pt: f64,
-    bold: bool,
-    linespacing: f64,
-    font_family: &str,
-) -> (f64, f64) {
-    measure_text_size_for_family_with_linespacing(
-        text,
-        font_size_pt,
-        bold,
-        linespacing,
-        font_family,
-    )
-}
-
 /// Return `true` when `ch` is a fullwidth CJK ideograph, Kana, Hangul syllable,
 /// CJK symbol/punctuation, or fullwidth form (~1.0 em advance).
 #[inline]
