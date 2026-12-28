@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 import struct
 from pathlib import Path
 from typing import Any
+
 
 import numpy as np
 
@@ -18,6 +20,8 @@ from ._geo_io_metadata import (
     _read_tiff_ifd_tags,
 )
 from ._geo_io_warp import _get_pyproj_transformer
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _load_geotiff_pure_python(
@@ -136,8 +140,20 @@ def _load_geotiff_pure_python(
             meta["reader"] = "rust_geotiff"
             meta["compression"] = int(rust_res["compression"])
             return arr_r, extent, meta
-        except Exception:
-            pass
+        except (
+            ImportError,
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            _LOGGER.debug(
+                "Native Rust GeoTIFF reader failed for %s; falling back to Pillow: %s",
+                path,
+                exc,
+            )
 
     # Fallback to Pillow for compressed standard RGB / grayscale GeoTIFFs
     try:
@@ -155,7 +171,7 @@ def _load_geotiff_pure_python(
             arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
         meta["reader"] = "pillow+geotiff_tags"
         return np.ascontiguousarray(arr), extent, meta
-    except Exception as exc:
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
         raise ImportError(
             f"GeoTIFF `{path}` uses compression={compression} / tiled={has_tiles} which "
             f"requires `rasterio` (`pip install rasterio`). Underlying error: {exc}"

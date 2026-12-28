@@ -327,7 +327,7 @@ class _Axes2DStyleMixin(_MixinBase):
                 try:
                     fr, fg, fb, _ = parse_color_rgba(self._facecolor)
                     bg_rgb = (fr, fg, fb)
-                except Exception:
+                except (ValueError, KeyError, TypeError):
                     bg_rgb = (1.0, 1.0, 1.0)
             elif self._figure is not None:
                 theme_name = str(getattr(self._figure, "_theme", "")).strip().lower()

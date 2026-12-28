@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from typing import Any, TYPE_CHECKING
+
 
 if TYPE_CHECKING:
     from .figure import Figure
@@ -16,6 +18,8 @@ from ._patches_scale_bridge import (
 )
 from ._spec_tree import find_axes_layout_with_host as _find_axes_layout_with_host
 from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_and_host
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def sync_transformed_patches_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
@@ -122,7 +126,8 @@ def sync_transformed_patches_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
             layout_doc = _json.loads(tmp_h.layout_json())
         else:
             layout_doc = _json.loads(fig_handle.layout_json())
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode layout_json during patch sync: %s", exc)
         return False
 
     dirty = False
@@ -276,7 +281,8 @@ def sync_fancy_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
         import json as _json
 
         layout_doc = _json.loads(fig_handle.layout_json())
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode layout_json during fancy arrow sync: %s", exc)
         return False
 
     dirty = False
@@ -455,7 +461,8 @@ def sync_fancy_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> b
         import json as _json
 
         layout_doc = _json.loads(fig_handle.layout_json())
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode layout_json during fancy arrow sync: %s", exc)
         return False
 
     dirty = False

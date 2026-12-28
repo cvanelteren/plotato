@@ -336,7 +336,7 @@ class Colormap(_ColormapOpsMixin):
                     ]
                     self._is_builtin = False
                     loaded_mpl = True
-                except Exception:
+                except (ImportError, KeyError, TypeError, ValueError):
                     loaded_mpl = False
 
                 if not loaded_mpl:

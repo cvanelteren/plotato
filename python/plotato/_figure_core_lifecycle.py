@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import weakref
 from typing import Any, TYPE_CHECKING, cast
 
@@ -30,6 +31,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureCoreLifecycleMixin(_MixinBase):
@@ -67,8 +70,10 @@ class _FigureCoreLifecycleMixin(_MixinBase):
         ):
             try:
                 new_handle.set_next_colorbar_id(int(self._handle.next_colorbar_id()))
-            except Exception:
-                pass
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug(
+                    "Failed to copy next_colorbar_id during handle rebind: %s", exc
+                )
         target: Any = new_handle
         if (
             self._live_viewer is not None

@@ -162,7 +162,7 @@ def _configure_subplots_figure(
         raw_cyc = ov.pop("cycle")
         try:
             custom_cycle_colors = Cycle(raw_cyc).to_plotato_cycle()
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             if isinstance(raw_cyc, (list, tuple)):
                 custom_cycle_colors = [str(c) for c in raw_cyc]
     if ov:

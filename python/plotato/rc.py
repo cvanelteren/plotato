@@ -162,7 +162,7 @@ def load_user_rc(
         try:
             target_rc.load(candidate)
             loaded.append(candidate)
-        except Exception:
+        except (OSError, KeyError, TypeError, ValueError):
             continue
 
     # Sync configured backend on global rc if explicitly set in any loaded rcfile
@@ -173,7 +173,7 @@ def load_user_rc(
                 from . import backends as _backends_mod
 
                 _backends_mod.set_backend(backend_val.strip())
-            except Exception:
+            except (ImportError, KeyError, RuntimeError, TypeError, ValueError):
                 pass
     return loaded
 

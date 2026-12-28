@@ -182,7 +182,7 @@ def _extract_directions_3d(orientations: Any) -> NDArray[np.float64] | None:
     if hasattr(orientations, "to_numpy") and callable(orientations.to_numpy):
         try:
             raw_obj = orientations.to_numpy()
-        except Exception:  # noqa: BLE001
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             raw_obj = orientations.to_numpy(zero_copy_only=False)
 
     arr = np.asarray(raw_obj)

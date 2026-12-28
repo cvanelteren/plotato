@@ -162,7 +162,7 @@ def detect_xarray_geo_metadata(
                         float(tf.e),
                     ]
                     is_rotated = True
-        except Exception:
+        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
             pass
 
     lon_vals = _coord_1d_values(coords[lon_name]) if lon_name in coords else None
@@ -201,7 +201,7 @@ def detect_xarray_geo_metadata(
                     min(float(bottom), float(top)),
                     max(float(bottom), float(top)),
                 )
-        except Exception:
+        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
             pass
 
     if extent is None and lon_vals is not None and lat_vals is not None:
@@ -218,7 +218,7 @@ def detect_xarray_geo_metadata(
             rio_nd = rio.nodata
             if rio_nd is not None and math.isfinite(float(rio_nd)):
                 nodata = float(rio_nd)
-        except Exception:
+        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
             pass
     if nodata is None:
         for src_map in (attrs, encoding):
@@ -229,7 +229,7 @@ def detect_xarray_geo_metadata(
                         if math.isfinite(val):
                             nodata = val
                             break
-                    except Exception:
+                    except (OverflowError, TypeError, ValueError):
                         pass
             if nodata is not None:
                 break
@@ -572,7 +572,7 @@ def _extract_geotiff_meta_from_tags(
             nd_val = float(str(raw_nd).strip())
             if math.isfinite(nd_val):
                 nodata = nd_val
-        except Exception:
+        except (OverflowError, TypeError, ValueError):
             pass
 
     return extent, crs, nodata, is_geographic, flip_x, flip_y, affine, is_rotated

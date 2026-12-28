@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
 from ._typing import TransformLike
 
 from ._geo_io_crs import _is_geographic_crs, parse_builtin_crs
 from ._geo_io_shapefile import parse_wkb
 from ._geo_io_warp import _get_pyproj_transformer, reproject_geojson_to_wgs84
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def read_geoparquet(
@@ -77,7 +81,7 @@ def read_geoparquet(
         if b"geo" in schema_meta:
             try:
                 geo_meta = json.loads(schema_meta[b"geo"].decode("utf-8"))
-            except Exception:
+            except (KeyError, TypeError, UnicodeDecodeError, ValueError):
                 geo_meta = {}
         column_names = list(table.column_names)
         col_data = {c: table.column(c).to_pylist() for c in column_names}
@@ -95,7 +99,14 @@ def read_geoparquet(
                 raw_meta = pl.read_parquet_metadata(p)
                 if isinstance(raw_meta, Mapping) and "geo" in raw_meta:
                     geo_meta = json.loads(str(raw_meta["geo"]))
-            except Exception:
+            except (
+                AttributeError,
+                KeyError,
+                OSError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ):
                 geo_meta = {}
         df = pl.read_parquet(p)
         column_names = list(df.columns)
@@ -385,7 +396,19 @@ def load_natural_earth(
                 payload = resp.read().decode("utf-8")
             store_natural_earth_cache(res_norm, lyr_norm, payload, cache_dir=cache_dir)
             info = _query_rust()
-        except Exception:
+        except (
+            ImportError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            UnicodeDecodeError,
+            ValueError,
+        ) as exc:
             # Offline-safe: keep bundled 110m fallback intact
-            pass
+            _LOGGER.debug(
+                "Natural Earth download unavailable (%s %s); keeping bundled fallback: %s",
+                res_norm,
+                lyr_norm,
+                exc,
+            )
     return info

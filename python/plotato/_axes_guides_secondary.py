@@ -76,7 +76,7 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
                         v = float(fwd(float(s)))
                         if math.isfinite(v):
                             sec_vals.append(v)
-                    except Exception:
+                    except (ArithmeticError, TypeError, ValueError):
                         continue
                 if not sec_vals:
                     raise ValueError(
@@ -97,7 +97,7 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
             for idx, s_val in enumerate(sec_ticks):
                 try:
                     h_val = float(inv(float(s_val)))
-                except Exception:
+                except (ArithmeticError, TypeError, ValueError):
                     continue
                 if not math.isfinite(h_val):
                     continue

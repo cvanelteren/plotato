@@ -529,7 +529,7 @@ class CodeModeServer:
                     "id": req_id,
                     "error": {"code": -32602, "message": str(exc)},
                 }
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:  # plotato-broad-except: MCP tool boundary
                 err_payload: dict[str, Any] = {
                     "error": str(exc),
                     "error_type": getattr(exc, "error_type", type(exc).__name__),

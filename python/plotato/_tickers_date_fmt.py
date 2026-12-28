@@ -409,7 +409,13 @@ class CFDatetimeFormatter(BaseFormatter):
             if cftime is not None:
                 try:
                     dt = cftime.num2date(v, self.units, calendar=self.calendar)
-                except Exception:
+                except (
+                    AttributeError,
+                    OverflowError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ):
                     dt = None
             if dt is None:
                 if self._ref_dt is None or self._sec_per_unit is None:

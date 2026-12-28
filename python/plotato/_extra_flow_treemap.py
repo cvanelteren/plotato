@@ -80,7 +80,7 @@ def _make_curved_quiver_line_collection(
             lc.set_clim(float(vmin), float(vmax))
         lc._mp_norm = norm
         lc._mp_norm_ready = True
-    except Exception:
+    except (ImportError, AttributeError, TypeError, ValueError):
 
         class _FallbackLineCollection:
             def __init__(self, segs: list[np.ndarray]) -> None:

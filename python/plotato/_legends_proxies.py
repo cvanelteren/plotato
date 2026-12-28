@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TYPE_CHECKING
+
 from ._typing import ColorLike, ColorSequence
 
 if TYPE_CHECKING:
@@ -24,6 +26,8 @@ from ._legends_registry import (
     _token_generation,
 )
 from .colors import parse_color_rgba
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _LegendRef:
@@ -66,7 +70,7 @@ class _LegendRef:
                 reg.append(self)
                 try:
                     figure._queued_legend_refs = reg
-                except Exception:
+                except (AttributeError, TypeError):
                     pass
             ref = self
 
@@ -75,7 +79,14 @@ class _LegendRef:
                     return
                 try:
                     info = ref._bridge().legend_text_info(guide_index=int(emitted_idx))
-                except Exception:
+                except (
+                    AttributeError,
+                    KeyError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
+                    _LOGGER.debug("Failed to bind emitted legend_id: %s", exc)
                     info = None
                 if info is not None and info.get("legend_id") is not None:
                     ref.legend_id = int(info["legend_id"])
@@ -100,7 +111,8 @@ class _LegendRef:
         """Bind to the legend just added to ``owner`` (ids are strictly monotonic)."""
         try:
             after = figure_bridge(owner).last_legend_id()
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to query last_legend_id after legend add: %s", exc)
             after = None
         new_id = (
             after
@@ -131,7 +143,8 @@ class _LegendRef:
             return None
         try:
             return fig._preview_legend_slot(self._target_key, self._slot)
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to preview queued legend slot: %s", exc)
             return None
 
     def info(self) -> dict[str, Any] | None:
@@ -141,7 +154,8 @@ class _LegendRef:
             return None
         try:
             return self._bridge().legend_text_info(legend_id=self.legend_id)
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to query legend_text_info: %s", exc)
             return None
 
     def set_text_color(
@@ -267,7 +281,8 @@ class _LegendRef:
         elif self.legend_id is not None:
             try:
                 removed = bool(self._bridge().remove_legend(self.legend_id))
-            except Exception:
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug("Failed to remove legend %s: %s", self.legend_id, exc)
                 removed = False
         self._slot = None
         self.legend_id = None
@@ -334,7 +349,8 @@ def _legend_ref_for(owner: Any) -> _LegendRef | None:
             if axes_id is None:
                 return None
             emitted = list(handle.legend_ids(target_kind="axes", axes_id=int(axes_id)))
-    except Exception:
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to query emitted legend_ids: %s", exc)
         return None
     # The most recently created surviving legend wins, whether it is emitted or still
     # queued, so discovery agrees before and after a flush. Legends without a recorded
@@ -418,7 +434,7 @@ def _legend_proxy_for(owner: Any) -> _LegendProxy | None:
         col = colors[i] if i < len(colors) and colors[i] else "#1f77b4"
         try:
             entries.append(LegendEntry(str(lbl), color=col, kind=kind))
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             entries.append(LegendEntry(str(lbl)))
     return _LegendProxy(owner, entries, ref=ref, title=info.get("title"))
 
@@ -427,17 +443,17 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
     try:
         import matplotlib.lines as mlines
         import matplotlib.patches as mpatches
-    except Exception:
+    except ImportError:
         return entry
     try:
         fc_rgba = parse_color_rgba(entry.color) if entry.color else (0.0, 0.0, 0.0, 0.0)
-    except Exception:
+    except (KeyError, TypeError, ValueError):
         fc_rgba = (0.12, 0.47, 0.71, 1.0)
     ec_rgba: Any = "none"
     if entry.edgecolor is not None:
         try:
             ec_rgba = parse_color_rgba(entry.edgecolor)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             ec_rgba = entry.edgecolor
     if entry.kind in ("patch", "bar"):
         return mpatches.Patch(

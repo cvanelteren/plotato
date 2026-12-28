@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
+
 from ._typing import (
     ColormapLike,
     DataContainer,
@@ -32,6 +34,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _Axes1DEmitMixin(_MixinBase):
@@ -225,10 +229,11 @@ class _Axes1DEmitMixin(_MixinBase):
             return
         cur_xlabel: str | None = None
         cur_ylabel: str | None = None
-        try:
-            cur_xlabel, cur_ylabel = self._handle.axes_labels(self._id)
-        except Exception:
-            pass
+        if hasattr(self._handle, "axes_labels"):
+            try:
+                cur_xlabel, cur_ylabel = self._handle.axes_labels(self._id)
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug("Failed to query axes_labels for autoformat: %s", exc)
         fmt_kw: dict[str, Any] = {}
         if auto_xlabel is not None and not cur_xlabel:
             fmt_kw["xlabel"] = auto_xlabel

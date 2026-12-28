@@ -382,20 +382,20 @@ class LiveViewerSession:
         for cb in generic:
             try:
                 cb(event)
-            except Exception:
+            except Exception:  # plotato-broad-except: user IPC event callback
                 _LOGGER.debug("Plotato IPC event callback raised", exc_info=True)
         if ctrl_cbs:
             val = event.get("value")
             for cb in ctrl_cbs:
                 try:
                     _invoke_control_callback(cb, val, event)
-                except Exception:
+                except Exception:  # plotato-broad-except: user IPC control callback
                     _LOGGER.debug("Plotato IPC control callback raised", exc_info=True)
         if sel_cbs:
             for cb in sel_cbs:
                 try:
                     cb(event)
-                except Exception:
+                except Exception:  # plotato-broad-except: user IPC selection callback
                     _LOGGER.debug(
                         "Plotato IPC selection callback raised", exc_info=True
                     )

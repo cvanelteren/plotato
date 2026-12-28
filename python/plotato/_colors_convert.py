@@ -165,7 +165,7 @@ def _lookup_rust_named_color(name: str) -> tuple[float, float, float, float] | N
     try:
         r8, g8, b8, a8 = _rust_named_color_rgba8(name)
         return (r8 / 255.0, g8 / 255.0, b8 / 255.0, a8 / 255.0)
-    except Exception:
+    except (KeyError, TypeError, ValueError):
         return None
 
 
@@ -238,13 +238,13 @@ def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, f
 
     try:
         return Colormap(raw).sample_rgba(pos)
-    except Exception:
+    except (KeyError, TypeError, ValueError):
         pass
 
     try:
         r, g, b, _ = parse_color_rgba(raw)
         return (r, g, b, _clamp01(pos))
-    except Exception as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(
             f"Unknown color or colormap specification: {(first, second)!r}"
         ) from exc
@@ -321,7 +321,7 @@ def parse_color_rgba(color: Any) -> tuple[float, float, float, float]:
         from matplotlib.colors import to_rgba as _mpl_to_rgba
 
         return tuple(float(v) for v in _mpl_to_rgba(s))  # type: ignore[return-value]
-    except Exception as exc:
+    except (ImportError, KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"Unknown color specification: {color!r}") from exc
 
 

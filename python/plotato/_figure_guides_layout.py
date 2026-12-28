@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import TYPE_CHECKING, Any
+
 from ._figure_helpers import (
     _ABC_START_TEMPLATES,
     _format_abc_style,
@@ -22,6 +24,8 @@ if TYPE_CHECKING:
 else:
     _MixinBase = object
 
+_LOGGER = logging.getLogger("plotato")
+
 
 class _FigureGuidesLayoutMixin(_MixinBase):
     """Complex layout rules JSON synchronization helper for Plotato Figure."""
@@ -30,7 +34,8 @@ class _FigureGuidesLayoutMixin(_MixinBase):
         """Apply multi-axes ABC, geo-label, sharing, panel-clearance, and inset-margin rules."""
         try:
             spec_doc = json.loads(self._handle.to_json())
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to decode figure spec for layout rules sync: %s", exc)
             return
         if not isinstance(spec_doc, dict):
             return

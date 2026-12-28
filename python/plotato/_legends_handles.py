@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, TYPE_CHECKING
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -14,6 +16,8 @@ import numpy as np
 
 from ._spec_tree import find_axes_spec as _find_axes_spec_by_id
 from .colors import Colormap, rgba_to_hex
+
+_LOGGER = logging.getLogger("plotato")
 
 # ----------------------------------------------------------------------
 # Handle & Series Extraction Helpers (shared by Figure.legend & Axes.legend)
@@ -136,7 +140,7 @@ def _extract_mappable_color(
                     return rgba_to_hex((r, g, b, a), include_alpha=(a < 0.999))
         try:
             return Colormap(cmap_name).sample(0.5)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             pass
     return "#1f77b4"
 
@@ -283,7 +287,8 @@ def _resolve_artist_handle_from_spec(
                 else handle.to_json()
             )
             spec_doc = json.loads(raw_json)
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to decode spec metadata for legend handles: %s", exc)
             spec_doc = {}
         docs_cache[handle_key] = spec_doc
 
@@ -375,7 +380,8 @@ def _extract_axes_last_series_entry(
     if spec_doc is None:
         try:
             spec_doc = json.loads(handle.to_json())
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to decode figure spec for legend extraction: %s", exc)
             spec_doc = {}
         docs_cache[hkey] = spec_doc
     ax_spec = _find_axes_spec_by_id(spec_doc, int(ax_id))

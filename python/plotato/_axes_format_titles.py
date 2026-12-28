@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import CycleLike, FormatterLike, LocatorLike
 from ._axes_helpers import (
     _coerce_unit_pt,
@@ -20,6 +22,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesFormatTitlesMixin(_MixinBase):
@@ -264,11 +268,11 @@ class _AxesFormatTitlesMixin(_MixinBase):
             self._axisbelow = "line"
         else:
             ab_mode = "below"
-        if ab_mode != "below":
+        if ab_mode != "below" and hasattr(self._handle, "set_axes_axisbelow"):
             try:
                 self._handle.set_axes_axisbelow(self._id, ab_mode)
-            except Exception:
-                pass
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug("Failed to restore axisbelow on axes clear: %s", exc)
         for _meta_k in (
             "title",
             "title_align",
@@ -338,7 +342,7 @@ class _AxesFormatTitlesMixin(_MixinBase):
                 from .scales import Scale as _resolve_scale
 
                 return _unwrap_plotato_spec(_resolve_scale(*sc))
-            except Exception:
+            except (ImportError, KeyError, TypeError, ValueError):
                 return str(sc[0])
         return _unwrap_plotato_spec(sc)
 

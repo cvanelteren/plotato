@@ -358,7 +358,7 @@ def _import_cftime() -> Any:
         import cftime  # type: ignore[import-not-found]
 
         return cftime
-    except Exception:
+    except ImportError:
         return None
 
 

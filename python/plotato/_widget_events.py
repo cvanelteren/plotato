@@ -392,7 +392,7 @@ class _PlotatoWidgetMixinEvents(_MixinBase):
         for cb in list(bucket):
             try:
                 cb(payload)
-            except Exception as exc:
+            except Exception as exc:  # plotato-broad-except: user widget event callback
                 _logger.exception("PlotatoWidget %s callback failed", event_label)
                 warnings.warn(
                     f"PlotatoWidget {event_label} callback raised {type(exc).__name__}: {exc}",

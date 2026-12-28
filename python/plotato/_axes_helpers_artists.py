@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+
 from ._typing import (
     AlphaLike,
     ArrayLike,
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from .axes import Axes
 from ._axes_helpers_bbox import _Bbox
 from ._axes_helpers_coercion import _coerce_single_color, _normalize_spine_loc_for_rust
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _StickyEdges:
@@ -123,8 +127,8 @@ class _ArtistHandle(_ArtistBase):
                     else None
                 )
                 value(renderer)
-            except Exception:
-                pass
+            except Exception:  # plotato-broad-except: user draw hook callback
+                _LOGGER.debug("Artist draw hook callback raised", exc_info=True)
             finally:
                 object.__setattr__(self, "_in_draw_hook", False)
 
@@ -152,7 +156,7 @@ class _ArtistHandle(_ArtistBase):
             arr = np.asarray(c, dtype=np.float64)
             if arr.ndim == 2 and arr.shape[1] in (3, 4):
                 return arr
-        except Exception:
+        except (TypeError, ValueError):
             pass
         return np.empty((0, 4), dtype=np.float64)
 
@@ -326,7 +330,7 @@ class _ArtistHandle(_ArtistBase):
         try:
             rgba = parse_color_rgba(str(self.edgecolor))
             return np.asarray([rgba], dtype=np.float64)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             return np.empty((0, 4), dtype=np.float64)
 
     def get_sizes(self) -> np.ndarray:

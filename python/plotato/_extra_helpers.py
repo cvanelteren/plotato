@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Mapping
 from typing import Any
+
 
 import numpy as np
 
@@ -15,6 +17,8 @@ from ._spec_tree import (
 from .colors import Colormap, Cycle, to_hex
 from .data import is_sequence_of_sequences
 from .rc import rc
+
+_LOGGER = logging.getLogger("plotato")
 
 # ---------------------------------------------------------------------------
 # Internal Helpers
@@ -242,7 +246,8 @@ def _find_axes_layout_entry(ax: Any) -> dict[str, Any] | None:
 
     try:
         layout = axes_bridge(ax).layout()
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to read axes layout via bridge: %s", exc)
         return None
     return find_axes_layout(
         layout,

@@ -18,10 +18,14 @@ Usage inside a Zed ``# %%`` Jupytext cell or Jupyter notebook::
 
 from __future__ import annotations
 
+import logging
 import sys
 from typing import Any
 
+
 from .rc import rc
+
+_LOGGER = logging.getLogger("plotato")
 
 _BACKEND_TOKENS = frozenset(
     {
@@ -149,6 +153,6 @@ def try_auto_register_magic() -> bool:
         if ip is not None and hasattr(ip, "register_magic_function"):
             load_ipython_extension(ip)
             return True
-    except Exception:
-        pass
+    except Exception:  # plotato-broad-except: IPython extension registration
+        _LOGGER.debug("IPython magic auto-registration failed", exc_info=True)
     return False

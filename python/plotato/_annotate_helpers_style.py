@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import math
 import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any, TYPE_CHECKING
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -17,6 +19,8 @@ import numpy as np
 from ._annotate_helpers_coords import _NAMED_FONTSIZES_PT
 from ._bridge import axes_bridge
 from .colors import parse_color_rgba, rgba_to_hex
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _coerce_color_str(value: Any) -> str | None:
@@ -326,8 +330,10 @@ def _estimate_rust_text_size_pt(
             str(text_mode or "mathtext"),
         )
         return (float(w), float(h))
-    except Exception:
-        pass
+    except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug(
+            "Native text measurement unavailable; using heuristic fallback: %s", exc
+        )
     lines = text_str.splitlines()
     if not lines:
         return (0.0, fs_pt)
@@ -373,15 +379,19 @@ def _active_font_family_for_axes(
     """Resolve the active font family stack for `ax` (`theme_override.font_family` -> rc -> base theme)."""
     doc = spec_doc
     if doc is None:
-        with contextlib.suppress(Exception):
+        try:
             doc = axes_bridge(ax).spec_meta()
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read axes spec_meta for font family: %s", exc)
     if isinstance(doc, Mapping):
         t_ov = doc.get("theme_override")
         if isinstance(t_ov, Mapping):
             ff = t_ov.get("font_family")
             if isinstance(ff, str) and ff.strip():
                 return ff.strip()
-    with contextlib.suppress(Exception):
+    with contextlib.suppress(
+        ImportError, AttributeError, KeyError, TypeError, ValueError
+    ):
         from .rc import rc
 
         ov = rc.to_theme_override()
@@ -407,8 +417,10 @@ def _active_text_mode_for_axes(
         tm = spec_doc.get("text_mode")
         if isinstance(tm, str) and tm.strip():
             return tm.strip().lower()
-    with contextlib.suppress(Exception):
+    try:
         tm = axes_bridge(ax).get_text_mode()
         if isinstance(tm, str) and tm.strip():
             return tm.strip().lower()
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to read axes text mode; defaulting to mathtext: %s", exc)
     return "mathtext"

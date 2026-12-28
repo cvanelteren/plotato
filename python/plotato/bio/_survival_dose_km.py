@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+
 from .._typing import AxisLimit, DataContainer, DataKeyOrArray
 
 import numpy as np
@@ -17,11 +19,22 @@ from ._common import create_figure_axes, is_axes
 from ._survival_dose_stats import _extract_km_groups, compute_number_at_risk
 from ._survival_dose_types import KaplanMeierResult, _coerce_float_1d
 
+_LOGGER = logging.getLogger("plotato")
+
 
 def _read_layout_dict(target: Any) -> dict[str, Any] | None:
     try:
         return axes_bridge(target).layout()
-    except (json.JSONDecodeError, RuntimeError, TypeError, ValueError):
+    except (
+        AttributeError,
+        json.JSONDecodeError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        _LOGGER.debug(
+            "Failed to read axes layout dictionary for survival plot: %s", exc
+        )
         return None
 
 

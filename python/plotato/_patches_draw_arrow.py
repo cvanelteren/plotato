@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from typing import Any, TYPE_CHECKING
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -38,6 +40,8 @@ from ._patches_scale_bridge import (
 )
 from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_and_host
 
+_LOGGER = logging.getLogger("plotato")
+
 
 def _fallback_cartesian_state(
     ax: Axes | _AxesMixinHost,
@@ -65,7 +69,7 @@ def _fallback_cartesian_state(
             if math.isfinite(fw) and math.isfinite(fh) and fw > 0.0 and fh > 0.0:
                 w_pt = max(36.0, float(fw) * 72.0 * 0.78)
                 h_pt = max(36.0, float(fh) * 72.0 * 0.78)
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             pass
     lo_x, hi_x = min(x0, x1), max(x0, x1)
     lo_y, hi_y = min(y0, y1), max(y0, y1)
@@ -252,7 +256,11 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
                 state = _extract_cartesian_transform_state(
                     cur_spec, cur_layout, int(ax._id)
                 )
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug(
+                "Failed to read cartesian transform state before fancy arrow emit: %s",
+                exc,
+            )
             state = None
 
     if state is None:

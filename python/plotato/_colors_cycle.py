@@ -256,7 +256,7 @@ class Cycle:
                             for pk, pv in bk.items():
                                 if pk != "color" and isinstance(pv, Sequence):
                                     merged_props.setdefault(pk, []).extend(list(pv))
-                    except Exception:
+                    except (AttributeError, KeyError, TypeError, ValueError):
                         pass
                 elif isinstance(item, Colormap):
                     cm = Colormap(
@@ -549,7 +549,7 @@ def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
             raw_cols = bk.get("color") or bk.get("c")
             if raw_cols is not None:
                 return [to_hex(c) for c in raw_cols]
-    except Exception:
+    except (AttributeError, KeyError, TypeError, ValueError):
         pass
     try:
         cols: list[str] = []
@@ -560,7 +560,7 @@ def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
                     cols.append(to_hex(c))
         if cols:
             return cols
-    except Exception:
+    except (AttributeError, KeyError, TypeError, ValueError):
         pass
     return None
 

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Callable, Sequence
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import ArrayLike, CycleLike
 import numpy as np
 from .colors import Cycle
@@ -22,6 +24,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesBarsPieMixin(_MixinBase):
@@ -118,7 +122,7 @@ class _AxesBarsPieMixin(_MixinBase):
         ):
             try:
                 eff_labels = [str(v) for v in getattr(x, "index")]
-            except Exception:
+            except (AttributeError, TypeError, ValueError):
                 eff_labels = None
         vals = np.asarray(x, dtype=np.float64)
         eff_colors = list(colors) if colors is not None else None
@@ -249,7 +253,14 @@ class _AxesBarsPieMixin(_MixinBase):
                                 }
                                 break
                         break
-            except Exception:
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug("Failed to read pie metadata from figure spec: %s", exc)
                 pie_meta = None
 
         vals = (

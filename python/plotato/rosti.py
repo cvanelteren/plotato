@@ -13,7 +13,7 @@ def _rosti_enabled() -> bool:
         from .rc import rc
 
         return bool(rc.get("rosti_messages", True))
-    except Exception:
+    except (ImportError, AttributeError, KeyError, TypeError, ValueError):
         return True
 
 

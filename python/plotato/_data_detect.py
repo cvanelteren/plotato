@@ -107,10 +107,10 @@ def _to_numpy_1d(val: Any) -> np.ndarray:
     if hasattr(val, "to_numpy") and callable(val.to_numpy):
         try:
             arr = val.to_numpy()
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             try:
                 arr = val.to_numpy(zero_copy_only=False)
-            except Exception:
+            except (AttributeError, RuntimeError, TypeError, ValueError):
                 if hasattr(val, "to_list") and callable(val.to_list):
                     arr = np.asarray(val.to_list())
                 else:
@@ -355,16 +355,16 @@ def is_cftime_array(arr: Any) -> bool:
     if hasattr(arr, "to_numpy") and callable(arr.to_numpy):
         try:
             np_arr = np.asarray(arr.to_numpy())
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             try:
                 np_arr = np.asarray(arr.to_numpy(zero_copy_only=False))
-            except Exception:
+            except (AttributeError, RuntimeError, TypeError, ValueError):
                 return False
         return is_cftime_array(np_arr)
     if hasattr(arr, "values") and not isinstance(arr, Mapping):
         try:
             np_arr = np.asarray(arr.values)
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             return False
         return is_cftime_array(np_arr)
     if isinstance(arr, Sequence):
@@ -423,14 +423,14 @@ def is_datetime_array(arr: Any) -> bool:
     if hasattr(arr, "to_numpy") and callable(arr.to_numpy):
         try:
             np_arr = np.asarray(arr.to_numpy())
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             try:
                 np_arr = np.asarray(arr.to_numpy(zero_copy_only=False))
-            except Exception:
+            except (AttributeError, RuntimeError, TypeError, ValueError):
                 if hasattr(arr, "to_list") and callable(arr.to_list):
                     try:
                         np_arr = np.asarray(arr.to_list())
-                    except Exception:
+                    except (AttributeError, RuntimeError, TypeError, ValueError):
                         return False
                 else:
                     return False
@@ -438,7 +438,7 @@ def is_datetime_array(arr: Any) -> bool:
     if hasattr(arr, "values") and not isinstance(arr, Mapping):
         try:
             return is_datetime_array(np.asarray(arr.values))
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             return False
     if isinstance(arr, Sequence):
         for item in arr:

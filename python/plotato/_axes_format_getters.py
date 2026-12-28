@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import sys
 import json
+import logging
 from typing import Any, TYPE_CHECKING, cast
+
 import numpy as np
 from ._axes_helpers import (
     _find_axes_layout_entry,
@@ -15,6 +17,8 @@ from .rc import rc
 
 if TYPE_CHECKING:
     from .axes import Axes
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _coerce_single_color(val: Any) -> str | None:
@@ -53,8 +57,8 @@ class _AxesFormatGettersMixin(_MixinBase):
                 key = "minor" if minor else "major"
                 ticks = ((ax_lay.get("x_ticks") or {}).get(key)) or []
                 return np.asarray([float(t["value"]) for t in ticks], dtype=np.float64)
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read xticks from layout_json: %s", exc)
         return np.asarray([], dtype=np.float64)
 
     def get_yticks(self, *, minor: bool = False) -> np.ndarray:
@@ -79,8 +83,8 @@ class _AxesFormatGettersMixin(_MixinBase):
                 key = "minor" if minor else "major"
                 ticks = ((ax_lay.get("y_ticks") or {}).get(key)) or []
                 return np.asarray([float(t["value"]) for t in ticks], dtype=np.float64)
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read yticks from layout_json: %s", exc)
         return np.asarray([], dtype=np.float64)
 
     def get_xticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
@@ -117,8 +121,8 @@ class _AxesFormatGettersMixin(_MixinBase):
                     )
                     for t in ticks
                 ]
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read xticklabels from layout_json: %s", exc)
         return []
 
     def get_yticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
@@ -155,8 +159,8 @@ class _AxesFormatGettersMixin(_MixinBase):
                     )
                     for t in ticks
                 ]
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read yticklabels from layout_json: %s", exc)
         return []
 
     def set_zlim(self, bottom: Any = None, top: float | None = None) -> Axes:
@@ -585,8 +589,8 @@ class _AxesFormatGettersMixin(_MixinBase):
                 if isinstance(sp, dict):
                     sides = [s for s in ("top", "right", "bottom", "left") if sp.get(s)]
                     return sides if sides else "none"
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read enabled spines from spec_meta_json: %s", exc)
         return None
 
     def set_frame_on(self, b: bool) -> Axes:

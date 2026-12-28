@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
+
 
 from ._axes_1d import _Axes1DMixin
 from ._axes_2d import _Axes2DMixin
@@ -117,6 +119,8 @@ if TYPE_CHECKING:
     from .colors import Colormap
     from .figure import Figure
     from .wcs import WcsCoordsProxy
+
+_LOGGER = logging.getLogger("plotato")
 
 Mappable.__module__ = __name__
 geo = _GeoModuleProxy()
@@ -353,8 +357,8 @@ class Axes(
         vis = {k: bool(v.get_visible()) for k, v in self._spines_proxy.items()}
         try:
             self._handle.format_axes(self._id, spines=vis)
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to sync spine visibility to native handle: %s", exc)
 
     @property
     def xaxis(self) -> _AxisProxy:
@@ -510,8 +514,8 @@ class Axes(
             proj = self._handle.axes_projection(self._id)
             if isinstance(proj, str):
                 return proj
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to query axes_projection from native handle: %s", exc)
         return "3d" if self._is_3d else "2d"
 
     @property

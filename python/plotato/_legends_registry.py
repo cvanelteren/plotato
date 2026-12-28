@@ -75,7 +75,7 @@ def _resolve_country_geometry(code: str) -> Any:
     norm_code = str(code).strip().upper()
     try:
         import cartopy.io.shapereader as shpreader  # type: ignore[import-not-found]
-    except Exception as exc:
+    except ImportError as exc:
         raise ValueError(f"Unknown country shorthand: {code!r}") from exc
     try:
         shp_path = shpreader.natural_earth(
@@ -88,7 +88,14 @@ def _resolve_country_geometry(code: str) -> Any:
                 val = str(attrs.get(field, "")).strip().upper()
                 if val == norm_code:
                     return rec.geometry
-    except Exception as exc:
+    except (
+        AttributeError,
+        KeyError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as exc:
         raise ValueError(f"Unknown country shorthand: {code!r}") from exc
     raise ValueError(f"Unknown country shorthand: {code!r}")
 
@@ -214,7 +221,7 @@ def _parse_labelcolor(labelcolor: ColorLike) -> tuple[Any, ...] | None:
 def _rc_modified(key: str) -> tuple[bool, Any]:
     try:
         return rc._is_modified(key)
-    except Exception:
+    except (AttributeError, KeyError, TypeError, ValueError):
         return False, None
 
 
@@ -364,7 +371,7 @@ def _next_legend_seq(fig: Figure | _FigureMixinHost) -> int:
     seq = int(getattr(fig, "_legend_seq", 0) or 0) + 1
     try:
         fig._legend_seq = seq
-    except Exception:
+    except (AttributeError, TypeError):
         pass
     return seq
 
@@ -376,7 +383,7 @@ def _legend_seq_map(fig: Figure | _FigureMixinHost) -> dict[int, int]:
         m = {}
         try:
             fig._legend_seq_by_id = m
-        except Exception:
+        except (AttributeError, TypeError):
             pass
     return m
 

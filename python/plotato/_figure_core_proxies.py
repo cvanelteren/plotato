@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import weakref
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+
 from ._typing import ArrayLike
 import numpy as np
 
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from .figure import Figure
 
     pass
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureRenderer:
@@ -135,14 +139,22 @@ class _FigureTransformProxy:
                     and fh_pt > 0.0
                 ):
                     return (max(1.0, fw_pt * scale), max(1.0, fh_pt * scale))
-            except Exception:
-                pass
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug(
+                    "Failed to resolve figure canvas size from layout_json: %s", exc
+                )
         get_size = getattr(self._figure, "get_size_inches", None)
         if callable(get_size):
             try:
                 w_in, h_in = get_size()
                 return (max(1.0, float(w_in) * dpi), max(1.0, float(h_in) * dpi))
-            except Exception:
+            except (AttributeError, TypeError, ValueError):
                 pass
         return (6.4 * dpi, 4.8 * dpi)
 

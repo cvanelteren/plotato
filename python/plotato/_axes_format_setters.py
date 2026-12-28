@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import sys
 import json
+import logging
 import math
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import ArrayLike, NumericScalar
 import numpy as np
 from . import data as _mp_data
@@ -18,6 +20,8 @@ from ._axes_helpers import (
 
 if TYPE_CHECKING:
     from .axes import Axes
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _coerce_single_color(val: Any) -> str | None:
@@ -381,7 +385,8 @@ class _AxesFormatSettersMixin(_MixinBase):
         try:
             inv_x, inv_y = self._handle.axes_inversion(self._id)
             return (bool(inv_x), bool(inv_y))
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to query axes_inversion from handle: %s", exc)
             return (bool(self._invert_x), bool(self._invert_y))
 
     def set_xlim(
@@ -488,8 +493,15 @@ class _AxesFormatSettersMixin(_MixinBase):
                 bx = ax_lay["x_bounds"]
                 lo_f, hi_f = float(bx[0]), float(bx[1])
                 return (hi_f, lo_f) if (inv_x and lo_f < hi_f) else (lo_f, hi_f)
-        except Exception:
-            pass
+        except (
+            AttributeError,
+            IndexError,
+            KeyError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            _LOGGER.debug("Failed to read xlim from layout_json: %s", exc)
         return (1.0, 0.0) if inv_x else (0.0, 1.0)
 
     def set_ylim(
@@ -596,6 +608,13 @@ class _AxesFormatSettersMixin(_MixinBase):
                 by = ax_lay["y_bounds"]
                 lo_f, hi_f = float(by[0]), float(by[1])
                 return (hi_f, lo_f) if (inv_y and lo_f < hi_f) else (lo_f, hi_f)
-        except Exception:
-            pass
+        except (
+            AttributeError,
+            IndexError,
+            KeyError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            _LOGGER.debug("Failed to read ylim from layout_json: %s", exc)
         return (1.0, 0.0) if inv_y else (0.0, 1.0)

@@ -626,7 +626,7 @@ def load_plugins(
                     f"Entry point {ep_name!r} is neither callable nor defines register_plotato_plugin(api)"
                 )
             results[ep_name] = PluginLoadResult(ep_name, group, ep_val, True)
-        except Exception as exc:  # noqa: BLE001 - isolate third-party plugin load errors
+        except Exception as exc:  # plotato-broad-except: third-party plugin load
             results[ep_name] = PluginLoadResult(
                 ep_name, group, ep_val, False, f"{type(exc).__name__}: {exc}"
             )
