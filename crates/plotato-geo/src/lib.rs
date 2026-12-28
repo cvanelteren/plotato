@@ -8,6 +8,7 @@ pub mod crs;
 pub mod cyclic;
 pub mod extra_proj;
 pub mod features;
+pub mod geo_marks;
 pub mod geodesic;
 pub mod geojson;
 pub mod geopackage;
