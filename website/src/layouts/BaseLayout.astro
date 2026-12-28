@@ -7,6 +7,7 @@ import "../styles/global.css";
 
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
+import MobileNavDrawer from "../components/MobileNavDrawer.astro";
 import { withBase } from "../lib/url";
 import type { SectionTone } from "../lib/navigation";
 
@@ -103,6 +104,7 @@ const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     {!hideHeader && <Header showSidebarToggle={showSidebarToggle} />}
     <slot />
     {!hideFooter && <Footer />}
+    {!showSidebarToggle && <MobileNavDrawer />}
 
     <dialog class="plt-lightbox" data-lightbox aria-label="Enlarged figure preview">
       <div class="plt-lightbox-frame" data-lightbox-frame>
@@ -134,16 +136,21 @@ const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
     <script is:inline>
       (() => {
-        // Mobile right-side sidebar drawer
+        // Mobile right-side sidebar drawer (DocsLayout pages)
         const sidebar = document.querySelector("[data-sidebar]");
         const backdrop = document.querySelector("[data-sidebar-backdrop]");
-        const toggles = document.querySelectorAll("[data-sidebar-toggle]");
+        const toggles = Array.from(document.querySelectorAll("[data-sidebar-toggle]"));
 
-        function setSidebar(open) {
+        function setSidebar(open, restoreFocus = false) {
           if (!sidebar || !backdrop) return;
+          const wasOpen = sidebar.getAttribute("data-open") === "true";
           sidebar.setAttribute("data-open", open ? "true" : "false");
           backdrop.hidden = !open;
+          document.body.classList.toggle("plt-nav-locked", open);
           toggles.forEach((b) => b.setAttribute("aria-expanded", open ? "true" : "false"));
+          if (!open && wasOpen && restoreFocus && toggles[0]) {
+            toggles[0].focus();
+          }
         }
 
         toggles.forEach((btn) => {
@@ -152,13 +159,75 @@ const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
             setSidebar(!isOpen);
           });
         });
-        backdrop?.addEventListener("click", () => setSidebar(false));
-        document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") setSidebar(false);
+        backdrop?.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setSidebar(false);
         });
 
-        // Accessible Guides dropdown in Header and hero topnav
+        // Mobile burger stack drawer (homepage & standalone pages without DocsLayout sidebar)
+        const mobileNav = document.querySelector("[data-mobile-nav]");
+        const mobileBackdrop = document.querySelector("[data-mobile-nav-backdrop]");
+        const mobileToggles = Array.from(document.querySelectorAll("[data-mobile-nav-toggle]"));
+        const mobileCloseBtn = mobileNav?.querySelector("[data-mobile-nav-close]");
+        let lastMobileToggle = null;
+
+        function setMobileNav(open, restoreFocus = false) {
+          if (!mobileNav || !mobileBackdrop) return;
+          const wasOpen = mobileNav.getAttribute("data-open") === "true";
+          mobileNav.setAttribute("data-open", open ? "true" : "false");
+          mobileNav.setAttribute("aria-hidden", open ? "false" : "true");
+          mobileBackdrop.hidden = !open;
+          document.body.classList.toggle("plt-nav-locked", open);
+          mobileToggles.forEach((b) => b.setAttribute("aria-expanded", open ? "true" : "false"));
+          if (open) {
+            mobileCloseBtn?.focus();
+          } else if (wasOpen && restoreFocus && lastMobileToggle) {
+            lastMobileToggle.focus();
+          }
+        }
+
+        mobileToggles.forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            lastMobileToggle = btn;
+            const isOpen = mobileNav?.getAttribute("data-open") === "true";
+            setMobileNav(!isOpen);
+          });
+        });
+        mobileCloseBtn?.addEventListener("click", () => setMobileNav(false, true));
+        mobileBackdrop?.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMobileNav(false);
+        });
+
+        mobileNav?.querySelectorAll("a").forEach((link) => {
+          link.addEventListener("click", () => setMobileNav(false));
+        });
+
+        mobileNav?.querySelectorAll("[data-mobile-nav-accordion]").forEach((group) => {
+          const accTrigger = group.querySelector("[data-mobile-nav-accordion-trigger]");
+          const accPanel = group.querySelector("[data-mobile-nav-accordion-panel]");
+          if (!accTrigger || !accPanel) return;
+          accTrigger.addEventListener("click", () => {
+            const expanded = accTrigger.getAttribute("aria-expanded") === "true";
+            const next = !expanded;
+            group.setAttribute("data-open", next ? "true" : "false");
+            accTrigger.setAttribute("aria-expanded", next ? "true" : "false");
+            accPanel.hidden = !next;
+          });
+        });
+
+        // Accessible Guides dropdown in Header and hero topnav (desktop + tablet touch)
         const dropdowns = Array.from(document.querySelectorAll("[data-nav-dropdown]"));
+        const closeDropdown = (dd) => {
+          dd.dataset.open = "false";
+          dd
+            .querySelector("[data-nav-dropdown-trigger]")
+            ?.setAttribute("aria-expanded", "false");
+        };
+
         dropdowns.forEach((dd) => {
           const trigger = dd.querySelector("[data-nav-dropdown-trigger]");
           const menu = dd.querySelector("[data-nav-dropdown-menu]");
@@ -175,22 +244,21 @@ const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
             e.stopPropagation();
             const isOpen = dd.dataset.open === "true";
             dropdowns.forEach((other) => {
-              if (other !== dd) {
-                other.dataset.open = "false";
-                other
-                  .querySelector("[data-nav-dropdown-trigger]")
-                  ?.setAttribute("aria-expanded", "false");
-              }
+              if (other !== dd) closeDropdown(other);
             });
             setOpen(!isOpen);
           });
 
+          dd.addEventListener("pointerleave", (e) => {
+            if (e.pointerType === "mouse" && dd.dataset.open === "false") {
+              delete dd.dataset.open;
+            }
+          });
+
           trigger.addEventListener("keydown", (e) => {
-            if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setOpen(true, true);
-              }
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setOpen(true, true);
             } else if (e.key === "Escape") {
               setOpen(false);
             }
@@ -218,21 +286,51 @@ const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           });
 
           dd.addEventListener("focusout", (e) => {
-            if (!dd.contains(e.relatedTarget)) {
+            if (e.relatedTarget && !dd.contains(e.relatedTarget)) {
               setOpen(false);
             }
           });
         });
 
-        document.addEventListener("click", (e) => {
+        document.addEventListener("pointerdown", (e) => {
+          const target = e.target;
           dropdowns.forEach((dd) => {
-            if (!dd.contains(e.target)) {
-              dd.dataset.open = "false";
-              dd
-                .querySelector("[data-nav-dropdown-trigger]")
-                ?.setAttribute("aria-expanded", "false");
+            if (dd.dataset.open === "true" && !dd.contains(target)) {
+              closeDropdown(dd);
             }
           });
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          setSidebar(false, true);
+          setMobileNav(false, true);
+          dropdowns.forEach((dd) => {
+            if (dd.dataset.open === "true") {
+              const hadFocus = dd.contains(document.activeElement);
+              closeDropdown(dd);
+              if (hadFocus) {
+                dd.querySelector("[data-nav-dropdown-trigger]")?.focus();
+              }
+            }
+          });
+        });
+
+        window.addEventListener("resize", () => {
+          if (
+            mobileNav?.getAttribute("data-open") === "true" &&
+            mobileToggles.length > 0 &&
+            mobileToggles.every((btn) => getComputedStyle(btn).display === "none")
+          ) {
+            setMobileNav(false);
+          }
+          if (
+            sidebar?.getAttribute("data-open") === "true" &&
+            toggles.length > 0 &&
+            toggles.every((btn) => getComputedStyle(btn).display === "none")
+          ) {
+            setSidebar(false);
+          }
         });
 
         // Click-to-zoom lightbox for guide & showcase plots

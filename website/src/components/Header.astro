@@ -1,5 +1,9 @@
 ---
-import { GUIDE_NAV, TOP_NAV, isGuidePath } from "../lib/navigation";
+import {
+  GUIDE_DROPDOWN_ITEMS,
+  TOP_NAV,
+  isGuideDropdownPath,
+} from "../lib/navigation";
 import { isActivePath, stripBase, withBase } from "../lib/url";
 
 interface Props {
@@ -9,14 +13,9 @@ interface Props {
 const { showSidebarToggle = false } = Astro.props;
 const currentPath = Astro.url.pathname;
 const cleanPath = stripBase(currentPath);
-const guideActive =
-  isGuidePath(cleanPath) || cleanPath === "/why-plotato" || cleanPath === "/anatomy";
+const guideActive = isGuideDropdownPath(cleanPath);
 const [firstNav, ...restNav] = TOP_NAV;
-const dropdownItems = [
-  { label: "Why Plotato", href: "/why-plotato" },
-  { label: "Anatomy of a figure", href: "/anatomy" },
-  ...GUIDE_NAV,
-];
+const dropdownItems = GUIDE_DROPDOWN_ITEMS;
 ---
 
 <header class="plt-header">
@@ -140,7 +139,7 @@ const dropdownItems = [
       <span class="plt-version">v0.8.0</span>
 
       {
-        showSidebarToggle && (
+        showSidebarToggle ? (
           <button
             type="button"
             class="plt-mobile-menu-btn"
@@ -148,8 +147,67 @@ const dropdownItems = [
             aria-expanded="false"
             data-sidebar-toggle
           >
-            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <svg
+              class="plt-icon-menu"
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
               <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+            <svg
+              class="plt-icon-close"
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="button"
+            class="plt-mobile-menu-btn"
+            aria-label="Toggle site navigation"
+            aria-expanded="false"
+            aria-controls="plt-mobile-nav-drawer"
+            data-mobile-nav-toggle
+          >
+            <svg
+              class="plt-icon-menu"
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+            <svg
+              class="plt-icon-close"
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
         )
@@ -273,6 +331,18 @@ const dropdownItems = [
   .plt-mobile-menu-btn:hover,
   .plt-mobile-menu-btn[aria-expanded="true"] {
     color: var(--ink);
+  }
+
+  .plt-mobile-menu-btn .plt-icon-close {
+    display: none;
+  }
+
+  .plt-mobile-menu-btn[aria-expanded="true"] .plt-icon-menu {
+    display: none;
+  }
+
+  .plt-mobile-menu-btn[aria-expanded="true"] .plt-icon-close {
+    display: block;
   }
 
   @media (max-width: 1024px) {

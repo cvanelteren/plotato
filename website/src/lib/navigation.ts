@@ -24,6 +24,12 @@ export const GUIDE_NAV: NavItem[] = [
   { label: "Integrations", href: "/how-about" },
 ];
 
+export const GUIDE_DROPDOWN_ITEMS: NavItem[] = [
+  { label: "Why Plotato", href: "/why-plotato" },
+  { label: "Anatomy of a figure", href: "/anatomy" },
+  ...GUIDE_NAV,
+];
+
 export const TOP_NAV: NavItem[] = [
   { label: "Get started", href: "/getting-started" },
   { label: "Showcase", href: "/showcase" },
@@ -39,6 +45,16 @@ export function isGuidePath(currentPath: string): boolean {
       ? currentPath.slice(0, -1)
       : currentPath;
   return GUIDE_NAV.some(
+    (item) => clean === item.href || clean.startsWith(`${item.href}/`),
+  );
+}
+
+export function isGuideDropdownPath(currentPath: string): boolean {
+  const clean =
+    currentPath.length > 1 && currentPath.endsWith("/")
+      ? currentPath.slice(0, -1)
+      : currentPath;
+  return GUIDE_DROPDOWN_ITEMS.some(
     (item) => clean === item.href || clean.startsWith(`${item.href}/`),
   );
 }
