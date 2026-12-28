@@ -90,69 +90,94 @@ pub(super) fn prepare_scene_resources<'a>(
         .write_buffer(&pool.ubuf_2d, 0, bytemuck::bytes_of(&u2d));
     let bg_2d = &pool.bg_2d;
 
-    let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize().to_array();
-    let mut bg_image_list: Vec<Option<(Arc<CachedImageTexture>, wgpu::BindGroup)>> =
-        Vec::with_capacity(scene.items.len());
-    let mut bg_3d_list: Vec<Option<wgpu::BindGroup>> = Vec::with_capacity(scene.items.len());
-    let mut bg_globe_list: Vec<Option<wgpu::BindGroup>> = Vec::with_capacity(scene.items.len());
-    let mut prepared_s3d_list: Vec<Option<PreparedAxes3D>> = vec![None; scene.items.len()];
-    let has_s3d_layers = scene
-        .items
-        .iter()
-        .any(|item| matches!(item, SceneItem::Batch3D(b3) if b3.layer_content.is_some()));
+    let mut has_images = false;
+    let mut has_3d_items = false;
+    let mut has_globe_items = false;
+    let mut has_s3d_layers = false;
+    for item in &scene.items {
+        match item {
+            SceneItem::BatchImage(_) => has_images = true,
+            SceneItem::Batch3D(b3) => {
+                has_3d_items = true;
+                if b3.layer_content.is_some() {
+                    has_s3d_layers = true;
+                }
+            }
+            SceneItem::BatchGlobe(_) => {
+                has_3d_items = true;
+                has_globe_items = true;
+            }
+            SceneItem::Batch2D(_) | SceneItem::BatchMarkers(_) => {}
+        }
+    }
+
+    let mut bg_image_list: Vec<Option<(Arc<CachedImageTexture>, wgpu::BindGroup)>> = if has_images {
+        vec![None; scene.items.len()]
+    } else {
+        Vec::new()
+    };
+    let mut bg_3d_list: Vec<Option<wgpu::BindGroup>> = if has_3d_items {
+        vec![None; scene.items.len()]
+    } else {
+        Vec::new()
+    };
+    let mut bg_globe_list: Vec<Option<wgpu::BindGroup>> = if has_globe_items {
+        vec![None; scene.items.len()]
+    } else {
+        Vec::new()
+    };
+    let mut prepared_s3d_list: Vec<Option<PreparedAxes3D>> = if has_s3d_layers {
+        vec![None; scene.items.len()]
+    } else {
+        Vec::new()
+    };
     let mut s3d_cache = has_s3d_layers.then(|| {
         let mut c = Scene3DLruCache::new(ctx.device.limits().max_buffer_size);
         c.begin_frame();
         c
     });
     let s3d_bundle = has_s3d_layers.then(|| ctx.scene3d_pipelines());
-    let sx_px = (width_px as f64) / scene.fig_width_pt.max(1e-6);
-    let sy_px = (height_px as f64) / scene.fig_height_pt.max(1e-6);
 
-    for (item_idx, item) in scene.items.iter().enumerate() {
-        match item {
-            SceneItem::BatchImage(bi) => {
-                let entry = prepare_image_batch(
-                    ctx,
-                    bi,
-                    (scene.fig_width_pt, scene.fig_height_pt),
-                    (sx_px, sy_px),
-                );
-                bg_image_list.push(entry);
-                bg_3d_list.push(None);
-                bg_globe_list.push(None);
-            }
-            SceneItem::Batch3D(b3) => {
-                let bg = prepare_3d_batch(ctx, b3, light_dir);
-                bg_image_list.push(None);
-                bg_3d_list.push(Some(bg));
-                bg_globe_list.push(None);
-                if let (Some(lc), Some(cache), Some(bundle)) =
-                    (b3.layer_content.as_ref(), s3d_cache.as_mut(), s3d_bundle)
-                    && let Some((_, _, vw, vh, _, _, _, _)) =
-                        rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
-                {
-                    let (u, vp) = crate::scene3d_gpu::build_scene3d_uniform(
-                        &b3.camera,
-                        vw,
-                        vh,
-                        dpi,
-                        &lc.lighting,
+    if has_images || has_3d_items {
+        let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize().to_array();
+        let sx_px = (width_px as f64) / scene.fig_width_pt.max(1e-6);
+        let sy_px = (height_px as f64) / scene.fig_height_pt.max(1e-6);
+
+        for (item_idx, item) in scene.items.iter().enumerate() {
+            match item {
+                SceneItem::BatchImage(bi) => {
+                    bg_image_list[item_idx] = prepare_image_batch(
+                        ctx,
+                        bi,
+                        (scene.fig_width_pt, scene.fig_height_pt),
+                        (sx_px, sy_px),
                     );
-                    let prep = cache.prepare_axes(ctx, bundle, b3.axes_id, &lc.content, &u, vp)?;
-                    prepared_s3d_list[item_idx] = Some(prep);
                 }
-            }
-            SceneItem::BatchGlobe(bg_item) => {
-                let (bg3, bg_globe) = prepare_globe_batch(ctx, bg_item, light_dir);
-                bg_image_list.push(None);
-                bg_3d_list.push(Some(bg3));
-                bg_globe_list.push(Some(bg_globe));
-            }
-            _ => {
-                bg_image_list.push(None);
-                bg_3d_list.push(None);
-                bg_globe_list.push(None);
+                SceneItem::Batch3D(b3) => {
+                    bg_3d_list[item_idx] = Some(prepare_3d_batch(ctx, b3, light_dir));
+                    if let (Some(lc), Some(cache), Some(bundle)) =
+                        (b3.layer_content.as_ref(), s3d_cache.as_mut(), s3d_bundle)
+                        && let Some((_, _, vw, vh, _, _, _, _)) =
+                            rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+                    {
+                        let (u, vp) = crate::scene3d_gpu::build_scene3d_uniform(
+                            &b3.camera,
+                            vw,
+                            vh,
+                            dpi,
+                            &lc.lighting,
+                        );
+                        let prep =
+                            cache.prepare_axes(ctx, bundle, b3.axes_id, &lc.content, &u, vp)?;
+                        prepared_s3d_list[item_idx] = Some(prep);
+                    }
+                }
+                SceneItem::BatchGlobe(bg_item) => {
+                    let (bg3, bg_globe) = prepare_globe_batch(ctx, bg_item, light_dir);
+                    bg_3d_list[item_idx] = Some(bg3);
+                    bg_globe_list[item_idx] = Some(bg_globe);
+                }
+                SceneItem::Batch2D(_) | SceneItem::BatchMarkers(_) => {}
             }
         }
     }

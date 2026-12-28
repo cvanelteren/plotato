@@ -134,16 +134,17 @@ impl MeshBuilder2D {
             MarkerShape::Star => {
                 let r_outer = r * 1.2;
                 let r_inner = r * 0.48;
-                let mut ring = Vec::with_capacity(11);
-                for i in 0..10 {
+                let mut ring = [(0.0, 0.0); 11];
+                for (i, slot) in ring.iter_mut().take(10).enumerate() {
                     let rad = if i % 2 == 0 { r_outer } else { r_inner };
                     let ang = -FRAC_PI_2 + (i as f64) * (PI / 5.0);
-                    ring.push((cx + rad * ang.cos(), cy + rad * ang.sin()));
+                    let (sin_a, cos_a) = ang.sin_cos();
+                    *slot = (cx + rad * cos_a, cy + rad * sin_a);
                 }
                 if has_fill {
                     let center = self.push_vert(cx, cy, fill_col);
                     let first = self.verts.len() as u32;
-                    for &(px, py) in &ring {
+                    for &(px, py) in &ring[..10] {
                         self.push_vert(px, py, fill_col);
                     }
                     for i in 0..10 {
@@ -152,22 +153,23 @@ impl MeshBuilder2D {
                     }
                 }
                 if let Some(sc) = stroke_col {
-                    ring.push(ring[0]);
+                    ring[10] = ring[0];
                     self.push_solid_polyline(&ring, edgewidth, sc);
                 }
             }
             MarkerShape::Hexagon => {
                 let rh = r * 1.08;
-                let mut pts = Vec::with_capacity(7);
-                for i in 0..6 {
+                let mut pts = [(0.0, 0.0); 7];
+                for (i, slot) in pts.iter_mut().take(6).enumerate() {
                     let ang = -FRAC_PI_6 + (i as f64) * (PI / 3.0);
-                    pts.push((cx + rh * ang.cos(), cy + rh * ang.sin()));
+                    let (sin_a, cos_a) = ang.sin_cos();
+                    *slot = (cx + rh * cos_a, cy + rh * sin_a);
                 }
                 if has_fill {
-                    self.push_convex_poly(&pts, fill_col);
+                    self.push_convex_poly(&pts[..6], fill_col);
                 }
                 if let Some(sc) = stroke_col {
-                    pts.push(pts[0]);
+                    pts[6] = pts[0];
                     self.push_solid_polyline(&pts, edgewidth, sc);
                 }
             }
@@ -228,9 +230,9 @@ impl MeshBuilder2D {
                     }
                 }
                 if let Some(sc) = stroke_col {
-                    let mut closed = Vec::with_capacity(ring.len() + 1);
-                    closed.extend_from_slice(&ring);
-                    closed.push(ring[0]);
+                    let mut closed = [(0.0, 0.0); 13];
+                    closed[..12].copy_from_slice(&ring);
+                    closed[12] = ring[0];
                     self.push_solid_polyline(&closed, edgewidth, sc);
                 }
             }
@@ -263,9 +265,9 @@ impl MeshBuilder2D {
                     }
                 }
                 if let Some(sc) = stroke_col {
-                    let mut closed = Vec::with_capacity(ring.len() + 1);
-                    closed.extend_from_slice(&ring);
-                    closed.push(ring[0]);
+                    let mut closed = [(0.0, 0.0); 13];
+                    closed[..12].copy_from_slice(&ring);
+                    closed[12] = ring[0];
                     self.push_solid_polyline(&closed, edgewidth, sc);
                 }
             }
@@ -305,32 +307,34 @@ impl MeshBuilder2D {
             }
             MarkerShape::Pentagon => {
                 let rp = r * 1.1;
-                let mut pts = Vec::with_capacity(6);
-                for i in 0..5 {
+                let mut pts = [(0.0, 0.0); 6];
+                for (i, slot) in pts.iter_mut().take(5).enumerate() {
                     let ang = -FRAC_PI_2 + (i as f64) * (2.0 * PI / 5.0);
-                    pts.push((cx + rp * ang.cos(), cy + rp * ang.sin()));
+                    let (sin_a, cos_a) = ang.sin_cos();
+                    *slot = (cx + rp * cos_a, cy + rp * sin_a);
                 }
                 if has_fill {
-                    self.push_convex_poly(&pts, fill_col);
+                    self.push_convex_poly(&pts[..5], fill_col);
                 }
                 if let Some(sc) = stroke_col {
-                    pts.push(pts[0]);
+                    pts[5] = pts[0];
                     self.push_solid_polyline(&pts, edgewidth, sc);
                 }
             }
             MarkerShape::Octagon => {
                 let ro = r * 1.05;
-                let mut pts = Vec::with_capacity(9);
-                for i in 0..8 {
+                let mut pts = [(0.0, 0.0); 9];
+                for (i, slot) in pts.iter_mut().take(8).enumerate() {
                     let ang =
                         std::f64::consts::FRAC_PI_8 + (i as f64) * std::f64::consts::FRAC_PI_4;
-                    pts.push((cx + ro * ang.cos(), cy + ro * ang.sin()));
+                    let (sin_a, cos_a) = ang.sin_cos();
+                    *slot = (cx + ro * cos_a, cy + ro * sin_a);
                 }
                 if has_fill {
-                    self.push_convex_poly(&pts, fill_col);
+                    self.push_convex_poly(&pts[..8], fill_col);
                 }
                 if let Some(sc) = stroke_col {
-                    pts.push(pts[0]);
+                    pts[8] = pts[0];
                     self.push_solid_polyline(&pts, edgewidth, sc);
                 }
             }

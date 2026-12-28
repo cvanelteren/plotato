@@ -6,6 +6,7 @@ mod axes_3d_frame;
 mod display_list;
 mod guides;
 mod primitives;
+mod scatter_pack;
 mod series_1d;
 mod series_2d;
 mod sink;
@@ -100,13 +101,22 @@ impl<'a> SceneBuilder<'a> {
         theme: &'a Theme,
         options: &'a RenderOptions,
     ) -> Self {
+        let pooled = crate::scene::pool::take_scene_buffers();
+        let mut b3 = MeshBuilder3D::new();
+        b3.verts = pooled.vertices_3d;
+        b3.indices = pooled.indices_3d;
         Self {
-            b2: MeshBuilder2D::new(fig_width_pt, fig_height_pt),
-            b3: MeshBuilder3D::new(),
-            marker_instances: Vec::new(),
-            items: Vec::new(),
-            labels: Vec::new(),
-            tick_label_ranges: Vec::new(),
+            b2: MeshBuilder2D::with_buffers(
+                fig_width_pt,
+                fig_height_pt,
+                pooled.vertices_2d,
+                pooled.indices_2d,
+            ),
+            b3,
+            marker_instances: pooled.marker_instances,
+            items: pooled.items,
+            labels: pooled.labels,
+            tick_label_ranges: pooled.tick_label_ranges,
             spec,
             theme,
             options,

@@ -1,6 +1,7 @@
 //! Retained GPU display list (`SceneCache`) and `wgpu` render pass execution.
 
 mod passes;
+pub(crate) mod pool;
 mod prepare;
 mod types;
 
