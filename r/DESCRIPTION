@@ -1,6 +1,6 @@
 Package: plotato
 Title: Publication-Grade Scientific Plotting via the Rust Plotato Engine
-Version: 0.8.0
+Version: 0.9.0
 Authors@R:
     person(given = "Casper", family = "van Elteren",
            role = c("aut", "cre"),
