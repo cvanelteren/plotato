@@ -6,9 +6,10 @@ use plotato_core::{
     compute_contours, compute_ticks,
 };
 use plotato_geo::{
-    graticule_lines_with_explicit, minor_graticule_lines_with_explicit, prepare_geo_grid_1d,
+    graticule_lines_with_explicit, has_non_meridian_seam, minor_graticule_lines_with_explicit,
+    orthographic_clip_polygon, orthographic_clip_polyline, prepare_geo_grid_1d,
     prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_lonlat_shifted,
-    project_polyline_lonlat_shifted, projection_bounds, projection_extent_boundary,
+    project_polyline_lonlat_shifted, project_seam_safe_polygon_rings, projection_extent_boundary,
     resolve_geo_graticule_step, try_extract_rectilinear_1d, world_borders, world_coastlines,
     world_innerborders, world_lakes, world_rivers,
 };
@@ -17,8 +18,6 @@ use plotato_style::{Color, FontWeight, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{
     FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform,
 };
-
-use plotato_export_svg::{orthographic_clip_polygon, orthographic_clip_polyline};
 
 use crate::WgpuError;
 use crate::text::TextLabel;
@@ -153,54 +152,6 @@ fn append_mapped_polyline(
     any
 }
 
-fn has_non_meridian_seam(proj: GeoProjection) -> bool {
-    matches!(
-        proj,
-        GeoProjection::InterruptedGoodeHomolosine { .. }
-            | GeoProjection::Healpix { .. }
-            | GeoProjection::Spilhaus
-            | GeoProjection::ObliqueMercator { .. }
-            | GeoProjection::TwoPointEquidistant { .. }
-    )
-}
-
-fn project_seam_safe_polygon_rings(
-    poly: &[(f64, f64)],
-    projection: GeoProjection,
-    center_lon: f64,
-) -> Vec<Vec<[f64; 2]>> {
-    let mut segs = project_polyline_lonlat_shifted(poly, projection, center_lon);
-    if segs.is_empty() {
-        return Vec::new();
-    }
-    let (xmin, xmax, ymin, ymax) = projection_bounds(projection);
-    let jump_x = 0.45 * (xmax - xmin).abs().max(1e-6);
-    let jump_y = 0.45 * (ymax - ymin).abs().max(1e-6);
-    let is_jump =
-        |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() > jump_x || (a[1] - b[1]).abs() > jump_y;
-    if segs.len() >= 2
-        && let (Some(&first_pt), Some(&last_pt)) = (
-            segs.first().and_then(|s| s.first()),
-            segs.last().and_then(|s| s.last()),
-        )
-        && !is_jump(last_pt, first_pt)
-        && let Some(mut tail) = segs.pop()
-    {
-        let head = segs.remove(0);
-        tail.extend(head);
-        segs.insert(0, tail);
-    }
-    segs.into_iter()
-        .filter(|seg| {
-            seg.len() >= 3
-                && seg
-                    .first()
-                    .zip(seg.last())
-                    .is_some_and(|(&a, &b)| !is_jump(a, b))
-        })
-        .collect()
-}
-
 fn append_land_polygon_to_pb(
     pb: &mut PathBuilder,
     poly: &[(f64, f64)],
@@ -289,6 +240,7 @@ fn append_land_polygon_to_pb(
     added
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_geo_feature_lines_direct(
     pixmap: &mut Pixmap,
     lines: &[&[(f64, f64)]],
@@ -1420,8 +1372,7 @@ fn render_geo_series_direct(
                 } else {
                     emit_filled_grid(x, y, z, *nrows, *ncols, false);
                 }
-                for ((pb, has_any), (_, _, col)) in band_builders.into_iter().zip(bands.into_iter())
-                {
+                for ((pb, has_any), (_, _, col)) in band_builders.into_iter().zip(bands) {
                     if has_any
                         && col.a * eff_a > 0.0
                         && let Some(path) = pb.finish()

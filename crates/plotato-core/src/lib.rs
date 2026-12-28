@@ -10,6 +10,7 @@ pub mod cartogram;
 pub mod categorical;
 pub mod chem;
 pub mod circular;
+pub mod colorbar_math;
 pub mod compose;
 pub mod cube;
 pub mod datashade;
@@ -66,6 +67,12 @@ pub use categorical::{
 pub use circular::{
     ChordConfig, ChordLayout, ChordSector, ParallelCoordsConfig, ParallelCoordsLayout, RadarConfig,
     RadarLayout, apply_chord, apply_parallel_coords, apply_radar,
+};
+pub use colorbar_math::{
+    ColorbarBodyGeom, clean_sorted_boundaries, colorbar_continuous_stop_pairs,
+    colorbar_discrete_bins, colorbar_gradient_stops, colorbar_outward_len, colorbar_tick_side,
+    colorbar_value_to_frac, legend_tuple_is_homogeneous, polar_log_lo, polar_r_to_radius,
+    sample_cmap_clamped, swatch_kind_tag,
 };
 pub use compose::{
     ComposeNode, ComposeOptions, MAX_COMPOSED_GRID_DIM, compose_grid, compose_h, compose_specs,

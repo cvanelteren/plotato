@@ -1,7 +1,11 @@
 //! Colorbar and legend tessellation for `wgpu` scenes.
 
-use plotato_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendSwatchKind, Side};
-use plotato_layout::render_geometry::{adjust_colorbar_rect_and_label, clean_sorted_boundaries};
+use plotato_core::{
+    ColorbarBodyGeom, FigureSpec, LegendSwatchKind, Side, colorbar_continuous_stop_pairs,
+    colorbar_discrete_bins, colorbar_outward_len, colorbar_tick_side, colorbar_value_to_frac,
+    legend_tuple_is_homogeneous, sample_cmap_clamped,
+};
+use plotato_layout::render_geometry::adjust_colorbar_rect_and_label;
 use plotato_layout::{ColorbarLayout, LegendLayout, Rect};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
@@ -13,74 +17,6 @@ use crate::tessellate_v3;
 use crate::text::TextLabel;
 
 use super::{MeshBuilder2D, color_to_arr, push_positioned_label, resolve_cmap, tick_endpoints};
-
-fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Option<f64> {
-    if !v.is_finite() {
-        return None;
-    }
-    match norm {
-        ColorNorm::Boundary(edges)
-        | ColorNorm::Discrete {
-            boundaries: edges, ..
-        }
-        | ColorNorm::Segmented(edges) => {
-            if let Some(clean) = clean_sorted_boundaries(edges) {
-                let n_bins = clean.len() - 1;
-                let lo = clean[0];
-                let hi = clean[n_bins];
-                let span = (hi - lo).abs();
-                if span < 1e-30 {
-                    return None;
-                }
-                let tol = 1e-6 * span;
-                if v < lo - tol || v > hi + tol {
-                    return None;
-                }
-                if v <= lo {
-                    return Some(0.0);
-                }
-                if v >= hi {
-                    return Some(1.0);
-                }
-                let idx = clean
-                    .partition_point(|&b| b <= v)
-                    .saturating_sub(1)
-                    .min(n_bins - 1);
-                let e0 = clean[idx];
-                let e1 = clean[idx + 1];
-                let local = if (e1 - e0).abs() < 1e-30 {
-                    0.0
-                } else {
-                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
-                };
-                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
-            }
-        }
-        _ => {}
-    }
-
-    if !vmin.is_finite() || !vmax.is_finite() {
-        return None;
-    }
-    let (lo, hi) = if vmin <= vmax {
-        (vmin, vmax)
-    } else {
-        (vmax, vmin)
-    };
-    let span = hi - lo;
-    if span.abs() < 1e-30 {
-        return ((v - lo).abs() <= 1e-12 * lo.abs().max(1.0)).then_some(0.5);
-    }
-    let raw_u = (v - lo) / span;
-    if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
-        return None;
-    }
-    let u = match norm {
-        ColorNorm::Log | ColorNorm::SymLog { .. } => norm.normalize(v, lo, hi),
-        _ => raw_u,
-    };
-    Some(u.clamp(0.0, 1.0))
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tessellate_colorbar(
@@ -112,50 +48,14 @@ pub(super) fn tessellate_colorbar(
     {
         return Ok(());
     }
-    let has_min = matches!(cb.extend, ColorbarExtend::Min | ColorbarExtend::Both);
-    let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
-    let thickness = if cb.horizontal {
-        full.height
-    } else {
-        full.width
-    };
-    let full_len = if cb.horizontal {
-        full.width
-    } else {
-        full.height
-    };
-    let cap_len = if has_min || has_max {
-        if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
-            custom_cap.min(0.35 * full_len)
-        } else {
-            (0.7 * thickness).min(0.18 * full_len).max(0.0)
-        }
-    } else {
-        0.0
-    };
-    let min_in = if has_min { cap_len } else { 0.0 };
-    let max_in = if has_max { cap_len } else { 0.0 };
-    let r = if cb.horizontal {
-        Rect::new(
-            full.x + min_in,
-            full.y,
-            (full.width - min_in - max_in).max(1.0),
-            full.height,
-        )
-    } else {
-        Rect::new(
-            full.x,
-            full.y + max_in,
-            full.width,
-            (full.height - min_in - max_in).max(1.0),
-        )
-    };
+    let full_arr = [full.x, full.y, full.width, full.height];
+    let geom = ColorbarBodyGeom::compute(full_arr, cb.horizontal, cb.extend, cb.extend_size_pt);
+    let has_min = geom.has_min;
+    let has_max = geom.has_max;
+    let r = Rect::new(geom.body[0], geom.body[1], geom.body[2], geom.body[3]);
     let cmap = resolve_cmap(spec, &cb.colormap);
-    let sample_col = |t: f64| -> [f32; 4] {
-        let clamped = if t.is_nan() { 0.0 } else { t.clamp(0.0, 1.0) };
-        let u = if cb.reverse { 1.0 - clamped } else { clamped };
-        color_to_arr(cmap.sample(u), 1.0)
-    };
+    let sample_col =
+        |t: f64| -> [f32; 4] { color_to_arr(sample_cmap_clamped(&cmap, t, cb.reverse), 1.0) };
     let stops = 64usize;
 
     let (lo_v, hi_v) = if cb.vmin <= cb.vmax {
@@ -163,36 +63,11 @@ pub(super) fn tessellate_colorbar(
     } else {
         (cb.vmax, cb.vmin)
     };
-    let span = hi_v - lo_v;
-    let valid_span = lo_v.is_finite() && hi_v.is_finite() && span.abs() >= 1e-30;
+    let discrete_bins = colorbar_discrete_bins(&cb.norm, &cmap, cb.reverse, lo_v, hi_v);
 
-    let discrete_edges: Option<(Vec<f64>, Option<&ColorNorm>)> = match &cb.norm {
-        ColorNorm::Boundary(edges) => clean_sorted_boundaries(edges).map(|c| (c, None)),
-        ColorNorm::Discrete { boundaries, inner } => {
-            clean_sorted_boundaries(boundaries).map(|c| (c, Some(inner.as_ref())))
-        }
-        _ => None,
-    };
-
-    if let Some((clean, inner_norm)) = &discrete_edges {
-        let n_bins = clean.len() - 1;
-        let lo_b = clean[0];
-        let hi_b = clean[n_bins];
-
-        for b in 0..n_bins {
-            let col = if let Some(inner) = inner_norm {
-                let center = 0.5 * (clean[b] + clean[b + 1]);
-                let t = if (hi_b - lo_b).abs() < 1e-30 {
-                    inner.normalize(center, lo_v, hi_v)
-                } else {
-                    inner.normalize(center, lo_b, hi_b)
-                };
-                sample_col(t)
-            } else {
-                color_to_arr(cmap.sample_discrete_bin(b, n_bins, cb.reverse), 1.0)
-            };
-            let f0 = b as f64 / n_bins as f64;
-            let f1 = (b + 1) as f64 / n_bins as f64;
+    if let Some(bins) = &discrete_bins {
+        for &(f0, f1, color) in bins {
+            let col = color_to_arr(color, 1.0);
             if cb.horizontal {
                 let x0 = r.x + f0 * r.width;
                 let x1 = r.x + f1 * r.width;
@@ -204,57 +79,7 @@ pub(super) fn tessellate_colorbar(
             }
         }
     } else {
-        let mut sample_pairs: Vec<(f64, f64)> = Vec::new();
-        if let ColorNorm::SeaLevel { sea_level } = cb.norm
-            && valid_span
-            && sea_level.is_finite()
-        {
-            const OCEAN_TOP: f64 = 127.0 / 255.0;
-            const LAND_BASE: f64 = 128.0 / 255.0;
-            let tc = ((sea_level - lo_v) / span).clamp(0.0, 1.0);
-            if tc > 1e-6 && tc < 1.0 - 1e-6 {
-                let half = (stops / 2).max(2);
-                for s in 0..half {
-                    let frac = s as f64 / half as f64;
-                    sample_pairs.push((frac * tc, frac * OCEAN_TOP));
-                }
-                sample_pairs.push((tc, OCEAN_TOP));
-                sample_pairs.push((tc, LAND_BASE));
-                for s in 1..=half {
-                    let frac = s as f64 / half as f64;
-                    sample_pairs
-                        .push((tc + frac * (1.0 - tc), LAND_BASE + frac * (1.0 - LAND_BASE)));
-                }
-            }
-        }
-        if sample_pairs.is_empty() {
-            let mut ts: Vec<f64> = (0..stops).map(|s| s as f64 / (stops - 1) as f64).collect();
-            if let ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. } = cb.norm
-                && valid_span
-                && vcenter.is_finite()
-            {
-                let tc = ((vcenter - lo_v) / span).clamp(0.0, 1.0);
-                if tc > 0.0 && tc < 1.0 {
-                    ts.push(tc);
-                    ts.sort_by(f64::total_cmp);
-                    ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-                }
-            }
-            for t in ts {
-                let sample_t = match &cb.norm {
-                    ColorNorm::TwoSlope { .. }
-                    | ColorNorm::SeaLevel { .. }
-                    | ColorNorm::Diverging { .. }
-                    | ColorNorm::Power { .. }
-                        if valid_span =>
-                    {
-                        cb.norm.normalize(lo_v + t * span, lo_v, hi_v)
-                    }
-                    _ => t,
-                };
-                sample_pairs.push((t, sample_t));
-            }
-        }
+        let sample_pairs = colorbar_continuous_stop_pairs(&cb.norm, lo_v, hi_v, stops);
         let n_ts = sample_pairs.len();
         let base = b2.verts.len() as u32;
         for &(t, sample_t) in &sample_pairs {
@@ -322,30 +147,12 @@ pub(super) fn tessellate_colorbar(
     } else {
         if has_min {
             let col = sample_col(0.0);
-            let pts = if cb.horizontal {
-                [(r.x, r.y), (full.x, r.center_y()), (r.x, r.bottom())]
-            } else {
-                [
-                    (r.x, r.bottom()),
-                    (r.center_x(), full.bottom()),
-                    (r.right(), r.bottom()),
-                ]
-            };
-            b2.push_convex_poly(&pts, col);
+            b2.push_convex_poly(&geom.min_cap_tri(full_arr, cb.horizontal), col);
         }
 
         if has_max {
             let col = sample_col(1.0);
-            let pts = if cb.horizontal {
-                [
-                    (r.right(), r.y),
-                    (full.right(), r.center_y()),
-                    (r.right(), r.bottom()),
-                ]
-            } else {
-                [(r.x, r.y), (r.center_x(), full.y), (r.right(), r.y)]
-            };
-            b2.push_convex_poly(&pts, col);
+            b2.push_convex_poly(&geom.max_cap_tri(full_arr, cb.horizontal), col);
         }
 
         if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
@@ -354,31 +161,7 @@ pub(super) fn tessellate_colorbar(
             if !has_min && !has_max {
                 b2.push_rect_outline(r.x, r.y, r.width, r.height, lw, edge_col);
             } else {
-                // Trace one seamless outer perimeter polygon (no internal seam line across cap bases)
-                let mut perim: Vec<(f64, f64)> = Vec::with_capacity(7);
-                if cb.horizontal {
-                    perim.push((r.x, r.y));
-                    perim.push((r.right(), r.y));
-                    if has_max {
-                        perim.push((full.right(), r.center_y()));
-                    }
-                    perim.push((r.right(), r.bottom()));
-                    perim.push((r.x, r.bottom()));
-                    if has_min {
-                        perim.push((full.x, r.center_y()));
-                    }
-                } else {
-                    perim.push((r.x, r.y));
-                    if has_max {
-                        perim.push((r.center_x(), full.y));
-                    }
-                    perim.push((r.right(), r.y));
-                    perim.push((r.right(), r.bottom()));
-                    if has_min {
-                        perim.push((r.center_x(), full.bottom()));
-                    }
-                    perim.push((r.x, r.bottom()));
-                }
+                let mut perim = geom.perimeter_points(full_arr, cb.horizontal);
                 if let Some(&first) = perim.first() {
                     perim.push(first);
                 }
@@ -388,9 +171,9 @@ pub(super) fn tessellate_colorbar(
     }
 
     if cb.draw_edges
-        && let Some((clean, _)) = &discrete_edges
+        && let Some(bins) = &discrete_bins
     {
-        let n_bins = clean.len() - 1;
+        let n_bins = bins.len();
         let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
         let edge_lw = theme.axes_linewidth.max(0.5);
         let mut draw_divider = |f: f64| {
@@ -418,18 +201,11 @@ pub(super) fn tessellate_colorbar(
         .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(theme.tick_major_size);
     let tick_dir = cb.tick_dir.unwrap_or(TickDirection::Out);
-    let outward_len = match tick_dir {
-        TickDirection::In => 0.0,
-        TickDirection::Out | TickDirection::InOut => tick_len,
-    };
+    let outward_len = colorbar_outward_len(tick_len, tick_dir);
     let tick_w = theme.tick_major_width;
     let tick_pad = theme.tick_major_pad;
     let tick_col = color_to_arr(theme.tick_color, 1.0);
-    let tick_side = match (cb.horizontal, cb.tick_loc) {
-        (true, Some(s @ (Side::Top | Side::Bottom))) => s,
-        (false, Some(s @ (Side::Left | Side::Right))) => s,
-        _ => cb.side,
-    };
+    let tick_side = colorbar_tick_side(cb.horizontal, cb.tick_loc, cb.side);
 
     let mut mapped_ticks: Vec<(f64, &str)> = cb
         .ticks
@@ -644,15 +420,6 @@ pub(super) fn rounded_rect_pts_2d(r: Rect, radius: f64) -> Vec<(f64, f64)> {
     pts
 }
 
-fn wgpu_swatch_kind_tag(kind: &LegendSwatchKind) -> u8 {
-    match kind {
-        LegendSwatchKind::Line { .. } => 0,
-        LegendSwatchKind::Marker { .. } => 1,
-        LegendSwatchKind::Patch => 2,
-        LegendSwatchKind::Tuple(_) => 3,
-    }
-}
-
 fn tessellate_legend_swatch(
     b2: &mut MeshBuilder2D,
     sr: Rect,
@@ -723,11 +490,7 @@ fn tessellate_legend_swatch(
             if n == 0 {
                 return;
             }
-            let first_tag = wgpu_swatch_kind_tag(&sub_entries[0].kind);
-            let homogeneous = n > 1
-                && sub_entries
-                    .iter()
-                    .all(|s| wgpu_swatch_kind_tag(&s.kind) == first_tag);
+            let homogeneous = legend_tuple_is_homogeneous(sub_entries);
             for (k, sub) in sub_entries.iter().enumerate() {
                 let sub_rect = if homogeneous {
                     let sub_w = sr.width / (n as f64);
