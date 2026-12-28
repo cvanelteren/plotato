@@ -390,73 +390,17 @@ pub(super) fn render_axes_3d(
             .map_err(|e| PdfError::Generation(e.to_string()))?;
 
         with_rect_clip(surface, pb, |surface| {
-            type PolyRunKey = ([u8; 4], Option<([u8; 4], u32)>);
-            struct PendingPolyRun {
-                key: PolyRunKey,
-                fill: Color,
-                stroke: Option<(Color, f64)>,
-                pb: PathBuilder,
-            }
-            let mut pending: Option<PendingPolyRun> = None;
-            let flush_pending =
-                |surface: &mut Surface<'_>, pending: &mut Option<PendingPolyRun>| {
-                    if let Some(run) = pending.take()
-                        && let Some(path) = run.pb.finish()
-                    {
-                        let f = (run.fill.a > 0.0).then(|| make_fill(run.fill));
-                        let s = run.stroke.and_then(|(c, w)| {
-                            make_stroke(c, w, &[], LineCap::Round, LineJoin::Round)
-                        });
-                        if f.is_some() || s.is_some() {
-                            surface.set_fill(f);
-                            surface.set_stroke(s);
-                            surface.draw_path(&path);
-                        }
-                    }
-                };
-            let push_poly = |surface: &mut Surface<'_>,
-                             pending: &mut Option<PendingPolyRun>,
-                             pts: &[[f64; 2]],
-                             fill: Color,
-                             stroke: Option<(Color, f64)>| {
-                let can_batch = fill.a >= 1.0 && stroke.is_none_or(|(c, _)| c.a >= 1.0);
-                if !can_batch {
-                    flush_pending(surface, pending);
-                    fill_stroke_polygon(surface, pts, Some(fill), stroke);
-                    return;
-                }
-                let key: PolyRunKey = (
-                    fill.to_rgba8(),
-                    stroke.map(|(c, w)| (c.to_rgba8(), (w as f32).to_bits())),
-                );
-                if let Some(cur) = pending.as_mut()
-                    && cur.key == key
-                {
-                    push_polygon_to_builder(&mut cur.pb, pts);
-                    return;
-                }
-                flush_pending(surface, pending);
-                let mut pb_run = PathBuilder::new();
-                push_polygon_to_builder(&mut pb_run, pts);
-                *pending = Some(PendingPolyRun {
-                    key,
-                    fill,
-                    stroke,
-                    pb: pb_run,
-                });
-            };
-
             for prim in prims {
                 match prim.kind {
                     Prim3dKind::Quad {
                         pts, fill, stroke, ..
                     } => {
-                        push_poly(surface, &mut pending, &pts, fill, stroke);
+                        fill_stroke_polygon(surface, &pts, Some(fill), stroke);
                     }
                     Prim3dKind::Tri {
                         pts, fill, stroke, ..
                     } => {
-                        push_poly(surface, &mut pending, &pts, fill, stroke);
+                        fill_stroke_polygon(surface, &pts, Some(fill), stroke);
                     }
                     Prim3dKind::Line {
                         p0,
@@ -465,7 +409,6 @@ pub(super) fn render_axes_3d(
                         width,
                         ..
                     } => {
-                        flush_pending(surface, &mut pending);
                         stroke_line(surface, p0, p1, color, width, &[], LineCap::Round);
                     }
                     Prim3dKind::Point {
@@ -475,7 +418,6 @@ pub(super) fn render_axes_3d(
                         stroke,
                         ..
                     } => {
-                        flush_pending(surface, &mut pending);
                         draw_marker(
                             surface,
                             p[0],
@@ -488,7 +430,6 @@ pub(super) fn render_axes_3d(
                     }
                 }
             }
-            flush_pending(surface, &mut pending);
             Ok(())
         })?;
     }

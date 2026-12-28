@@ -1,7 +1,7 @@
 //! 2D axes spine geometry resolution and drawing.
 
 use super::super::prelude::*;
-use super::super::primitives::{push_line_to_builder, stroke_builder, stroke_line};
+use super::super::primitives::stroke_line;
 use super::Axes2dCtx;
 
 pub(super) struct SpineGeometry {
@@ -190,52 +190,57 @@ pub(super) fn draw_spines(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>) -> Spi
         LineCap::Square
     };
 
-    type SpineSeg = ([f64; 2], [f64; 2], Color, f64, LineCap);
-    let mut segs: Vec<SpineSeg> = Vec::with_capacity(4);
     if draw_y_left && sy1 > sy0 && lw_left > 0.0 {
         let lc = ax
             .config
             .spine_color_left
             .unwrap_or_else(|| all_spines_col.unwrap_or(if y_tick_on_right { ec } else { y_ec }));
-        segs.push(([x_yspine, sy0], [x_yspine, sy1], lc, lw_left, y_cap));
+        stroke_line(
+            surface,
+            [x_yspine, sy0],
+            [x_yspine, sy1],
+            lc,
+            lw_left,
+            &[],
+            y_cap,
+        );
     }
     if draw_y_right && sy1 > sy0 && lw_right > 0.0 {
         let rc = ax
             .config
             .spine_color_right
             .unwrap_or_else(|| all_spines_col.unwrap_or(if y_tick_on_right { y_ec } else { ec }));
-        segs.push(([pb.right(), sy0], [pb.right(), sy1], rc, lw_right, y_cap));
+        stroke_line(
+            surface,
+            [pb.right(), sy0],
+            [pb.right(), sy1],
+            rc,
+            lw_right,
+            &[],
+            y_cap,
+        );
     }
     if draw_x_bottom && sx1 > sx0 && lw_bottom > 0.0 {
         let bc = ax
             .config
             .spine_color_bottom
             .unwrap_or_else(|| all_spines_col.unwrap_or(if x_tick_on_top { ec } else { x_ec }));
-        segs.push(([sx0, y_xspine], [sx1, y_xspine], bc, lw_bottom, x_cap));
+        stroke_line(
+            surface,
+            [sx0, y_xspine],
+            [sx1, y_xspine],
+            bc,
+            lw_bottom,
+            &[],
+            x_cap,
+        );
     }
     if draw_x_top && sx1 > sx0 && lw_top > 0.0 {
         let tc = ax
             .config
             .spine_color_top
             .unwrap_or_else(|| all_spines_col.unwrap_or(if x_tick_on_top { x_ec } else { ec }));
-        segs.push(([sx0, pb.y], [sx1, pb.y], tc, lw_top, x_cap));
-    }
-    if let Some(&(_, _, c0, w0, cap0)) = segs.first() {
-        let uniform = c0.a >= 1.0
-            && segs
-                .iter()
-                .all(|&(_, _, c, w, cap)| c.to_rgba8() == c0.to_rgba8() && w == w0 && cap == cap0);
-        if uniform && segs.len() > 1 {
-            let mut spb = PathBuilder::new();
-            for &(a, b, _, _, _) in &segs {
-                push_line_to_builder(&mut spb, a, b);
-            }
-            stroke_builder(surface, spb, c0, w0, &[], cap0, LineJoin::Miter);
-        } else {
-            for (a, b, c, w, cap) in segs {
-                stroke_line(surface, a, b, c, w, &[], cap);
-            }
-        }
+        stroke_line(surface, [sx0, pb.y], [sx1, pb.y], tc, lw_top, &[], x_cap);
     }
 
     SpineGeometry {

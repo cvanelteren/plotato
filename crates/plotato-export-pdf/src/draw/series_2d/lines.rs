@@ -333,6 +333,19 @@ pub(super) fn render_line_markers_pdf(
             .map(|(ec, _)| ec)
             .filter(|c| c.a > 0.0)
             .unwrap_or(mfc_eff);
+        if col.a < 1.0 {
+            for i in 0..n {
+                let pt = if let Some(lm) = lin {
+                    lm.map_point(m.x[i], m.y[i])
+                } else {
+                    mapper.map_point(m.x[i], m.y[i])
+                };
+                if let Some([cx, cy]) = pt {
+                    draw_marker(surface, cx, cy, r, m.marker, mfc_eff, medge);
+                }
+            }
+            return;
+        }
         let sw = if is_hv_line {
             (r * 0.45)
                 .max(medge.map(|(_, w)| w).unwrap_or(0.0))
@@ -369,9 +382,13 @@ pub(super) fn render_line_markers_pdf(
             surface.set_stroke(Some(stroke));
             surface.draw_path(&path);
         }
-    } else if m.marker == MarkerShape::HalfCircleLeft {
-        let mut fill_pb = (mfc_eff.a > 0.0).then(PathBuilder::new);
-        let mut ring_pb = medge.map(|_| PathBuilder::new());
+    } else if m.marker == MarkerShape::HalfCircleLeft
+        || (mfc_eff.a > 0.0 && medge.is_some())
+        || (mfc_eff.a > 0.0 && mfc_eff.a < 1.0)
+        || medge.is_some_and(|(ec, _)| ec.a < 1.0)
+    {
+        // Preserve per-marker painter's order when markers have both fill and
+        // stroke (fill-over-stroke layering on overlap) or semi-transparency.
         for i in 0..n {
             let pt = if let Some(lm) = lin {
                 lm.map_point(m.x[i], m.y[i])
@@ -379,28 +396,8 @@ pub(super) fn render_line_markers_pdf(
                 mapper.map_point(m.x[i], m.y[i])
             };
             if let Some([cx, cy]) = pt {
-                if let Some(ref mut pb) = fill_pb {
-                    push_marker_to_builder(pb, cx as f32, cy as f32, r32, m.marker);
-                }
-                if let Some(ref mut rpb) = ring_pb {
-                    push_circle_path(rpb, cx as f32, cy as f32, r32);
-                }
+                draw_marker(surface, cx, cy, r, m.marker, mfc_eff, medge);
             }
-        }
-        if let Some(pb) = fill_pb
-            && let Some(path) = pb.finish()
-        {
-            surface.set_fill(Some(make_fill(mfc_eff)));
-            surface.set_stroke(None);
-            surface.draw_path(&path);
-        }
-        if let (Some(rpb), Some((ec, ew))) = (ring_pb, medge)
-            && let Some(path) = rpb.finish()
-            && let Some(s) = make_stroke(ec, ew, &[], LineCap::Round, LineJoin::Round)
-        {
-            surface.set_fill(None);
-            surface.set_stroke(Some(s));
-            surface.draw_path(&path);
         }
     } else {
         let f = (mfc_eff.a > 0.0).then(|| make_fill(mfc_eff));
