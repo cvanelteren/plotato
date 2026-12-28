@@ -1,13 +1,14 @@
 ---
 import DocsLayout from "../layouts/DocsLayout.astro";
-import { withBase } from "../lib/url";
+import RuntimeDistributionChart from "../components/RuntimeDistributionChart.astro";
+import benchData from "../data/runtimeDistributions.json";
+import { fmtMs } from "../lib/runtimeDistMath";
 
 const headings = [
+  { slug: "runtime-distributions", text: "Runtime distributions" },
   { slug: "headline-results", text: "Summary" },
-  { slug: "visual-comparison", text: "PNG, SVG and PDF timings" },
-  { slug: "all-backends", text: "Plotato backends and the 100 ms threshold" },
-  { slug: "speedup-overview", text: "Speedup over UltraPlot" },
-  { slug: "full-matrix", text: "Timing table" },
+  { slug: "full-matrix", text: "12-workload timing table" },
+  { slug: "methodology", text: "Methodology and cold-start notes" },
   { slug: "cold-start-cpu", text: "CPU rasterizer, layout, and zlib-rs PDF" },
   { slug: "geo-and-animation", text: "Projected geo CRS and native animations" },
   { slug: "gpu-modes", text: "GPU modes" },
@@ -16,16 +17,20 @@ const headings = [
 
 const benchFaq = [
   {
-    q: "How are Plotato vs Matplotlib benchmarks measured?",
-    a: "Each test times the full Python call: figure creation, layout in Rust, and writing PNG, SVG, PDF, Typst, or HTML output at 150 DPI. All runs use Linux x86_64 with Python 3.13 and report the median of 5 runs after 1 warmup run.",
+    q: "How are Plotato v0.9.0 vs Matplotlib and UltraPlot benchmarks measured?",
+    a: "Each workload runs in an isolated Python 3.13 subprocess and times the full end-to-end call: figure creation, layout in Rust, and writing SVG, PDF, or 150 DPI PNG output. Plotato v0.9.0 and v0.8.0 are ABBA-interleaved, with 3 warmup iterations followed by 12 measured runs (6 for workloads over 150 ms), reporting median and IQR.",
   },
   {
     q: "Does Plotato need a GPU to beat Matplotlib?",
-    a: "No. Vector SVG (3.2 ms for 2x2 subplots), krilla PDF with zlib-rs SIMD deflate (48.2 ms for 50k scatter points, 74.3 ms for compressed 100k-point lines, or 14.4 ms with compress=False), and the direct tiny-skia CPU PNG backend (2.3 ms warm 1x1, 8.95 ms publication figure with mathtext, annotations, and twins, 7.4 ms warm 100k-point line) use no GPU. They run in headless containers and CI.",
+    a: "No. Across all 12 workloads, Plotato v0.9.0 is 145.0x faster on SVG, 66.4x faster on PDF, and 26.8x faster on headless CPU PNG than Matplotlib 3.11.2, without using a GPU. Every CPU PNG workload finishes between 4.4 ms and 21.7 ms.",
   },
   {
-    q: "Why is Plotato up to 116x faster on global geographic maps?",
-    a: "The plotato-geo crate projects coastlines, graticules, 2D fields, and projected UTM, Web Mercator, or Polar Stereographic rasters in pure Rust without Cartopy, Shapely, GEOS, or Python loops. A 60x120 global Robinson PNG drops from 1,104 ms in Matplotlib + Cartopy to 9.5 ms in Plotato, and a 1024x1024 UTM 31N raster warps directly onto Orthographic in 89.0 ms.",
+    q: "Why is Plotato over 200x faster on global geographic maps?",
+    a: "The plotato-geo crate projects coastlines, graticules, 2D fields, and projected UTM, Web Mercator, or Polar Stereographic rasters directly in Rust without Cartopy, Shapely, GEOS, or Python loops. A global Robinson map at 150 DPI takes 1.29 ms in SVG, 3.14 ms in GPU PNG, and 5.25 ms in CPU PNG, versus 716 ms to 762 ms in Matplotlib + Cartopy.",
+  },
+  {
+    q: "Why is UltraPlot's bare import time similar to Plotato's?",
+    a: "UltraPlot 2.7.1 defers importing Matplotlib through lazy module attributes, so a bare import finishes in 4.84 ms, while the full Matplotlib import cost (about 369 ms) is paid on the first plot call. Plotato v0.9.0 loads its native Rust extension directly in 4.95 ms with no deferred Matplotlib import.",
   },
 ];
 
@@ -42,146 +47,22 @@ const benchFaqLd = {
   })),
 };
 
-interface WorkloadRow {
-  id: string;
-  name: string;
-  note: string;
-  ptPng: number;
-  ptSvg: number;
-  ptPdf: number;
-  ptTypst: number;
-  ptHtml: number;
-  upltPng: number;
-  upltSvg: number;
-  upltPdf: number;
-  mplPng: number;
-  mplSvg: number;
-  mplPdf: number;
-}
+const { results, workloads, geomean_speedups: geoSpeedups, cold_imports: coldImports } = benchData;
 
-const workloads: WorkloadRow[] = [
-  {
-    id: "dense-scatter",
-    name: "Dense Scatter 50k",
-    note: "50,000 colormapped points with full layout",
-    ptPng: 15.7,
-    ptSvg: 34.0,
-    ptPdf: 48.2,
-    ptTypst: 46.8,
-    ptHtml: 49.9,
-    upltPng: 973.9,
-    upltSvg: 2913.2,
-    upltPdf: 4144.9,
-    mplPng: 576.1,
-    mplSvg: 2479.4,
-    mplPdf: 3647.4,
-  },
-  {
-    id: "subplots-2x2",
-    name: "Multi-Subplot 2×2",
-    note: "4 subplots, 3 lines × 500 pts, legend, suptitle",
-    ptPng: 9.6,
-    ptSvg: 3.2,
-    ptPdf: 6.5,
-    ptTypst: 3.9,
-    ptHtml: 7.8,
-    upltPng: 524.6,
-    upltSvg: 427.3,
-    upltPdf: 455.7,
-    mplPng: 317.3,
-    mplSvg: 316.7,
-    mplPdf: 281.0,
-  },
-  {
-    id: "geo-map",
-    name: "Global Geo Map",
-    note: "Robinson projection, coastlines, graticule, 60×120 field",
-    ptPng: 9.5,
-    ptSvg: 21.4,
-    ptPdf: 28.6,
-    ptTypst: 23.8,
-    ptHtml: 24.6,
-    upltPng: 731.5,
-    upltSvg: 804.7,
-    upltPdf: 662.4,
-    mplPng: 1104.4,
-    mplSvg: 1162.1,
-    mplPdf: 1138.0,
-  },
-  {
-    id: "contourf-cbar",
-    name: "Contourf + Colorbar",
-    note: "100×100 grid, 12 levels, discrete outer colorbar",
-    ptPng: 13.2,
-    ptSvg: 22.4,
-    ptPdf: 28.3,
-    ptTypst: 26.8,
-    ptHtml: 24.9,
-    upltPng: 285.0,
-    upltSvg: 210.0,
-    upltPdf: 234.6,
-    mplPng: 132.6,
-    mplSvg: 119.2,
-    mplPdf: 130.1,
-  },
-  {
-    id: "surface-3d",
-    name: "3D Surface 60×60",
-    note: "60×60 shaded Z surface mesh with depth sorting",
-    ptPng: 7.3,
-    ptSvg: 7.3,
-    ptPdf: 15.5,
-    ptTypst: 8.1,
-    ptHtml: 10.4,
-    upltPng: 154.0,
-    upltSvg: 185.2,
-    upltPdf: 199.8,
-    mplPng: 129.0,
-    mplSvg: 155.4,
-    mplPdf: 195.5,
-  },
-];
+type ResultMap = Record<string, Record<string, { ms: number }>>;
+const res = results as ResultMap;
 
-const formatCharts = [
-  {
-    id: "png",
-    label: "PNG",
-    src: "/generated/benchmarks/bench_png.svg",
-    alt: "Plotato-rendered horizontal log-scale bar chart comparing PNG render times for Plotato wgpu, Matplotlib, and UltraPlot across five workloads",
-    caption: "PNG export at 150 DPI. Plotato uses wgpu with 4× MSAA. Matplotlib and UltraPlot use Agg.",
-  },
-  {
-    id: "svg",
-    label: "SVG",
-    src: "/generated/benchmarks/bench_svg.svg",
-    alt: "Plotato-rendered horizontal log-scale bar chart comparing SVG export times for Plotato, Matplotlib, and UltraPlot across five workloads",
-    caption: "SVG export. Plotato writes the 2×2 subplot figure in 3.2 ms. UltraPlot takes 427.3 ms.",
-  },
-  {
-    id: "pdf",
-    label: "PDF",
-    src: "/generated/benchmarks/bench_pdf.svg",
-    alt: "Plotato-rendered horizontal log-scale bar chart comparing PDF export times for Plotato krilla, Matplotlib, and UltraPlot across five workloads",
-    caption: "PDF export. Plotato uses krilla with zlib-rs SIMD deflate. The 50k-point scatter takes 48.2 ms in Plotato and 4,145 ms in UltraPlot.",
-  },
-] as const;
-
-function fmtMs(v: number): string {
-  return v >= 1000
-    ? `${v.toLocaleString("en-US", { maximumFractionDigits: 0 })} ms`
-    : `${v.toFixed(1)} ms`;
-}
-
-function ratio(base: number, pt: number): string {
-  return `${(base / pt).toFixed(1)}×`;
+function ratioStr(base: number, pt: number): string {
+  const r = base / pt;
+  return r >= 100 ? `${Math.round(r)}×` : `${r.toFixed(1)}×`;
 }
 ---
 
 <DocsLayout
   title="Benchmarks"
-  seoTitle="Plotato vs Matplotlib Benchmarks | Fast Rust Scientific Plotting"
-  description="PNG, SVG, PDF, Typst, HTML, projected geo, and native animation timings comparing Plotato's Rust backends against Matplotlib 3.11 and UltraPlot 2.7."
-  lead="End-to-end timings at 150 DPI comparing Plotato's Rust backends against Matplotlib 3.11 and UltraPlot 2.7."
+  seoTitle="Plotato v0.9.0 vs Matplotlib Benchmarks | Fast Rust Scientific Plotting"
+  description="Interactive runtime distributions and 12-workload 150 DPI timings comparing Plotato v0.9.0 against Plotato v0.8.0, Matplotlib 3.11.2, and UltraPlot 2.7.1 across SVG, PDF, GPU PNG, and CPU PNG."
+  lead="End-to-end timings across 12 workloads at 150 DPI comparing Plotato v0.9.0 against Plotato v0.8.0, Matplotlib 3.11.2, and UltraPlot 2.7.1."
   keywords="plotato benchmarks, matplotlib vs plotato, fast python plotting benchmark, rust plotting performance, cartopy benchmark, matplotlib pdf slow"
   jsonLd={benchFaqLd}
   section="Performance"
@@ -189,151 +70,84 @@ function ratio(base: number, pt: number): string {
   headings={headings}
   wide={true}
 >
+  <h2 id="runtime-distributions">Runtime distributions</h2>
+  <p>
+    Compare steady-state end-to-end timings (Python build plus render and file encoding) across all
+    12 workloads. Switch between all formats, SVG, PDF, and 150 DPI PNG, or hover any point,
+    callout, or workload group to trace the exact same figure across packages.
+  </p>
+
+  <RuntimeDistributionChart />
+
   <h2 id="headline-results">Summary</h2>
   <p>
-    Plotato draws every chart on this page with <code>plotato-export-svg</code>. Each timing covers
-    the full Python call: figure creation, layout in Rust, and export at 150 DPI (median of 5 runs
-    after 1 warmup on Linux x86_64 with Python 3.13).
+    Across all 12 workloads (from basic lines and polar plots to 3×3 grids, global geo maps, 3D
+    surfaces, 50k scatter, 100k dense lines, and 1M datashader grids), every Plotato v0.9.0 backend
+    finishes between <strong>0.18 ms</strong> and <strong>21.7 ms</strong>.
   </p>
 
   <table class="plt-bm-summary plt-wide">
     <tbody>
       <tr>
-        <th scope="row">116.2×</th>
+        <th scope="row">{geoSpeedups.main_vs_matplotlib.svg.toFixed(1)}×</th>
         <td>
-          Global Robinson geo map, PNG export. Plotato takes 9.5 ms with pure-Rust coastlines.
-          Matplotlib + Cartopy takes 1,104 ms and UltraPlot + Cartopy takes 731.5 ms (77.0×).
+          Geometric-mean SVG speedup over Matplotlib 3.11.2 across 12 workloads (
+          {geoSpeedups.main_vs_ultraplot.svg.toFixed(1)}× over UltraPlot 2.7.1,{" "}
+          {geoSpeedups.main_vs_v080.svg.toFixed(2)}× over Plotato v0.8.0). Polar SVG finishes in
+          0.18 ms and a 2×2 publication figure finishes in 1.13 ms.
         </td>
       </tr>
       <tr>
-        <th scope="row">86.0×</th>
+        <th scope="row">{geoSpeedups.main_vs_matplotlib.pdf.toFixed(1)}×</th>
         <td>
-          50k-point scatter, PDF export with <code>zlib-rs</code> SIMD deflate. Plotato takes 48.2 ms.
-          UltraPlot takes 4,145 ms and Matplotlib takes 3,647 ms.
+          Geometric-mean PDF speedup over Matplotlib 3.11.2 (
+          {geoSpeedups.main_vs_ultraplot.pdf.toFixed(1)}× over UltraPlot 2.7.1,{" "}
+          {geoSpeedups.main_vs_v080.pdf.toFixed(2)}× over v0.8.0). A 50k-point scatter PDF takes
+          21.7 ms in Plotato v0.9.0 versus 3.48 s in Matplotlib and 4.08 s in UltraPlot.
         </td>
       </tr>
       <tr>
-        <th scope="row">132.3×</th>
+        <th scope="row">{geoSpeedups.main_vs_matplotlib.gpu_png.toFixed(1)}×</th>
         <td>
-          2×2 subplots, SVG export. Plotato takes 3.2 ms and UltraPlot takes 427.3 ms. For PNG the
-          ratio is 54.9× (9.6 ms against 524.6 ms).
+          Geometric-mean 150 DPI GPU PNG speedup over Matplotlib Agg (
+          {geoSpeedups.main_vs_ultraplot.gpu_png.toFixed(1)}× over UltraPlot,{" "}
+          {geoSpeedups.main_vs_v080.gpu_png.toFixed(2)}× over v0.8.0). Global Robinson geo PNG
+          renders in 3.14 ms (228× faster than Matplotlib + Cartopy at 716 ms).
         </td>
       </tr>
       <tr>
-        <th scope="row">8.95 ms</th>
+        <th scope="row">{geoSpeedups.main_vs_matplotlib.cpu_png.toFixed(1)}×</th>
         <td>
-          Publication figure CPU PNG (150 DPI, <code>backend="cpu"</code> direct <code>tiny-skia</code>{" "}
-          with mathtext, annotations, patches, and twins, 4.44× faster than <code>resvg</code>).
-          Warm 1×1 CPU PNG finishes in 2.3 ms, warm <code>solve_layout()</code> with OpenType glyph
-          metrics takes 39.3 µs, and compressed 100k-point PDF drops from 621.9 ms to 74.3 ms (8.37×)
-          with <code>zlib-rs</code>.
+          Geometric-mean 150 DPI headless CPU PNG speedup over Matplotlib Agg (
+          {geoSpeedups.main_vs_ultraplot.cpu_png.toFixed(1)}× over UltraPlot,{" "}
+          {geoSpeedups.main_vs_v080.cpu_png.toFixed(2)}× over v0.8.0). Direct{" "}
+          <code>tiny-skia</code> scanline contourf drops from 81.0 ms in v0.8.0 to 13.2 ms (6.1×),
+          and 50k scatter drops from 159 ms to 11.1 ms (14.3×).
         </td>
       </tr>
       <tr>
-        <th scope="row">19.5×</th>
+        <th scope="row">{coldImports.plotato_main.ms.toFixed(2)} ms</th>
         <td>
-          60-frame 150 DPI animation export in pure Rust: 742 ms APNG (80.9 FPS), 851 ms GIF
-          (against 16,618 ms in Matplotlib), and 1,010 ms MP4 via zero-copy <code>ffmpeg</code> pipe
-          (6.21× faster than Matplotlib).
+          Cold <code>import plotato</code> median across 20 isolated Python 3.13 subprocesses (down
+          from {coldImports.plotato_v080.ms.toFixed(2)} ms in v0.8.0), compared with{" "}
+          {coldImports.matplotlib.ms.toFixed(1)} ms for Matplotlib 3.11.2 (74.5× faster).
         </td>
       </tr>
       <tr>
-        <th scope="row">&lt; 50 ms</th>
-        <td>Every Plotato backend finishes every core workload under 50 ms.</td>
+        <th scope="row">&lt; 22 ms</th>
+        <td>
+          Every Plotato v0.9.0 backend finishes all 12 workloads under 22 ms, well below the 100 ms
+          interactive latency ceiling.
+        </td>
       </tr>
     </tbody>
   </table>
 
-  <h2 id="visual-comparison">PNG, SVG and PDF timings</h2>
+  <h2 id="full-matrix">12-workload timing table</h2>
   <p>
-    Select a format to compare Plotato with Matplotlib 3.11 and UltraPlot 2.7 on the five workloads.
-    The time axis is logarithmic.
-  </p>
-
-  <div class="plt-bm-panel plt-wide" data-bm-root>
-    <div class="plt-bm-tabs" role="tablist" aria-label="Output format">
-      {
-        formatCharts.map((c, idx) => (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={idx === 0 ? "true" : "false"}
-            class:list={["plt-bm-tab", { "is-active": idx === 0 }]}
-            data-bm-fmt={c.id}
-          >
-            {c.label}
-          </button>
-        ))
-      }
-    </div>
-
-    {
-      formatCharts.map((c, idx) => (
-        <figure class="plt-bm-figure" data-bm-view={c.id} hidden={idx !== 0}>
-          <img
-            src={withBase(c.src)}
-            alt={c.alt}
-            width="860"
-            height="435"
-            loading={idx === 0 ? "eager" : "lazy"}
-            class="plt-bm-svg"
-          />
-          <figcaption class="plt-bm-caption">
-            {c.caption}{" "}
-            <a href={withBase(c.src)} target="_blank" rel="noopener noreferrer">Open SVG</a>
-          </figcaption>
-        </figure>
-      ))
-    }
-  </div>
-
-  <h2 id="all-backends">Plotato backends and the 100 ms threshold</h2>
-  <p>
-    100 ms is the standard interactive latency ceiling in user interfaces. All five Plotato
-    backends finish every core workload below 50 ms.
-  </p>
-
-  <figure class="plt-bm-plate plt-wide">
-    <img
-      src={withBase("/generated/benchmarks/bench_backends.svg")}
-      alt="Plotato-rendered grouped bar chart showing all five Plotato backends finishing below the 100 ms ceiling on every workload"
-      width="860"
-      height="415"
-      loading="lazy"
-      class="plt-bm-svg"
-    />
-    <figcaption class="plt-bm-caption">
-      Render time per backend and workload. The script <code>website/scripts/generate_benchmarks.py</code>
-      makes this chart with <code>import plotato as plt</code>.{" "}
-      <a href={withBase("/generated/benchmarks/bench_backends.svg")} target="_blank" rel="noopener noreferrer">Open SVG</a>
-    </figcaption>
-  </figure>
-
-  <h2 id="speedup-overview">Speedup over UltraPlot</h2>
-  <p>
-    The speedup is the UltraPlot time divided by the Plotato time, for PNG, SVG and PDF on each
-    workload. A higher value is better.
-  </p>
-
-  <figure class="plt-bm-plate plt-wide">
-    <img
-      src={withBase("/generated/benchmarks/bench_speedup.svg")}
-      alt="Plotato-rendered grouped log-scale bar chart showing Plotato speedup factors from 8x up to 132x over UltraPlot across PNG, SVG, and PDF"
-      width="860"
-      height="405"
-      loading="lazy"
-      class="plt-bm-svg"
-    />
-    <figcaption class="plt-bm-caption">
-      Speedup factors range from about 8× to 132×. The axis is logarithmic.{" "}
-      <a href={withBase("/generated/benchmarks/bench_speedup.svg")} target="_blank" rel="noopener noreferrer">Open SVG</a>
-    </figcaption>
-  </figure>
-
-  <h2 id="full-matrix">Timing table</h2>
-  <p>
-    Median time in milliseconds. A lower value is better. UltraPlot and Matplotlib have no native
-    Typst or HTML backend, so the table shows only their PNG and PDF times.
+    Median end-to-end time in milliseconds across all 12 workloads (lower is better). Raster PNG
+    runs use 150 DPI. Speedup compares Plotato v0.9.0 SVG against Matplotlib 3.11.2 SVG and Plotato
+    v0.9.0 GPU PNG against Matplotlib 3.11.2 Agg PNG.
   </p>
 
   <div class="plt-table-wrap">
@@ -341,47 +155,90 @@ function ratio(base: number, pt: number): string {
       <thead>
         <tr>
           <th>Workload</th>
-          <th>Plotato PNG (wgpu)</th>
-          <th>Plotato SVG</th>
-          <th>Plotato PDF (krilla)</th>
-          <th>Plotato Typst</th>
-          <th>Plotato HTML</th>
-          <th>UltraPlot PNG / PDF</th>
-          <th>Matplotlib PNG / PDF</th>
-          <th>PNG speedup</th>
+          <th>v0.9.0 SVG</th>
+          <th>v0.9.0 PDF</th>
+          <th>v0.9.0 GPU PNG</th>
+          <th>v0.9.0 CPU PNG</th>
+          <th>v0.8.0 SVG / CPU</th>
+          <th>Matplotlib SVG / PNG</th>
+          <th>UltraPlot SVG / PNG</th>
+          <th>vs MPL (SVG / GPU)</th>
         </tr>
       </thead>
       <tbody>
         {
-          workloads.map((w) => (
-            <tr>
-              <td>{w.name}</td>
-              <td class="font-mono">{fmtMs(w.ptPng)}</td>
-              <td class="font-mono">{fmtMs(w.ptSvg)}</td>
-              <td class="font-mono">{fmtMs(w.ptPdf)}</td>
-              <td class="font-mono">{fmtMs(w.ptTypst)}</td>
-              <td class="font-mono">{fmtMs(w.ptHtml)}</td>
-              <td class="font-mono">{fmtMs(w.upltPng)} / {fmtMs(w.upltPdf)}</td>
-              <td class="font-mono">{fmtMs(w.mplPng)} / {fmtMs(w.mplPdf)}</td>
-              <td class="font-mono">{ratio(w.upltPng, w.ptPng)}</td>
-            </tr>
-          ))
+          workloads.map((w) => {
+            const pSvg = res.plotato_main_svg[w.id].ms;
+            const pPdf = res.plotato_main_pdf[w.id].ms;
+            const pGpu = res.plotato_main_gpu_png[w.id].ms;
+            const pCpu = res.plotato_main_cpu_png[w.id].ms;
+            const v08Svg = res.plotato_v080_svg[w.id].ms;
+            const v08Cpu = res.plotato_v080_cpu_png[w.id].ms;
+            const mSvg = res.matplotlib_svg[w.id].ms;
+            const mPng = res.matplotlib_png[w.id].ms;
+            const uSvg = res.ultraplot_svg[w.id].ms;
+            const uPng = res.ultraplot_png[w.id].ms;
+            return (
+              <tr>
+                <td>{w.label}</td>
+                <td class="font-mono">{fmtMs(pSvg)}</td>
+                <td class="font-mono">{fmtMs(pPdf)}</td>
+                <td class="font-mono">{fmtMs(pGpu)}</td>
+                <td class="font-mono">{fmtMs(pCpu)}</td>
+                <td class="font-mono">{fmtMs(v08Svg)} / {fmtMs(v08Cpu)}</td>
+                <td class="font-mono">{fmtMs(mSvg)} / {fmtMs(mPng)}</td>
+                <td class="font-mono">{fmtMs(uSvg)} / {fmtMs(uPng)}</td>
+                <td class="font-mono">{ratioStr(mSvg, pSvg)} / {ratioStr(mPng, pGpu)}</td>
+              </tr>
+            );
+          })
         }
       </tbody>
     </table>
   </div>
 
+  <h2 id="methodology">Methodology and cold-start notes</h2>
+  <ul>
+    <li>
+      <strong>Isolated subprocesses and ABBA interleaving:</strong> Every package and backend runs
+      in its own fresh Python 3.13 subprocess on Linux x86_64 with an 8-core laptop CPU and a
+      hardware-verified discrete Vulkan GPU. Plotato v0.8.0 and v0.9.0 wheels are ABBA-interleaved
+      to control thermal and background-load drift.
+    </li>
+    <li>
+      <strong>Warm steady-state protocol:</strong> Each workload runs 3 warmup iterations followed
+      by 12 measured iterations (6 iterations when a workload exceeds 150 ms). Charts and tables
+      report median times and interquartile ranges (p25 to p75), with build and render phases timed
+      separately inside each run.
+    </li>
+    <li>
+      <strong>Raster resolution and parity:</strong> All PNG benchmarks render at 150 DPI
+      (hardware <code>wgpu</code> with 4× MSAA for GPU PNG, direct <code>tiny-skia</code> for CPU
+      PNG, and Agg for Matplotlib 3.11.2 and UltraPlot 2.7.1). Geographic maps compare{" "}
+      <code>plotato-geo</code> against Cartopy 0.25.0.
+    </li>
+    <li>
+      <strong>Cold import and UltraPlot lazy-import note:</strong> Across 20 fresh subprocesses,{" "}
+      <code>import plotato</code> takes a median of <strong>4.95 ms</strong> (down from 8.51 ms in
+      v0.8.0), while <code>import matplotlib.pyplot</code> takes <strong>368.9 ms</strong>. Bare{" "}
+      <code>import ultraplot</code> takes <strong>4.84 ms</strong> because UltraPlot 2.7.1 defers
+      loading Matplotlib via lazy module attributes until the first figure call, when the full
+      Matplotlib import cost is incurred.
+    </li>
+  </ul>
+
   <h2 id="cold-start-cpu">CPU rasterizer, layout, and zlib-rs PDF</h2>
   <p>
-    GPU rasterization with <code>wgpu</code> is fast once a process stays warm (7.3 to 15.7 ms per
-    PNG), but creating a Vulkan, Metal, or DX12 device takes about 470 ms on the first frame. For
-    short-lived CLI scripts, CI jobs, serverless workers, and headless containers without a GPU
-    driver, Plotato ships a direct <code>tiny-skia</code> CPU rasterizer (<code>backend="cpu"</code>)
-    covering standard 2D Cartesian publication figures, including rich 2D mathtext, annotations with
-    rounded boxes and arrows, unhatched patches, and twin axes. Complex projections (3D, Geo, Polar,
-    WCS, Taylor), panels, insets, secondary axes, and hatches fall back automatically to{" "}
-    <code>plotato-export-svg</code> and <code>resvg</code>. Native PDF and balanced PNG compression
-    use <code>zlib-rs</code> SIMD deflate while WebAssembly keeps <code>miniz_oxide</code>.
+    GPU rasterization with <code>wgpu</code> is fast once a process stays warm (2.0 to 10.8 ms per
+    150 DPI PNG across the 12-workload suite), while initializing a Vulkan, Metal, or DX12 device
+    adds a one-time cold startup cost (~470 ms) on the first GPU frame. For short-lived CLI
+    scripts, CI jobs, serverless workers, and headless containers without a GPU driver, Plotato
+    ships a direct <code>tiny-skia</code> CPU rasterizer (<code>backend="cpu"</code>) covering 2D
+    Cartesian publication figures, contourf scanline fills, disjoint parallel subplots, rich 2D
+    mathtext, annotations, patches, and twin axes. Complex projections that do not yet have a
+    direct path fall back automatically to <code>plotato-export-svg</code> and <code>resvg</code>.
+    Native PDF and balanced PNG compression use <code>zlib-rs</code> SIMD deflate while WebAssembly
+    keeps <code>miniz_oxide</code>.
   </p>
 
   <div class="plt-table-wrap">
@@ -402,46 +259,46 @@ function ratio(base: number, pt: number): string {
           <td>0.00% glyph width error (+1.1 µs vs heuristic)</td>
         </tr>
         <tr>
-          <td>Warm 1×1 PNG (full Python call)</td>
+          <td>Warm 1×1 line PNG (3×500 points, 150 DPI)</td>
           <td><code>backend="cpu"</code></td>
-          <td class="font-mono">2.3 ms</td>
-          <td>4.1× faster than resvg</td>
+          <td class="font-mono">4.49 ms</td>
+          <td>26.2× faster than Matplotlib Agg (118 ms)</td>
         </tr>
         <tr>
-          <td>Publication figure PNG (150 DPI: lines, scatter, twinx, patches, bbox arrow, mathtext)</td>
+          <td>Warm 2×2 multi-panel PNG (150 DPI, parallel subplots)</td>
           <td><code>backend="cpu"</code></td>
-          <td class="font-mono">8.95 ms</td>
-          <td>4.44× faster than resvg (39.74 ms; pure raster 6.18×, SSIM 0.954)</td>
+          <td class="font-mono">11.3 ms</td>
+          <td>30.0× faster than Matplotlib Agg (340 ms)</td>
         </tr>
         <tr>
-          <td>Warm 100k-point line PNG (full Python call)</td>
+          <td>Warm 100×100 contourf PNG (direct scanline fill)</td>
           <td><code>backend="cpu"</code></td>
-          <td class="font-mono">7.4 ms</td>
-          <td>13.8× faster than resvg with exact min/max decimation</td>
+          <td class="font-mono">13.2 ms</td>
+          <td>6.12× faster than Plotato v0.8.0 CPU (81.0 ms)</td>
+        </tr>
+        <tr>
+          <td>Warm 50k scatter PNG (direct CPU rasterizer)</td>
+          <td><code>backend="cpu"</code></td>
+          <td class="font-mono">11.1 ms</td>
+          <td>14.3× faster than v0.8.0 CPU (159 ms), 56.4× vs Matplotlib</td>
         </tr>
         <tr>
           <td>Cold 1×1 PNG (first render in process)</td>
           <td><code>backend="cpu"</code></td>
           <td class="font-mono">10.6 ms</td>
-          <td>44× faster than cold GPU init (~470 ms)</td>
+          <td>44× faster than cold GPU device init (~470 ms)</td>
         </tr>
         <tr>
           <td>Warm 100k-point line PDF (default compressed, <code>zlib-rs</code>)</td>
           <td><code>to_pdf(compress=True)</code></td>
-          <td class="font-mono">74.3 ms</td>
-          <td>8.37× faster than miniz_oxide (621.9 ms), 764.7 KB, Poppler SSIM 1.000000</td>
+          <td class="font-mono">13.9 ms</td>
+          <td>3.63× faster than v0.8.0 (50.7 ms), 7.29× vs Matplotlib (102 ms)</td>
         </tr>
         <tr>
-          <td>Warm 100k-point line PDF (uncompressed)</td>
-          <td><code>to_pdf(compress=False)</code></td>
-          <td class="font-mono">14.4 ms</td>
-          <td>Fast draft or local print PDFs (2.05 MB)</td>
-        </tr>
-        <tr>
-          <td>Warm 2×2 multi-panel PNG</td>
-          <td><code>backend="wgpu-quality"</code></td>
-          <td class="font-mono">9.6 ms</td>
-          <td>54.9× faster than UltraPlot (524.6 ms)</td>
+          <td>Warm 50k-point scatter PDF (default compressed, <code>zlib-rs</code>)</td>
+          <td><code>to_pdf(compress=True)</code></td>
+          <td class="font-mono">21.7 ms</td>
+          <td>160× faster than Matplotlib (3.48 s), 188× vs UltraPlot (4.08 s)</td>
         </tr>
       </tbody>
     </table>
@@ -476,31 +333,31 @@ function ratio(base: number, pt: number): string {
       </thead>
       <tbody>
         <tr>
-          <td>1024×1024 UTM 31N → 800×500 Orthographic (reproj)</td>
+          <td>1024×1024 UTM 31N to 800×500 Orthographic (reproj)</td>
           <td class="font-mono">89.0 ms</td>
           <td class="font-mono">785.7 ms (pyproj)</td>
           <td>8.82× faster (4.49 Mpix/s, 148.8 ms E2E PNG)</td>
         </tr>
         <tr>
-          <td>100,000 UTM 31N vertices → WGS84</td>
+          <td>100,000 UTM 31N vertices to WGS84</td>
           <td class="font-mono">24.5 ms</td>
           <td class="font-mono">27.8 ms (pyproj)</td>
           <td>1.13× faster (4.08 Mpts/s, zero external deps)</td>
         </tr>
         <tr>
-          <td>60-frame 150 DPI animation → APNG (900×600, 30 FPS)</td>
+          <td>60-frame 150 DPI animation to APNG (900×600, 30 FPS)</td>
           <td class="font-mono">742 ms</td>
           <td class="font-mono">N/A</td>
           <td>12.4 ms/frame (80.9 FPS, pure Rust)</td>
         </tr>
         <tr>
-          <td>60-frame 150 DPI animation → GIF (900×600, 30 FPS)</td>
+          <td>60-frame 150 DPI animation to GIF (900×600, 30 FPS)</td>
           <td class="font-mono">851 ms</td>
           <td class="font-mono">16,618 ms (Matplotlib)</td>
           <td>19.5× faster (70.5 FPS, full-frame exact palette)</td>
         </tr>
         <tr>
-          <td>60-frame 150 DPI animation → MP4 (900×600, 30 FPS)</td>
+          <td>60-frame 150 DPI animation to MP4 (900×600, 30 FPS)</td>
           <td class="font-mono">1,010 ms</td>
           <td class="font-mono">6,273 ms (Matplotlib)</td>
           <td>6.21× faster (59.4 FPS, zero-copy ffmpeg pipe)</td>
@@ -524,10 +381,10 @@ function ratio(base: number, pt: number): string {
       <code>wgpu-fast</code> decimates dense time series to the min and max value per screen column.
       It draws markers as 1× SDF sprites. A 100k-point line renders in <code>0.73 ms</code>, and a
       10k-point scatter PNG renders in <code>3.11 ms</code>. Use this mode for interactive work, for
-      example 120 FPS panning in the GPUI 0.3 window.
+      example 120 FPS panning in the native GPU window.
     </li>
     <li>
-      <code>wgpu-quality</code> adds 4× MSAA and analytic anti-aliased strokes. It uses a
+      <code>wgpu-quality</code> adds 4× MSAA and analytic anti-aliased strokes. It uses a{" "}
       <code>Depth32Float</code> hardware Z-buffer for 3D surfaces and globes. This is the default mode
       for raster export.
     </li>
@@ -552,159 +409,3 @@ function ratio(base: number, pt: number): string {
     }
   </dl>
 </DocsLayout>
-
-<script is:inline>
-  (() => {
-    const root = document.querySelector("[data-bm-root]");
-    if (!root) return;
-    const tabs = Array.from(root.querySelectorAll("[data-bm-fmt]"));
-    const views = Array.from(root.querySelectorAll("[data-bm-view]"));
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const fmt = tab.dataset.bmFmt;
-        tabs.forEach((t) => {
-          const on = t === tab;
-          t.classList.toggle("is-active", on);
-          t.setAttribute("aria-selected", on ? "true" : "false");
-        });
-        views.forEach((v) => {
-          v.hidden = v.dataset.bmView !== fmt;
-        });
-      });
-    });
-  })();
-</script>
-
-<style>
-  .plt-bm-summary {
-    width: 100%;
-    margin: 1.25rem 0 2.25rem;
-    border-collapse: collapse;
-    border-top: 1px solid var(--border-strong);
-    border-bottom: 1px solid var(--border-strong);
-  }
-
-  .plt-bm-summary th,
-  .plt-bm-summary td {
-    padding: 0.7rem 0.75rem 0.7rem 0;
-    border-bottom: 1px solid var(--border);
-    vertical-align: baseline;
-    text-align: left;
-  }
-
-  .plt-bm-summary tr:last-child th,
-  .plt-bm-summary tr:last-child td {
-    border-bottom: none;
-  }
-
-  .plt-bm-summary th {
-    width: 8.5rem;
-    font-family: var(--font-serif);
-    font-size: 1.35rem;
-    font-weight: 400;
-    white-space: nowrap;
-    color: var(--ink);
-  }
-
-  .plt-bm-summary td {
-    font-size: 0.92rem;
-    color: var(--ink-muted);
-    line-height: 1.55;
-  }
-
-  .plt-bm-panel,
-  .plt-bm-plate {
-    margin: 1.25rem 0 2.5rem;
-    border: 1px solid var(--border);
-  }
-
-  .plt-bm-tabs {
-    display: flex;
-    gap: 1.25rem;
-    padding: 0 1rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .plt-bm-tab {
-    padding: 0.6rem 0 0.5rem;
-    border: none;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    background: transparent;
-    color: var(--ink-muted);
-    font-size: 0.88rem;
-    cursor: pointer;
-  }
-
-  .plt-bm-tab:hover {
-    color: var(--ink);
-  }
-
-  .plt-bm-tab.is-active {
-    border-bottom-color: var(--ink);
-    color: var(--ink);
-  }
-
-  .plt-bm-figure {
-    margin: 0;
-  }
-
-  .plt-bm-figure[hidden] {
-    display: none;
-  }
-
-  .plt-bm-svg {
-    width: 100%;
-    height: auto;
-    display: block;
-    background: #191411;
-  }
-
-  .plt-bm-caption {
-    padding: 0.65rem 1rem;
-    border-top: 1px solid var(--border);
-    font-size: 0.84rem;
-    line-height: 1.55;
-    color: var(--ink-muted);
-  }
-
-  .plt-bm-caption a {
-    color: var(--ink-muted);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .plt-bm-caption a:hover {
-    color: var(--ink);
-  }
-
-  .plt-bm-faq {
-    margin: 1.25rem 0 2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.15rem;
-  }
-
-  .plt-bm-faq-item {
-    padding-top: 1rem;
-    border-top: 1px solid var(--border);
-  }
-
-  .plt-bm-faq-item:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .plt-bm-faq-item dt {
-    font-family: var(--font-serif);
-    font-size: 1.12rem;
-    color: var(--ink);
-    margin: 0 0 0.3rem;
-  }
-
-  .plt-bm-faq-item dd {
-    margin: 0;
-    color: var(--ink-muted);
-    line-height: 1.62;
-  }
-</style>
