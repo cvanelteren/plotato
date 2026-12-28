@@ -21,6 +21,8 @@ const basePrefix = baseRaw.replace(/\/+$/, "");
 const lastmod = new Date().toISOString().slice(0, 10);
 
 const HIGH_PRIORITY_ROUTES = new Set([
+  "/why-plotato",
+  "/anatomy",
   "/getting-started",
   "/showcase",
   "/migration",
