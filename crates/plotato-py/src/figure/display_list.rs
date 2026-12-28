@@ -87,7 +87,6 @@ impl FigureHandle {
         legend_color = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_display_list_raster(
         &mut self,
         py: Python<'_>,

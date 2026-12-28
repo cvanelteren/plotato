@@ -49,7 +49,9 @@ fn cpu_direct_legend_labels_use_text_color_overrides() {
     let magenta = Color::from_hex("#ff00ff").unwrap();
     let count_magenta = |img: &RgbaImage| {
         img.pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[0] > 200 && px[1] < 80 && px[2] > 200)
             .count()
     };

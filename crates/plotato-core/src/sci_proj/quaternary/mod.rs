@@ -14,8 +14,8 @@
 //!   vertical drop-lines to the base `(A, B, C)` triangle.
 //! - [`apply_quaternary_line`] renders NaN-safe projected 3D composition paths inside the simplex.
 
-#[allow(unused_imports)]
-use crate::spec::{AxesSpec, SeriesSpec};
+#[cfg(test)]
+use crate::spec::SeriesSpec;
 mod emit;
 mod geometry;
 #[cfg(test)]

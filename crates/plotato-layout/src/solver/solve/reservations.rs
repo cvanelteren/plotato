@@ -212,15 +212,14 @@ fn measure_and_pack_guides(
                             col_end,
                         } => reserve_gridspan_side(
                             *side,
-                            row_start,
-                            row_end,
-                            col_start,
-                            col_end,
+                            (row_start, row_end, col_start, col_end),
                             amount,
-                            &mut gridspan_col_left,
-                            &mut gridspan_col_right,
-                            &mut gridspan_row_top,
-                            &mut gridspan_row_bottom,
+                            &mut GridSpanBuffers {
+                                col_left: &mut gridspan_col_left,
+                                col_right: &mut gridspan_col_right,
+                                row_top: &mut gridspan_row_top,
+                                row_bottom: &mut gridspan_row_bottom,
+                            },
                         ),
                         ResolvedTarget::Figure => {
                             let par_len = match *side {
@@ -384,15 +383,14 @@ fn measure_and_pack_guides(
                             col_end,
                         } => reserve_gridspan_side(
                             side,
-                            row_start,
-                            row_end,
-                            col_start,
-                            col_end,
+                            (row_start, row_end, col_start, col_end),
                             amount,
-                            &mut gridspan_col_left,
-                            &mut gridspan_col_right,
-                            &mut gridspan_row_top,
-                            &mut gridspan_row_bottom,
+                            &mut GridSpanBuffers {
+                                col_left: &mut gridspan_col_left,
+                                col_right: &mut gridspan_col_right,
+                                row_top: &mut gridspan_row_top,
+                                row_bottom: &mut gridspan_row_bottom,
+                            },
                         ),
                         ResolvedTarget::Figure => {
                             let par_len = match side {
@@ -458,19 +456,24 @@ fn measure_and_pack_guides(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+struct GridSpanBuffers<'a> {
+    col_left: &'a mut [Vec<f64>],
+    col_right: &'a mut [Vec<f64>],
+    row_top: &'a mut [Vec<f64>],
+    row_bottom: &'a mut [Vec<f64>],
+}
+
 fn reserve_gridspan_side(
     side: Side,
-    row_start: usize,
-    row_end: usize,
-    col_start: usize,
-    col_end: usize,
+    span: (usize, usize, usize, usize),
     amount: f64,
-    gridspan_col_left: &mut [Vec<f64>],
-    gridspan_col_right: &mut [Vec<f64>],
-    gridspan_row_top: &mut [Vec<f64>],
-    gridspan_row_bottom: &mut [Vec<f64>],
+    bufs: &mut GridSpanBuffers<'_>,
 ) {
+    let (row_start, row_end, col_start, col_end) = span;
+    let gridspan_col_left = &mut *bufs.col_left;
+    let gridspan_col_right = &mut *bufs.col_right;
+    let gridspan_row_top = &mut *bufs.row_top;
+    let gridspan_row_bottom = &mut *bufs.row_bottom;
     match side {
         Side::Left => {
             let base = gridspan_col_left[col_start][row_start..=row_end]
@@ -503,7 +506,17 @@ fn reserve_gridspan_side(
     }
 }
 
-#[allow(clippy::type_complexity)]
+type GridGutterVecs = (
+    Vec<f64>,
+    Vec<f64>,
+    Vec<f64>,
+    Vec<f64>,
+    Vec<f64>,
+    Vec<f64>,
+    Vec<f64>,
+    Vec<f64>,
+);
+
 fn compute_grid_gutters(
     spec: &FigureSpec,
     resolved_bounds: &[ResolvedAxesBounds],
@@ -512,16 +525,7 @@ fn compute_grid_gutters(
     metrics: &[AxesMetrics],
     guide_res: &MeasuredGuideReservations,
     theme: &Theme,
-) -> (
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-) {
+) -> GridGutterVecs {
     let nrows = spec.grid.nrows;
     let ncols = spec.grid.ncols;
 

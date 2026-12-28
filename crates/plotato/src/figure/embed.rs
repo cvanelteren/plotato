@@ -1,4 +1,3 @@
-#[allow(unused_imports)]
 use super::*;
 
 impl Figure {
@@ -210,7 +209,9 @@ impl Index<usize> for Figure {
         let id = idx
             .resolve(&self.spec)
             .unwrap_or_else(|err| panic!("{err} (figure has {} axes)", self.spec.axes.len()));
-        self.spec.axes_ref(id).expect("resolved axes id exists")
+        self.spec
+            .axes_ref(id)
+            .unwrap_or_else(|| panic!("resolved axes id {id} does not exist"))
     }
 }
 
@@ -219,7 +220,9 @@ impl IndexMut<usize> for Figure {
         let id = idx
             .resolve(&self.spec)
             .unwrap_or_else(|err| panic!("{err} (figure has {} axes)", self.spec.axes.len()));
-        self.spec.axes_mut(id).expect("resolved axes id exists")
+        self.spec
+            .axes_mut(id)
+            .unwrap_or_else(|| panic!("resolved axes id {id} does not exist"))
     }
 }
 
@@ -233,7 +236,9 @@ impl Index<(usize, usize)> for Figure {
                 self.spec.grid.nrows, self.spec.grid.ncols
             )
         });
-        self.spec.axes_ref(id).expect("resolved axes id exists")
+        self.spec
+            .axes_ref(id)
+            .unwrap_or_else(|| panic!("resolved axes id {id} does not exist"))
     }
 }
 
@@ -245,7 +250,9 @@ impl IndexMut<(usize, usize)> for Figure {
                 self.spec.grid.nrows, self.spec.grid.ncols
             )
         });
-        self.spec.axes_mut(id).expect("resolved axes id exists")
+        self.spec
+            .axes_mut(id)
+            .unwrap_or_else(|| panic!("resolved axes id {id} does not exist"))
     }
 }
 
@@ -259,14 +266,18 @@ pub trait ComposeNodeExt {
 
     /// Compose this patchwork tree using default [`ComposeOptions`], panicking on invalid layout.
     fn compose(&self) -> Figure {
-        self.try_compose()
-            .expect("figure composition failed (use `.try_compose()` for fallible handling)")
+        self.try_compose().unwrap_or_else(|e| {
+            panic!("figure composition failed (use `.try_compose()` for fallible handling): {e}")
+        })
     }
 
     /// Compose this patchwork tree with explicit [`ComposeOptions`], panicking on invalid layout.
     fn compose_with(&self, opts: &ComposeOptions) -> Figure {
-        self.try_compose_with(opts)
-            .expect("figure composition failed (use `.try_compose_with()` for fallible handling)")
+        self.try_compose_with(opts).unwrap_or_else(|e| {
+            panic!(
+                "figure composition failed (use `.try_compose_with()` for fallible handling): {e}"
+            )
+        })
     }
 }
 

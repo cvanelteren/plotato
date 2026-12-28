@@ -113,7 +113,6 @@ impl FigureHandle {
         throttle_ms = 33,
         host_callback = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_slider(
         &mut self,
         id: String,
@@ -235,7 +234,6 @@ impl FigureHandle {
         bindings_json = None,
         host_callback = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_custom_control(
         &mut self,
         id: String,
@@ -361,7 +359,6 @@ impl FigureHandle {
         host_callback = false,
         id = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn enable_brush(
         &mut self,
         axes_ids: Option<Vec<usize>>,

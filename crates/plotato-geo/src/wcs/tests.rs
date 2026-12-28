@@ -1,10 +1,6 @@
-#[allow(unused_imports)]
 use super::format::*;
-#[allow(unused_imports)]
 use super::grid::*;
-#[allow(unused_imports)]
 use super::project::{ncp_pixel_to_world, ncp_world_to_plane};
-#[allow(unused_imports)]
 use super::spec::*;
 
 #[test]

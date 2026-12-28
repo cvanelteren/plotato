@@ -10,7 +10,7 @@
 //! [`AxesSpec`] so SVG, PDF, WGPU, CPU PNG, Typst, and interactive HTML render
 //! identically.
 
-#[allow(unused_imports)]
+#[cfg(test)]
 use crate::spec::AxesSpec;
 mod linkage;
 mod metric;

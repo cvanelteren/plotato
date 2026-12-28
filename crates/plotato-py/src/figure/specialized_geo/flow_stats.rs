@@ -18,7 +18,6 @@ impl FigureHandle {
         show_values = false,
         colors = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_treemap(
         &mut self,
         axes_id: usize,
@@ -86,7 +85,6 @@ impl FigureHandle {
         show_values = false,
         fontsize = 8.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_sankey(
         &mut self,
         axes_id: usize,
@@ -160,7 +158,6 @@ impl FigureHandle {
         cmap = None,
         label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_curved_quiver(
         &mut self,
         axes_id: usize,
@@ -246,7 +243,6 @@ impl FigureHandle {
         down_label = "Down",
         ns_label = "NS"
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_volcano(
         &mut self,
         axes_id: usize,
@@ -334,7 +330,6 @@ impl FigureHandle {
         fontsize = 8.0,
         xlabel = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_forest(
         &mut self,
         axes_id: usize,
@@ -457,7 +452,6 @@ impl FigureHandle {
         alpha = 0.82,
         band_alpha = 0.18
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_qqplot(
         &mut self,
         axes_id: usize,
@@ -521,7 +515,6 @@ impl FigureHandle {
         band_alpha = 0.10,
         fontsize = 7.8
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_bland_altman(
         &mut self,
         axes_id: usize,

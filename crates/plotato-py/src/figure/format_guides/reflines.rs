@@ -17,7 +17,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_hline(
         &mut self,
         axes_id: usize,
@@ -73,7 +72,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_vline(
         &mut self,
         axes_id: usize,
@@ -131,7 +129,6 @@ impl FigureHandle {
         hatch = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_hspan(
         &mut self,
         axes_id: usize,
@@ -199,7 +196,6 @@ impl FigureHandle {
         hatch = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_vspan(
         &mut self,
         axes_id: usize,

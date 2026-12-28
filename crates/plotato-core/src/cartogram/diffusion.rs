@@ -257,14 +257,19 @@ fn mean_relative_area_error(areas: &[f64], values: &[f64]) -> (f64, Vec<f64>) {
     (mean_err, target_areas)
 }
 
+/// Rings belonging to a single cartogram feature.
+pub type FeatureRings = Vec<Vec<[f64; 2]>>;
+
+/// Output tuple from [`solve_contiguous_cartogram`].
+pub type CartogramSolution = (Vec<FeatureRings>, f64, f64, Vec<f64>, Vec<f64>);
+
 /// Run iterative Gastner-Newman 2D diffusion deformation over projected polygon rings.
-#[allow(clippy::type_complexity)]
 pub fn solve_contiguous_cartogram(
-    feature_rings: &[Vec<Vec<[f64; 2]>>],
+    feature_rings: &[FeatureRings],
     values: &[f64],
     grid_size: usize,
     passes: usize,
-) -> (Vec<Vec<Vec<[f64; 2]>>>, f64, f64, Vec<f64>, Vec<f64>) {
+) -> CartogramSolution {
     let n_grid = grid_size.clamp(24, 96);
     let n_passes = passes.clamp(1, 6);
 

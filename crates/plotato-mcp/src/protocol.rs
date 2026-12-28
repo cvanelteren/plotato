@@ -109,9 +109,7 @@ impl McpServer {
             ));
         }
 
-        let has_id = obj.contains_key("id");
-        let req_id = if has_id {
-            let raw_id = obj.get("id").expect("checked contains_key");
+        let (has_id, req_id) = if let Some(raw_id) = obj.get("id") {
             if !is_valid_jsonrpc_id(raw_id) {
                 return Some(jsonrpc_error(
                     Value::Null,
@@ -119,9 +117,9 @@ impl McpServer {
                     "Invalid Request: id must be a string, number, or null.",
                 ));
             }
-            raw_id.clone()
+            (true, raw_id.clone())
         } else {
-            Value::Null
+            (false, Value::Null)
         };
 
         let Some(method) = obj.get("method").and_then(Value::as_str) else {
@@ -216,7 +214,13 @@ impl McpServer {
                 }
             })),
             "tools/call" => {
-                let p = params_obj.expect("validated object above");
+                let Some(p) = params_obj else {
+                    return Some(jsonrpc_error(
+                        req_id,
+                        -32602,
+                        "Invalid params: tools/call requires params to be a JSON object.",
+                    ));
+                };
                 let Some(tool_name) = p.get("name").and_then(Value::as_str) else {
                     return Some(jsonrpc_error(
                         req_id,

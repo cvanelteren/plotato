@@ -24,9 +24,9 @@ use crate::tessellate_v3;
 use crate::text::{TextBbox, TextLabel};
 
 pub(crate) use axes::{
-    resolve_spine_x_span, resolve_spine_y_span, resolve_x_spine_y, resolve_y_spine_x,
-    tessellate_cartesian_grid, tessellate_cartesian_ticks, tessellate_wcs_graticules,
-    tick_endpoints,
+    CartesianGridParams, CartesianTicksParams, WcsGraticuleParams, resolve_spine_x_span,
+    resolve_spine_y_span, resolve_x_spine_y, resolve_y_spine_x, tessellate_cartesian_grid,
+    tessellate_cartesian_ticks, tessellate_wcs_graticules, tick_endpoints,
 };
 pub(crate) use axes_3d::{tessellate_mesh_3d, tessellate_scatter_3d, tessellate_surface_3d};
 pub(crate) use axes_3d_frame::{
@@ -36,10 +36,10 @@ pub(crate) use axes_3d_frame::{
 pub(crate) use primitives::{
     DataMapper2D, Mapper3D, MeshBuilder2D, MeshBuilder3D, resolve_vmin_vmax,
 };
-#[allow(unused_imports)]
+#[cfg(test)]
 pub(crate) use series_1d::decimate_line_minmax;
 pub(crate) use series_1d::series_zorder;
-pub(crate) use series_2d::{clip_tri_to_band_stack, tessellate_geo_raster};
+pub(crate) use series_2d::{GeoRasterInput, tessellate_geo_raster};
 pub(crate) use sink::MeshSink;
 
 use axes::{collect_annotations, tessellate_axes_2d, tessellate_single_annotation};
@@ -48,8 +48,10 @@ use guides::{tessellate_colorbar, tessellate_legend};
 
 #[inline]
 pub(crate) fn resolve_cmap(spec: &FigureSpec, name: &str) -> Colormap {
-    spec.resolve_colormap(name)
-        .unwrap_or_else(|_| Colormap::by_name("Viridis").unwrap())
+    spec.resolve_colormap(name).unwrap_or_else(|_| {
+        Colormap::by_name("Viridis")
+            .unwrap_or_else(|_| Colormap::from_stops("Viridis", &[Color::BLACK, Color::WHITE]))
+    })
 }
 
 #[inline]
@@ -333,49 +335,11 @@ fn tessellate_axes_recursive(
                 },
             )?;
         }
-        AxesProjection::Globe3D {
-            camera,
-            show_coastlines,
-            show_graticules,
-            ocean_color,
-            land_color,
-            show_borders,
-            show_rivers,
-        } => {
-            tessellate_v2::tessellate_axes_globe3d(
-                sb,
-                ax,
-                al,
-                camera,
-                *show_coastlines,
-                *show_graticules,
-                *ocean_color,
-                *land_color,
-                *show_borders,
-                *show_rivers,
-            )?;
+        AxesProjection::Globe3D { .. } => {
+            tessellate_v2::tessellate_axes_globe3d(sb, ax, al)?;
         }
-        AxesProjection::Taylor {
-            quadrant,
-            std_max,
-            ref_std,
-            show_rmsd,
-            corr_ticks,
-            theta_unit,
-            corr_label,
-        } => {
-            tessellate_v3::tessellate_axes_taylor(
-                sb,
-                ax,
-                al,
-                *quadrant,
-                *std_max,
-                *ref_std,
-                *show_rmsd,
-                corr_ticks,
-                theta_unit.as_deref(),
-                corr_label.as_deref(),
-            )?;
+        AxesProjection::Taylor { .. } => {
+            tessellate_v3::tessellate_axes_taylor(sb, ax, al)?;
         }
     }
 

@@ -54,7 +54,6 @@ impl FigureHandle {
         lon_lines = None,
         lat_lines = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_axes_projection_geo(
         &mut self,
         axes_id: usize,
@@ -268,7 +267,6 @@ impl FigureHandle {
         lon_lines = None,
         lat_lines = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn configure_geo(
         &mut self,
         axes_id: usize,

@@ -23,7 +23,6 @@ impl FigureHandle {
         side = None,
         split = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_grouped_violin(
         &mut self,
         axes_id: usize,
@@ -123,7 +122,6 @@ impl FigureHandle {
         zorder = None,
         hatch = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_fill_between(
         &mut self,
         axes_id: usize,
@@ -213,7 +211,6 @@ impl FigureHandle {
         elinewidth = None,
         capthick = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_errorbar(
         &mut self,
         axes_id: usize,
@@ -353,7 +350,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_stem(
         &mut self,
         axes_id: usize,
@@ -424,7 +420,6 @@ impl FigureHandle {
         alpha = 1.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_pie(
         &mut self,
         axes_id: usize,

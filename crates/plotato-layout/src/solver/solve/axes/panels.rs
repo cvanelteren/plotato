@@ -1,19 +1,20 @@
 use super::super::super::*;
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub(super) fn build_axes_panels(
-    ax: &AxesSpec,
-    rb: &ResolvedAxesBounds,
-    m: &AxesMetrics,
-    plot_box: Rect,
-    x_ticks: &TickResult,
-    y_ticks: &TickResult,
-    xtick_top: f64,
-    x_ticks_on_top: bool,
-    y_ticks_on_right: bool,
-    title_deflected_below: bool,
-    theme: &Theme,
-) -> (
+pub(super) struct PanelBuildParams<'a> {
+    pub(super) ax: &'a AxesSpec,
+    pub(super) rb: &'a ResolvedAxesBounds,
+    pub(super) m: &'a AxesMetrics,
+    pub(super) plot_box: Rect,
+    pub(super) x_ticks: &'a TickResult,
+    pub(super) y_ticks: &'a TickResult,
+    pub(super) xtick_top: f64,
+    pub(super) x_ticks_on_top: bool,
+    pub(super) y_ticks_on_right: bool,
+    pub(super) title_deflected_below: bool,
+    pub(super) theme: &'a Theme,
+}
+
+pub(super) type BuiltAxesPanels = (
     Vec<PanelLayout>,
     Option<f64>,
     Option<f64>,
@@ -21,7 +22,22 @@ pub(super) fn build_axes_panels(
     bool,
     bool,
     bool,
-) {
+);
+
+pub(super) fn build_axes_panels(params: &PanelBuildParams<'_>) -> BuiltAxesPanels {
+    let PanelBuildParams {
+        ax,
+        rb,
+        m,
+        plot_box,
+        x_ticks,
+        y_ticks,
+        xtick_top,
+        x_ticks_on_top,
+        y_ticks_on_right,
+        title_deflected_below,
+        theme,
+    } = *params;
     let mut panel_layouts = Vec::with_capacity(ax.panels.len());
     let last_left_panel = ax
         .panels
@@ -173,18 +189,16 @@ pub(super) fn build_axes_panels(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_extra_titles(
     ax: &AxesSpec,
     plot_box: Rect,
     outer_ty: f64,
-    has_abc_label: bool,
-    ax_abc_loc: Option<AbcLocation>,
-    abc_w: f64,
-    eff_title_weight: FontWeight,
-    eff_title_color: plotato_style::Color,
+    abc: (bool, Option<AbcLocation>, f64),
+    title_style: (FontWeight, plotato_style::Color),
     theme: &Theme,
 ) -> Vec<PositionedText> {
+    let (has_abc_label, ax_abc_loc, abc_w) = abc;
+    let (eff_title_weight, eff_title_color) = title_style;
     let mut extra_titles = Vec::new();
     let outer_abc_offset =
         if has_abc_label && matches!(ax_abc_loc, Some(AbcLocation::UpperLeftOuter)) {

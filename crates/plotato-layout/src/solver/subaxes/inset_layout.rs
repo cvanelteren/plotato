@@ -2,7 +2,6 @@ use super::super::*;
 use super::geo_connectors::compute_geo_zoom_connectors;
 use super::insets::{compute_zoom_connectors, map_data_to_canvas_x, map_data_to_canvas_y};
 
-#[allow(clippy::too_many_arguments)]
 pub(in crate::solver) fn build_inset_layout(
     host_ax: &AxesSpec,
     host_box: Rect,
@@ -347,7 +346,12 @@ pub(in crate::solver) fn build_inset_layout(
         ) = (&host_ax.projection, &inset.axes.projection)
         {
             let conns = compute_geo_zoom_connectors(
-                host_ax, host_box, host_rb, inset_box, *host_proj, *host_clon, *lonlim, *latlim,
+                host_ax,
+                host_box,
+                host_rb,
+                inset_box,
+                (*host_proj, *host_clon),
+                (*lonlim, *latlim),
             );
             (None, conns)
         } else {

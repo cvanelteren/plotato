@@ -3,6 +3,8 @@
 use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 
+type ScatterEditBuckets = (Vec<usize>, Option<Vec<Vec<usize>>>);
+
 #[pymethods]
 impl FigureHandle {
     pub fn set_series_color(
@@ -69,13 +71,12 @@ impl FigureHandle {
         Ok(changed)
     }
 
-    #[allow(clippy::type_complexity)]
     pub fn set_scatter_facecolors(
         &mut self,
         axes_id: usize,
         series_idx: usize,
         rgba: Vec<(f32, f32, f32, f32)>,
-    ) -> PyResult<Option<(Vec<usize>, Option<Vec<Vec<usize>>>)>> {
+    ) -> PyResult<Option<ScatterEditBuckets>> {
         if rgba.is_empty() {
             return Ok(None);
         }

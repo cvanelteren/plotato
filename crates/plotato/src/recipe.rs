@@ -162,7 +162,7 @@ impl<'a> AxesHandle<'a> {
         let ax = self
             .spec
             .axes_mut(self.axes_id)
-            .expect("AxesHandle references valid axes_id");
+            .unwrap_or_else(|| panic!("AxesHandle references valid axes_id {}", self.axes_id));
         ax.series.push(SeriesSpec::DisplayList {
             display_list,
             label,
@@ -195,7 +195,7 @@ impl<'a> AxesHandle<'a> {
         let ax = self
             .spec
             .axes_mut(self.axes_id)
-            .expect("AxesHandle references valid axes_id");
+            .unwrap_or_else(|| panic!("AxesHandle references valid axes_id {}", self.axes_id));
         ax.add_display_list(display_list, label, None);
         self
     }

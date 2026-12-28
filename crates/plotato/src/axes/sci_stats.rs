@@ -1,4 +1,3 @@
-#[allow(unused_imports)]
 use super::*;
 
 impl<'a> AxesHandle<'a> {
@@ -32,7 +31,7 @@ impl<'a> AxesHandle<'a> {
         cfg: &VolcanoConfig,
     ) -> &mut Self {
         self.try_volcano(log2fc, pvalues, labels, cfg)
-            .expect("volcano specification must be valid")
+            .unwrap_or_else(|e| panic!("volcano specification must be valid: {e}"))
     }
 
     /// Fallibly draw a differential-expression volcano plot on this subplot.
@@ -94,7 +93,7 @@ impl<'a> AxesHandle<'a> {
     /// Use [`AxesHandle::try_forest`] for fallible error handling.
     pub fn forest(&mut self, entries: &[ForestEntry], cfg: &ForestConfig) -> &mut Self {
         self.try_forest(entries, cfg)
-            .expect("forest specification must be valid")
+            .unwrap_or_else(|e| panic!("forest specification must be valid: {e}"))
     }
 
     /// Fallibly draw a meta-analysis forest plot on this subplot.
@@ -141,7 +140,7 @@ impl<'a> AxesHandle<'a> {
     /// Use [`AxesHandle::try_qqplot`] for fallible error handling.
     pub fn qqplot(&mut self, samples: impl AsRef<[f64]>, cfg: &QqPlotConfig) -> &mut Self {
         self.try_qqplot(samples, cfg)
-            .expect("qqplot specification must be valid")
+            .unwrap_or_else(|e| panic!("qqplot specification must be valid: {e}"))
     }
 
     /// Fallibly draw a Normal Q-Q plot on this subplot.
@@ -195,7 +194,7 @@ impl<'a> AxesHandle<'a> {
         cfg: &BlandAltmanConfig,
     ) -> &mut Self {
         self.try_bland_altman(m1, m2, cfg)
-            .expect("bland_altman specification must be valid")
+            .unwrap_or_else(|e| panic!("bland_altman specification must be valid: {e}"))
     }
 
     /// Fallibly draw a Bland-Altman method-comparison plot on this subplot.
@@ -252,7 +251,7 @@ impl<'a> AxesHandle<'a> {
         cfg: &ChordConfig,
     ) -> &mut Self {
         self.try_chord(matrix, n, labels, cfg)
-            .expect("chord specification must be valid")
+            .unwrap_or_else(|e| panic!("chord specification must be valid: {e}"))
     }
 
     /// Fallibly draw a native circular chord diagram on this subplot.

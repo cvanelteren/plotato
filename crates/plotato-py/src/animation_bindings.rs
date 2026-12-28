@@ -1,19 +1,8 @@
-#[allow(unused_imports)]
-use crate::{FigureHandle, errors, figure, numpy_extract, parse};
-#[allow(unused_imports)]
-use numpy::{PyArray2, PyArray3, PyReadonlyArray3, PyUntypedArrayMethods};
-#[allow(unused_imports)]
-use plotato_style::{
-    ColorCycle, Colormap, CvdType, FontWeight, HYPSOMETRIC_COLORMAP_NAMES, JournalPreset,
-    check_palette_cvd, perceptual_delta_e, simulate_cvd_hex, simulate_cvd_rgb,
-    simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, wcag_contrast_ratio,
-    wcag_contrast_ratio_rgba_f64,
-};
-#[allow(unused_imports)]
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use crate::{FigureHandle, errors};
+use numpy::{PyReadonlyArray3, PyUntypedArrayMethods};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-#[allow(unused_imports)]
-use pyo3::types::{PyBytes, PyDict, PyList};
+use pyo3::types::PyBytes;
 
 /// Return the shared zero-dependency JavaScript runtime defining ``window.__plotatoInitEmbed``.
 ///
@@ -189,7 +178,6 @@ pub(crate) fn encode_animation_gif<'py>(
     bitrate = None,
     extra_args = None
 ))]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn save_animation_native(
     py: Python<'_>,
     handles: Vec<PyRef<'_, FigureHandle>>,
@@ -333,7 +321,6 @@ pub(crate) fn encode_rgba_gif<'py>(
     bitrate = None,
     extra_args = None
 ))]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn save_rgba_ffmpeg(
     py: Python<'_>,
     frames: Vec<PyReadonlyArray3<'_, u8>>,

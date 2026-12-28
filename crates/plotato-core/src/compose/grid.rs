@@ -98,16 +98,17 @@ pub(super) fn normalized_boundaries(weights: &[f64]) -> Result<Vec<f64>, CoreErr
     Ok(bounds)
 }
 
+type UnifiedAxisResult = (usize, Vec<f64>, Vec<Vec<(usize, usize)>>);
+
 /// Unify multiple children's cross-axis partitions into a single shared grid axis.
 ///
 /// Returns `(total_cells, normalized_cell_fracs, per_child_maps)` where `per_child_maps[i][k]`
 /// gives `(start, end_excl)` in `0..total_cells` for child `i`'s `k`-th cell.
 /// Every child's cells are guaranteed strictly ordered, contiguous, and non-overlapping.
-#[allow(clippy::type_complexity)]
 fn unify_cross_axis(
     child_weights: &[&[f64]],
     axis_name: &str,
-) -> Result<(usize, Vec<f64>, Vec<Vec<(usize, usize)>>), CoreError> {
+) -> Result<UnifiedAxisResult, CoreError> {
     let all_uniform = child_weights.iter().all(|w| is_uniform(w));
     if all_uniform {
         let mut total: usize = 1;

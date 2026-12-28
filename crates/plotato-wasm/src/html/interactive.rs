@@ -419,11 +419,9 @@ fn compile_keyframe_track(
     compile_snapshot_track(&track.id, ctrl.id(), &samples, runtime, uid, adaptive)
 }
 
-#[allow(clippy::type_complexity)]
-fn sample_control_states(
-    ctrl: &ControlSpec,
-    warning: &mut Option<String>,
-) -> Vec<(f64, Option<String>, Option<String>, ParamValue)> {
+type ControlSample = (f64, Option<String>, Option<String>, ParamValue);
+
+fn sample_control_states(ctrl: &ControlSpec, warning: &mut Option<String>) -> Vec<ControlSample> {
     match ctrl {
         ControlSpec::Toggle { .. } => vec![
             (0.0, Some("false".into()), None, ParamValue::Bool(false)),

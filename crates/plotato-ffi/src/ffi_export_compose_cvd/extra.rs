@@ -408,7 +408,6 @@ pub unsafe extern "C" fn plotato_simulate_cvd_rgb(
 }
 
 /// Shared helper to parse C99 datashade options and run point or line aggregation.
-#[allow(clippy::too_many_arguments)]
 unsafe fn add_datashade_common(
     fig: *mut PlotatoFigure,
     axes_id: usize,
@@ -499,7 +498,6 @@ unsafe fn add_datashade_common(
 /// - Any non-null C string pointer (`agg`, `how`, `cmap`) must point to a valid NUL-terminated UTF-8 string.
 /// - Any non-null input slice pointer (`x`, `y`, `values`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_datashade_points(
     fig: *mut PlotatoFigure,
     axes_id: usize,
@@ -534,7 +532,6 @@ pub unsafe extern "C" fn plotato_add_datashade_points(
 /// - Any non-null C string pointer (`agg`, `how`, `cmap`) must point to a valid NUL-terminated UTF-8 string.
 /// - Any non-null input slice pointer (`x`, `y`, `values`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_datashade_lines(
     fig: *mut PlotatoFigure,
     axes_id: usize,
@@ -570,7 +567,6 @@ pub unsafe extern "C" fn plotato_add_datashade_lines(
 /// - Any non-null string array pointer (`colors`) must point to valid NUL-terminated UTF-8 C string pointers for its declared count.
 /// - Any non-null input slice pointer (`x`, `y`, `categories`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_datashade_categorical(
     fig: *mut PlotatoFigure,
     axes_id: usize,

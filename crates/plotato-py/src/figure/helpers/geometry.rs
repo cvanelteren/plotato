@@ -20,7 +20,6 @@ pub(in crate::figure) fn ensure_non_negative_finite(val: f64, name: &str) -> PyR
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(in crate::figure) fn build_choropleth_config(
     colormap: Option<&str>,
     vmin: Option<f64>,
@@ -125,7 +124,6 @@ pub(in crate::figure) fn set_projection_center_lon(proj: &mut GeoProjection, clo
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(in crate::figure) fn configure_figure_grid(
     mut spec: FigureSpec,
     width_ratios: Option<Vec<f64>>,

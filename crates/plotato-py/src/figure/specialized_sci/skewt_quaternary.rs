@@ -34,7 +34,6 @@ impl FigureHandle {
         mixing_ratio_color = None,
         label_fontsize = 7.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_skewt_grid(
         &mut self,
         axes_id: usize,
@@ -122,7 +121,6 @@ impl FigureHandle {
         parcel_label = None,
         zorder = 10
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_skewt_sounding(
         &mut self,
         py: Python<'_>,
@@ -203,7 +201,6 @@ impl FigureHandle {
         pad = 0.08,
         n_circle_pts = 180
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_poincare_grid(
         &mut self,
         axes_id: usize,
@@ -266,7 +263,6 @@ impl FigureHandle {
         label = None,
         zorder = 10
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_poincare_geodesics(
         &mut self,
         axes_id: usize,
@@ -308,7 +304,6 @@ impl FigureHandle {
         origin = None,
         zorder = 15
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_poincare_nodes(
         &mut self,
         axes_id: usize,
@@ -372,7 +367,6 @@ impl FigureHandle {
         label_fontsize = 9.5,
         pad_frac = 0.22
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_quaternary_frame(
         &mut self,
         axes_id: usize,
@@ -440,7 +434,6 @@ impl FigureHandle {
         depth_size_scale = 0.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_quaternary_scatter(
         &mut self,
         axes_id: usize,
@@ -517,7 +510,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_quaternary_line(
         &mut self,
         axes_id: usize,
@@ -590,7 +582,6 @@ impl FigureHandle {
         bold = false,
         clamp_to_box = true
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_adjusted_labels(
         &mut self,
         py: Python<'_>,

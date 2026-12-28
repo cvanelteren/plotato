@@ -48,7 +48,6 @@ fn tmerc_meridian_xi(lat0_deg: f64) -> f64 {
 
 /// General WGS84 ellipsoidal Transverse Mercator forward via Karney (2011) 6th-order series.
 #[inline]
-#[allow(clippy::too_many_arguments)]
 pub(super) fn tmerc_forward(
     lon_deg: f64,
     lat_deg: f64,
@@ -102,7 +101,6 @@ pub(super) fn tmerc_forward(
 
 /// General WGS84 ellipsoidal Transverse Mercator inverse via Karney (2011) 6th-order series.
 #[inline]
-#[allow(clippy::too_many_arguments)]
 pub(super) fn tmerc_inverse(
     easting: f64,
     northing: f64,

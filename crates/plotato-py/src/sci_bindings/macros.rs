@@ -246,7 +246,6 @@ macro_rules! sci_cfg_fn {
     // Base cases: |ax, cfg, theme| (auto-borrows ax) and |cfg, theme| (multi-axes)
     (@munch ($name:ident, $self:ident, $axes_id:ident, $ret:ty, $cfg_ty:ident, $cycle:ident, ($($def:ident)?), ($($pre:tt)*), ($($rest:expr)?), ($ax:ident, $cfg:ident, $theme:ident), $body:block)
         ($($params:tt)*) ($($suf:tt)*) ($($fields:tt)*)) => {
-        #[allow(clippy::too_many_arguments)]
         pub(crate) fn $name(&mut $self, $($params)* $($suf)*) -> PyResult<$ret> {
             let ($theme, $cycle) = $self.sci_theme_and_cycle($axes_id)?;
             let _ = &$cycle;
@@ -259,7 +258,6 @@ macro_rules! sci_cfg_fn {
     };
     (@munch ($name:ident, $self:ident, $axes_id:ident, $ret:ty, $cfg_ty:ident, $cycle:ident, ($($def:ident)?), ($($pre:tt)*), ($($rest:expr)?), ($cfg:ident, $theme:ident), $body:block)
         ($($params:tt)*) ($($suf:tt)*) ($($fields:tt)*)) => {
-        #[allow(clippy::too_many_arguments)]
         pub(crate) fn $name(&mut $self, $($params)* $($suf)*) -> PyResult<$ret> {
             let ($theme, $cycle) = $self.sci_theme_and_cycle($axes_id)?;
             let _ = &$cycle;

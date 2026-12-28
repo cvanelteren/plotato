@@ -455,7 +455,6 @@ fn apply_spines_and_colors(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn apply_format_axes(
     handle: &mut FigureHandle,
     axes_id: usize,

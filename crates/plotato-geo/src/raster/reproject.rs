@@ -317,7 +317,8 @@ pub fn reproject_scalar_raster_crs(
             let Some((u, v, wrap_x)) = mapper.lonlat_to_uv(lon, lat, src_rows, src_cols) else {
                 continue;
             };
-            if let Some(val) = sample_scalar(src, src_rows, src_cols, u, v, wrap_x, interp, nodata)
+            if let Some(val) =
+                sample_scalar(src, (src_rows, src_cols), (u, v), wrap_x, interp, nodata)
             {
                 let idx = row_offset + px;
                 values[idx] = val;

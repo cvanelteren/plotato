@@ -40,7 +40,8 @@ impl<T> RingBuffer<T> {
     /// # Panics
     /// Panics if `capacity == 0`.
     pub fn new(capacity: usize) -> Self {
-        Self::try_new(capacity).expect("ring buffer capacity must be >= 1")
+        Self::try_new(capacity)
+            .unwrap_or_else(|err| panic!("ring buffer capacity must be >= 1: {err}"))
     }
 
     /// Maximum number of elements retained before oldest samples are overwritten.

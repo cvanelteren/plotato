@@ -1,19 +1,6 @@
-#[allow(unused_imports)]
-use crate::{errors, figure, numpy_extract, parse};
-#[allow(unused_imports)]
-use numpy::{PyArray2, PyArray3, PyReadonlyArray3, PyUntypedArrayMethods};
-#[allow(unused_imports)]
-use plotato_style::{
-    ColorCycle, Colormap, CvdType, FontWeight, HYPSOMETRIC_COLORMAP_NAMES, JournalPreset,
-    check_palette_cvd, perceptual_delta_e, simulate_cvd_hex, simulate_cvd_rgb,
-    simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, wcag_contrast_ratio,
-    wcag_contrast_ratio_rgba_f64,
-};
-#[allow(unused_imports)]
+use crate::numpy_extract;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-#[allow(unused_imports)]
-use pyo3::types::{PyBytes, PyDict, PyList};
 
 /// Compute spherical great-circle Haversine distance in kilometers between two WGS84 points.
 ///

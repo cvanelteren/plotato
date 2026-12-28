@@ -259,7 +259,11 @@ impl GpuSliceRenderer {
             index: layer.view.index,
             time: layer.view.time,
         };
-        let ring = self.ring.as_mut().expect("ring initialized");
+        let Some(ring) = self.ring.as_mut() else {
+            return Err(WgpuError::Device(
+                "slice ring texture missing after initialization".to_string(),
+            ));
+        };
         let (active_slot, hit) = ring.lru.acquire(active_key);
         if !hit {
             upload_r32f_plane(
@@ -409,10 +413,18 @@ impl GpuSliceRenderer {
         }
     }
 
-    fn create_bind_group(&self, cmap_name: &str) -> wgpu::BindGroup {
-        let ring_view = &self.ring.as_ref().expect("ring present").view;
-        let (_, lut_view) = self.lut_cache.get(cmap_name).expect("lut present");
-        self.ctx
+    fn create_bind_group(&self, cmap_name: &str) -> Result<wgpu::BindGroup, WgpuError> {
+        let ring_view = &self
+            .ring
+            .as_ref()
+            .ok_or_else(|| WgpuError::Device("slice ring texture not initialized".to_string()))?
+            .view;
+        let (_, lut_view) = self
+            .lut_cache
+            .get(cmap_name)
+            .ok_or_else(|| WgpuError::Device(format!("slice LUT missing for {cmap_name}")))?;
+        Ok(self
+            .ctx
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("plotato_compute_slice_bg"),
@@ -431,7 +443,7 @@ impl GpuSliceRenderer {
                         resource: wgpu::BindingResource::TextureView(lut_view),
                     },
                 ],
-            })
+            }))
     }
 
     /// Render the active slice of `layer` to a standalone straight-alpha RGBA8 image.
@@ -463,7 +475,7 @@ impl GpuSliceRenderer {
         self.ctx
             .queue
             .write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&uni));
-        let bg = self.create_bind_group(&layer.map.colormap);
+        let bg = self.create_bind_group(&layer.map.colormap)?;
 
         let target_tex = self.ctx.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("plotato_slice_target"),
@@ -631,7 +643,7 @@ impl GpuSliceRenderer {
                 self.ctx
                     .queue
                     .write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&uni));
-                let bg = self.create_bind_group(&cube.map.colormap);
+                let bg = self.create_bind_group(&cube.map.colormap)?;
                 rpass.set_pipeline(&self.pipeline_depth);
                 rpass.set_bind_group(0, &bg, &[]);
                 rpass.draw(0..4, 0..1);

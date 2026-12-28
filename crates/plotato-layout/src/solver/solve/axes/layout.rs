@@ -1,7 +1,7 @@
 use super::super::super::*;
 use super::super::dimensions::SolvedDimensions;
 use super::super::ticks::SolvedTicks;
-use super::panels::{build_axes_panels, build_extra_titles};
+use super::panels::{PanelBuildParams, build_axes_panels, build_extra_titles};
 
 pub(in super::super) struct AxesBuildContext<'a> {
     pub(in super::super) spec: &'a FigureSpec,
@@ -60,30 +60,43 @@ pub(in super::super) fn build_all_axes_layouts(
             ctx,
             i,
             ax,
-            x_ticks,
-            y_ticks,
-            z_ticks,
-            twin_x_ticks_all[i].as_ref(),
-            twin_y_ticks_all[i].as_ref(),
-            &extra_twin_ticks_all[i],
+            AxesTickBundle {
+                x_ticks,
+                y_ticks,
+                z_ticks,
+                twin_x_ticks: twin_x_ticks_all[i].as_ref(),
+                twin_y_ticks: twin_y_ticks_all[i].as_ref(),
+                extra_twin_ticks: &extra_twin_ticks_all[i],
+            },
         ));
     }
 
     axes_layouts
 }
 
-#[allow(clippy::too_many_arguments)]
+struct AxesTickBundle<'a> {
+    x_ticks: TickResult,
+    y_ticks: TickResult,
+    z_ticks: Option<TickResult>,
+    twin_x_ticks: Option<&'a TickResult>,
+    twin_y_ticks: Option<&'a TickResult>,
+    extra_twin_ticks: &'a [(TwinKind, TickResult)],
+}
+
 fn build_single_axes_layout(
     ctx: &AxesBuildContext<'_>,
     i: usize,
     ax: &AxesSpec,
-    x_ticks: TickResult,
-    y_ticks: TickResult,
-    z_ticks: Option<TickResult>,
-    twin_x_ticks: Option<&TickResult>,
-    twin_y_ticks: Option<&TickResult>,
-    extra_twin_ticks: &[(TwinKind, TickResult)],
+    ticks: AxesTickBundle<'_>,
 ) -> AxesLayout {
+    let AxesTickBundle {
+        x_ticks,
+        y_ticks,
+        z_ticks,
+        twin_x_ticks,
+        twin_y_ticks,
+        extra_twin_ticks,
+    } = ticks;
     let dims = ctx.dims;
     let theme = ctx.theme;
     let figure_width_pt = dims.figure_width_pt;
@@ -418,19 +431,19 @@ fn build_single_axes_layout(
         has_shared_right_panels,
         has_shared_top_panels,
         has_shared_bottom_panels,
-    ) = build_axes_panels(
+    ) = build_axes_panels(&PanelBuildParams {
         ax,
         rb,
         m,
         plot_box,
-        &x_ticks,
-        &y_ticks,
+        x_ticks: &x_ticks,
+        y_ticks: &y_ticks,
         xtick_top,
         x_ticks_on_top,
         y_ticks_on_right,
         title_deflected_below,
         theme,
-    );
+    });
 
     if let (Some(lx), Some(yl)) = (outermost_left_x, ylabel.as_mut()) {
         yl.x = lx - m.ytick_space - eff_label_pad_y - 0.5 * m.ylabel_h;
@@ -475,11 +488,8 @@ fn build_single_axes_layout(
         ax,
         plot_box,
         outer_title_y,
-        abc_label.is_some(),
-        ax_abc_loc,
-        m.abc_w,
-        eff_title_weight,
-        eff_title_color,
+        (abc_label.is_some(), ax_abc_loc, m.abc_w),
+        (eff_title_weight, eff_title_color),
         theme,
     );
 

@@ -201,7 +201,9 @@ fn projected_utm_and_rotated_georaster_wgpu_cpu_pdf_parity_and_cache_invalidatio
     // Count non-white pixels in both CPU and WGPU renders (must match closely!)
     let non_white = |img: &RgbaImage| -> usize {
         img.pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[0] < 240 || px[1] < 240 || px[2] < 240)
             .count()
     };
@@ -421,7 +423,9 @@ fn default_zorder_rect_behind_zorder5_scatter_and_independent_spine_tick_colors_
 
     let count_red = |img: &RgbaImage| -> usize {
         img.pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[0] > 180 && px[1] < 80 && px[2] < 80 && px[3] > 200)
             .count()
     };
@@ -487,7 +491,7 @@ fn default_zorder_rect_behind_zorder5_scatter_and_independent_spine_tick_colors_
         let mut blue = 0usize;
         let mut orange = 0usize;
         let mut green = 0usize;
-        for px in img.pixels.chunks_exact(4) {
+        for px in img.pixels.as_chunks::<4>().0 {
             if px[3] < 120 {
                 continue;
             }

@@ -113,22 +113,10 @@ mod tests {
 
     #[test]
     fn volume_format_selection_prefers_rg16_for_nan_and_r32_when_filterable() {
-        assert_eq!(
-            select_volume_format(true, true),
-            VolumeTextureFormat::Rg16Float
-        );
-        assert_eq!(
-            select_volume_format(true, false),
-            VolumeTextureFormat::Rg16Float
-        );
-        assert_eq!(
-            select_volume_format(false, true),
-            VolumeTextureFormat::R32Float
-        );
-        assert_eq!(
-            select_volume_format(false, false),
-            VolumeTextureFormat::R16Float
-        );
+        assert_eq!(select_volume_format(true, true), VolumeTextureFormat::Rg16);
+        assert_eq!(select_volume_format(true, false), VolumeTextureFormat::Rg16);
+        assert_eq!(select_volume_format(false, true), VolumeTextureFormat::R32);
+        assert_eq!(select_volume_format(false, false), VolumeTextureFormat::R16);
     }
 
     #[test]

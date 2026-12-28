@@ -4,7 +4,7 @@ use crate::scale::{ScaleKind, scale_forward, scale_inverse};
 use crate::spec::{AnnotationSpec, AxesSpec, PatchSpec, SeriesSpec};
 
 use super::boxes::BoxProjector;
-use super::solver::solve_boxes_2d;
+use super::solver::{SolveBoxes2dParams, solve_boxes_2d};
 use super::{LabelPlacementConfig, LabelPlacementInput, PlacedLabel};
 
 /// Automatically collect 2D data obstacle points `(x, y)` from scatter/line/stem/errorbar
@@ -167,19 +167,19 @@ pub fn apply_adjust_text_with_bounds(
         obstacles
     };
 
-    let (placed, boxes, _) = solve_boxes_2d(
+    let (placed, boxes, _) = solve_boxes_2d(&SolveBoxes2dParams {
         labels,
-        eff_obstacles,
+        obstacles: eff_obstacles,
         x_bounds,
         y_bounds,
-        &ax.config.xscale,
-        &ax.config.yscale,
-        ax.config.invert_x,
-        ax.config.invert_y,
+        xscale: &ax.config.xscale,
+        yscale: &ax.config.yscale,
+        invert_x: ax.config.invert_x,
+        invert_y: ax.config.invert_y,
         plot_w_pt,
         plot_h_pt,
         cfg,
-    );
+    });
 
     let proj = BoxProjector::new(
         x_bounds,

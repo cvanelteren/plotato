@@ -16,7 +16,6 @@ use crate::{RgbaImage, WgpuError, encode_png};
 
 mod fonts;
 
-pub(crate) use fonts::FAST_FONT_GROUPS;
 use fonts::{
     FAST_MATH_FONT_DB, build_fast_math_font_db, is_all_default_sans, select_font_db,
     select_full_font_db,
@@ -24,7 +23,7 @@ use fonts::{
 
 #[inline]
 pub(crate) fn unpremultiply_rgba_in_place(pixels: &mut [u8]) {
-    for px in pixels.chunks_exact_mut(4) {
+    for px in pixels.as_chunks_mut::<4>().0 {
         let a = px[3];
         if a == 255 {
             continue;

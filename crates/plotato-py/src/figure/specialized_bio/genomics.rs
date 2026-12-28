@@ -26,7 +26,6 @@ impl FigureHandle {
         y_base = None,
         zorder = 15
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_stat_brackets(
         &mut self,
         axes_id: usize,
@@ -81,7 +80,6 @@ impl FigureHandle {
         metric = "euclidean",
         method = "ward"
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_dendrogram(
         &mut self,
         axes_id: usize,
@@ -117,7 +115,6 @@ impl FigureHandle {
         fontsize = 8.5,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_kaplan_meier(
         &mut self,
         py: Python<'_>,
@@ -180,7 +177,6 @@ impl FigureHandle {
         fontsize = 8.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_dose_response(
         &mut self,
         py: Python<'_>,
@@ -246,7 +242,6 @@ impl FigureHandle {
         label_fontsize = 7.5,
         tick_rotation_x = 0.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_manhattan(
         &mut self,
         axes_id: usize,
@@ -336,7 +331,6 @@ impl FigureHandle {
         label_fontsize = 7.5,
         tick_rotation_x = 0.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_miami(
         &mut self,
         axes_id: usize,
@@ -428,7 +422,6 @@ impl FigureHandle {
         gene_label_rotation = 45.0,
         label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_scrna_dotplot(
         &mut self,
         axes_id: usize,
@@ -498,7 +491,6 @@ impl FigureHandle {
         show_set_labels_on_matrix = true,
         show_set_labels_on_bars = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_upset_panels(
         &mut self,
         py: Python<'_>,

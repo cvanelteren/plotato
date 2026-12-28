@@ -1,19 +1,7 @@
-#[allow(unused_imports)]
-use crate::{errors, figure, numpy_extract, parse};
-#[allow(unused_imports)]
-use numpy::{PyArray2, PyArray3, PyReadonlyArray3, PyUntypedArrayMethods};
-#[allow(unused_imports)]
-use plotato_style::{
-    ColorCycle, Colormap, CvdType, FontWeight, HYPSOMETRIC_COLORMAP_NAMES, JournalPreset,
-    check_palette_cvd, perceptual_delta_e, simulate_cvd_hex, simulate_cvd_rgb,
-    simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, wcag_contrast_ratio,
-    wcag_contrast_ratio_rgba_f64,
-};
-#[allow(unused_imports)]
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use crate::{figure, numpy_extract};
+use plotato_style::{ColorCycle, Colormap};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-#[allow(unused_imports)]
-use pyo3::types::{PyBytes, PyDict, PyList};
 
 /// Return the 256-entry RGBA8 lookup table for a named built-in colormap.
 ///
@@ -354,6 +342,8 @@ pub(crate) fn compute_dodged_positions(
     figure::py_compute_dodged_positions(n_categories, n_hues, group_width)
 }
 
+type TreemapRectTuple = (usize, f64, f64, f64, f64);
+
 /// Compute a squarified treemap rectangle partition for positive area ``values``.
 ///
 /// Parameters
@@ -369,14 +359,13 @@ pub(crate) fn compute_dodged_positions(
 ///     Tuples ``(orig_index, rx, ry, rw, rh)`` for each non-zero tile.
 #[pyfunction]
 #[pyo3(signature = (values, x = 0.0, y = 0.0, w = 1.0, h = 1.0))]
-#[allow(clippy::type_complexity)]
 pub(crate) fn squarify_treemap(
     values: &Bound<'_, PyAny>,
     x: f64,
     y: f64,
     w: f64,
     h: f64,
-) -> PyResult<Vec<(usize, f64, f64, f64, f64)>> {
+) -> PyResult<Vec<TreemapRectTuple>> {
     figure::py_squarify_treemap(values, x, y, w, h)
 }
 
@@ -419,7 +408,6 @@ pub(crate) fn squarify_treemap(
     explicit_nodes = None,
     explicit_layers = None
 ))]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn compute_sankey_layout(
     py: Python<'_>,
     sources: Vec<String>,
@@ -494,7 +482,6 @@ pub(crate) fn compute_sankey_layout(
     integrator = "rk4",
     arrow_size = 6.5
 ))]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn compute_curved_quiver(
     py: Python<'_>,
     xg: &Bound<'_, PyAny>,

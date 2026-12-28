@@ -303,8 +303,7 @@ impl PointBinner for GpuPointBinner {
                 .queue
                 .write_buffer(&pts_buf, 0, bytemuck::cast_slice(pts_slice));
 
-            let vals_buf_owned = if needs_vals {
-                let vq = job.values_q.expect("checked above");
+            let vals_buf_owned = if needs_vals && let Some(vq) = job.values_q {
                 let buf = self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("plotato_compute_vals_chunk"),
                     size: (chunk_len * 4) as u64,

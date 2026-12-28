@@ -21,7 +21,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geo_mesh(
         &mut self,
         axes_id: usize,
@@ -87,7 +86,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geo_trimesh(
         &mut self,
         axes_id: usize,
@@ -157,7 +155,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_healpix(
         &mut self,
         axes_id: usize,
@@ -237,7 +234,6 @@ impl FigureHandle {
         show_graticules = None,
         show_labels = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geo_inset_zoom(
         &mut self,
         axes_id: usize,

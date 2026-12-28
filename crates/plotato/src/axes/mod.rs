@@ -40,9 +40,7 @@ use crate::error::PlotatoError;
 
 pub(super) fn naive_date_to_unix_secs(date: chrono::NaiveDate) -> f64 {
     date.and_hms_opt(0, 0, 0)
-        .expect("midnight is always a valid time")
-        .and_utc()
-        .timestamp() as f64
+        .map_or(0.0, |dt| dt.and_utc().timestamp() as f64)
 }
 
 pub(super) fn datetime_to_unix_secs<Tz: chrono::TimeZone>(dt: &chrono::DateTime<Tz>) -> f64 {
@@ -267,7 +265,7 @@ impl<'a> AxesHandle<'a> {
     pub fn spec(&self) -> &AxesSpec {
         self.spec
             .axes_ref(self.axes_id)
-            .expect("AxesHandle references valid axes_id")
+            .unwrap_or_else(|| panic!("AxesHandle references valid axes_id {}", self.axes_id))
     }
 
     /// Mutably borrow the underlying [`AxesSpec`].
@@ -283,7 +281,7 @@ impl<'a> AxesHandle<'a> {
     pub fn spec_mut(&mut self) -> &mut AxesSpec {
         self.spec
             .axes_mut(self.axes_id)
-            .expect("AxesHandle references valid axes_id")
+            .unwrap_or_else(|| panic!("AxesHandle references valid axes_id {}", self.axes_id))
     }
 
     pub(super) fn resolve_optional_color(&self, color: Option<&str>) -> Color {

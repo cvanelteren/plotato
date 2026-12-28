@@ -1,9 +1,7 @@
 //! FFI scientific projections and chemistry/spectroscopy entry points.
 
-#[allow(unused_imports)]
 use crate::json_parse::*;
 use crate::prelude::*;
-#[allow(unused_imports)]
 use crate::*;
 
 mod chem_spectro;

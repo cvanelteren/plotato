@@ -1,5 +1,8 @@
 //! PyO3 native extension module `plotato._plotato`.
 
+// PyO3 bindings mirror Python keyword-argument signatures and must preserve ABI parity.
+#![allow(clippy::too_many_arguments)]
+
 mod animation_bindings;
 mod color_text;
 mod cvd;

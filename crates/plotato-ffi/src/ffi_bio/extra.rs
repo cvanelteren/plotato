@@ -573,7 +573,6 @@ pub unsafe extern "C" fn plotato_add_circos_ideogram(
 /// - Any non-null C string pointer (`gate_name`, `plot_mode`, `gate_color`) must point to a valid NUL-terminated UTF-8 string.
 /// - Any non-null input slice pointer (`x`, `y`, `gate_x`, `gate_y`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_cytometry_gate(
     fig: *mut PlotatoFigure,
     ax_idx: u32,

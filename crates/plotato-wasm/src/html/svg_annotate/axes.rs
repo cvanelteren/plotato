@@ -11,18 +11,26 @@ use plotato_layout::{AxesLayout, LayoutResult};
 use plotato_style::LineStyle;
 use std::fmt::Write as _;
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct SvgAnnotateCtx<'a> {
+    pub(super) raw_svg: &'a str,
+    pub(super) cursor: &'a mut usize,
+    pub(super) edits: &'a mut Vec<SvgEdit>,
+    pub(super) spec: &'a FigureSpec,
+    pub(super) layout: &'a LayoutResult,
+}
+
 pub(super) fn annotate_single_axes_svg(
-    raw_svg: &str,
-    cursor: &mut usize,
-    edits: &mut Vec<SvgEdit>,
-    spec: &FigureSpec,
-    layout: &LayoutResult,
+    ctx: &mut SvgAnnotateCtx<'_>,
     ax: &AxesSpec,
     al: &AxesLayout,
     clip_id: &str,
     next_al: Option<&AxesLayout>,
 ) -> Result<(), WasmError> {
+    let raw_svg = ctx.raw_svg;
+    let cursor = &mut *ctx.cursor;
+    let edits = &mut *ctx.edits;
+    let spec = ctx.spec;
+    let layout = ctx.layout;
     let pb = al.plot_box;
     let bg_prefix = format!(
         "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
@@ -333,22 +341,15 @@ pub(super) fn annotate_single_axes_svg(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn annotate_axes_tree_svg(
-    raw_svg: &str,
-    cursor: &mut usize,
-    edits: &mut Vec<SvgEdit>,
-    spec: &FigureSpec,
-    layout: &LayoutResult,
+    ctx: &mut SvgAnnotateCtx<'_>,
     ax: &AxesSpec,
     al: &AxesLayout,
     clip_id: &str,
     next_al: Option<&AxesLayout>,
 ) -> Result<(), WasmError> {
-    let host_start = *cursor;
-    annotate_single_axes_svg(
-        raw_svg, cursor, edits, spec, layout, ax, al, clip_id, next_al,
-    )?;
+    let host_start = *ctx.cursor;
+    annotate_single_axes_svg(ctx, ax, al, clip_id, next_al)?;
 
     for (p_idx, (p_spec, p_layout)) in ax.panels.iter().zip(al.panels.iter()).enumerate() {
         let panel_clip_id = format!("{clip_id}-p{p_idx}");
@@ -359,11 +360,7 @@ pub(super) fn annotate_axes_tree_svg(
             .or_else(|| al.insets.first().map(|i| i.axes.as_ref()))
             .or(next_al);
         annotate_axes_tree_svg(
-            raw_svg,
-            cursor,
-            edits,
-            spec,
-            layout,
+            ctx,
             &p_spec.axes,
             &p_layout.axes,
             &panel_clip_id,
@@ -378,10 +375,10 @@ pub(super) fn annotate_axes_tree_svg(
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
             pb.x, pb.y, pb.width, pb.height
         );
-        if raw_svg[*cursor..].find(&bg_prefix).is_none()
-            && let Some(rel) = raw_svg[host_start..].find(&bg_prefix)
+        if ctx.raw_svg[*ctx.cursor..].find(&bg_prefix).is_none()
+            && let Some(rel) = ctx.raw_svg[host_start..].find(&bg_prefix)
         {
-            *cursor = host_start + rel;
+            *ctx.cursor = host_start + rel;
         }
         let inset_next = al
             .insets
@@ -389,11 +386,7 @@ pub(super) fn annotate_axes_tree_svg(
             .map(|i| i.axes.as_ref())
             .or(next_al);
         annotate_axes_tree_svg(
-            raw_svg,
-            cursor,
-            edits,
-            spec,
-            layout,
+            ctx,
             &i_spec.axes,
             &i_layout.axes,
             &inset_clip_id,

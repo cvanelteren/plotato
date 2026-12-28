@@ -43,17 +43,16 @@ fn albers_constants(lat0_deg: f64, lat1_deg: f64, lat2_deg: f64) -> Option<(f64,
 
 /// WGS84 ellipsoidal Albers Equal-Area Conic forward (Snyder pp. 101-102).
 #[inline]
-#[allow(clippy::too_many_arguments)]
 pub(super) fn albers_forward(
     lon_deg: f64,
     lat_deg: f64,
-    lon0_deg: f64,
-    lat0_deg: f64,
-    lat1_deg: f64,
-    lat2_deg: f64,
-    false_easting: f64,
-    false_northing: f64,
+    origin: (f64, f64),
+    parallels: (f64, f64),
+    false_en: (f64, f64),
 ) -> Option<(f64, f64)> {
+    let (lon0_deg, lat0_deg) = origin;
+    let (lat1_deg, lat2_deg) = parallels;
+    let (false_easting, false_northing) = false_en;
     if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
         return None;
     }
@@ -73,17 +72,16 @@ pub(super) fn albers_forward(
 
 /// WGS84 ellipsoidal Albers Equal-Area Conic inverse (Snyder pp. 101-102).
 #[inline]
-#[allow(clippy::too_many_arguments)]
 pub(super) fn albers_inverse(
     x: f64,
     y: f64,
-    lon0_deg: f64,
-    lat0_deg: f64,
-    lat1_deg: f64,
-    lat2_deg: f64,
-    false_easting: f64,
-    false_northing: f64,
+    origin: (f64, f64),
+    parallels: (f64, f64),
+    false_en: (f64, f64),
 ) -> Option<(f64, f64)> {
+    let (lon0_deg, lat0_deg) = origin;
+    let (lat1_deg, lat2_deg) = parallels;
+    let (false_easting, false_northing) = false_en;
     if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
         return None;
     }
@@ -155,18 +153,17 @@ fn lcc_constants(lat0_deg: f64, lat1_deg: f64, lat2_deg: f64, k0: f64) -> Option
 
 /// WGS84 ellipsoidal Lambert Conformal Conic (1SP / 2SP) forward (Snyder pp. 107-109).
 #[inline]
-#[allow(clippy::too_many_arguments)]
 pub(super) fn lcc_forward(
     lon_deg: f64,
     lat_deg: f64,
-    lon0_deg: f64,
-    lat0_deg: f64,
-    lat1_deg: f64,
-    lat2_deg: f64,
+    origin: (f64, f64),
+    parallels: (f64, f64),
     k0: f64,
-    false_easting: f64,
-    false_northing: f64,
+    false_en: (f64, f64),
 ) -> Option<(f64, f64)> {
+    let (lon0_deg, lat0_deg) = origin;
+    let (lat1_deg, lat2_deg) = parallels;
+    let (false_easting, false_northing) = false_en;
     if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
         return None;
     }
@@ -190,18 +187,17 @@ pub(super) fn lcc_forward(
 
 /// WGS84 ellipsoidal Lambert Conformal Conic (1SP / 2SP) inverse (Snyder pp. 107-109).
 #[inline]
-#[allow(clippy::too_many_arguments)]
 pub(super) fn lcc_inverse(
     x: f64,
     y: f64,
-    lon0_deg: f64,
-    lat0_deg: f64,
-    lat1_deg: f64,
-    lat2_deg: f64,
+    origin: (f64, f64),
+    parallels: (f64, f64),
     k0: f64,
-    false_easting: f64,
-    false_northing: f64,
+    false_en: (f64, f64),
 ) -> Option<(f64, f64)> {
+    let (lon0_deg, lat0_deg) = origin;
+    let (lat1_deg, lat2_deg) = parallels;
+    let (false_easting, false_northing) = false_en;
     if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
         return None;
     }

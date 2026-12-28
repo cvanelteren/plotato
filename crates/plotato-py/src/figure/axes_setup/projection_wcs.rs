@@ -4,6 +4,8 @@ use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 use crate::figure::helpers::*;
 
+type PyF64ArrayPair = (Py<PyArray1<f64>>, Py<PyArray1<f64>>);
+
 #[pymethods]
 impl FigureHandle {
     #[pyo3(signature = (
@@ -27,7 +29,6 @@ impl FigureHandle {
         formatter_lon = None,
         formatter_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_wcs_projection(
         &mut self,
         axes_id: usize,
@@ -125,7 +126,6 @@ impl FigureHandle {
         ticklabel_position_lon = None,
         ticklabel_position_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn configure_wcs(
         &mut self,
         axes_id: usize,
@@ -254,7 +254,6 @@ impl FigureHandle {
         label_lon = None,
         label_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_wcs_overlay(
         &mut self,
         axes_id: usize,
@@ -327,7 +326,6 @@ impl FigureHandle {
         label_lon = None,
         label_lat = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn configure_wcs_overlay(
         &mut self,
         axes_id: usize,
@@ -422,7 +420,6 @@ impl FigureHandle {
         frame = true,
         pad_frac = 0.05
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_wcs_beam(
         &mut self,
         axes_id: usize,
@@ -467,7 +464,6 @@ impl FigureHandle {
         frame = true,
         pad_frac = 0.05
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_wcs_scalebar(
         &mut self,
         axes_id: usize,
@@ -527,7 +523,6 @@ impl FigureHandle {
     /// Vectorized WCS transform from sky `(lon_deg, lat_deg)` arrays to `(px, py)` NumPy arrays.
     /// Out-of-domain coordinates produce `NaN`.
     #[pyo3(signature = (axes_id, lon, lat, frame = None))]
-    #[allow(clippy::type_complexity)]
     pub fn wcs_world_to_pixel_batch<'py>(
         &self,
         py: Python<'py>,
@@ -535,7 +530,7 @@ impl FigureHandle {
         lon: PyReadonlyArray1<'py, f64>,
         lat: PyReadonlyArray1<'py, f64>,
         frame: Option<&str>,
-    ) -> PyResult<(Py<PyArray1<f64>>, Py<PyArray1<f64>>)> {
+    ) -> PyResult<PyF64ArrayPair> {
         let wcs = self.wcs_ref(axes_id)?;
         let lon_view = lon.as_array();
         let lat_view = lat.as_array();
@@ -574,7 +569,6 @@ impl FigureHandle {
     /// Vectorized WCS transform from pixel `(px, py)` arrays to `(lon_deg, lat_deg)` NumPy arrays.
     /// Out-of-domain coordinates produce `NaN`.
     #[pyo3(signature = (axes_id, px, py, frame = None))]
-    #[allow(clippy::type_complexity)]
     pub fn wcs_pixel_to_world_batch<'py>(
         &self,
         py_ctx: Python<'py>,
@@ -582,7 +576,7 @@ impl FigureHandle {
         px: PyReadonlyArray1<'py, f64>,
         py: PyReadonlyArray1<'py, f64>,
         frame: Option<&str>,
-    ) -> PyResult<(Py<PyArray1<f64>>, Py<PyArray1<f64>>)> {
+    ) -> PyResult<PyF64ArrayPair> {
         let wcs = self.wcs_ref(axes_id)?;
         let px_view = px.as_array();
         let py_view = py.as_array();

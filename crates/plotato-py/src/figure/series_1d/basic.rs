@@ -28,7 +28,6 @@ impl FigureHandle {
         bounds_override = None,
         exclude_from_bounds = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_line(
         &mut self,
         axes_id: usize,
@@ -184,7 +183,6 @@ impl FigureHandle {
         source_len = None,
         source_indices = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_scatter(
         &mut self,
         axes_id: usize,
@@ -330,7 +328,6 @@ impl FigureHandle {
         zorder = None,
         hatch = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_bar(
         &mut self,
         axes_id: usize,
@@ -422,7 +419,6 @@ impl FigureHandle {
         zorder = None,
         hatch = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_histogram(
         &mut self,
         axes_id: usize,
@@ -491,7 +487,6 @@ impl FigureHandle {
         zorder = None,
         hatch = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_boxplot(
         &mut self,
         axes_id: usize,

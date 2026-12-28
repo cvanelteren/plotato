@@ -15,40 +15,36 @@ pub(crate) const MAX_VOLUME_SIDE: u32 = 2048;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum VolumeTextureFormat {
     /// Default filterable 16-bit float scalar volume (values rescaled to window range).
-    R16Float,
+    R16,
     /// Full-precision 32-bit float scalar volume when `FLOAT32_FILTERABLE` is enabled.
-    R32Float,
+    R32,
     /// Two-channel 16-bit float `(value * mask, mask)` preventing NaN bleed during filtering.
-    Rg16Float,
-    /// Precolored RGBA8 volume.
-    Rgba8Unorm,
+    Rg16,
 }
 
 impl VolumeTextureFormat {
     #[inline]
     pub(crate) fn wgpu_format(self) -> wgpu::TextureFormat {
         match self {
-            Self::R16Float => wgpu::TextureFormat::R16Float,
-            Self::R32Float => wgpu::TextureFormat::R32Float,
-            Self::Rg16Float => wgpu::TextureFormat::Rg16Float,
-            Self::Rgba8Unorm => wgpu::TextureFormat::Rgba8Unorm,
+            Self::R16 => wgpu::TextureFormat::R16Float,
+            Self::R32 => wgpu::TextureFormat::R32Float,
+            Self::Rg16 => wgpu::TextureFormat::Rg16Float,
         }
     }
 
     #[inline]
     pub(crate) fn bytes_per_voxel(self) -> u32 {
         match self {
-            Self::R16Float => 2,
-            Self::R32Float | Self::Rg16Float | Self::Rgba8Unorm => 4,
+            Self::R16 => 2,
+            Self::R32 | Self::Rg16 => 4,
         }
     }
 
     #[inline]
     pub(crate) fn sample_kind_flag(self) -> f32 {
         match self {
-            Self::R16Float | Self::R32Float => 0.0,
-            Self::Rg16Float => 1.0,
-            Self::Rgba8Unorm => 2.0,
+            Self::R16 | Self::R32 => 0.0,
+            Self::Rg16 => 1.0,
         }
     }
 }
@@ -57,11 +53,11 @@ impl VolumeTextureFormat {
 #[inline]
 pub(crate) fn select_volume_format(has_nan: bool, float32_filterable: bool) -> VolumeTextureFormat {
     if has_nan {
-        VolumeTextureFormat::Rg16Float
+        VolumeTextureFormat::Rg16
     } else if float32_filterable {
-        VolumeTextureFormat::R32Float
+        VolumeTextureFormat::R32
     } else {
-        VolumeTextureFormat::R16Float
+        VolumeTextureFormat::R16
     }
 }
 
@@ -260,96 +256,6 @@ impl GpuVolume {
         })
     }
 
-    /// Upload a precolored RGBA8 3D volume (`Rgba8Unorm`).
-    #[allow(dead_code, clippy::too_many_arguments)]
-    pub(crate) fn upload_precolored(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        rgba8: &[u8],
-        dims: [u32; 3],
-        box_min: [f32; 3],
-        box_max: [f32; 3],
-        quality: f32,
-        alpha: f32,
-        mode: VolumeMode,
-        stats: &mut UploadStats,
-    ) -> Result<Self, WgpuError> {
-        let expected = (dims[0] as usize)
-            .checked_mul(dims[1] as usize)
-            .and_then(|n| n.checked_mul(dims[2] as usize))
-            .and_then(|n| n.checked_mul(4))
-            .ok_or_else(|| WgpuError::Device("precolored volume dimensions overflow".into()))?;
-        if rgba8.len() != expected {
-            return Err(WgpuError::Device(format!(
-                "precolored volume byte length {} != expected {expected}",
-                rgba8.len()
-            )));
-        }
-        let format = VolumeTextureFormat::Rgba8Unorm;
-        let voxel_tex = create_and_upload_3d_tex(
-            device,
-            queue,
-            "plotato-scene3d-volume-rgba8",
-            dims,
-            format,
-            rgba8,
-        );
-        stats.volume_voxel_bytes += rgba8.len() as u64;
-        let voxel_view = voxel_tex.create_view(&wgpu::TextureViewDescriptor::default());
-
-        let dummy_lut = TransferTable::build(
-            &plotato_style::Colormap::by_name("Viridis").expect("viridis"),
-            &plotato_core::ColorNorm::Linear,
-            0.0,
-            1.0,
-            &[[0.0, 0.0], [1.0, 1.0]],
-            1.0,
-            alpha,
-        );
-        let (lut_tex, lut_view, transfer_hash, lut_bytes) =
-            create_lut_texture(device, queue, &dummy_lut);
-        stats.volume_lut_bytes += lut_bytes;
-
-        let ds = compute_ray_step(box_min, box_max, dims, quality, 1.0);
-        let uniform = VolumeUniform {
-            box_min: [
-                box_min[0],
-                box_min[1],
-                box_min[2],
-                format.sample_kind_flag(),
-            ],
-            box_max: [box_max[0], box_max[1], box_max[2], alpha.clamp(0.0, 1.0)],
-            dims_step: [dims[0] as f32, dims[1] as f32, dims[2] as f32, ds],
-            window: [1.0, 0.0, 0.0, 0.0],
-        };
-        let uniform_bytes = bytemuck::bytes_of(&uniform);
-        let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("plotato-scene3d-vol-rgba8-ubuf"),
-            size: std::mem::size_of::<VolumeUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        queue.write_buffer(&uniform_buf, 0, uniform_bytes);
-        stats.volume_uniform_bytes += uniform_bytes.len() as u64;
-
-        Ok(Self {
-            _voxel_tex: voxel_tex,
-            voxel_view,
-            format,
-            dims,
-            upload_window: (0.0, 1.0),
-            lut_tex,
-            lut_view,
-            transfer_hash,
-            uniform_buf,
-            last_uniform: uniform,
-            mode,
-            byte_size: rgba8.len() as u64 + lut_bytes + std::mem::size_of::<VolumeUniform>() as u64,
-            cached_bg_1x: None,
-            cached_bg_msaa: None,
-        })
-    }
-
     /// Update only the 64 KiB transfer LUT or 64 B `VolumeUniform` if changed; writes 0 bytes on orbit.
     pub(crate) fn sync_if_needed(
         &mut self,
@@ -400,6 +306,9 @@ impl GpuVolume {
             None => true,
         };
         if needs_rebuild {
+            *slot = None;
+        }
+        let (_, bg) = slot.get_or_insert_with(|| {
             let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("plotato-scene3d-vol-bg"),
                 layout: bundle.volume_bgl(msaa),
@@ -426,9 +335,9 @@ impl GpuVolume {
                     },
                 ],
             });
-            *slot = Some((depth_gen, bg));
-        }
-        &slot.as_ref().expect("volume bind group initialized").1
+            (depth_gen, bg)
+        });
+        bg
     }
 }
 
@@ -440,8 +349,8 @@ fn encode_scalar_voxels(
 ) -> Vec<u8> {
     let inv_span = 1.0 / span;
     match format {
-        VolumeTextureFormat::R32Float => bytemuck::cast_slice(values).to_vec(),
-        VolumeTextureFormat::R16Float => {
+        VolumeTextureFormat::R32 => bytemuck::cast_slice(values).to_vec(),
+        VolumeTextureFormat::R16 => {
             let mut out = Vec::with_capacity(values.len() * 2);
             for &v in values {
                 let u = if v.is_finite() {
@@ -453,7 +362,7 @@ fn encode_scalar_voxels(
             }
             out
         }
-        VolumeTextureFormat::Rg16Float => {
+        VolumeTextureFormat::Rg16 => {
             let one_h = f32_to_f16(1.0).to_le_bytes();
             let zero_h = [0u8, 0u8];
             let mut out = Vec::with_capacity(values.len() * 4);
@@ -469,7 +378,6 @@ fn encode_scalar_voxels(
             }
             out
         }
-        VolumeTextureFormat::Rgba8Unorm => Vec::new(),
     }
 }
 
@@ -601,8 +509,8 @@ fn compute_volume_uniform(
         1.0
     };
     let (w_scale, w_offset) = match format {
-        VolumeTextureFormat::R32Float => (1.0 / span, -vmin / span),
-        VolumeTextureFormat::R16Float | VolumeTextureFormat::Rg16Float => {
+        VolumeTextureFormat::R32 => (1.0 / span, -vmin / span),
+        VolumeTextureFormat::R16 | VolumeTextureFormat::Rg16 => {
             let (u_lo, u_hi) = upload_window;
             let u_span = if (u_hi - u_lo).abs() > 1e-18 {
                 u_hi - u_lo
@@ -611,7 +519,6 @@ fn compute_volume_uniform(
             };
             (u_span / span, (u_lo - vmin) / span)
         }
-        VolumeTextureFormat::Rgba8Unorm => (1.0, 0.0),
     };
     VolumeUniform {
         box_min: [

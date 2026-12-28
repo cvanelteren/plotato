@@ -1,17 +1,19 @@
 use super::*;
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn compile_bars_bands_layer(
     ax: &mut AxesSpec,
-    table: &Table,
-    row_indices: &[usize],
-    layer: &LayerSpec,
-    aes: &Aes,
-    layer_idx: usize,
-    base_zorder: i32,
-    scales: &ResolvedScales,
-    theme: &Theme,
+    ctx: &LayerCompileCtx<'_>,
 ) -> Result<Option<LegendSwatchKind>, GrammarError> {
+    let LayerCompileCtx {
+        table,
+        row_indices,
+        layer,
+        aes,
+        layer_idx,
+        base_zorder,
+        scales,
+        theme,
+    } = *ctx;
     match &layer.geom {
         GeomSpec::Bar {
             width,

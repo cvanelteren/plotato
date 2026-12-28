@@ -18,18 +18,20 @@ pub fn compute_wcs_grid(
 ) -> WcsGridOverlay {
     compute_wcs_grid_for_frame(
         wcs,
-        wcs.celestial_frame(),
-        x_bounds,
-        y_bounds,
-        invert_x,
-        invert_y,
-        target_lines,
-        wcs.spacing_lon_deg,
-        wcs.spacing_lat_deg,
-        wcs.tick_values_lon_deg.as_deref(),
-        wcs.tick_values_lat_deg.as_deref(),
-        wcs.formatter_lon,
-        wcs.formatter_lat,
+        &WcsGridFrameParams {
+            target_frame: wcs.celestial_frame(),
+            x_bounds,
+            y_bounds,
+            invert_x,
+            invert_y,
+            target_lines,
+            spacing_lon_deg: wcs.spacing_lon_deg,
+            spacing_lat_deg: wcs.spacing_lat_deg,
+            tick_values_lon_deg: wcs.tick_values_lon_deg.as_deref(),
+            tick_values_lat_deg: wcs.tick_values_lat_deg.as_deref(),
+            formatter_lon: wcs.formatter_lon,
+            formatter_lat: wcs.formatter_lat,
+        },
     )
 }
 
@@ -45,18 +47,20 @@ pub fn compute_wcs_overlay_grid(
 ) -> WcsGridOverlay {
     compute_wcs_grid_for_frame(
         wcs,
-        CelestialFrame::parse(&overlay.frame),
-        x_bounds,
-        y_bounds,
-        invert_x,
-        invert_y,
-        target_lines,
-        overlay.spacing_lon_deg,
-        overlay.spacing_lat_deg,
-        None,
-        None,
-        overlay.formatter_lon,
-        overlay.formatter_lat,
+        &WcsGridFrameParams {
+            target_frame: CelestialFrame::parse(&overlay.frame),
+            x_bounds,
+            y_bounds,
+            invert_x,
+            invert_y,
+            target_lines,
+            spacing_lon_deg: overlay.spacing_lon_deg,
+            spacing_lat_deg: overlay.spacing_lat_deg,
+            tick_values_lon_deg: None,
+            tick_values_lat_deg: None,
+            formatter_lon: overlay.formatter_lon,
+            formatter_lat: overlay.formatter_lat,
+        },
     )
 }
 
@@ -74,9 +78,7 @@ fn explicit_min_step(vals: &[f64]) -> Option<f64> {
     (min_diff.is_finite() && min_diff > 1e-6).then_some(min_diff)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn compute_wcs_grid_for_frame(
-    wcs: &WcsSpec,
+struct WcsGridFrameParams<'a> {
     target_frame: CelestialFrame,
     x_bounds: (f64, f64),
     y_bounds: (f64, f64),
@@ -85,11 +87,27 @@ fn compute_wcs_grid_for_frame(
     target_lines: usize,
     spacing_lon_deg: Option<f64>,
     spacing_lat_deg: Option<f64>,
-    tick_values_lon_deg: Option<&[f64]>,
-    tick_values_lat_deg: Option<&[f64]>,
+    tick_values_lon_deg: Option<&'a [f64]>,
+    tick_values_lat_deg: Option<&'a [f64]>,
     formatter_lon: WcsTickFormat,
     formatter_lat: WcsTickFormat,
-) -> WcsGridOverlay {
+}
+
+fn compute_wcs_grid_for_frame(wcs: &WcsSpec, params: &WcsGridFrameParams<'_>) -> WcsGridOverlay {
+    let WcsGridFrameParams {
+        target_frame,
+        x_bounds,
+        y_bounds,
+        invert_x,
+        invert_y,
+        target_lines,
+        spacing_lon_deg,
+        spacing_lat_deg,
+        tick_values_lon_deg,
+        tick_values_lat_deg,
+        formatter_lon,
+        formatter_lat,
+    } = *params;
     let x0 = x_bounds.0.min(x_bounds.1);
     let x1 = x_bounds.0.max(x_bounds.1);
     let y0 = y_bounds.0.min(y_bounds.1);

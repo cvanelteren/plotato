@@ -5,7 +5,6 @@ use super::super::series::{
 use super::super::*;
 use super::AxesLintCtx;
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn lint_axes_series_and_labels(
     ctx: &AxesLintCtx<'_>,
     has_span_x: bool,
