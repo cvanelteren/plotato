@@ -1,6 +1,9 @@
 //! `tiny-skia` color/paint/stroke helpers, coordinate mapping, markers, and label flushing.
 
 mod markers;
+mod stamps;
+
+use std::cell::RefCell;
 
 use plotato_core::{ColorNorm, ScaleKind, scale_normalize};
 use plotato_layout::Rect;
@@ -13,7 +16,10 @@ use resvg::tiny_skia::{
 use crate::WgpuError;
 use crate::text::TextLabel;
 
-pub(super) use markers::{MarkerStamp, MarkerStyle, blit_stamped_markers, draw_marker_px};
+pub(super) use markers::{MarkerStyle, draw_marker_px};
+pub(super) use stamps::{
+    MarkerStamp, TintedColorMap, TintedMarkerStamp, blit_stamped_markers, blit_tinted_markers,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct DashSpec<'a> {
@@ -269,11 +275,27 @@ impl<'a> DirectMapper<'a> {
         }
     }
 
-    /// Branchless, auto-vectorizable SoA projection of `x[..n]` and `y[..n]` into pixel `f32`
-    /// slices. Non-finite inputs naturally propagate `NaN`/`Inf` into the output slices.
-    pub(super) fn project_soa_px(&self, x: &[f64], y: &[f64], n: usize) -> (Vec<f32>, Vec<f32>) {
-        let mut xs_px = vec![0.0_f32; n];
-        let mut ys_px = vec![0.0_f32; n];
+    /// Branchless, auto-vectorizable SoA projection of `x[..n]` and `y[..n]` into reusable
+    /// thread-local pixel `f32` scratch buffers, invoking `f(xs_px, ys_px)` without per-series
+    /// heap allocations.
+    pub(super) fn with_projected_soa_px<R>(
+        &self,
+        x: &[f64],
+        y: &[f64],
+        n: usize,
+        f: impl FnOnce(&[f32], &[f32]) -> R,
+    ) -> R {
+        const MAX_SCRATCH_ELEMS: usize = 512 * 1024;
+        thread_local! {
+            static SOA_SCRATCH: RefCell<(Vec<f32>, Vec<f32>)> =
+                const { RefCell::new((Vec::new(), Vec::new())) };
+        }
+        let (mut xs_px, mut ys_px) = SOA_SCRATCH.with(|cell| {
+            let mut slot = cell.borrow_mut();
+            (std::mem::take(&mut slot.0), std::mem::take(&mut slot.1))
+        });
+        xs_px.resize(n, 0.0_f32);
+        ys_px.resize(n, 0.0_f32);
 
         if let Some((origin, mul, offset)) = self.linear_x {
             for (dst, &xv) in xs_px.iter_mut().zip(&x[..n]) {
@@ -295,7 +317,17 @@ impl<'a> DirectMapper<'a> {
             }
         }
 
-        (xs_px, ys_px)
+        let res = f(&xs_px, &ys_px);
+        if xs_px.capacity() <= MAX_SCRATCH_ELEMS && ys_px.capacity() <= MAX_SCRATCH_ELEMS {
+            SOA_SCRATCH.with(|cell| {
+                let mut slot = cell.borrow_mut();
+                if xs_px.capacity() >= slot.0.capacity() {
+                    slot.0 = xs_px;
+                    slot.1 = ys_px;
+                }
+            });
+        }
+        res
     }
 
     #[inline]

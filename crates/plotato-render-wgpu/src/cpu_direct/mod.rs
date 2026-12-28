@@ -15,6 +15,7 @@
 //! pipeline in [`crate::cpu`].
 
 mod axes;
+mod contour_par;
 mod display_list;
 mod geo;
 mod guides;
@@ -28,12 +29,14 @@ mod series_1d;
 mod series_2d;
 mod sink;
 
+use std::cell::RefCell;
+
 use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, LegendSwatchKind, PatchSpec, ScaleKind, SeriesSpec,
 };
 use plotato_layout::{LayoutResult, PositionedText, Rect};
 use plotato_style::{Theme, pt_to_px};
-use resvg::tiny_skia::{Mask, Pixmap};
+use resvg::tiny_skia::{IntSize, Mask, Pixmap};
 
 use crate::text::TextLabel;
 use crate::{RgbaImage, WgpuError};
@@ -54,6 +57,76 @@ use scene3d::{is_3d_series_supported, render_axes_3d_direct};
 
 pub(super) const COLORBAR_STOPS: usize = 32;
 pub(super) const DENSE_BEVEL_THRESHOLD: usize = 2_000;
+const MAX_SCRATCH_MASK_BYTES: usize = 16 * 1024 * 1024;
+
+thread_local! {
+    static SCRATCH_CLIP_MASK: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+struct ScratchMaskGuard {
+    mask: Option<Mask>,
+}
+
+impl ScratchMaskGuard {
+    fn acquire(width: u32, height: u32) -> Option<Self> {
+        let size = IntSize::from_wh(width, height)?;
+        let len = (width as usize).checked_mul(height as usize)?;
+        let mut buf = SCRATCH_CLIP_MASK.with(|cell| cell.borrow_mut().split_off(0));
+        if buf.len() >= len {
+            buf.truncate(len);
+        } else {
+            buf.resize(len, 0);
+        }
+        let mask = Mask::from_vec(buf, size)?;
+        Some(Self { mask: Some(mask) })
+    }
+
+    #[inline]
+    fn as_mut(&mut self) -> Option<&mut Mask> {
+        self.mask.as_mut()
+    }
+}
+
+impl Drop for ScratchMaskGuard {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            return;
+        }
+        if let Some(mask) = self.mask.take() {
+            let buf = mask.take();
+            if buf.capacity() <= MAX_SCRATCH_MASK_BYTES {
+                SCRATCH_CLIP_MASK.with(|cell| {
+                    let mut slot = cell.borrow_mut();
+                    if buf.capacity() >= slot.capacity() {
+                        *slot = buf;
+                    }
+                });
+            }
+        }
+    }
+}
+
+fn allocate_filled_pixmap(width: u32, height: u32, fig_bg: plotato_style::Color) -> Option<Pixmap> {
+    let size = IntSize::from_wh(width, height)?;
+    let len = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
+    if fig_bg.a <= 0.0 {
+        return Pixmap::new(width, height);
+    }
+    let pm = to_skia_color(fig_bg, 1.0).to_color_u8().premultiply();
+    let px = [pm.red(), pm.green(), pm.blue(), pm.alpha()];
+    let buf = if px[0] == px[1] && px[1] == px[2] && px[2] == px[3] {
+        vec![px[0]; len]
+    } else {
+        let mut v = vec![0u8; len];
+        for chunk in v.as_chunks_mut::<4>().0 {
+            *chunk = px;
+        }
+        v
+    };
+    Pixmap::from_vec(buf, size)
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct RenderCtx<'a> {
@@ -352,15 +425,11 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
     let width = width_f as u32;
     let height = height_f as u32;
 
-    let mut pixmap = Pixmap::new(width, height).ok_or_else(|| {
-        WgpuError::CpuRaster(format!("failed to allocate {width}x{height} RGBA pixmap"))
-    })?;
-
     let theme = &layout.theme;
     let fig_bg = theme.figure_facecolor;
-    if fig_bg.a > 0.0 {
-        pixmap.fill(to_skia_color(fig_bg, 1.0));
-    }
+    let mut pixmap = allocate_filled_pixmap(width, height, fig_bg).ok_or_else(|| {
+        WgpuError::CpuRaster(format!("failed to allocate {width}x{height} RGBA pixmap"))
+    })?;
 
     let sx = (width as f64) / layout.figure_width_pt.max(1e-3);
     let sy = (height as f64) / layout.figure_height_pt.max(1e-3);
@@ -372,9 +441,14 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
         theme.font_families.join(", ")
     };
 
-    let mut clip_mask = Mask::new(width, height).ok_or_else(|| {
+    let mut clip_mask_guard = ScratchMaskGuard::acquire(width, height).ok_or_else(|| {
         WgpuError::CpuRaster(format!("failed to allocate {width}x{height} clip mask"))
     })?;
+    let Some(clip_mask) = clip_mask_guard.as_mut() else {
+        return Err(WgpuError::CpuRaster(format!(
+            "failed to acquire {width}x{height} clip mask"
+        )));
+    };
     let mut labels: Vec<TextLabel> = Vec::with_capacity(64);
     let ctx = RenderCtx {
         theme,
@@ -386,31 +460,25 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
         decimate_lines,
     };
 
-    // 1. Axes
+    // 1. Axes (clip_mask is maintained all-zero across axes calls and on guard drop)
     for al in &layout.axes {
         if let Some(ax) = spec.axes_ref(al.axes_id) {
-            match &ax.projection {
+            let res = match &ax.projection {
                 AxesProjection::Cartesian2D => {
-                    render_axes_direct(
-                        &mut pixmap,
-                        &mut clip_mask,
-                        &mut labels,
-                        spec,
-                        ax,
-                        al,
-                        &ctx,
-                    )?;
+                    render_axes_direct(&mut pixmap, clip_mask, &mut labels, spec, ax, al, &ctx)
                 }
                 AxesProjection::Polar => {
-                    render_axes_polar_direct(
+                    let r = render_axes_polar_direct(
                         &mut pixmap,
-                        &mut clip_mask,
+                        clip_mask,
                         &mut labels,
                         spec,
                         ax,
                         al,
                         &ctx,
-                    )?;
+                    );
+                    clip_mask.data_mut().fill(0);
+                    r
                 }
                 AxesProjection::Geo {
                     projection,
@@ -471,12 +539,19 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                         al,
                         opts: &opts,
                     };
-                    render_axes_geo_direct(&mut pixmap, &mut clip_mask, &mut labels, &input, &ctx)?;
+                    let r =
+                        render_axes_geo_direct(&mut pixmap, clip_mask, &mut labels, &input, &ctx);
+                    clip_mask.data_mut().fill(0);
+                    r
                 }
                 AxesProjection::ThreeD(cam) => {
-                    render_axes_3d_direct(&mut pixmap, &mut labels, spec, ax, al, cam, &ctx)?;
+                    render_axes_3d_direct(&mut pixmap, &mut labels, spec, ax, al, cam, &ctx)
                 }
-                _ => {}
+                _ => Ok(()),
+            };
+            if let Err(err) = res {
+                clip_mask.data_mut().fill(0);
+                return Err(err);
             }
         }
     }

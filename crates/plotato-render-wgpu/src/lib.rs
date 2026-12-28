@@ -293,12 +293,13 @@ pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, WgpuError> {
             image.height
         )));
     }
-    let mut out = Vec::with_capacity((expected / 4).max(1024));
+    let mut out = Vec::with_capacity((expected / 8).max(4096));
     {
         let mut encoder = png::Encoder::new(&mut out, image.width, image.height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
+        encoder.set_filter(png::Filter::Up);
         let mut writer = encoder
             .write_header()
             .map_err(|e| WgpuError::Encoding(e.to_string()))?;

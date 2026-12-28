@@ -7,7 +7,8 @@ use wgpu::util::DeviceExt as _;
 
 use crate::WgpuError;
 use crate::context::{
-    CachedImageTexture, GpuContext, Uniforms2D, Uniforms3D, UniformsGlobe, UniformsImage,
+    CachedImageTexture, FrameBufferPool, GpuContext, Uniforms2D, Uniforms3D, UniformsGlobe,
+    UniformsImage,
 };
 use crate::scene3d_gpu::pipelines::Scene3DPipelineBundle;
 use crate::scene3d_gpu::retained::{PreparedAxes3D, Scene3DLruCache};
@@ -16,12 +17,12 @@ use super::rect_to_viewport_and_scissor;
 use super::types::{DrawBatch3D, DrawBatchGlobe, DrawBatchImage, SceneCache, SceneItem};
 
 pub(super) struct PreparedSceneResources<'a> {
-    pub vbuf_2d: Option<wgpu::Buffer>,
-    pub ibuf_2d: Option<wgpu::Buffer>,
-    pub inst_buf: Option<wgpu::Buffer>,
-    pub vbuf_3d: Option<wgpu::Buffer>,
-    pub ibuf_3d: Option<wgpu::Buffer>,
-    pub bg_2d: wgpu::BindGroup,
+    pub vbuf_2d: Option<&'a wgpu::Buffer>,
+    pub ibuf_2d: Option<&'a wgpu::Buffer>,
+    pub inst_buf: Option<&'a wgpu::Buffer>,
+    pub vbuf_3d: Option<&'a wgpu::Buffer>,
+    pub ibuf_3d: Option<&'a wgpu::Buffer>,
+    pub bg_2d: &'a wgpu::BindGroup,
     pub bg_image_list: Vec<Option<(Arc<CachedImageTexture>, wgpu::BindGroup)>>,
     pub bg_3d_list: Vec<Option<wgpu::BindGroup>>,
     pub bg_globe_list: Vec<Option<wgpu::BindGroup>>,
@@ -33,71 +34,61 @@ pub(super) struct PreparedSceneResources<'a> {
 pub(super) fn prepare_scene_resources<'a>(
     scene: &SceneCache,
     ctx: &'a GpuContext,
+    pool: &'a mut FrameBufferPool,
     dpi: f64,
     width_px: u32,
     height_px: u32,
 ) -> Result<PreparedSceneResources<'a>, WgpuError> {
     let has_2d = !scene.vertices_2d.is_empty() && !scene.indices_2d.is_empty();
-    let vbuf_2d = has_2d.then(|| {
-        ctx.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("plotato-2d-vbuf"),
-                contents: bytemuck::cast_slice(&scene.vertices_2d),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-    });
-    let ibuf_2d = has_2d.then(|| {
-        ctx.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("plotato-2d-ibuf"),
-                contents: bytemuck::cast_slice(&scene.indices_2d),
-                usage: wgpu::BufferUsages::INDEX,
-            })
-    });
+    let vbuf_2d = if has_2d {
+        pool.vbuf_2d.upload(
+            &ctx.device,
+            &ctx.queue,
+            bytemuck::cast_slice(&scene.vertices_2d),
+        )
+    } else {
+        None
+    };
+    let ibuf_2d = if has_2d {
+        pool.ibuf_2d.upload(
+            &ctx.device,
+            &ctx.queue,
+            bytemuck::cast_slice(&scene.indices_2d),
+        )
+    } else {
+        None
+    };
 
-    let inst_buf = (!scene.marker_instances.is_empty()).then(|| {
-        ctx.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("plotato-markers-inst"),
-                contents: bytemuck::cast_slice(&scene.marker_instances),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-    });
+    let inst_buf = pool.inst_buf.upload(
+        &ctx.device,
+        &ctx.queue,
+        bytemuck::cast_slice(&scene.marker_instances),
+    );
 
     let has_3d = !scene.vertices_3d.is_empty() && !scene.indices_3d.is_empty();
-    let vbuf_3d = has_3d.then(|| {
-        ctx.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("plotato-3d-vbuf"),
-                contents: bytemuck::cast_slice(&scene.vertices_3d),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-    });
-    let ibuf_3d = has_3d.then(|| {
-        ctx.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("plotato-3d-ibuf"),
-                contents: bytemuck::cast_slice(&scene.indices_3d),
-                usage: wgpu::BufferUsages::INDEX,
-            })
-    });
+    let vbuf_3d = if has_3d {
+        pool.vbuf_3d.upload(
+            &ctx.device,
+            &ctx.queue,
+            bytemuck::cast_slice(&scene.vertices_3d),
+        )
+    } else {
+        None
+    };
+    let ibuf_3d = if has_3d {
+        pool.ibuf_3d.upload(
+            &ctx.device,
+            &ctx.queue,
+            bytemuck::cast_slice(&scene.indices_3d),
+        )
+    } else {
+        None
+    };
 
     let u2d = Uniforms2D::identity(scene.fig_width_pt, scene.fig_height_pt);
-    let ubuf_2d = ctx
-        .device
-        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("plotato-2d-ubuf"),
-            contents: bytemuck::bytes_of(&u2d),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-    let bg_2d = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("plotato-2d-bg"),
-        layout: &ctx.bind_group_layout_2d,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: ubuf_2d.as_entire_binding(),
-        }],
-    });
+    ctx.queue
+        .write_buffer(&pool.ubuf_2d, 0, bytemuck::bytes_of(&u2d));
+    let bg_2d = &pool.bg_2d;
 
     let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize().to_array();
     let mut bg_image_list: Vec<Option<(Arc<CachedImageTexture>, wgpu::BindGroup)>> =

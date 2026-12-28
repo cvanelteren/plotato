@@ -76,13 +76,20 @@ pub(crate) fn push_polygon_ear_clip(b2: &mut MeshBuilder2D, pts: &[(f64, f64)], 
                 continue;
             }
 
+            let min_x = a.0.min(b.0).min(c.0);
+            let max_x = a.0.max(b.0).max(c.0);
+            let min_y = a.1.min(b.1).min(c.1);
+            let max_y = a.1.max(b.1).max(c.1);
             let mut contains_other = false;
-            for (k, &idx) in rem.iter().enumerate() {
+            for &idx in &rem {
                 if idx == i_prev || idx == i_curr || idx == i_next {
                     continue;
                 }
-                let _ = k;
-                if point_in_triangle_2d(clean[idx], a, b, c) {
+                let p = clean[idx];
+                if p.0 < min_x || p.0 > max_x || p.1 < min_y || p.1 > max_y {
+                    continue;
+                }
+                if point_in_triangle_2d(p, a, b, c) {
                     contains_other = true;
                     break;
                 }

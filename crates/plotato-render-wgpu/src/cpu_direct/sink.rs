@@ -1,9 +1,11 @@
 //! CPU-direct `MarkSink`: rasterizes shared 2D marks in `f32` pixel space.
 
+use super::contour_par::ContourBandCollector;
 use super::hatch::{fill_path_with_hatch, fill_rect_with_hatch, resolve_hatch_color};
 use super::primitives::{
-    DirectMapper, MarkerStamp, MarkerStyle, RectPaint, blit_stamped_markers, build_ellipse_path,
-    draw_marker_px, fill_and_stroke_rect_px, make_stroke, solid_paint, stroke_segment,
+    DirectMapper, MarkerStamp, MarkerStyle, RectPaint, TintedColorMap, TintedMarkerStamp,
+    blit_stamped_markers, blit_tinted_markers, build_ellipse_path, draw_marker_px,
+    fill_and_stroke_rect_px, make_stroke, solid_paint, stroke_segment,
 };
 use super::series_1d::{LineStroke, render_line_stroke};
 use super::series_2d::{
@@ -29,7 +31,7 @@ pub(super) struct CpuSink<'a, 'm> {
     ctx: &'a RenderCtx<'a>,
     clip: ClipCtx<'a>,
     batch: [Option<(PathBuilder, Ink)>; 2],
-    contour_pb: Option<(PathBuilder, bool)>,
+    contour_acc: ContourBandCollector,
     last_error: Option<WgpuError>,
 }
 
@@ -46,7 +48,7 @@ impl<'a, 'm> CpuSink<'a, 'm> {
             ctx,
             clip,
             batch: [None, None],
-            contour_pb: None,
+            contour_acc: ContourBandCollector::new(),
             last_error: None,
         }
     }
@@ -470,8 +472,12 @@ impl MarkSink for CpuSink<'_, '_> {
             alpha: m.alpha,
         };
         if let Some(stamp) = MarkerStamp::build(m.marker, style) {
-            let (xs_px, ys_px) = self.mapper.project_soa_px(m.x, m.y, n);
-            blit_stamped_markers(self.pixmap, &stamp, &xs_px, &ys_px, self.clip);
+            let pixmap = &mut *self.pixmap;
+            let clip = self.clip;
+            self.mapper
+                .with_projected_soa_px(m.x, m.y, n, |xs_px, ys_px| {
+                    blit_stamped_markers(pixmap, &stamp, xs_px, ys_px, clip);
+                });
             return true;
         }
         false
@@ -481,80 +487,116 @@ impl MarkSink for CpuSink<'_, '_> {
         &mut self,
         m: &ScatterMark<'_>,
         resolved: &ScatterResolved,
-        _color_norm: &ColorNorm,
+        color_norm: &ColorNorm,
     ) -> bool {
-        if m.c_values.is_some() || m.sizes.len() > 1 {
+        if m.sizes.len() > 1 {
             return false;
         }
         let area = m.sizes.first().copied().unwrap_or(resolved.default_area);
         if !area.is_finite() || area <= 0.0 {
             return true;
         }
+        let size_px = (area.sqrt() as f32) * self.ctx.scale;
+        let ew_px = self.len(m.edgewidth);
+        let n = m.x.len().min(m.y.len());
+        if let Some(c_vals) = m.c_values {
+            const COLORED_STAMP_MIN_POINTS: usize = 64;
+            if n < COLORED_STAMP_MIN_POINTS || c_vals.len() < n {
+                return false;
+            }
+            let Some((cmap, lo, hi)) = resolved.cmap.as_ref() else {
+                return false;
+            };
+            if m.marker.is_stroke_only()
+                && let Some(ec) = m.edgecolor
+                && (ec.a * m.alpha) > 0.0
+            {
+                let style = MarkerStyle {
+                    size_px,
+                    fill: ec,
+                    edgecolor: Some(ec),
+                    edgewidth_px: ew_px,
+                    alpha: m.alpha,
+                };
+                if let Some(stamp) = MarkerStamp::build(m.marker, style) {
+                    let pixmap = &mut *self.pixmap;
+                    let clip = self.clip;
+                    self.mapper
+                        .with_projected_soa_px(m.x, m.y, n, |xs_px, ys_px| {
+                            blit_stamped_markers(pixmap, &stamp, xs_px, ys_px, clip);
+                        });
+                    return true;
+                }
+                return false;
+            }
+            let Some(stamp) =
+                TintedMarkerStamp::build(m.marker, size_px, m.edgecolor, ew_px, m.alpha)
+            else {
+                return false;
+            };
+            let eff_alpha = m.alpha.clamp(0.0, 1.0);
+            let mut lut = [[0u8; 4]; 1024];
+            for (i, slot) in lut.iter_mut().enumerate() {
+                let rgba = cmap.sample(i as f64 / 1023.0).to_rgba8();
+                let a = ((rgba[3] as f32) * eff_alpha).round().clamp(0.0, 255.0) as u8;
+                *slot = [rgba[0], rgba[1], rgba[2], a];
+            }
+            let pixmap = &mut *self.pixmap;
+            let clip = self.clip;
+            self.mapper
+                .with_projected_soa_px(m.x, m.y, n, |xs_px, ys_px| {
+                    blit_tinted_markers(
+                        pixmap,
+                        &stamp,
+                        xs_px,
+                        ys_px,
+                        TintedColorMap {
+                            c_vals: &c_vals[..n],
+                            lut: &lut,
+                            color_norm,
+                            lo: *lo,
+                            hi: *hi,
+                        },
+                        clip,
+                    );
+                });
+            return true;
+        }
         let style = MarkerStyle {
-            size_px: (area.sqrt() as f32) * self.ctx.scale,
+            size_px,
             fill: m.color,
             edgecolor: m.edgecolor,
-            edgewidth_px: self.len(m.edgewidth),
+            edgewidth_px: ew_px,
             alpha: m.alpha,
         };
         if let Some(stamp) = MarkerStamp::build(m.marker, style) {
-            let n = m.x.len().min(m.y.len());
-            let (xs_px, ys_px) = self.mapper.project_soa_px(m.x, m.y, n);
-            blit_stamped_markers(self.pixmap, &stamp, &xs_px, &ys_px, self.clip);
+            let pixmap = &mut *self.pixmap;
+            let clip = self.clip;
+            self.mapper
+                .with_projected_soa_px(m.x, m.y, n, |xs_px, ys_px| {
+                    blit_stamped_markers(pixmap, &stamp, xs_px, ys_px, clip);
+                });
             return true;
         }
         false
     }
 
     fn contour_band_begin(&mut self, _col: Color, _alpha: f32) {
-        self.contour_pb = Some((PathBuilder::new(), false));
+        self.contour_acc.clear();
     }
 
     fn contour_band_poly(&mut self, pts: &[(f32, f32)]) {
-        if let Some((pb, has_any)) = &mut self.contour_pb
-            && pts.len() >= 3
-        {
-            pb.move_to(pts[0].0, pts[0].1);
-            for &(x, y) in &pts[1..] {
-                pb.line_to(x, y);
-            }
-            pb.close();
-            *has_any = true;
-        }
+        self.contour_acc.push_poly_f32(pts);
     }
 
     fn contour_band_end(&mut self, col: Color, alpha: f32) {
-        let Some((pb, has_any)) = self.contour_pb.take() else {
-            return;
-        };
-        if !has_any {
+        if self.contour_acc.is_empty() {
             return;
         }
-        let Some(path) = pb.finish() else {
-            return;
-        };
-        let paint = solid_paint(col, alpha, true);
-        self.pixmap.fill_path(
-            &path,
-            &paint,
-            FillRule::Winding,
-            Transform::identity(),
-            Some(self.clip.mask),
-        );
-        if alpha >= 0.99 {
-            let st = Stroke {
-                width: (0.35 * self.ctx.scale).max(0.35),
-                line_join: LineJoin::Round,
-                ..Stroke::default()
-            };
-            self.pixmap.stroke_path(
-                &path,
-                &paint,
-                &st,
-                Transform::identity(),
-                Some(self.clip.mask),
-            );
-        }
+        let seam = (alpha >= 0.99).then_some((0.35 * self.ctx.scale).max(0.35));
+        self.contour_acc
+            .rasterize(self.pixmap, self.clip.mask, col, alpha, seam);
+        self.contour_acc.clear();
     }
 
     fn contour_polylines(&mut self, runs: &[Vec<(f32, f32)>], ink: Ink, style: ContourLineStyle) {

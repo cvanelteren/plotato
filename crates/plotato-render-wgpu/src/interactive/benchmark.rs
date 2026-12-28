@@ -31,139 +31,165 @@ impl RetainedGpuScene {
         let width_px = pt_to_px(self.scene.fig_width_pt, dpi).round().max(1.0) as u32;
         let height_px = pt_to_px(self.scene.fig_height_pt, dpi).round().max(1.0) as u32;
 
-        let mut rt_guard = ctx
-            .render_targets
-            .lock()
-            .map_err(|e| WgpuError::Device(format!("render target cache poisoned: {e}")))?;
-        let needs_alloc = match rt_guard.as_ref() {
-            Some(rt) => rt.width_px != width_px || rt.height_px != height_px || rt.msaa != msaa,
-            None => true,
-        };
-        if needs_alloc {
-            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa)?);
-        }
-        let Some(rt) = rt_guard.as_ref() else {
-            return Err(WgpuError::Device(
-                "render targets missing after initialization".to_string(),
-            ));
-        };
-        let color_view = rt.msaa_view.as_ref().unwrap_or(&rt.output_view);
-        let resolve_target = rt.msaa_view.as_ref().map(|_| &rt.output_view);
-        let depth_view = &rt.depth_view;
-        let depth_gen = rt.depth_gen;
+        ctx.with_render_target(width_px, height_px, msaa, |rt| {
+            let color_view = rt.msaa_view.as_ref().unwrap_or(&rt.output_view);
+            let resolve_target = rt.msaa_view.as_ref().map(|_| &rt.output_view);
+            let depth_view = &rt.depth_view;
+            let depth_gen = rt.depth_gen;
 
-        let mut s3d_guard = self
-            .scene3d_cache
-            .lock()
-            .map_err(|e| WgpuError::Device(format!("scene3d cache poisoned: {e}")))?;
-        s3d_guard.begin_frame();
-        let mut prepared_items: Vec<(Rect, PreparedAxes3D)> = Vec::new();
-        for item in &self.scene.items {
-            if let SceneItem::Batch3D(b3) = item
-                && let Some(lc) = b3.layer_content.as_ref()
-                && let Some((_, _, vw, vh, _, _, _, _)) =
-                    rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
-            {
-                let cam = live_camera_3d(spec, b3.axes_id, &b3.camera);
-                let (u, vp) =
-                    crate::scene3d_gpu::build_scene3d_uniform(&cam, vw, vh, dpi, &lc.lighting);
-                let prep = s3d_guard.prepare_axes(&ctx, bundle, b3.axes_id, &lc.content, &u, vp)?;
-                prepared_items.push((b3.plot_box, prep));
-            }
-        }
-
-        let clear_a = self.scene.clear_color.a as f64;
-        let clear = wgpu::Color {
-            r: self.scene.clear_color.r as f64 * clear_a,
-            g: self.scene.clear_color.g as f64 * clear_a,
-            b: self.scene.clear_color.b as f64 * clear_a,
-            a: clear_a,
-        };
-
-        let t0 = Instant::now();
-        let mut encoder = ctx
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("plotato-scene3d-bench-encoder"),
-            });
-        for (i, (plot_box, prep)) in prepared_items.iter().enumerate() {
-            let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
-                rect_to_viewport_and_scissor(*plot_box, dpi, width_px, height_px)
-            else {
-                continue;
-            };
-            let is_first = i == 0;
-            let is_last = i + 1 == prepared_items.len();
-            if prep.has_volumes() {
+            let mut s3d_guard = self
+                .scene3d_cache
+                .lock()
+                .map_err(|e| WgpuError::Device(format!("scene3d cache poisoned: {e}")))?;
+            s3d_guard.begin_frame();
+            let mut prepared_items: Vec<(Rect, PreparedAxes3D)> = Vec::new();
+            for item in &self.scene.items {
+                if let SceneItem::Batch3D(b3) = item
+                    && let Some(lc) = b3.layer_content.as_ref()
+                    && let Some((_, _, vw, vh, _, _, _, _)) =
+                        rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
                 {
+                    let cam = live_camera_3d(spec, b3.axes_id, &b3.camera);
+                    let (u, vp) =
+                        crate::scene3d_gpu::build_scene3d_uniform(&cam, vw, vh, dpi, &lc.lighting);
+                    let prep =
+                        s3d_guard.prepare_axes(&ctx, bundle, b3.axes_id, &lc.content, &u, vp)?;
+                    prepared_items.push((b3.plot_box, prep));
+                }
+            }
+
+            let clear_a = self.scene.clear_color.a as f64;
+            let clear = wgpu::Color {
+                r: self.scene.clear_color.r as f64 * clear_a,
+                g: self.scene.clear_color.g as f64 * clear_a,
+                b: self.scene.clear_color.b as f64 * clear_a,
+                a: clear_a,
+            };
+
+            let t0 = Instant::now();
+            let mut encoder = ctx
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("plotato-scene3d-bench-encoder"),
+                });
+            for (i, (plot_box, prep)) in prepared_items.iter().enumerate() {
+                let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
+                    rect_to_viewport_and_scissor(*plot_box, dpi, width_px, height_px)
+                else {
+                    continue;
+                };
+                let is_first = i == 0;
+                let is_last = i + 1 == prepared_items.len();
+                if prep.has_volumes() {
+                    {
+                        let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("plotato-bench-pass-a"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: color_view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: if is_first {
+                                        wgpu::LoadOp::Clear(clear)
+                                    } else {
+                                        wgpu::LoadOp::Load
+                                    },
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            depth_stencil_attachment: Some(
+                                wgpu::RenderPassDepthStencilAttachment {
+                                    view: depth_view,
+                                    depth_ops: Some(wgpu::Operations {
+                                        load: wgpu::LoadOp::Clear(1.0),
+                                        store: wgpu::StoreOp::Store,
+                                    }),
+                                    stencil_ops: None,
+                                },
+                            ),
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                        rpass.set_scissor_rect(sx, sy, sw, sh);
+                        s3d_guard.draw_pass_a(&mut rpass, bundle, prep, msaa);
+                    }
+                    {
+                        let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("plotato-bench-pass-b"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: color_view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: wgpu::LoadOp::Load,
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                        rpass.set_scissor_rect(sx, sy, sw, sh);
+                        s3d_guard.draw_pass_b_volumes(
+                            &ctx.device,
+                            &mut rpass,
+                            bundle,
+                            prep,
+                            (depth_view, depth_gen),
+                            msaa,
+                        );
+                    }
+                    {
+                        let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("plotato-bench-pass-c"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: color_view,
+                                depth_slice: None,
+                                resolve_target: if is_last { resolve_target } else { None },
+                                ops: wgpu::Operations {
+                                    load: wgpu::LoadOp::Load,
+                                    store: if is_last && resolve_target.is_some() {
+                                        wgpu::StoreOp::Discard
+                                    } else {
+                                        wgpu::StoreOp::Store
+                                    },
+                                },
+                            })],
+                            depth_stencil_attachment: Some(
+                                wgpu::RenderPassDepthStencilAttachment {
+                                    view: depth_view,
+                                    depth_ops: Some(wgpu::Operations {
+                                        load: wgpu::LoadOp::Load,
+                                        store: wgpu::StoreOp::Discard,
+                                    }),
+                                    stencil_ops: None,
+                                },
+                            ),
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                        rpass.set_scissor_rect(sx, sy, sw, sh);
+                        s3d_guard.draw_pass_c_overlay(&mut rpass, bundle, prep, msaa);
+                    }
+                } else {
                     let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("plotato-bench-pass-a"),
+                        label: Some("plotato-bench-pass-combined"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                             view: color_view,
                             depth_slice: None,
-                            resolve_target: None,
+                            resolve_target: if is_last { resolve_target } else { None },
                             ops: wgpu::Operations {
                                 load: if is_first {
                                     wgpu::LoadOp::Clear(clear)
                                 } else {
                                     wgpu::LoadOp::Load
                                 },
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                            view: depth_view,
-                            depth_ops: Some(wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(1.0),
-                                store: wgpu::StoreOp::Store,
-                            }),
-                            stencil_ops: None,
-                        }),
-                        timestamp_writes: None,
-                        occlusion_query_set: None,
-                        multiview_mask: None,
-                    });
-                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
-                    rpass.set_scissor_rect(sx, sy, sw, sh);
-                    s3d_guard.draw_pass_a(&mut rpass, bundle, prep, msaa);
-                }
-                {
-                    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("plotato-bench-pass-b"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: color_view,
-                            depth_slice: None,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        depth_stencil_attachment: None,
-                        timestamp_writes: None,
-                        occlusion_query_set: None,
-                        multiview_mask: None,
-                    });
-                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
-                    rpass.set_scissor_rect(sx, sy, sw, sh);
-                    s3d_guard.draw_pass_b_volumes(
-                        &ctx.device,
-                        &mut rpass,
-                        bundle,
-                        prep,
-                        (depth_view, depth_gen),
-                        msaa,
-                    );
-                }
-                {
-                    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("plotato-bench-pass-c"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: color_view,
-                            depth_slice: None,
-                            resolve_target: if is_last { resolve_target } else { None },
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
                                 store: if is_last && resolve_target.is_some() {
                                     wgpu::StoreOp::Discard
                                 } else {
@@ -174,7 +200,7 @@ impl RetainedGpuScene {
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                             view: depth_view,
                             depth_ops: Some(wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
+                                load: wgpu::LoadOp::Clear(1.0),
                                 store: wgpu::StoreOp::Discard,
                             }),
                             stencil_ops: None,
@@ -185,50 +211,15 @@ impl RetainedGpuScene {
                     });
                     rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
                     rpass.set_scissor_rect(sx, sy, sw, sh);
+                    s3d_guard.draw_pass_a(&mut rpass, bundle, prep, msaa);
                     s3d_guard.draw_pass_c_overlay(&mut rpass, bundle, prep, msaa);
                 }
-            } else {
-                let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("plotato-bench-pass-combined"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: color_view,
-                        depth_slice: None,
-                        resolve_target: if is_last { resolve_target } else { None },
-                        ops: wgpu::Operations {
-                            load: if is_first {
-                                wgpu::LoadOp::Clear(clear)
-                            } else {
-                                wgpu::LoadOp::Load
-                            },
-                            store: if is_last && resolve_target.is_some() {
-                                wgpu::StoreOp::Discard
-                            } else {
-                                wgpu::StoreOp::Store
-                            },
-                        },
-                    })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: depth_view,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Discard,
-                        }),
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
-                rpass.set_scissor_rect(sx, sy, sw, sh);
-                s3d_guard.draw_pass_a(&mut rpass, bundle, prep, msaa);
-                s3d_guard.draw_pass_c_overlay(&mut rpass, bundle, prep, msaa);
             }
-        }
-        ctx.queue.submit(std::iter::once(encoder.finish()));
-        ctx.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
-        Ok(t0.elapsed().as_secs_f64() * 1000.0)
+            ctx.queue.submit(std::iter::once(encoder.finish()));
+            ctx.device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
+            Ok(t0.elapsed().as_secs_f64() * 1000.0)
+        })
     }
 }

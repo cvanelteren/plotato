@@ -306,6 +306,7 @@ pub(super) fn try_tessellate_line_markers_instanced(
         return false;
     };
     let n = m.x.len().min(m.y.len());
+    sb.marker_instances.reserve(n);
     let inst_start = sb.marker_instances.len() as u32;
     let raw_fill = color_to_arr(m_fill, m.alpha);
     let edge = m_edge
@@ -349,7 +350,20 @@ pub(super) fn try_tessellate_scatter_instanced(
         return false;
     };
     let n = m.x.len().min(m.y.len());
+    sb.marker_instances.reserve(n);
     let default_area = resolved.default_area;
+    let uniform_area = if m.sizes.is_empty() {
+        Some(default_area)
+    } else if m.sizes.len() == 1 {
+        Some(m.sizes[0])
+    } else {
+        None
+    };
+    if let Some(a) = uniform_area
+        && (!a.is_finite() || a <= 0.0)
+    {
+        return true;
+    }
     let inst_start = sb.marker_instances.len() as u32;
     let explicit_ec = m
         .edgecolor
@@ -363,17 +377,20 @@ pub(super) fn try_tessellate_scatter_instanced(
     } else {
         0.0
     };
+    let stroke_only_ec = if m.marker.is_stroke_only() {
+        explicit_ec
+    } else {
+        None
+    };
+    let uniform_fill = color_to_arr(m.color, m.alpha);
     let pb = mapper.plot_box;
     for i in 0..n {
         let Some((px, py)) = mapper.map_point(m.x[i], m.y[i]) else {
             continue;
         };
-        let area = if m.sizes.is_empty() {
-            default_area
-        } else if m.sizes.len() == 1 {
-            m.sizes[0]
-        } else {
-            m.sizes.get(i).copied().unwrap_or(default_area)
+        let area = match uniform_area {
+            Some(a) => a,
+            None => m.sizes.get(i).copied().unwrap_or(default_area),
         };
         if !area.is_finite() || area <= 0.0 {
             continue;
@@ -386,23 +403,16 @@ pub(super) fn try_tessellate_scatter_instanced(
         {
             continue;
         }
-        let pt_col = if let (Some(cv), Some((cmap, lo, hi))) = (m.c_values, resolved.cmap.as_ref())
-        {
+        let fill = if let Some(ec) = stroke_only_ec {
+            ec
+        } else if let (Some(cv), Some((cmap, lo, hi))) = (m.c_values, resolved.cmap.as_ref()) {
             let v = cv.get(i).copied().unwrap_or(f64::NAN);
             if !v.is_finite() {
                 continue;
             }
-            cmap.sample(color_norm.normalize(v, *lo, *hi))
+            color_to_arr(cmap.sample(color_norm.normalize(v, *lo, *hi)), m.alpha)
         } else {
-            m.color
-        };
-        let raw_fill = color_to_arr(pt_col, m.alpha);
-        let fill = if m.marker.is_stroke_only()
-            && let Some(ec) = explicit_ec
-        {
-            ec
-        } else {
-            raw_fill
+            uniform_fill
         };
         if fill[3] <= 0.0 && ec_arr[3] <= 0.0 {
             continue;

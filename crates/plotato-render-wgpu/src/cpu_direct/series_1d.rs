@@ -246,27 +246,28 @@ pub(super) fn render_line_stroke(
         return;
     }
 
-    let (xs_px, ys_px) = mapper.project_soa_px(line.x, line.y, n);
     let lw_px = (line.linewidth as f32) * ctx.scale;
     let stroke_pad_px = (0.5 * lw_px + 2.0).max(2.0);
-    let mut decimated_path = None;
-    if ctx.decimate_lines
-        && line.step == StepMode::None
-        && line.linestyle == LineStyle::Solid
-        && !has_custom_dash
-    {
-        decimated_path = try_build_minmax_decimated_path(
-            &xs_px,
-            &ys_px,
-            clip.box_px.0,
-            clip.box_px.2 - clip.box_px.0,
-            stroke_pad_px,
-        );
-    }
+    let built_path = mapper.with_projected_soa_px(line.x, line.y, n, |xs_px, ys_px| {
+        let mut decimated_path = None;
+        if ctx.decimate_lines
+            && line.step == StepMode::None
+            && line.linestyle == LineStyle::Solid
+            && !has_custom_dash
+        {
+            decimated_path = try_build_minmax_decimated_path(
+                xs_px,
+                ys_px,
+                clip.box_px.0,
+                clip.box_px.2 - clip.box_px.0,
+                stroke_pad_px,
+            );
+        }
 
-    let built_path = if let Some(path) = decimated_path {
-        Some(path)
-    } else {
+        if let Some(path) = decimated_path {
+            return Some(path);
+        }
+
         let mut pb = PathBuilder::new();
         let mut has_segments = false;
         let mut prev_pt: Option<(f32, f32)> = None;
@@ -370,7 +371,7 @@ pub(super) fn render_line_stroke(
         }
 
         if has_segments { pb.finish() } else { None }
-    };
+    });
 
     if let Some(path) = built_path {
         let paint = solid_paint(line.color, line.alpha, true);
