@@ -1,9 +1,9 @@
-use super::orthographic::{orthographic_clip_polygon, orthographic_clip_polyline};
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr};
 use plotato_core::PatchSpec;
 use plotato_geo::{
-    GeoProjection, prepare_polygon_for_projection, project_lonlat_shifted,
-    project_polyline_lonlat_shifted, projection_bounds,
+    GeoProjection, has_non_meridian_seam, orthographic_clip_polygon, orthographic_clip_polyline,
+    prepare_polygon_for_projection, project_lonlat_shifted, project_polyline_lonlat_shifted,
+    project_seam_safe_polygon_rings,
 };
 use plotato_style::{Color, LineStyle};
 use std::f64::consts::TAU;
@@ -49,54 +49,6 @@ pub(super) fn append_mapped_polyline(
             started = false;
         }
     }
-}
-
-fn has_non_meridian_seam(proj: GeoProjection) -> bool {
-    matches!(
-        proj,
-        GeoProjection::InterruptedGoodeHomolosine { .. }
-            | GeoProjection::Healpix { .. }
-            | GeoProjection::Spilhaus
-            | GeoProjection::ObliqueMercator { .. }
-            | GeoProjection::TwoPointEquidistant { .. }
-    )
-}
-
-fn project_seam_safe_polygon_rings(
-    poly: &[(f64, f64)],
-    projection: GeoProjection,
-    center_lon: f64,
-) -> Vec<Vec<[f64; 2]>> {
-    let mut segs = project_polyline_lonlat_shifted(poly, projection, center_lon);
-    if segs.is_empty() {
-        return Vec::new();
-    }
-    let (xmin, xmax, ymin, ymax) = projection_bounds(projection);
-    let jump_x = 0.45 * (xmax - xmin).abs().max(1e-6);
-    let jump_y = 0.45 * (ymax - ymin).abs().max(1e-6);
-    let is_jump =
-        |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() > jump_x || (a[1] - b[1]).abs() > jump_y;
-    if segs.len() >= 2
-        && let (Some(&first_pt), Some(&last_pt)) = (
-            segs.first().and_then(|s| s.first()),
-            segs.last().and_then(|s| s.last()),
-        )
-        && !is_jump(last_pt, first_pt)
-        && let Some(mut tail) = segs.pop()
-    {
-        let head = segs.remove(0);
-        tail.extend(head);
-        segs.insert(0, tail);
-    }
-    segs.into_iter()
-        .filter(|seg| {
-            seg.len() >= 3
-                && seg
-                    .first()
-                    .zip(seg.last())
-                    .is_some_and(|(&a, &b)| !is_jump(a, b))
-        })
-        .collect()
 }
 
 pub(super) fn append_land_polygon_path(

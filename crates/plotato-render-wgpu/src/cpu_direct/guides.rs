@@ -1,7 +1,11 @@
 //! Direct CPU rasterization of colorbars and legends (matching `plotato-export-svg`).
 
-use plotato_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendEntry, LegendSwatchKind, Side};
-use plotato_layout::render_geometry::{adjust_colorbar_rect_and_label, clean_sorted_boundaries};
+use plotato_core::{
+    ColorNorm, ColorbarBodyGeom, FigureSpec, LegendEntry, LegendSwatchKind, Side,
+    colorbar_continuous_stop_pairs, colorbar_discrete_bins, colorbar_outward_len,
+    colorbar_tick_side, colorbar_value_to_frac, legend_tuple_is_homogeneous, sample_cmap_clamped,
+};
+use plotato_layout::render_geometry::adjust_colorbar_rect_and_label;
 use plotato_layout::{ColorbarLayout, LegendLayout, Rect};
 use plotato_style::{
     Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
@@ -27,116 +31,6 @@ use super::primitives::{
 // Colorbar & Legend rendering (matching plotato-export-svg/src/guides.rs)
 // ---------------------------------------------------------------------------
 
-#[inline]
-fn sample_cmap(cmap: &Colormap, t: f64, reverse: bool) -> Color {
-    let clamped = if t.is_nan() { 0.0 } else { t.clamp(0.0, 1.0) };
-    cmap.sample(if reverse { 1.0 - clamped } else { clamped })
-}
-
-fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Option<f64> {
-    if !v.is_finite() {
-        return None;
-    }
-    match norm {
-        ColorNorm::Boundary(edges) | ColorNorm::Segmented(edges) => {
-            if let Some(clean) = clean_sorted_boundaries(edges) {
-                let n_bins = clean.len() - 1;
-                let lo = clean[0];
-                let hi = clean[n_bins];
-                let span = (hi - lo).abs();
-                if span < 1e-30 {
-                    return None;
-                }
-                let tol = 1e-6 * span;
-                if v < lo - tol || v > hi + tol {
-                    return None;
-                }
-                if v <= lo {
-                    return Some(0.0);
-                }
-                if v >= hi {
-                    return Some(1.0);
-                }
-                let idx = clean
-                    .partition_point(|&b| b <= v)
-                    .saturating_sub(1)
-                    .min(n_bins - 1);
-                let e0 = clean[idx];
-                let e1 = clean[idx + 1];
-                let local = if (e1 - e0).abs() < 1e-30 {
-                    0.0
-                } else {
-                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
-                };
-                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
-            }
-        }
-        ColorNorm::Discrete { boundaries, inner } => {
-            if let Some(clean) = clean_sorted_boundaries(boundaries) {
-                let n_bins = clean.len() - 1;
-                let lo = clean[0];
-                let hi = clean[n_bins];
-                let span = (hi - lo).abs();
-                if span < 1e-30 {
-                    return None;
-                }
-                let tol = 1e-6 * span;
-                if v < lo - tol || v > hi + tol {
-                    return None;
-                }
-                if v <= lo {
-                    return Some(0.0);
-                }
-                if v >= hi {
-                    return Some(1.0);
-                }
-                let idx = clean
-                    .partition_point(|&b| b <= v)
-                    .saturating_sub(1)
-                    .min(n_bins - 1);
-                let e0 = clean[idx];
-                let e1 = clean[idx + 1];
-                let local = if (e1 - e0).abs() < 1e-30 {
-                    0.0
-                } else {
-                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
-                };
-                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
-            }
-            return colorbar_value_to_frac(v, vmin, vmax, inner);
-        }
-        _ => {}
-    }
-
-    if !vmin.is_finite() || !vmax.is_finite() {
-        return None;
-    }
-    let (lo, hi) = if vmin <= vmax {
-        (vmin, vmax)
-    } else {
-        (vmax, vmin)
-    };
-    let span = hi - lo;
-    if span.abs() < 1e-30 {
-        return ((v - lo).abs() <= 1e-12 * lo.abs().max(1.0)).then_some(0.5);
-    }
-    let raw_u = (v - lo) / span;
-    if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
-        return None;
-    }
-    let u = match norm {
-        ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }
-            if vcenter.is_finite() =>
-        {
-            raw_u
-        }
-        ColorNorm::SeaLevel { sea_level } if sea_level.is_finite() => raw_u,
-        ColorNorm::Power { .. } => raw_u,
-        _ => norm.normalize(v, lo, hi),
-    };
-    Some(u.clamp(0.0, 1.0))
-}
-
 fn build_colorbar_stops(
     cmap: &Colormap,
     reverse: bool,
@@ -144,84 +38,15 @@ fn build_colorbar_stops(
     lo: f64,
     hi: f64,
 ) -> Vec<GradientStop> {
-    let span = hi - lo;
-    let valid_span = lo.is_finite() && hi.is_finite() && span.abs() >= 1e-30;
-    let mut stops = Vec::with_capacity(COLORBAR_STOPS + 2);
-    let push_stop = |stops: &mut Vec<GradientStop>, t: f64, col: Color| {
-        stops.push(GradientStop::new(
-            t.clamp(0.0, 1.0) as f32,
-            to_skia_color(col, 1.0),
-        ));
-    };
-
-    match norm {
-        ColorNorm::SeaLevel { sea_level } if valid_span && sea_level.is_finite() => {
-            const OCEAN_TOP: f64 = 127.0 / 255.0;
-            const LAND_BASE: f64 = 128.0 / 255.0;
-            let tc = ((sea_level - lo) / span).clamp(0.0, 1.0);
-            if tc > 1e-6 && tc < 1.0 - 1e-6 {
-                let half = (COLORBAR_STOPS / 2).max(2);
-                for s in 0..half {
-                    let frac = s as f64 / half as f64;
-                    push_stop(
-                        &mut stops,
-                        frac * tc,
-                        sample_cmap(cmap, frac * OCEAN_TOP, reverse),
-                    );
-                }
-                push_stop(&mut stops, tc, sample_cmap(cmap, OCEAN_TOP, reverse));
-                push_stop(&mut stops, tc, sample_cmap(cmap, LAND_BASE, reverse));
-                for s in 1..=half {
-                    let frac = s as f64 / half as f64;
-                    push_stop(
-                        &mut stops,
-                        tc + frac * (1.0 - tc),
-                        sample_cmap(cmap, LAND_BASE + frac * (1.0 - LAND_BASE), reverse),
-                    );
-                }
-            } else {
-                for s in 0..COLORBAR_STOPS {
-                    let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
-                    let val = lo + t * span;
-                    let norm_t = norm.normalize(val, lo, hi);
-                    push_stop(&mut stops, t, sample_cmap(cmap, norm_t, reverse));
-                }
-            }
-        }
-        ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }
-            if valid_span && vcenter.is_finite() =>
-        {
-            let mut ts: Vec<f64> = (0..COLORBAR_STOPS)
-                .map(|s| s as f64 / (COLORBAR_STOPS - 1) as f64)
-                .collect();
-            let tc = ((vcenter - lo) / span).clamp(0.0, 1.0);
-            if tc > 0.0 && tc < 1.0 {
-                ts.push(tc);
-                ts.sort_by(f64::total_cmp);
-                ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-            }
-            for t in ts {
-                let val = lo + t * span;
-                let norm_t = norm.normalize(val, lo, hi);
-                push_stop(&mut stops, t, sample_cmap(cmap, norm_t, reverse));
-            }
-        }
-        ColorNorm::Power { .. } if valid_span => {
-            for s in 0..COLORBAR_STOPS {
-                let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
-                let val = lo + t * span;
-                let norm_t = norm.normalize(val, lo, hi);
-                push_stop(&mut stops, t, sample_cmap(cmap, norm_t, reverse));
-            }
-        }
-        _ => {
-            for s in 0..COLORBAR_STOPS {
-                let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
-                push_stop(&mut stops, t, sample_cmap(cmap, t, reverse));
-            }
-        }
-    }
-    stops
+    colorbar_continuous_stop_pairs(norm, lo, hi, COLORBAR_STOPS)
+        .into_iter()
+        .map(|(t, sample_t)| {
+            GradientStop::new(
+                t.clamp(0.0, 1.0) as f32,
+                to_skia_color(sample_cmap_clamped(cmap, sample_t, reverse), 1.0),
+            )
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -274,70 +99,26 @@ pub(super) fn render_colorbar_direct(
         adjust_colorbar_rect_and_label(cb.bar_rect, cb.horizontal, cb.label.as_ref(), fig_w, fig_h)
     };
 
-    let has_min = matches!(cb.extend, ColorbarExtend::Min | ColorbarExtend::Both);
-    let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
-    let (thickness, length) = if cb.horizontal {
-        (r.height, r.width)
-    } else {
-        (r.width, r.height)
-    };
-    let cap_len = if has_min || has_max {
-        if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
-            custom_cap.min(length * 0.35)
-        } else {
-            (thickness * 0.7).min(length * 0.18).max(0.0)
-        }
-    } else {
-        0.0
-    };
-    let body = if cb.horizontal {
-        let bx = r.x + if has_min { cap_len } else { 0.0 };
-        let br = r.right() - if has_max { cap_len } else { 0.0 };
-        Rect::new(bx, r.y, (br - bx).max(1.0), r.height)
-    } else {
-        let by = r.y + if has_max { cap_len } else { 0.0 };
-        let bb = r.bottom() - if has_min { cap_len } else { 0.0 };
-        Rect::new(r.x, by, r.width, (bb - by).max(1.0))
-    };
+    let full = [r.x, r.y, r.width, r.height];
+    let geom = ColorbarBodyGeom::compute(full, cb.horizontal, cb.extend, cb.extend_size_pt);
+    let has_min = geom.has_min;
+    let has_max = geom.has_max;
+    let body = Rect::new(geom.body[0], geom.body[1], geom.body[2], geom.body[3]);
 
     let (lo_v, hi_v) = if cb.vmin <= cb.vmax {
         (cb.vmin, cb.vmax)
     } else {
         (cb.vmax, cb.vmin)
     };
-    let discrete_bands: Option<(Vec<f64>, Option<&ColorNorm>)> = match &cb.norm {
-        ColorNorm::Discrete { boundaries, inner } => {
-            clean_sorted_boundaries(boundaries).map(|clean| (clean, Some(inner.as_ref())))
-        }
-        ColorNorm::Boundary(boundaries) => {
-            clean_sorted_boundaries(boundaries).map(|clean| (clean, None))
-        }
-        _ => None,
-    };
+    let discrete_bins = colorbar_discrete_bins(&cb.norm, &cmap, cb.reverse, lo_v, hi_v);
 
     let bx_px = (body.x * sx) as f32;
     let by_px = (body.y * sy) as f32;
     let bw_px = (body.width * sx) as f32;
     let bh_px = (body.height * sy) as f32;
 
-    if let Some((clean, inner_opt)) = &discrete_bands {
-        let n_bins = clean.len() - 1;
-        let lo_b = clean[0];
-        let hi_b = clean[n_bins];
-        for i in 0..n_bins {
-            let lo_u = i as f64 / n_bins as f64;
-            let hi_u = (i + 1) as f64 / n_bins as f64;
-            let col = if let Some(inner) = inner_opt {
-                let center = 0.5 * (clean[i] + clean[i + 1]);
-                let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
-                    inner.normalize(center, lo_v, hi_v)
-                } else {
-                    inner.normalize(center, lo_b, hi_b)
-                };
-                sample_cmap(&cmap, raw_t, cb.reverse)
-            } else {
-                cmap.sample_discrete_bin(i, n_bins, cb.reverse)
-            };
+    if let Some(bins) = &discrete_bins {
+        for &(lo_u, hi_u, col) in bins {
             let (rx, ry, rw, rh) = if cb.horizontal {
                 (
                     ((body.x + lo_u * body.width) * sx) as f32,
@@ -395,8 +176,8 @@ pub(super) fn render_colorbar_direct(
             pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
         }
     } else if has_min || has_max {
-        let min_col = sample_cmap(&cmap, 0.0, cb.reverse);
-        let max_col = sample_cmap(&cmap, 1.0, cb.reverse);
+        let min_col = sample_cmap_clamped(&cmap, 0.0, cb.reverse);
+        let max_col = sample_cmap_clamped(&cmap, 1.0, cb.reverse);
         if cb.extend_rect {
             if cb.horizontal {
                 if has_min {
@@ -465,21 +246,22 @@ pub(super) fn render_colorbar_direct(
                     );
                 }
             }
-            if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
-                if let Some(rect) = SkiaRect::from_xywh(
+            if theme.colorbar_frameon
+                && theme.axes_linewidth > 0.0
+                && let Some(rect) = SkiaRect::from_xywh(
                     (r.x * sx) as f32,
                     (r.y * sy) as f32,
                     (r.width * sx) as f32,
                     (r.height * sy) as f32,
-                ) {
-                    let path = PathBuilder::from_rect(rect);
-                    let paint = solid_paint(theme.axes_edgecolor, 1.0, true);
-                    let stroke = Stroke {
-                        width: (theme.axes_linewidth as f32) * scale,
-                        ..Stroke::default()
-                    };
-                    pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-                }
+                )
+            {
+                let path = PathBuilder::from_rect(rect);
+                let paint = solid_paint(theme.axes_edgecolor, 1.0, true);
+                let stroke = Stroke {
+                    width: (theme.axes_linewidth as f32) * scale,
+                    ..Stroke::default()
+                };
+                pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
             }
         } else {
             let fill_tri = |pixmap: &mut Pixmap, pts: [(f64, f64); 3], fill: Color| {
@@ -499,78 +281,14 @@ pub(super) fn render_colorbar_direct(
                     );
                 }
             };
-            if cb.horizontal {
-                if has_min {
-                    fill_tri(
-                        pixmap,
-                        [
-                            (r.x, body.center_y()),
-                            (body.x, body.y),
-                            (body.x, body.bottom()),
-                        ],
-                        min_col,
-                    );
-                }
-                if has_max {
-                    fill_tri(
-                        pixmap,
-                        [
-                            (r.right(), body.center_y()),
-                            (body.right(), body.y),
-                            (body.right(), body.bottom()),
-                        ],
-                        max_col,
-                    );
-                }
-            } else {
-                if has_min {
-                    fill_tri(
-                        pixmap,
-                        [
-                            (body.center_x(), r.bottom()),
-                            (body.x, body.bottom()),
-                            (body.right(), body.bottom()),
-                        ],
-                        min_col,
-                    );
-                }
-                if has_max {
-                    fill_tri(
-                        pixmap,
-                        [
-                            (body.center_x(), r.y),
-                            (body.x, body.y),
-                            (body.right(), body.y),
-                        ],
-                        max_col,
-                    );
-                }
+            if has_min {
+                fill_tri(pixmap, geom.min_cap_tri(full, cb.horizontal), min_col);
+            }
+            if has_max {
+                fill_tri(pixmap, geom.max_cap_tri(full, cb.horizontal), max_col);
             }
             if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
-                let mut perim: Vec<(f64, f64)> = Vec::with_capacity(6);
-                if cb.horizontal {
-                    perim.push((body.x, body.y));
-                    perim.push((body.right(), body.y));
-                    if has_max {
-                        perim.push((r.right(), body.center_y()));
-                    }
-                    perim.push((body.right(), body.bottom()));
-                    perim.push((body.x, body.bottom()));
-                    if has_min {
-                        perim.push((r.x, body.center_y()));
-                    }
-                } else {
-                    perim.push((body.x, body.y));
-                    if has_max {
-                        perim.push((body.center_x(), r.y));
-                    }
-                    perim.push((body.right(), body.y));
-                    perim.push((body.right(), body.bottom()));
-                    if has_min {
-                        perim.push((body.center_x(), r.bottom()));
-                    }
-                    perim.push((body.x, body.bottom()));
-                }
+                let perim = geom.perimeter_points(full, cb.horizontal);
                 let mut pb = PathBuilder::new();
                 for (k, &(px, py)) in perim.iter().enumerate() {
                     if k == 0 {
@@ -594,9 +312,9 @@ pub(super) fn render_colorbar_direct(
     }
 
     if cb.draw_edges
-        && let Some((clean, _)) = &discrete_bands
+        && let Some(bins) = &discrete_bins
     {
-        let n_bins = clean.len() - 1;
+        let n_bins = bins.len();
         let edge_stroke = Stroke {
             width: (theme.axes_linewidth.max(0.5) as f32) * scale,
             ..Stroke::default()
@@ -647,18 +365,11 @@ pub(super) fn render_colorbar_direct(
         .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(theme.tick_major_size);
     let tick_dir = cb.tick_dir.unwrap_or(TickDirection::Out);
-    let outward_len = match tick_dir {
-        TickDirection::In => 0.0,
-        TickDirection::Out | TickDirection::InOut => tick_len,
-    };
+    let outward_len = colorbar_outward_len(tick_len, tick_dir);
     let tick_w = theme.tick_major_width;
     let tick_pad = theme.tick_major_pad;
     let tick_col = theme.tick_color;
-    let tick_side = match (cb.horizontal, cb.tick_loc) {
-        (true, Some(s @ (Side::Top | Side::Bottom))) => s,
-        (false, Some(s @ (Side::Left | Side::Right))) => s,
-        _ => cb.side,
-    };
+    let tick_side = colorbar_tick_side(cb.horizontal, cb.tick_loc, cb.side);
     let tick_stroke = Stroke {
         width: (tick_w as f32) * scale,
         ..Stroke::default()
@@ -916,15 +627,6 @@ pub(super) fn render_colorbar_direct(
     Ok(())
 }
 
-fn swatch_kind_tag(kind: &LegendSwatchKind) -> u8 {
-    match kind {
-        LegendSwatchKind::Line { .. } => 0,
-        LegendSwatchKind::Marker { .. } => 1,
-        LegendSwatchKind::Patch => 2,
-        LegendSwatchKind::Tuple(_) => 3,
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn render_legend_swatch_direct(
     pixmap: &mut Pixmap,
@@ -1069,11 +771,7 @@ fn render_legend_swatch_direct(
             if n == 0 {
                 return;
             }
-            let first_tag = swatch_kind_tag(&sub_entries[0].kind);
-            let homogeneous = n > 1
-                && sub_entries
-                    .iter()
-                    .all(|s| swatch_kind_tag(&s.kind) == first_tag);
+            let homogeneous = legend_tuple_is_homogeneous(sub_entries);
             for (k, sub) in sub_entries.iter().enumerate() {
                 let sub_rect = if homogeneous {
                     let sub_w = sr.width / (n as f64);
