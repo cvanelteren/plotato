@@ -4,7 +4,7 @@
 Enforces two invariants:
 1. Strictly typed core modules (``python/plotato/_typing.py``,
    ``python/plotato/_typing_protocols.py``, ``python/plotato/typing.py``,
-   ``python/plotato/_plotato.pyi``, and
+   ``python/plotato/errors.py``, ``python/plotato/_plotato.pyi``, and
    ``tests/python/test_typing_ergonomics.py``) must maintain **0 errors** at
    all times.
 2. All other files under ``python/plotato/`` must incur **0 regressions**
@@ -38,6 +38,7 @@ CORE_STRICT_PATHS: frozenset[str] = frozenset(
         "python/plotato/_typing.py",
         "python/plotato/_typing_protocols.py",
         "python/plotato/typing.py",
+        "python/plotato/errors.py",
         "python/plotato/_plotato.pyi",
         "tests/python/test_typing_ergonomics.py",
     }

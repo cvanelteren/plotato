@@ -6,13 +6,19 @@ use plotato_core::display_list::{CoordSpace, DisplayList, DisplayRect, PaintCmd}
 use super::FigureHandle;
 use super::helpers::prelude::*;
 
-fn parse_coord_space(space: &str, anchor_x: f64, anchor_y: f64) -> PyResult<CoordSpace> {
+fn parse_coord_space(
+    py: Python<'_>,
+    space: &str,
+    anchor_x: f64,
+    anchor_y: f64,
+) -> PyResult<CoordSpace> {
     match space.trim().to_ascii_lowercase().as_str() {
         "data" => Ok(CoordSpace::Data),
         "axes_fraction" | "axes" | "fraction" => Ok(CoordSpace::AxesFraction),
         "points_offset" | "points_offset_from_data" | "offset" => {
             if !anchor_x.is_finite() || !anchor_y.is_finite() {
-                return Err(PyValueError::new_err(
+                return Err(crate::errors::spec_err(
+                    py,
                     "DisplayList: points_offset anchor_x and anchor_y must be finite",
                 ));
             }
@@ -21,9 +27,12 @@ fn parse_coord_space(space: &str, anchor_x: f64, anchor_y: f64) -> PyResult<Coor
                 y: anchor_y,
             })
         }
-        other => Err(PyValueError::new_err(format!(
-            "DisplayList: unknown coordinate space {other:?}; expected 'data', 'axes_fraction', or 'points_offset'"
-        ))),
+        other => Err(crate::errors::spec_err(
+            py,
+            format!(
+                "DisplayList: unknown coordinate space {other:?}; expected 'data', 'axes_fraction', or 'points_offset'"
+            ),
+        )),
     }
 }
 
@@ -33,17 +42,19 @@ impl FigureHandle {
     #[pyo3(signature = (axes_id, display_list_json, label = None, legend_color = None, zorder = None))]
     pub fn add_display_list_json(
         &mut self,
+        py: Python<'_>,
         axes_id: usize,
         display_list_json: &str,
         label: Option<String>,
         legend_color: Option<String>,
         zorder: Option<i32>,
     ) -> PyResult<usize> {
-        let display_list: DisplayList = serde_json::from_str(display_list_json)
-            .map_err(|e| PyValueError::new_err(format!("invalid DisplayList JSON payload: {e}")))?;
+        let display_list: DisplayList = serde_json::from_str(display_list_json).map_err(|e| {
+            crate::errors::spec_err(py, format!("invalid DisplayList JSON payload: {e}"))
+        })?;
         display_list
             .validate()
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(|e| crate::errors::map_core_err(py, e))?;
         let parsed_color = match legend_color {
             Some(ref c) => Some(parse_color_spec(c, None)?),
             None => None,
@@ -79,6 +90,7 @@ impl FigureHandle {
     #[allow(clippy::too_many_arguments)]
     pub fn add_display_list_raster(
         &mut self,
+        py: Python<'_>,
         axes_id: usize,
         x: f64,
         y: f64,
@@ -96,30 +108,36 @@ impl FigureHandle {
     ) -> PyResult<usize> {
         let shape = rgba.shape();
         if shape.len() != 3 || shape[2] != 4 {
-            return Err(PyValueError::new_err(format!(
-                "DisplayList raster expects shape (H, W, 4) uint8 array, got {shape:?}"
-            )));
+            return Err(crate::errors::data_err(
+                py,
+                format!("DisplayList raster expects shape (H, W, 4) uint8 array, got {shape:?}"),
+            ));
         }
         let h = shape[0];
         let w = shape[1];
         if h == 0 || w == 0 {
-            return Err(PyValueError::new_err(
+            return Err(crate::errors::data_err(
+                py,
                 "DisplayList raster height and width must be positive",
             ));
         }
         let width_u32 = u32::try_from(w).map_err(|_| {
-            PyValueError::new_err(format!("DisplayList raster width {w} exceeds u32::MAX"))
+            crate::errors::spec_err(py, format!("DisplayList raster width {w} exceeds u32::MAX"))
         })?;
         let height_u32 = u32::try_from(h).map_err(|_| {
-            PyValueError::new_err(format!("DisplayList raster height {h} exceeds u32::MAX"))
+            crate::errors::spec_err(
+                py,
+                format!("DisplayList raster height {h} exceeds u32::MAX"),
+            )
         })?;
         if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
-            return Err(PyValueError::new_err(format!(
-                "DisplayList raster alpha must be finite and in [0, 1], got {alpha}"
-            )));
+            return Err(crate::errors::spec_err(
+                py,
+                format!("DisplayList raster alpha must be finite and in [0, 1], got {alpha}"),
+            ));
         }
 
-        let coord_space = parse_coord_space(space, anchor_x, anchor_y)?;
+        let coord_space = parse_coord_space(py, space, anchor_x, anchor_y)?;
         let interp = parse_interpolation(interpolation)?;
         let parsed_color = match legend_color {
             Some(ref c) => Some(parse_color_spec(c, None)?),
@@ -157,7 +175,7 @@ impl FigureHandle {
         };
         display_list
             .validate()
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(|e| crate::errors::map_core_err(py, e))?;
 
         let ax = self.axes_mut(axes_id)?;
         let series_idx = ax.series.len();

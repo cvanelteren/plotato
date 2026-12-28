@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     )
     from . import backends as backends, basemaps as basemaps, bio as bio, card as card
     from . import chem as chem, codemode as codemode, colors as colors, cvd as cvd
-    from . import data as data, demos as demos, external as external
+    from . import data as data, demos as demos, errors as errors, external as external
     from . import (
         extra_plots as extra_plots,
         geo_io as geo_io,
@@ -85,6 +85,18 @@ if TYPE_CHECKING:
     )
     from .basemaps import available_basemap_providers as available_basemap_providers
     from .geo_seismo_strat import moment_tensor_from_sdr as moment_tensor_from_sdr
+    from .errors import (
+        PlotatoBackendError as PlotatoBackendError,
+        PlotatoDataError as PlotatoDataError,
+        PlotatoDependencyError as PlotatoDependencyError,
+        PlotatoError as PlotatoError,
+        PlotatoExportError as PlotatoExportError,
+        PlotatoFileNotFoundError as PlotatoFileNotFoundError,
+        PlotatoIOError as PlotatoIOError,
+        PlotatoLayoutError as PlotatoLayoutError,
+        PlotatoPluginError as PlotatoPluginError,
+        PlotatoSpecError as PlotatoSpecError,
+    )
     from .plugins import PluginAPI as PluginAPI, PluginLoadResult as PluginLoadResult
     from .plugins import (
         list_plugins as list_plugins,
@@ -834,8 +846,10 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "ce": (".chem.formula", "ce"),
     "kaplan_meier": (".bio.survival_dose", "kaplan_meier"),
 }
+_ERROR_NAMES = "PlotatoError PlotatoSpecError PlotatoDataError PlotatoLayoutError PlotatoBackendError PlotatoExportError PlotatoIOError PlotatoFileNotFoundError PlotatoPluginError PlotatoDependencyError".split()
 _RECIPE_NAMES = "BasePlotRecipe CoordSpace DisplayList DisplayRect FillStyle PlotRecipe RecipeContext StrokeStyle TextStyle".split()
 _PLUGIN_NAMES = "PluginAPI PluginLoadResult list_plugins list_projections list_scales load_plugins register_colormap register_control register_projection register_recipe register_scale unregister_control unregister_projection unregister_recipe unregister_scale".split()
+_LAZY_IMPORTS.update({k: (".errors", k) for k in _ERROR_NAMES})
 _LAZY_IMPORTS.update({k: (".recipes", k) for k in _RECIPE_NAMES})
 _LAZY_IMPORTS.update({k: (".plugins", k) for k in _PLUGIN_NAMES})
 
@@ -854,6 +868,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "colors",
         "data",
         "demos",
+        "errors",
         "external",
         "extra_plots",
         "geo_io",
@@ -1343,8 +1358,10 @@ __all__ = [
     "bode",
     "ce",
     "kaplan_meier",
+    "errors",
     "plugins",
     "recipes",
+    *_ERROR_NAMES,
     *_RECIPE_NAMES,
     *_PLUGIN_NAMES,
     "__version__",
