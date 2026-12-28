@@ -8,6 +8,7 @@ use super::{
 };
 use plotato_core::TextMode;
 use plotato_layout::PositionedText;
+use plotato_style::fmt_fast::{push_fixed1, push_fixed2, push_svg_rgb};
 use plotato_style::{
     Color, FontWeight, MathRun, MathRunStyle, TextAlign, parse_mathtext_lines,
     parse_plain_text_lines,
@@ -191,7 +192,26 @@ pub fn write_svg_text_body_with_linespacing_styled(
     linespacing: Option<f64>,
     base_italic: bool,
 ) {
-    let lines = if active_svg_text_mode() == TextMode::Plain {
+    if raw_text.is_empty() {
+        return;
+    }
+    let plain_mode = active_svg_text_mode() == TextMode::Plain;
+    let is_simple_single_line = if plain_mode {
+        !raw_text
+            .as_bytes()
+            .iter()
+            .any(|&b| b == b'\n' || b == b'\r')
+    } else {
+        !raw_text
+            .as_bytes()
+            .iter()
+            .any(|&b| matches!(b, b'$' | b'\\' | b'\n' | b'\r'))
+    };
+    if is_simple_single_line {
+        write_svg_escaped_text(out, raw_text);
+        return;
+    }
+    let lines = if plain_mode {
         parse_plain_text_lines(raw_text)
     } else {
         parse_mathtext_lines(raw_text)
@@ -316,31 +336,41 @@ pub fn push_positioned_text_halo(
     }
     let anchor = text_anchor_str(pt.align);
     let baseline_y = svg_baseline_y(pt.y, pt.font_size);
-    let _ = write!(
-        out,
-        "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\"",
-        pt.x, baseline_y, pt.font_size
-    );
+    out.push_str("<text x=\"");
+    push_fixed2(out, pt.x);
+    out.push_str("\" y=\"");
+    push_fixed2(out, baseline_y);
+    out.push_str("\" font-size=\"");
+    push_fixed2(out, pt.font_size);
+    out.push('"');
     if let Some(w) = font_weight_str(pt.weight) {
-        let _ = write!(out, " font-weight=\"{w}\"");
+        out.push_str(" font-weight=\"");
+        out.push_str(w);
+        out.push('"');
     }
-    let _ = write!(out, " fill=\"{}\"", pt.color.to_svg_rgb());
+    out.push_str(" fill=\"");
+    push_svg_rgb(out, pt.color);
+    out.push('"');
     push_opacity_attr(out, "fill-opacity", pt.color.a);
     if halo_color.a > 0.0 && halo_width.is_finite() && halo_width > 0.0 {
-        let _ = write!(
-            out,
-            " paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{halo_width:.1}\" stroke-linejoin=\"round\"",
-            halo_color.to_svg_rgb()
-        );
+        out.push_str(" paint-order=\"stroke\" stroke=\"");
+        push_svg_rgb(out, halo_color);
+        out.push_str("\" stroke-width=\"");
+        push_fixed1(out, halo_width);
+        out.push_str("\" stroke-linejoin=\"round\"");
         push_opacity_attr(out, "stroke-opacity", halo_color.a);
     }
-    let _ = write!(out, " text-anchor=\"{anchor}\"");
+    out.push_str(" text-anchor=\"");
+    out.push_str(anchor);
+    out.push('"');
     if pt.rotation_deg.abs() > 1e-6 && pt.rotation_deg.is_finite() {
-        let _ = write!(
-            out,
-            " transform=\"rotate({:.2}, {:.2}, {:.2})\"",
-            pt.rotation_deg, pt.x, pt.y
-        );
+        out.push_str(" transform=\"rotate(");
+        push_fixed2(out, pt.rotation_deg);
+        out.push_str(", ");
+        push_fixed2(out, pt.x);
+        out.push_str(", ");
+        push_fixed2(out, pt.y);
+        out.push_str(")\"");
     }
     out.push('>');
     write_svg_text_body(out, &pt.text, pt.x, pt.font_size);
@@ -362,27 +392,37 @@ pub(crate) fn push_text(out: &mut String, text: &str, pos: (f64, f64), style: Sv
     }
     let anchor = text_anchor_str(style.align);
     let baseline_y = svg_baseline_y(y, style.font_size);
-    let _ = write!(
-        out,
-        "<text x=\"{x:.2}\" y=\"{baseline_y:.2}\" font-size=\"{:.2}\"",
-        style.font_size
-    );
+    out.push_str("<text x=\"");
+    push_fixed2(out, x);
+    out.push_str("\" y=\"");
+    push_fixed2(out, baseline_y);
+    out.push_str("\" font-size=\"");
+    push_fixed2(out, style.font_size);
+    out.push('"');
     push_font_family_attr(out, style.font_family_attr);
     if let Some(w) = font_weight_str(style.weight) {
-        let _ = write!(out, " font-weight=\"{w}\"");
+        out.push_str(" font-weight=\"");
+        out.push_str(w);
+        out.push('"');
     }
     if style.italic {
         out.push_str(" font-style=\"italic\"");
     }
-    let _ = write!(out, " fill=\"{}\"", style.color.to_svg_rgb());
+    out.push_str(" fill=\"");
+    push_svg_rgb(out, style.color);
+    out.push('"');
     push_opacity_attr(out, "fill-opacity", style.color.a);
-    let _ = write!(out, " text-anchor=\"{anchor}\"");
+    out.push_str(" text-anchor=\"");
+    out.push_str(anchor);
+    out.push('"');
     if style.rotation_deg.abs() > 1e-6 && style.rotation_deg.is_finite() {
-        let _ = write!(
-            out,
-            " transform=\"rotate({:.2}, {x:.2}, {y:.2})\"",
-            style.rotation_deg
-        );
+        out.push_str(" transform=\"rotate(");
+        push_fixed2(out, style.rotation_deg);
+        out.push_str(", ");
+        push_fixed2(out, x);
+        out.push_str(", ");
+        push_fixed2(out, y);
+        out.push_str(")\"");
     }
     out.push('>');
     write_svg_text_body_with_linespacing_styled(out, text, x, style.font_size, None, style.italic);

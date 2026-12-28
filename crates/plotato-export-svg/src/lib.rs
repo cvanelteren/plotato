@@ -24,8 +24,12 @@ use crate::util::{
     AdaptiveChromeGuard, ChromeKind, adaptive_chrome_ctx, emit_chrome, push_opacity_attr,
     push_positioned_text, write_escaped_xml,
 };
-use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput, TextMode};
+use plotato_core::{
+    AxesProjection, AxesSpec, BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput,
+    TextMode,
+};
 use plotato_layout::{AxesLayout, LayoutError, LayoutResult, Rect, solve_layout_with_text_mode};
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use std::fmt::Write as _;
 use thiserror::Error;
 
@@ -247,6 +251,42 @@ fn layout_or_spec_contains_cjk(spec: &FigureSpec, layout: &LayoutResult) -> bool
     false
 }
 
+fn estimate_axes_svg_capacity(ax: &AxesSpec) -> usize {
+    let mut cap = 2048usize;
+    if matches!(
+        ax.projection,
+        AxesProjection::Geo { .. } | AxesProjection::Globe3D { .. } | AxesProjection::ThreeD(_)
+    ) {
+        cap = cap.saturating_add(131_072);
+    }
+    for s in &ax.series {
+        if let Some(sv) = s.as_scatter_view() {
+            cap = cap.saturating_add(sv.x.len().min(sv.y.len()).saturating_mul(76));
+        } else if let Some((x, y, _, _)) = s.as_line_xy_color() {
+            cap = cap.saturating_add(x.len().min(y.len()).saturating_mul(22));
+        } else if s.is_filled_raster_or_contour() {
+            cap = cap.saturating_add(262_144);
+        } else {
+            cap = cap.saturating_add(4096);
+        }
+    }
+    for panel in &ax.panels {
+        cap = cap.saturating_add(estimate_axes_svg_capacity(&panel.axes));
+    }
+    for inset in &ax.insets {
+        cap = cap.saturating_add(estimate_axes_svg_capacity(&inset.axes));
+    }
+    cap
+}
+
+fn estimate_svg_body_capacity(spec: &FigureSpec) -> usize {
+    let mut cap = 8192usize;
+    for ax in &spec.axes {
+        cap = cap.saturating_add(estimate_axes_svg_capacity(ax));
+    }
+    cap.min(32 * 1024 * 1024)
+}
+
 fn render_svg_with_layout_and_mode(
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -256,7 +296,7 @@ fn render_svg_with_layout_and_mode(
     let h = layout.figure_height_pt;
     let theme = &layout.theme;
     let mut hatches = HatchRegistry::new();
-    let mut body = String::with_capacity(8192);
+    let mut body = String::with_capacity(estimate_svg_body_capacity(spec));
 
     let mut font_stack = if theme.font_families.is_empty() {
         "TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif".to_string()
@@ -277,11 +317,13 @@ fn render_svg_with_layout_and_mode(
     // Figure background
     let fig_bg = theme.figure_facecolor;
     if fig_bg.a > 0.0 {
-        let _ = write!(
-            body,
-            "<rect x=\"0.00\" y=\"0.00\" width=\"{w:.2}\" height=\"{h:.2}\" fill=\"{}\"",
-            fig_bg.to_svg_rgb()
-        );
+        body.push_str("<rect x=\"0.00\" y=\"0.00\" width=\"");
+        push_fixed2(&mut body, w);
+        body.push_str("\" height=\"");
+        push_fixed2(&mut body, h);
+        body.push_str("\" fill=\"");
+        push_svg_rgb(&mut body, fig_bg);
+        body.push('"');
         push_opacity_attr(&mut body, "fill-opacity", fig_bg.a);
         body.push_str("/>\n");
     }

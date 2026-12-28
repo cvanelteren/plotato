@@ -195,17 +195,17 @@ pub(super) fn render_axes_geo(
             let coast_col = cfg
                 .coast_color
                 .unwrap_or_else(|| theme.axes_edgecolor.with_alpha(0.75));
+            let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(256);
             for seg in project_geo_coastline_strokes(projection, center_lon, false, None) {
-                let mapped: Vec<[f64; 2]> = seg
-                    .iter()
-                    .filter_map(|p| mapper.map_point(p[0], p[1]))
-                    .collect();
+                mapped.clear();
+                mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
                 stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
             }
         }
 
         if cfg.show_graticules {
             let grat_col = theme.grid_color.with_alpha(0.18);
+            let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(256);
             if cfg.show_minor_graticules.unwrap_or(true) {
                 let minor_col = theme.grid_color.with_alpha(0.14);
                 for line in plotato_geo::minor_graticule_lines_with_explicit(
@@ -219,10 +219,8 @@ pub(super) fn render_axes_geo(
                     cfg.latlim,
                     cfg.boundinglat,
                 ) {
-                    let mapped: Vec<[f64; 2]> = line
-                        .iter()
-                        .filter_map(|p| mapper.map_point(p[0], p[1]))
-                        .collect();
+                    mapped.clear();
+                    mapped.extend(line.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
                     stroke_polyline(surface, &mapped, minor_col, 0.40, &[], false);
                 }
             }
@@ -237,10 +235,8 @@ pub(super) fn render_axes_geo(
                 cfg.latlim,
                 cfg.boundinglat,
             ) {
-                let mapped: Vec<[f64; 2]> = line
-                    .iter()
-                    .filter_map(|p| mapper.map_point(p[0], p[1]))
-                    .collect();
+                mapped.clear();
+                mapped.extend(line.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
                 stroke_polyline(surface, &mapped, grat_col, 0.5, &[], false);
             }
         }
@@ -382,13 +378,12 @@ pub(super) fn render_geo_land_fill(
     land_color: Color,
     mapper: &DataMapper2D<'_>,
 ) {
+    let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(256);
     for poly in world_coastlines() {
         let projected = project_geo_polygon(poly, projection, center_lon, None, true);
         for ring in &projected.fills {
-            let mapped: Vec<[f64; 2]> = ring
-                .iter()
-                .filter_map(|p| mapper.map_point(p[0], p[1]))
-                .collect();
+            mapped.clear();
+            mapped.extend(ring.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
             fill_stroke_polygon(surface, &mapped, Some(land_color), None);
         }
     }
@@ -407,13 +402,12 @@ pub(super) fn render_geo_lakes_fill(
     }
     let fill = (fill_color.a > 0.0).then_some(fill_color);
     let is_ortho = matches!(projection, GeoProjection::Orthographic { .. });
+    let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(128);
     for lake in world_lakes() {
         let projected = project_geo_polygon(lake, projection, center_lon, None, true);
         for ring in &projected.fills {
-            let mapped: Vec<[f64; 2]> = ring
-                .iter()
-                .filter_map(|p| mapper.map_point(p[0], p[1]))
-                .collect();
+            mapped.clear();
+            mapped.extend(ring.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
             if is_ortho {
                 fill_stroke_polygon(surface, &mapped, fill, None);
             } else if mapped.len() >= 3 {
@@ -422,10 +416,8 @@ pub(super) fn render_geo_lakes_fill(
         }
         if is_ortho && let Some((sc, sw)) = stroke {
             for seg in &projected.ortho_arcs {
-                let mapped: Vec<[f64; 2]> = seg
-                    .iter()
-                    .filter_map(|p| mapper.map_point(p[0], p[1]))
-                    .collect();
+                mapped.clear();
+                mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
                 stroke_polyline(surface, &mapped, sc, sw, &[], false);
             }
         }
@@ -441,11 +433,10 @@ pub(super) fn render_geo_polylines(
     color: Color,
     width: f64,
 ) {
+    let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(256);
     for seg in project_geo_feature_lines(lines, projection, center_lon, None) {
-        let mapped: Vec<[f64; 2]> = seg
-            .iter()
-            .filter_map(|p| mapper.map_point(p[0], p[1]))
-            .collect();
+        mapped.clear();
+        mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
         stroke_polyline(surface, &mapped, color, width, &[], false);
     }
 }

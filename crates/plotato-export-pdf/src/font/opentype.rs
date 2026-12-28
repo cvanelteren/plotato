@@ -5,6 +5,8 @@ use std::collections::HashMap;
 pub(super) struct OpenTypeAdvance {
     units_per_em: f64,
     advances: Vec<u16>,
+    ascii_has_char: [bool; 128],
+    ascii_advances: [u16; 128],
     pub(super) cmap: HashMap<u32, u16>,
 }
 
@@ -54,19 +56,55 @@ impl OpenTypeAdvance {
         }
 
         let cmap = parse_cmap(data, cmap_off?)?;
+        let last_adv = *advances.last().unwrap_or(&0);
+        let mut ascii_has_char = [false; 128];
+        let mut ascii_advances = [0_u16; 128];
+        for code in 0..128_u32 {
+            let gid = if let Some(&g) = cmap.get(&code) {
+                ascii_has_char[code as usize] = true;
+                g as usize
+            } else {
+                0
+            };
+            ascii_advances[code as usize] = advances.get(gid).copied().unwrap_or(last_adv);
+        }
         Some(Self {
             units_per_em,
             advances,
+            ascii_has_char,
+            ascii_advances,
             cmap,
         })
     }
 
+    #[inline]
+    pub(super) fn has_char(&self, ch: char) -> bool {
+        let code = ch as u32;
+        if code < 128 {
+            self.ascii_has_char[code as usize]
+        } else {
+            self.cmap.contains_key(&code)
+        }
+    }
+
     pub(super) fn measure_width(&self, text: &str, font_size: f64) -> f64 {
+        if text.is_ascii() {
+            let mut total_units = 0_u64;
+            for &b in text.as_bytes() {
+                total_units += self.ascii_advances[b as usize] as u64;
+            }
+            return (total_units as f64 / self.units_per_em) * font_size;
+        }
         let last_adv = *self.advances.last().unwrap_or(&0);
         let mut total_units = 0_u64;
         for ch in text.chars() {
-            let gid = self.cmap.get(&(ch as u32)).copied().unwrap_or(0) as usize;
-            let adv = self.advances.get(gid).copied().unwrap_or(last_adv);
+            let code = ch as u32;
+            let adv = if code < 128 {
+                self.ascii_advances[code as usize]
+            } else {
+                let gid = self.cmap.get(&code).copied().unwrap_or(0) as usize;
+                self.advances.get(gid).copied().unwrap_or(last_adv)
+            };
             total_units += adv as u64;
         }
         (total_units as f64 / self.units_per_em) * font_size

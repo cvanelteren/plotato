@@ -27,6 +27,80 @@ fn blend_premul_pixel(buf: &mut [u8], idx: usize, sr: u32, sg: u32, sb: u32, sa:
     buf[idx + 3] = (a + (buf[idx + 3] as u32 * inv + 127) / 255).min(255) as u8;
 }
 
+#[inline]
+fn rasterize_opaque_circle_spans(
+    buf: &mut [u8],
+    w: usize,
+    bounds: [usize; 4],
+    center: [f32; 2],
+    radii: [f32; 3],
+    rgb: [u32; 3],
+) {
+    let [x0, x1, y0, y1] = bounds;
+    let [px, py] = center;
+    let [r_out, r_in_sq, r_out_sq] = radii;
+    let [fr, fg, fb] = rgb;
+    let solid = [fr as u8, fg as u8, fb as u8, 255_u8];
+    for iy in y0..=y1 {
+        let dy = (iy as f32 + 0.5) - py;
+        let dy2 = dy * dy;
+        if dy2 > r_out_sq {
+            continue;
+        }
+        let dx_out = (r_out_sq - dy2).sqrt();
+        let row_x0 = ((px - dx_out - 0.5).floor() as isize).max(x0 as isize) as usize;
+        let row_x1 = ((px + dx_out - 0.5).ceil() as isize).min(x1 as isize);
+        if row_x1 < row_x0 as isize {
+            continue;
+        }
+        let row_x1 = row_x1 as usize;
+        let row = iy * w;
+        if dy2 < r_in_sq {
+            let dx_in = (r_in_sq - dy2).sqrt();
+            let in_x0 = ((px - dx_in - 0.5).ceil() as isize)
+                .clamp(row_x0 as isize, row_x1 as isize + 1) as usize;
+            let in_x1 =
+                ((px + dx_in - 0.5).floor() as isize).clamp(row_x0 as isize - 1, row_x1 as isize);
+            let paint_fringe = |buf: &mut [u8], start: usize, end: usize| {
+                for ix in start..end {
+                    let dx = (ix as f32 + 0.5) - px;
+                    let d2 = dx * dx + dy2;
+                    if d2 <= r_out_sq {
+                        let idx = (row + ix) * 4;
+                        if d2 <= r_in_sq {
+                            buf[idx..idx + 4].copy_from_slice(&solid);
+                        } else {
+                            let cov = ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+                            blend_premul_pixel(buf, idx, fr, fg, fb, 255, cov);
+                        }
+                    }
+                }
+            };
+            paint_fringe(buf, row_x0, in_x0);
+            if in_x1 >= in_x0 as isize {
+                let in_x1_u = in_x1 as usize;
+                for ix in in_x0..=in_x1_u {
+                    let idx = (row + ix) * 4;
+                    buf[idx..idx + 4].copy_from_slice(&solid);
+                }
+                paint_fringe(buf, in_x1_u + 1, row_x1 + 1);
+            } else {
+                paint_fringe(buf, in_x0, row_x1 + 1);
+            }
+        } else {
+            for ix in row_x0..=row_x1 {
+                let dx = (ix as f32 + 0.5) - px;
+                let d2 = dx * dx + dy2;
+                if d2 <= r_out_sq {
+                    let idx = (row + ix) * 4;
+                    let cov = ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+                    blend_premul_pixel(buf, idx, fr, fg, fb, 255, cov);
+                }
+            }
+        }
+    }
+}
+
 /// Rasterize dense scatter markers into a crisp 240 DPI RGBA layer and embed inside `plot_box`.
 pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
     surface: &mut Surface<'_>,
@@ -96,29 +170,47 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                 let r_out = rp + 0.5;
                 let r_in_sq = r_in * r_in;
                 let r_out_sq = r_out * r_out;
-                let edge_in = edge_rgba.map(|e| (rp - e.4).max(0.0));
-                for iy in y0..=y1 {
-                    let dy = (iy as f32 + 0.5) - py;
-                    let dy2 = dy * dy;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = (ix as f32 + 0.5) - px;
-                        let d2 = dx * dx + dy2;
-                        if d2 > r_out_sq {
+                if edge_rgba.is_none() && fa == 255 {
+                    rasterize_opaque_circle_spans(
+                        &mut buf,
+                        w,
+                        [x0, x1, y0, y1],
+                        [px, py],
+                        [r_out, r_in_sq, r_out_sq],
+                        [fr, fg, fb],
+                    );
+                } else {
+                    let edge_in_sq = edge_rgba.map(|e| {
+                        let ein = (rp - e.4).max(0.0);
+                        ein * ein
+                    });
+                    for iy in y0..=y1 {
+                        let dy = (iy as f32 + 0.5) - py;
+                        let dy2 = dy * dy;
+                        if dy2 > r_out_sq {
                             continue;
                         }
-                        let idx = (row + ix) * 4;
-                        let cov = if d2 <= r_in_sq {
-                            255
-                        } else {
-                            ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32
-                        };
-                        if let (Some((er, eg, eb, ea, _)), Some(ein)) = (edge_rgba, edge_in)
-                            && d2 >= ein * ein
-                        {
-                            blend_premul_pixel(&mut buf, idx, er, eg, eb, ea, cov);
-                        } else {
-                            blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        let row = iy * w;
+                        for ix in x0..=x1 {
+                            let dx = (ix as f32 + 0.5) - px;
+                            let d2 = dx * dx + dy2;
+                            if d2 > r_out_sq {
+                                continue;
+                            }
+                            let idx = (row + ix) * 4;
+                            let cov = if d2 <= r_in_sq {
+                                255
+                            } else {
+                                ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32
+                            };
+                            if let (Some((er, eg, eb, ea, _)), Some(ein_sq)) =
+                                (edge_rgba, edge_in_sq)
+                                && d2 >= ein_sq
+                            {
+                                blend_premul_pixel(&mut buf, idx, er, eg, eb, ea, cov);
+                            } else {
+                                blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                            }
                         }
                     }
                 }

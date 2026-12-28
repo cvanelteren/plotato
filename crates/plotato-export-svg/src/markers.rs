@@ -1,6 +1,6 @@
-use crate::util::push_opacity_attr;
+use crate::util::{push_opacity_attr, push_svg_cmd_xy, push_svg_point_pair};
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, MarkerShape};
-use std::fmt::Write as _;
 
 /// Style parameters for rendering a single SVG marker.
 #[derive(Clone, Copy)]
@@ -10,6 +10,17 @@ pub(crate) struct MarkerStyle {
     pub edgecolor: Option<Color>,
     pub edgewidth: f64,
     pub alpha: f32,
+}
+
+#[inline]
+fn push_stroke_path_tail(out: &mut String, stroke_col: Color, stroke_w: f64, stroke_alpha: f32) {
+    out.push_str("\" fill=\"none\" stroke=\"");
+    push_svg_rgb(out, stroke_col);
+    out.push_str("\" stroke-width=\"");
+    push_fixed2(out, stroke_w);
+    out.push_str("\" stroke-linecap=\"butt\"");
+    push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+    out.push_str("/>\n");
 }
 
 /// Render a single marker centered at `pos` with `style.size_pt` (diameter in points).
@@ -39,19 +50,28 @@ pub(crate) fn push_marker(
     match shape {
         MarkerShape::None => {}
         MarkerShape::Circle => {
-            let _ = write!(out, "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{r:.2}\"");
+            out.push_str("<circle cx=\"");
+            push_fixed2(out, cx);
+            out.push_str("\" cy=\"");
+            push_fixed2(out, cy);
+            out.push_str("\" r=\"");
+            push_fixed2(out, r);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
         MarkerShape::Square => {
             let side = 1.75 * r;
             let half = 0.5 * side;
-            let _ = write!(
-                out,
-                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{side:.2}\" height=\"{side:.2}\"",
-                cx - half,
-                cy - half
-            );
+            out.push_str("<rect x=\"");
+            push_fixed2(out, cx - half);
+            out.push_str("\" y=\"");
+            push_fixed2(out, cy - half);
+            out.push_str("\" width=\"");
+            push_fixed2(out, side);
+            out.push_str("\" height=\"");
+            push_fixed2(out, side);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
@@ -59,15 +79,13 @@ pub(crate) fn push_marker(
             let r_tri = r * 1.15;
             let dx = r_tri * 0.8660254;
             let dy_bot = r_tri * 0.55;
-            let _ = write!(
-                out,
-                "<polygon points=\"{cx:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\"",
-                cy - r_tri,
-                cx + dx,
-                cy + dy_bot,
-                cx - dx,
-                cy + dy_bot
-            );
+            out.push_str("<polygon points=\"");
+            push_svg_point_pair(out, cx, cy - r_tri);
+            out.push(' ');
+            push_svg_point_pair(out, cx + dx, cy + dy_bot);
+            out.push(' ');
+            push_svg_point_pair(out, cx - dx, cy + dy_bot);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
@@ -75,28 +93,27 @@ pub(crate) fn push_marker(
             let r_tri = r * 1.15;
             let dx = r_tri * 0.8660254;
             let dy_top = r_tri * 0.55;
-            let _ = write!(
-                out,
-                "<polygon points=\"{cx:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\"",
-                cy + r_tri,
-                cx + dx,
-                cy - dy_top,
-                cx - dx,
-                cy - dy_top
-            );
+            out.push_str("<polygon points=\"");
+            push_svg_point_pair(out, cx, cy + r_tri);
+            out.push(' ');
+            push_svg_point_pair(out, cx + dx, cy - dy_top);
+            out.push(' ');
+            push_svg_point_pair(out, cx - dx, cy - dy_top);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
         MarkerShape::Diamond => {
             let r_d = r * 1.12;
-            let _ = write!(
-                out,
-                "<polygon points=\"{cx:.2},{:.2} {:.2},{cy:.2} {cx:.2},{:.2} {:.2},{cy:.2}\"",
-                cy - r_d,
-                cx + r_d,
-                cy + r_d,
-                cx - r_d
-            );
+            out.push_str("<polygon points=\"");
+            push_svg_point_pair(out, cx, cy - r_d);
+            out.push(' ');
+            push_svg_point_pair(out, cx + r_d, cy);
+            out.push(' ');
+            push_svg_point_pair(out, cx, cy + r_d);
+            out.push(' ');
+            push_svg_point_pair(out, cx - r_d, cy);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
@@ -109,17 +126,12 @@ pub(crate) fn push_marker(
             } else {
                 (fill, fill_alpha)
             };
-            let _ = write!(
-                out,
-                "<path d=\"M {:.2} {cy:.2} L {:.2} {cy:.2} M {cx:.2} {:.2} L {cx:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
-                cx - r,
-                cx + r,
-                cy - r,
-                cy + r,
-                stroke_col.to_svg_rgb()
-            );
-            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-            out.push_str("/>\n");
+            out.push_str("<path d=\"");
+            push_svg_cmd_xy(out, "M ", cx - r, cy);
+            push_svg_cmd_xy(out, " L ", cx + r, cy);
+            push_svg_cmd_xy(out, " M ", cx, cy - r);
+            push_svg_cmd_xy(out, " L ", cx, cy + r);
+            push_stroke_path_tail(out, stroke_col, stroke_w, stroke_alpha);
         }
         MarkerShape::Cross => {
             let d = r * 0.78;
@@ -131,21 +143,12 @@ pub(crate) fn push_marker(
             } else {
                 (fill, fill_alpha)
             };
-            let _ = write!(
-                out,
-                "<path d=\"M {:.2} {:.2} L {:.2} {:.2} M {:.2} {:.2} L {:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
-                cx - d,
-                cy - d,
-                cx + d,
-                cy + d,
-                cx - d,
-                cy + d,
-                cx + d,
-                cy - d,
-                stroke_col.to_svg_rgb()
-            );
-            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-            out.push_str("/>\n");
+            out.push_str("<path d=\"");
+            push_svg_cmd_xy(out, "M ", cx - d, cy - d);
+            push_svg_cmd_xy(out, " L ", cx + d, cy + d);
+            push_svg_cmd_xy(out, " M ", cx - d, cy + d);
+            push_svg_cmd_xy(out, " L ", cx + d, cy - d);
+            push_stroke_path_tail(out, stroke_col, stroke_w, stroke_alpha);
         }
         MarkerShape::Star => {
             let r_outer = r * 1.2;
@@ -160,7 +163,7 @@ pub(crate) fn push_marker(
                 if i > 0 {
                     out.push(' ');
                 }
-                let _ = write!(out, "{px:.2},{py:.2}");
+                push_svg_point_pair(out, px, py);
             }
             out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
@@ -177,22 +180,27 @@ pub(crate) fn push_marker(
                 if i > 0 {
                     out.push(' ');
                 }
-                let _ = write!(out, "{px:.2},{py:.2}");
+                push_svg_point_pair(out, px, py);
             }
             out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
         MarkerShape::HalfCircleLeft => {
-            // Left filled semicircle + optional full circular outline (Strogatz half-stable marker)
             if fill_alpha > 0.0 {
-                let _ = write!(
-                    out,
-                    "<path d=\"M {cx:.2} {:.2} A {r:.2} {r:.2} 0 0 0 {cx:.2} {:.2} Z\" fill=\"{}\"",
-                    cy - r,
-                    cy + r,
-                    fill.to_svg_rgb()
-                );
+                out.push_str("<path d=\"");
+                push_svg_cmd_xy(out, "M ", cx, cy - r);
+                out.push_str(" A ");
+                push_fixed2(out, r);
+                out.push(' ');
+                push_fixed2(out, r);
+                out.push_str(" 0 0 0 ");
+                push_fixed2(out, cx);
+                out.push(' ');
+                push_fixed2(out, cy + r);
+                out.push_str(" Z\" fill=\"");
+                push_svg_rgb(out, fill);
+                out.push('"');
                 push_opacity_attr(out, "fill-opacity", fill_alpha);
                 out.push_str("/>\n");
             }
@@ -201,11 +209,17 @@ pub(crate) fn push_marker(
             {
                 let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
                 if stroke_alpha > 0.0 {
-                    let _ = write!(
-                        out,
-                        "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{r:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                        ec.to_svg_rgb()
-                    );
+                    out.push_str("<circle cx=\"");
+                    push_fixed2(out, cx);
+                    out.push_str("\" cy=\"");
+                    push_fixed2(out, cy);
+                    out.push_str("\" r=\"");
+                    push_fixed2(out, r);
+                    out.push_str("\" fill=\"none\" stroke=\"");
+                    push_svg_rgb(out, ec);
+                    out.push_str("\" stroke-width=\"");
+                    push_fixed2(out, edgewidth);
+                    out.push('"');
                     push_opacity_attr(out, "stroke-opacity", stroke_alpha);
                     out.push_str("/>\n");
                 }
@@ -220,15 +234,10 @@ pub(crate) fn push_marker(
             } else {
                 (fill, fill_alpha)
             };
-            let _ = write!(
-                out,
-                "<path d=\"M {:.2} {cy:.2} L {:.2} {cy:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
-                cx - r,
-                cx + r,
-                stroke_col.to_svg_rgb()
-            );
-            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-            out.push_str("/>\n");
+            out.push_str("<path d=\"");
+            push_svg_cmd_xy(out, "M ", cx - r, cy);
+            push_svg_cmd_xy(out, " L ", cx + r, cy);
+            push_stroke_path_tail(out, stroke_col, stroke_w, stroke_alpha);
         }
         MarkerShape::VLine => {
             let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
@@ -239,15 +248,10 @@ pub(crate) fn push_marker(
             } else {
                 (fill, fill_alpha)
             };
-            let _ = write!(
-                out,
-                "<path d=\"M {cx:.2} {:.2} L {cx:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
-                cy - r,
-                cy + r,
-                stroke_col.to_svg_rgb()
-            );
-            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-            out.push_str("/>\n");
+            out.push_str("<path d=\"");
+            push_svg_cmd_xy(out, "M ", cx, cy - r);
+            push_svg_cmd_xy(out, " L ", cx, cy + r);
+            push_stroke_path_tail(out, stroke_col, stroke_w, stroke_alpha);
         }
         MarkerShape::XFilled => {
             let h = r * 0.5;
@@ -271,7 +275,7 @@ pub(crate) fn push_marker(
                 if i > 0 {
                     out.push(' ');
                 }
-                let _ = write!(out, "{px:.2},{py:.2}");
+                push_svg_point_pair(out, px, py);
             }
             out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
@@ -299,7 +303,7 @@ pub(crate) fn push_marker(
                 if i > 0 {
                     out.push(' ');
                 }
-                let _ = write!(out, "{px:.2},{py:.2}");
+                push_svg_point_pair(out, px, py);
             }
             out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
@@ -309,15 +313,13 @@ pub(crate) fn push_marker(
             let r_tri = r * 1.15;
             let dy = r_tri * 0.8660254;
             let dx_left = r_tri * 0.55;
-            let _ = write!(
-                out,
-                "<polygon points=\"{:.2},{cy:.2} {:.2},{:.2} {:.2},{:.2}\"",
-                cx + r_tri,
-                cx - dx_left,
-                cy + dy,
-                cx - dx_left,
-                cy - dy
-            );
+            out.push_str("<polygon points=\"");
+            push_svg_point_pair(out, cx + r_tri, cy);
+            out.push(' ');
+            push_svg_point_pair(out, cx - dx_left, cy + dy);
+            out.push(' ');
+            push_svg_point_pair(out, cx - dx_left, cy - dy);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
@@ -325,15 +327,13 @@ pub(crate) fn push_marker(
             let r_tri = r * 1.15;
             let dy = r_tri * 0.8660254;
             let dx_right = r_tri * 0.55;
-            let _ = write!(
-                out,
-                "<polygon points=\"{:.2},{cy:.2} {:.2},{:.2} {:.2},{:.2}\"",
-                cx - r_tri,
-                cx + dx_right,
-                cy - dy,
-                cx + dx_right,
-                cy + dy
-            );
+            out.push_str("<polygon points=\"");
+            push_svg_point_pair(out, cx - r_tri, cy);
+            out.push(' ');
+            push_svg_point_pair(out, cx + dx_right, cy - dy);
+            out.push(' ');
+            push_svg_point_pair(out, cx + dx_right, cy + dy);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
@@ -348,7 +348,7 @@ pub(crate) fn push_marker(
                 if i > 0 {
                     out.push(' ');
                 }
-                let _ = write!(out, "{px:.2},{py:.2}");
+                push_svg_point_pair(out, px, py);
             }
             out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
@@ -364,7 +364,7 @@ pub(crate) fn push_marker(
                 if i > 0 {
                     out.push(' ');
                 }
-                let _ = write!(out, "{px:.2},{py:.2}");
+                push_svg_point_pair(out, px, py);
             }
             out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
@@ -372,19 +372,28 @@ pub(crate) fn push_marker(
         }
         MarkerShape::Point => {
             let r_pt = r * 0.45;
-            let _ = write!(out, "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{r_pt:.2}\"");
+            out.push_str("<circle cx=\"");
+            push_fixed2(out, cx);
+            out.push_str("\" cy=\"");
+            push_fixed2(out, cy);
+            out.push_str("\" r=\"");
+            push_fixed2(out, r_pt);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
         MarkerShape::Pixel => {
             let half = r * 0.35;
             let side = 2.0 * half;
-            let _ = write!(
-                out,
-                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{side:.2}\" height=\"{side:.2}\"",
-                cx - half,
-                cy - half
-            );
+            out.push_str("<rect x=\"");
+            push_fixed2(out, cx - half);
+            out.push_str("\" y=\"");
+            push_fixed2(out, cy - half);
+            out.push_str("\" width=\"");
+            push_fixed2(out, side);
+            out.push_str("\" height=\"");
+            push_fixed2(out, side);
+            out.push('"');
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
@@ -409,23 +418,19 @@ pub(crate) fn push_marker(
                 MarkerShape::TriRight => [(cx + r, cy), (cx - h, cy - s), (cx - h, cy + s)],
                 _ => unreachable!(),
             };
-            let _ = write!(
-                out,
-                "<path d=\"M {cx:.2} {cy:.2} L {:.2} {:.2} M {cx:.2} {cy:.2} L {:.2} {:.2} M {cx:.2} {cy:.2} L {:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
-                prongs[0].0,
-                prongs[0].1,
-                prongs[1].0,
-                prongs[1].1,
-                prongs[2].0,
-                prongs[2].1,
-                stroke_col.to_svg_rgb()
-            );
-            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-            out.push_str("/>\n");
+            out.push_str("<path d=\"");
+            push_svg_cmd_xy(out, "M ", cx, cy);
+            push_svg_cmd_xy(out, " L ", prongs[0].0, prongs[0].1);
+            push_svg_cmd_xy(out, " M ", cx, cy);
+            push_svg_cmd_xy(out, " L ", prongs[1].0, prongs[1].1);
+            push_svg_cmd_xy(out, " M ", cx, cy);
+            push_svg_cmd_xy(out, " L ", prongs[2].0, prongs[2].1);
+            push_stroke_path_tail(out, stroke_col, stroke_w, stroke_alpha);
         }
     }
 }
 
+#[inline]
 fn push_fill_and_stroke(
     out: &mut String,
     fill: Color,
@@ -435,7 +440,9 @@ fn push_fill_and_stroke(
     alpha: f32,
 ) {
     if fill_alpha > 0.0 {
-        let _ = write!(out, " fill=\"{}\"", fill.to_svg_rgb());
+        out.push_str(" fill=\"");
+        push_svg_rgb(out, fill);
+        out.push('"');
         push_opacity_attr(out, "fill-opacity", fill_alpha);
     } else {
         out.push_str(" fill=\"none\"");
@@ -445,11 +452,11 @@ fn push_fill_and_stroke(
     {
         let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
         if stroke_alpha > 0.0 {
-            let _ = write!(
-                out,
-                " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                ec.to_svg_rgb()
-            );
+            out.push_str(" stroke=\"");
+            push_svg_rgb(out, ec);
+            out.push_str("\" stroke-width=\"");
+            push_fixed2(out, edgewidth);
+            out.push('"');
             push_opacity_attr(out, "stroke-opacity", stroke_alpha);
         }
     }

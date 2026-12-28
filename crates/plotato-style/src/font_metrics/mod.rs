@@ -10,12 +10,14 @@
 //! - Precomputes an ASCII `[f64; 128]` advance table once per loaded face (~10 µs) and caches
 //!   non-ASCII Unicode/Greek/Math/CJK glyph advances with automatic fallback font lookup.
 
+mod ascii_shape;
 mod candidates;
 pub mod db;
 mod metrics;
 #[cfg(test)]
 mod tests;
 
+pub use ascii_shape::AsciiShapingTable;
 pub use db::{
     FALLBACK_CJK_CANDIDATES, FALLBACK_MATH_CANDIDATES, FALLBACK_SANS_CANDIDATES, FAST_FONT_GROUPS,
     FAST_MATH_FONT_PATHS, MONO_CANDIDATES, SANS_CANDIDATES, SERIF_CANDIDATES, fast_system_font_db,

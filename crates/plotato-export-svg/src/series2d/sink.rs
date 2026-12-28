@@ -1,7 +1,5 @@
 //! SVG `MarkSink`: serializes shared 2D marks with the established SVG element dialect.
 
-use std::fmt::Write as _;
-
 use super::distributions::{RectStyle, emit_hatched_rect};
 use super::fields::{GeoRasterParams, render_geo_raster, render_image, render_quadmesh};
 use super::lines::{SvgLineStyle, render_line, render_line_stroke_svg};
@@ -9,15 +7,20 @@ use super::push_simple_line;
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch_color};
 use crate::markers::{MarkerStyle, push_marker};
-use crate::util::{DataMapper2D, SvgTextStyle, push_dash_attr, push_opacity_attr, push_text};
+use crate::util::{
+    DataMapper2D, SvgTextStyle, push_dash_attr, push_opacity_attr, push_svg_cmd_xy,
+    push_svg_point_pair, push_text,
+};
 use plotato_core::marks::{
     ContourLineStyle, GeoRasterMark, ImageMark, Ink, LineMark, MarkSink, QuadMeshMark, Role,
     ShapeStyle, StrokeJoin, resolve_baseline_coord,
 };
 use plotato_core::{ColorNorm, CoreError, DisplayList, FigureSpec};
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextMetricsMode, Theme,
 };
+use std::fmt::Write as _;
 
 pub(crate) struct SvgSink<'a, 'm> {
     pub out: &'a mut String,
@@ -81,11 +84,11 @@ impl<'a, 'm> SvgSink<'a, 'm> {
         {
             let sa = eff(ec, style.alpha);
             if sa > 0.0 || explicit_none {
-                let _ = write!(
-                    self.out,
-                    " stroke=\"{}\" stroke-width=\"{ew:.2}\"",
-                    ec.to_svg_rgb()
-                );
+                self.out.push_str(" stroke=\"");
+                push_svg_rgb(self.out, ec);
+                self.out.push_str("\" stroke-width=\"");
+                push_fixed2(self.out, ew);
+                self.out.push('"');
                 if join == StrokeJoin::Round {
                     self.out.push_str(" stroke-linejoin=\"round\"");
                 }
@@ -218,13 +221,13 @@ impl MarkSink for SvgSink<'_, '_> {
         if top.len() < 2 || bot.is_empty() {
             return;
         }
-        let mut path_d = String::new();
-        let _ = write!(path_d, "M {:.2} {:.2}", top[0].0, top[0].1);
+        let mut path_d = String::with_capacity((top.len() + bot.len()) * 16);
+        push_svg_cmd_xy(&mut path_d, "M ", top[0].0, top[0].1);
         for &(px, py) in &top[1..] {
-            let _ = write!(path_d, " L {px:.2} {py:.2}");
+            push_svg_cmd_xy(&mut path_d, " L ", px, py);
         }
         for &(px, py) in bot.iter().rev() {
-            let _ = write!(path_d, " L {px:.2} {py:.2}");
+            push_svg_cmd_xy(&mut path_d, " L ", px, py);
         }
         path_d.push_str(" Z");
 
@@ -260,12 +263,12 @@ impl MarkSink for SvgSink<'_, '_> {
         if pts.len() < 3 {
             return;
         }
-        let mut pts_attr = String::new();
+        let mut pts_attr = String::with_capacity(pts.len() * 14);
         for (idx, &(mx, my)) in pts.iter().enumerate() {
             if idx > 0 {
                 pts_attr.push(' ');
             }
-            let _ = write!(pts_attr, "{mx:.2},{my:.2}");
+            push_svg_point_pair(&mut pts_attr, mx, my);
         }
         let fill_alpha = eff(style.fill, style.alpha);
         let pat_id = self.resolve_hatch_id(style);
@@ -482,26 +485,29 @@ impl MarkSink for SvgSink<'_, '_> {
         alpha: f32,
     ) {
         let fill_alpha = eff(fill, alpha);
-        let rgb = fill.to_svg_rgb();
-        let mut pts_attr = String::new();
+        self.out.push_str("<polygon points=\"");
         for (idx, &(sx, sy)) in pts.iter().enumerate() {
             if idx > 0 {
-                pts_attr.push(' ');
+                self.out.push(' ');
             }
-            let _ = write!(pts_attr, "{sx:.2},{sy:.2}");
+            push_svg_point_pair(self.out, sx, sy);
         }
-        let _ = write!(self.out, "<polygon points=\"{pts_attr}\" fill=\"{rgb}\"");
+        self.out.push_str("\" fill=\"");
+        push_svg_rgb(self.out, fill);
+        self.out.push('"');
         push_opacity_attr(self.out, "fill-opacity", fill_alpha);
         if let Some((ec, ew)) = edge {
             let sa = eff(ec, alpha);
-            let _ = write!(
-                self.out,
-                " stroke=\"{}\" stroke-width=\"{ew:.2}\" stroke-linejoin=\"round\"",
-                ec.to_svg_rgb()
-            );
+            self.out.push_str(" stroke=\"");
+            push_svg_rgb(self.out, ec);
+            self.out.push_str("\" stroke-width=\"");
+            push_fixed2(self.out, ew);
+            self.out.push_str("\" stroke-linejoin=\"round\"");
             push_opacity_attr(self.out, "stroke-opacity", sa);
         } else {
-            let _ = write!(self.out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+            self.out.push_str(" stroke=\"");
+            push_svg_rgb(self.out, fill);
+            self.out.push_str("\" stroke-width=\"0.25\"");
             push_opacity_attr(self.out, "stroke-opacity", fill_alpha);
         }
         self.out.push_str("/>\n");
@@ -515,6 +521,9 @@ impl MarkSink for SvgSink<'_, '_> {
 
     fn contour_band_begin(&mut self, _col: Color, _alpha: f32) {
         self.band_path.clear();
+        if self.band_path.capacity() < 4096 {
+            self.band_path.reserve(4096);
+        }
     }
 
     fn contour_band_poly(&mut self, pts: &[(f64, f64)]) {
@@ -524,9 +533,9 @@ impl MarkSink for SvgSink<'_, '_> {
         if !self.band_path.is_empty() {
             self.band_path.push(' ');
         }
-        let _ = write!(self.band_path, "M {:.2} {:.2}", pts[0].0, pts[0].1);
+        push_svg_cmd_xy(&mut self.band_path, "M ", pts[0].0, pts[0].1);
         for &(mx, my) in &pts[1..] {
-            let _ = write!(self.band_path, " L {mx:.2} {my:.2}");
+            push_svg_cmd_xy(&mut self.band_path, " L ", mx, my);
         }
         self.band_path.push_str(" Z");
     }
@@ -540,12 +549,12 @@ impl MarkSink for SvgSink<'_, '_> {
             self.band_path.clear();
             return;
         }
-        let _ = write!(
-            self.out,
-            "<path d=\"{}\" fill=\"{}\" stroke=\"none\" shape-rendering=\"crispEdges\"",
-            self.band_path,
-            col.to_svg_rgb()
-        );
+        self.out.push_str("<path d=\"");
+        self.out.push_str(&self.band_path);
+        self.out.push_str("\" fill=\"");
+        push_svg_rgb(self.out, col);
+        self.out
+            .push_str("\" stroke=\"none\" shape-rendering=\"crispEdges\"");
         push_opacity_attr(self.out, "fill-opacity", fill_alpha);
         self.out.push_str("/>\n");
         self.band_path.clear();
@@ -556,7 +565,8 @@ impl MarkSink for SvgSink<'_, '_> {
         if stroke_alpha <= 0.0 {
             return;
         }
-        let mut path_d = String::new();
+        let est: usize = runs.iter().map(Vec::len).sum::<usize>().saturating_mul(16);
+        let mut path_d = String::with_capacity(est);
         for run in runs {
             if run.is_empty() {
                 continue;
@@ -564,20 +574,22 @@ impl MarkSink for SvgSink<'_, '_> {
             if !path_d.is_empty() {
                 path_d.push(' ');
             }
-            let _ = write!(path_d, "M {:.2} {:.2}", run[0].0, run[0].1);
+            push_svg_cmd_xy(&mut path_d, "M ", run[0].0, run[0].1);
             for &(mx, my) in &run[1..] {
-                let _ = write!(path_d, " L {mx:.2} {my:.2}");
+                push_svg_cmd_xy(&mut path_d, " L ", mx, my);
             }
         }
         if path_d.is_empty() {
             return;
         }
-        let _ = write!(
-            self.out,
-            "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-            ink.color.to_svg_rgb(),
-            ink.width_pt
-        );
+        self.out.push_str("<path d=\"");
+        self.out.push_str(&path_d);
+        self.out.push_str("\" fill=\"none\" stroke=\"");
+        push_svg_rgb(self.out, ink.color);
+        self.out.push_str("\" stroke-width=\"");
+        push_fixed2(self.out, ink.width_pt);
+        self.out
+            .push_str("\" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
         match style {
             ContourLineStyle::DefaultSolid => {}
             ContourLineStyle::Explicit(ls) => push_dash_attr(self.out, ls, ink.width_pt),
@@ -592,17 +604,19 @@ impl MarkSink for SvgSink<'_, '_> {
         if sa <= 0.0 || pts.len() < 2 {
             return;
         }
-        let mut path_d = String::new();
-        let _ = write!(path_d, "M {:.2} {:.2}", pts[0].0, pts[0].1);
+        let mut path_d = String::with_capacity(pts.len() * 16);
+        push_svg_cmd_xy(&mut path_d, "M ", pts[0].0, pts[0].1);
         for &(mx, my) in &pts[1..] {
-            let _ = write!(path_d, " L {mx:.2} {my:.2}");
+            push_svg_cmd_xy(&mut path_d, " L ", mx, my);
         }
-        let _ = write!(
-            self.out,
-            "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-            ink.color.to_svg_rgb(),
-            ink.width_pt
-        );
+        self.out.push_str("<path d=\"");
+        self.out.push_str(&path_d);
+        self.out.push_str("\" fill=\"none\" stroke=\"");
+        push_svg_rgb(self.out, ink.color);
+        self.out.push_str("\" stroke-width=\"");
+        push_fixed2(self.out, ink.width_pt);
+        self.out
+            .push_str("\" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
         push_opacity_attr(self.out, "stroke-opacity", sa);
         self.out.push_str("/>\n");
     }

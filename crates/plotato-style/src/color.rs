@@ -121,9 +121,20 @@ impl Color {
         }
     }
 
-    pub fn to_svg_rgb(self) -> String {
+    #[inline]
+    pub fn svg_rgb_bytes(self) -> [u8; 7] {
         let [r, g, b, _] = self.to_rgba8();
-        format!("#{r:02x}{g:02x}{b:02x}")
+        crate::fmt_fast::rgb_hex_bytes(r, g, b)
+    }
+
+    #[inline]
+    pub fn write_svg_rgb(self, out: &mut String) {
+        crate::fmt_fast::push_svg_rgb(out, self);
+    }
+
+    pub fn to_svg_rgb(self) -> String {
+        let bytes = self.svg_rgb_bytes();
+        String::from_utf8_lossy(&bytes).into_owned()
     }
 
     #[inline]

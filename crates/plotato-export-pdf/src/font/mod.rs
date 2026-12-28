@@ -18,10 +18,10 @@ use std::sync::{Arc, OnceLock, RwLock};
 use krilla::text::Font;
 use plotato_core::TextMode;
 use plotato_style::font_metrics::{
-    load_best_font_with_user_priority, load_best_normal_font_with, load_fallback_cjk_with,
-    load_fallback_math_with, load_fallback_sans_italic_with, load_fallback_sans_with,
-    load_family_spec_ordered_with, load_mono_face_with, load_styled_face_with, registered_font_db,
-    system_font_db,
+    AsciiShapingTable, load_best_font_with_user_priority, load_best_normal_font_with,
+    load_fallback_cjk_with, load_fallback_math_with, load_fallback_sans_italic_with,
+    load_fallback_sans_with, load_family_spec_ordered_with, load_mono_face_with,
+    load_styled_face_with, registered_font_db, system_font_db,
 };
 use plotato_style::{
     FontWeight, MathFontStyle, MathRun, MathRunStyle, estimate_text_size, has_rich_mathtext,
@@ -75,14 +75,13 @@ pub(super) fn pdf_has_rich_mathtext(text: &str) -> bool {
 pub(crate) struct LoadedFont {
     pub font: Font,
     metrics: Option<Arc<OpenTypeAdvance>>,
+    pub(super) ascii_shaper: Option<Arc<AsciiShapingTable>>,
 }
 
 impl LoadedFont {
     #[inline]
     pub(super) fn has_char(&self, ch: char) -> bool {
-        self.metrics
-            .as_ref()
-            .is_none_or(|m| m.cmap.contains_key(&(ch as u32)))
+        self.metrics.as_ref().is_none_or(|m| m.has_char(ch))
     }
 
     pub(super) fn measure_width(&self, text: &str, font_size: f64, bold: bool) -> f64 {
@@ -214,14 +213,17 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
 /// stacks like `"STIXGeneral, DejaVu Serif, serif"`, `"serif"`, `"monospace"`, or custom names).
 pub(crate) fn load_fonts_for_family(family_spec: &str) -> Result<&'static FontPack, PdfError> {
     let trimmed = family_spec.trim();
+    let generation = plotato_style::font_registry_generation();
     if trimmed.is_empty()
         || trimmed.eq_ignore_ascii_case("TeX Gyre Heros")
         || trimmed.eq_ignore_ascii_case("sans-serif")
+        || (generation == 0
+            && trimmed
+                .eq_ignore_ascii_case("TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif"))
     {
         return load_default_fonts();
     }
 
-    let generation = plotato_style::font_registry_generation();
     let cache_key = (generation, trimmed.to_string());
     let lock = FAMILY_FONTS_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     if let Some(&pack) = lock
@@ -278,7 +280,12 @@ fn try_load_face(db: &fontdb::Database, id: fontdb::ID) -> Option<LoadedFont> {
         let owned = Arc::new(bytes.to_vec());
         let font = Font::new(owned.clone().into(), index)?;
         let metrics = OpenTypeAdvance::parse(&owned, index).map(Arc::new);
-        Some(LoadedFont { font, metrics })
+        let ascii_shaper = AsciiShapingTable::from_bytes(&owned, index).map(Arc::new);
+        Some(LoadedFont {
+            font,
+            metrics,
+            ascii_shaper,
+        })
     })
     .flatten()
 }
@@ -660,5 +667,79 @@ mod tests {
         let pdf = crate::render_pdf(&fig).expect("uppercase hat PDF render");
         assert!(pdf.starts_with(b"%PDF-"));
         assert!(pdf.len() > 1500);
+    }
+
+    #[test]
+    fn ascii_fast_shaper_produces_byte_identical_pdf_to_rustybuzz() {
+        let pack = load_default_fonts().expect("default font pack");
+        let face = &pack.regular;
+        let samples = [
+            "0.0",
+            "-10.5",
+            "100.25",
+            "Time (t)",
+            "Amplitude (A)",
+            "AVATAR To Va Wa Te",
+            "Scatter Correlation",
+            "Damped Oscillation",
+            "Histogram",
+            "Heatmap",
+            "fi fl ffi ffl",
+            "0123456789.,-+:;()[]%",
+        ];
+        let shaper = face.ascii_shaper.as_deref().expect("shaper built");
+        let mut fast_hits = 0usize;
+        for s in samples {
+            let mut raw = Vec::new();
+            let used_fast = shaper.shape_ascii(s, &mut raw);
+            if used_fast {
+                fast_hits += 1;
+            }
+            let mut doc_fast = krilla::Document::new();
+            {
+                let mut page = doc_fast.start_page();
+                let mut surf = page.surface();
+                render::draw_text_with_fallback(
+                    &mut surf,
+                    pack,
+                    face,
+                    s,
+                    [40.0, 60.0],
+                    render::GlyphRunStyle {
+                        font_size: 10.0,
+                        bold: false,
+                        italic: false,
+                    },
+                );
+                surf.finish();
+                page.finish();
+            }
+            let pdf_fast = doc_fast.finish().expect("fast pdf");
+
+            let mut doc_rb = krilla::Document::new();
+            {
+                let mut page = doc_rb.start_page();
+                let mut surf = page.surface();
+                surf.draw_text(
+                    krilla::geom::Point::from_xy(40.0, 60.0),
+                    face.font.clone(),
+                    10.0,
+                    s,
+                    false,
+                    krilla::text::TextDirection::Auto,
+                );
+                surf.finish();
+                page.finish();
+            }
+            let pdf_rb = doc_rb.finish().expect("rustybuzz pdf");
+            assert_eq!(
+                pdf_fast, pdf_rb,
+                "PDF mismatch between AsciiShapingTable (used_fast={used_fast}) and rustybuzz for {s:?}"
+            );
+        }
+        assert!(
+            fast_hits >= 10,
+            "expected ASCII fast shaper to hit on >=10 samples, got {fast_hits}"
+        );
     }
 }

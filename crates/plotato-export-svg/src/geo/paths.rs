@@ -1,20 +1,21 @@
-use crate::util::{DataMapper2D, push_opacity_attr};
+use crate::util::{DataMapper2D, push_opacity_attr, push_svg_cmd_xy};
 use plotato_geo::GeoProjection;
 use plotato_geo::geo_marks::{project_geo_feature_lines, project_geo_polygon};
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, HatchPattern};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
 pub(super) fn build_closed_path(pts: &[[f64; 2]], mapper: &DataMapper2D<'_>) -> String {
-    let mut d = String::new();
+    let mut d = String::with_capacity(pts.len() * 16);
     let mut started = false;
     for &[px, py] in pts {
         if let Some((sx, sy)) = mapper.map_point(px, py) {
             if !started {
-                let _ = write!(d, "M {sx:.2} {sy:.2}");
+                push_svg_cmd_xy(&mut d, "M ", sx, sy);
                 started = true;
             } else {
-                let _ = write!(d, " L {sx:.2} {sy:.2}");
+                push_svg_cmd_xy(&mut d, " L ", sx, sy);
             }
         }
     }
@@ -29,6 +30,7 @@ pub(super) fn append_mapped_polyline(
     pts: &[[f64; 2]],
     mapper: &DataMapper2D<'_>,
 ) {
+    out.reserve(pts.len() * 16);
     let mut started = false;
     for &[px, py] in pts {
         if let Some((sx, sy)) = mapper.map_point(px, py) {
@@ -36,10 +38,10 @@ pub(super) fn append_mapped_polyline(
                 if !out.is_empty() {
                     out.push(' ');
                 }
-                let _ = write!(out, "M {sx:.2} {sy:.2}");
+                push_svg_cmd_xy(out, "M ", sx, sy);
                 started = true;
             } else {
-                let _ = write!(out, " L {sx:.2} {sy:.2}");
+                push_svg_cmd_xy(out, " L ", sx, sy);
             }
         } else {
             started = false;
@@ -64,6 +66,7 @@ pub(super) fn append_closed_ring(out: &mut String, ring: &[[f64; 2]], mapper: &D
     if ring.len() < 3 {
         return;
     }
+    out.reserve(ring.len() * 16);
     let mut started = false;
     let mut count = 0usize;
     for &[px, py] in ring {
@@ -72,10 +75,10 @@ pub(super) fn append_closed_ring(out: &mut String, ring: &[[f64; 2]], mapper: &D
                 if !out.is_empty() {
                     out.push(' ');
                 }
-                let _ = write!(out, "M {sx:.2} {sy:.2}");
+                push_svg_cmd_xy(out, "M ", sx, sy);
                 started = true;
             } else {
-                let _ = write!(out, " L {sx:.2} {sy:.2}");
+                push_svg_cmd_xy(out, " L ", sx, sy);
             }
             count += 1;
         }
@@ -97,16 +100,18 @@ pub(super) fn render_geo_feature_lines(
     if stroke_col.a <= 0.0 || stroke_width <= 0.0 {
         return;
     }
-    let mut path_d = String::new();
+    let mut path_d = String::with_capacity(4096);
     for seg in project_geo_feature_lines(lines, projection, center_lon, None) {
         append_mapped_polyline(&mut path_d, &seg, mapper);
     }
     if !path_d.is_empty() {
-        let _ = write!(
-            out,
-            "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_width:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-            stroke_col.to_svg_rgb()
-        );
+        out.push_str("<path d=\"");
+        out.push_str(&path_d);
+        out.push_str("\" fill=\"none\" stroke=\"");
+        push_svg_rgb(out, stroke_col);
+        out.push_str("\" stroke-width=\"");
+        push_fixed2(out, stroke_width);
+        out.push_str("\" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
         push_opacity_attr(out, "stroke-opacity", stroke_col.a);
         out.push_str("/>\n");
     }

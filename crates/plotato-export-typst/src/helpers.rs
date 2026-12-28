@@ -1,17 +1,24 @@
 use crate::latex::{escape_typst_plain, latex_to_typst_content};
 use plotato_core::{AxesSpec, FormatterSpec, ScaleKind, SeriesSpec, TextMode, scale_normalize};
 use plotato_layout::{PositionedText, Rect};
+use plotato_style::fmt_fast::{push_fixed2, push_typst_rgb};
 use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use std::borrow::Cow;
-use std::fmt::Write as _;
 
 pub(super) fn write_typst_string_escaped(out: &mut String, s: &str) {
-    for ch in s.chars() {
-        match ch {
-            '\\' => out.push_str(r"\\"),
-            '"' => out.push_str(r#"\""#),
-            _ => out.push(ch),
+    let bytes = s.as_bytes();
+    let mut start = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'\\' || b == b'"' {
+            if i > start {
+                out.push_str(&s[start..i]);
+            }
+            out.push_str(if b == b'\\' { r"\\" } else { r#"\""# });
+            start = i + 1;
         }
+    }
+    if start < bytes.len() {
+        out.push_str(&s[start..]);
     }
 }
 
@@ -53,13 +60,9 @@ pub(super) fn annotation_typst_bbox(
     })
 }
 
+#[inline]
 fn write_typst_rgb(out: &mut String, color: Color) {
-    let [r, g, b, a] = color.to_rgba8();
-    let _ = write!(out, "rgb(\"#{r:02X}{g:02X}{b:02X}");
-    if a < 255 {
-        let _ = write!(out, "{a:02X}");
-    }
-    out.push_str("\")");
+    push_typst_rgb(out, color);
 }
 
 pub(super) struct TypstLabel<'a> {
@@ -417,11 +420,19 @@ pub(super) fn emit_typst_label(
     };
 
     if let Some(bb) = bbox {
-        let _ = write!(
-            out,
-            "#mp_boxed_label({:.2}pt, {:.2}pt, \"{align_str}\", {rot:.2}, {:.2}pt, \"{weight_str}\", ",
-            lbl.x, lbl.y, lbl.font_size
-        );
+        out.push_str("#mp_boxed_label(");
+        push_fixed2(out, lbl.x);
+        out.push_str("pt, ");
+        push_fixed2(out, lbl.y);
+        out.push_str("pt, \"");
+        out.push_str(align_str);
+        out.push_str("\", ");
+        push_fixed2(out, rot);
+        out.push_str(", ");
+        push_fixed2(out, lbl.font_size);
+        out.push_str("pt, \"");
+        out.push_str(weight_str);
+        out.push_str("\", ");
         write_typst_rgb(out, lbl.color);
         out.push_str(", ");
         if let Some(fc) = bb.facecolor
@@ -436,26 +447,39 @@ pub(super) fn emit_typst_label(
             && ec.a > 0.0
             && bb.linewidth_pt > 0.0
         {
-            let _ = write!(out, "{:.2}pt + ", bb.linewidth_pt);
+            push_fixed2(out, bb.linewidth_pt);
+            out.push_str("pt + ");
             write_typst_rgb(out, ec);
         } else {
             out.push_str("none");
         }
-        let _ = writeln!(
-            out,
-            ", {:.2}pt, {:.2}pt)[{content}]",
-            bb.radius_pt, bb.pad_pt
-        );
+        out.push_str(", ");
+        push_fixed2(out, bb.radius_pt);
+        out.push_str("pt, ");
+        push_fixed2(out, bb.pad_pt);
+        out.push_str("pt)[");
+        out.push_str(&content);
+        out.push_str("]\n");
         return;
     }
 
-    let _ = write!(
-        out,
-        "#mp_label({:.2}pt, {:.2}pt, \"{align_str}\", {rot:.2}, {:.2}pt, \"{weight_str}\", ",
-        lbl.x, lbl.y, lbl.font_size
-    );
+    out.push_str("#mp_label(");
+    push_fixed2(out, lbl.x);
+    out.push_str("pt, ");
+    push_fixed2(out, lbl.y);
+    out.push_str("pt, \"");
+    out.push_str(align_str);
+    out.push_str("\", ");
+    push_fixed2(out, rot);
+    out.push_str(", ");
+    push_fixed2(out, lbl.font_size);
+    out.push_str("pt, \"");
+    out.push_str(weight_str);
+    out.push_str("\", ");
     write_typst_rgb(out, lbl.color);
-    let _ = writeln!(out, ")[{content}]");
+    out.push_str(")[");
+    out.push_str(&content);
+    out.push_str("]\n");
 }
 
 pub(super) struct Mapper2D<'a> {

@@ -74,17 +74,23 @@ fn split_svg_fallback_segments(s: &str) -> Vec<(SvgFallbackSegmentKind, String)>
 
 #[inline]
 pub(super) fn str_needs_chunk_isolation(s: &str) -> bool {
+    if s.is_ascii() {
+        return false;
+    }
     s.chars()
         .any(|c| is_math_symbol_fallback_char(c) || is_math_alphanumeric_char(c))
 }
 
 #[inline]
 pub(crate) fn svg_text_needs_chunk_isolation(raw_text: &str) -> bool {
-    let lines = if active_svg_text_mode() == TextMode::Plain {
-        parse_plain_text_lines(raw_text)
-    } else {
-        parse_mathtext_lines(raw_text)
-    };
+    let mode = active_svg_text_mode();
+    if mode == TextMode::Plain {
+        return str_needs_chunk_isolation(raw_text);
+    }
+    if raw_text.is_ascii() && !raw_text.contains('$') && !raw_text.contains('\\') {
+        return false;
+    }
+    let lines = parse_mathtext_lines(raw_text);
     lines
         .iter()
         .any(|line| line.iter().any(|run| str_needs_chunk_isolation(&run.text)))
@@ -302,9 +308,11 @@ pub(crate) fn push_chunk_isolated_text(
 /// - Unicode math/arrow/geometric symbols absent from `TeX Gyre Heros` (e.g. `⋄`, `◇`, `⟶`, `■`,
 ///   `⊙`, `⊕`, `⊗`) in a dedicated fallback `<tspan>`.
 pub(super) fn write_svg_escaped_text(out: &mut String, s: &str) {
-    if !s.chars().any(|c| {
-        is_combining_mark(c) || is_math_alphanumeric_char(c) || is_math_symbol_fallback_char(c)
-    }) {
+    if s.is_ascii()
+        || !s.chars().any(|c| {
+            is_combining_mark(c) || is_math_alphanumeric_char(c) || is_math_symbol_fallback_char(c)
+        })
+    {
         write_escaped_xml(out, s);
         return;
     }

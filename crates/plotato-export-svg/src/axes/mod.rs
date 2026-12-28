@@ -21,6 +21,7 @@ use plotato_core::render_math::series_zorder;
 use plotato_core::{AxesProjection, AxesSpec, FigureSpec};
 use plotato_layout::AxesLayout;
 use plotato_layout::render_geometry::tick_endpoints;
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use std::fmt::Write as _;
 use taylor::render_axes_taylor;
@@ -425,11 +426,19 @@ pub(crate) fn render_all_figure_insets(
 }
 
 fn push_spine_line(out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64, color: Color, width: f64) {
-    let _ = write!(
-        out,
-        "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"square\"",
-        color.to_svg_rgb()
-    );
+    out.push_str("<line x1=\"");
+    push_fixed2(out, x1);
+    out.push_str("\" y1=\"");
+    push_fixed2(out, y1);
+    out.push_str("\" x2=\"");
+    push_fixed2(out, x2);
+    out.push_str("\" y2=\"");
+    push_fixed2(out, y2);
+    out.push_str("\" stroke=\"");
+    push_svg_rgb(out, color);
+    out.push_str("\" stroke-width=\"");
+    push_fixed2(out, width);
+    out.push_str("\" stroke-linecap=\"square\"");
     push_opacity_attr(out, "stroke-opacity", color.a);
     out.push_str("/>\n");
 }
@@ -438,11 +447,19 @@ fn push_tick_line(out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64, color: C
     if width <= 0.0 || color.a <= 0.0 {
         return;
     }
-    let _ = write!(
-        out,
-        "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\"",
-        color.to_svg_rgb()
-    );
+    out.push_str("<line x1=\"");
+    push_fixed2(out, x1);
+    out.push_str("\" y1=\"");
+    push_fixed2(out, y1);
+    out.push_str("\" x2=\"");
+    push_fixed2(out, x2);
+    out.push_str("\" y2=\"");
+    push_fixed2(out, y2);
+    out.push_str("\" stroke=\"");
+    push_svg_rgb(out, color);
+    out.push_str("\" stroke-width=\"");
+    push_fixed2(out, width);
+    out.push('"');
     push_opacity_attr(out, "stroke-opacity", color.a);
     out.push_str("/>\n");
 }

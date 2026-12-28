@@ -1,11 +1,12 @@
 use super::distributions::{RectStyle, emit_rect};
 use crate::SvgError;
-use crate::util::{DataMapper2D, push_opacity_attr, resolve_vmin_vmax};
+use crate::util::{DataMapper2D, push_opacity_attr, push_svg_point_pair, resolve_vmin_vmax};
 use base64::Engine as _;
 use plotato_core::marks::{
     ImageMark, QuadMeshMark, rasterize_rgba_grid, rasterize_scalar_grid_rgba,
 };
 use plotato_core::{FigureSpec, Interpolation};
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use std::fmt::Write as _;
 
 pub(super) fn render_image(
@@ -264,23 +265,30 @@ pub(super) fn render_quadmesh(
                 if fill_alpha <= 0.0 {
                     continue;
                 }
-                let rgb = col.to_svg_rgb();
-                let _ = write!(
-                    out,
-                    "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
-                    s0.0, s0.1, s1.0, s1.1, s2.0, s2.1, s3.0, s3.1
-                );
+                out.push_str("<polygon points=\"");
+                push_svg_point_pair(out, s0.0, s0.1);
+                out.push(' ');
+                push_svg_point_pair(out, s1.0, s1.1);
+                out.push(' ');
+                push_svg_point_pair(out, s2.0, s2.1);
+                out.push(' ');
+                push_svg_point_pair(out, s3.0, s3.1);
+                out.push_str("\" fill=\"");
+                push_svg_rgb(out, col);
+                out.push('"');
                 push_opacity_attr(out, "fill-opacity", fill_alpha);
                 if let Some(ec) = active_ec {
                     let sa = (ec.a * eff_alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{eff_lw:.2}\" stroke-linejoin=\"round\"",
-                        ec.to_svg_rgb()
-                    );
+                    out.push_str(" stroke=\"");
+                    push_svg_rgb(out, ec);
+                    out.push_str("\" stroke-width=\"");
+                    push_fixed2(out, eff_lw);
+                    out.push_str("\" stroke-linejoin=\"round\"");
                     push_opacity_attr(out, "stroke-opacity", sa);
                 } else {
-                    let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+                    out.push_str(" stroke=\"");
+                    push_svg_rgb(out, col);
+                    out.push_str("\" stroke-width=\"0.25\"");
                     push_opacity_attr(out, "stroke-opacity", fill_alpha);
                 }
                 out.push_str("/>\n");

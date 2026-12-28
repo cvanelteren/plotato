@@ -5,14 +5,83 @@ use krilla::geom::{PathBuilder, Point, Transform};
 use krilla::num::NormalizedF32;
 use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
 use krilla::surface::Surface;
-use krilla::text::TextDirection;
+use krilla::text::{GlyphId, KrillaGlyph, TextDirection};
+use plotato_core::TextMode;
 use plotato_layout::PositionedText;
 use plotato_style::{
     Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
     TextAlign, is_combining_mark, layout_mathtext_with_linespacing,
 };
+use std::cell::RefCell;
 
-use super::{FontPack, LoadedFont, pdf_has_rich_mathtext, pdf_parse_lines};
+use super::{FontPack, LoadedFont, active_pdf_text_mode, pdf_has_rich_mathtext, pdf_parse_lines};
+
+struct AsciiShapeScratch {
+    raw: Vec<(u16, f32, usize)>,
+    glyphs: Vec<KrillaGlyph>,
+}
+
+thread_local! {
+    static ASCII_SHAPE_SCRATCH: RefCell<AsciiShapeScratch> = const {
+        RefCell::new(AsciiShapeScratch {
+            raw: Vec::new(),
+            glyphs: Vec::new(),
+        })
+    };
+}
+
+/// Draw a single-font run, bypassing `krilla`'s per-call `rustybuzz::Face::from_slice` +
+/// HarfBuzz shaping via precomputed exact ASCII GID/advance/GPOS-kern tables whenever safe.
+#[inline]
+fn draw_single_font_run(
+    surface: &mut Surface<'_>,
+    face: &LoadedFont,
+    start_x: f64,
+    baseline_y: f64,
+    font_size: f64,
+    text: &str,
+) {
+    let pt = Point::from_xy(start_x as f32, baseline_y as f32);
+    if text.is_ascii()
+        && let Some(shaper) = face.ascii_shaper.as_deref()
+    {
+        let drawn = ASCII_SHAPE_SCRATCH.with(|cell| {
+            let Ok(mut scratch) = cell.try_borrow_mut() else {
+                return false;
+            };
+            let AsciiShapeScratch { raw, glyphs } = &mut *scratch;
+            if !shaper.shape_ascii(text, raw) {
+                return false;
+            }
+            glyphs.clear();
+            glyphs.reserve(raw.len());
+            for &(gid, x_adv, idx) in raw.iter() {
+                glyphs.push(KrillaGlyph::new(
+                    GlyphId::new(u32::from(gid)),
+                    x_adv,
+                    0.0,
+                    0.0,
+                    0.0,
+                    idx..(idx + 1),
+                    None,
+                ));
+            }
+            surface.draw_glyphs(pt, glyphs, face.font.clone(), text, font_size as f32, false);
+            true
+        });
+        if drawn {
+            return;
+        }
+    }
+    surface.draw_text(
+        pt,
+        face.font.clone(),
+        font_size as f32,
+        text,
+        false,
+        TextDirection::Auto,
+    );
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct GlyphRunStyle {
@@ -42,15 +111,12 @@ pub(super) fn draw_text_with_fallback(
     if text.is_empty() {
         return 0.0;
     }
+    if text.is_ascii() && text.as_bytes().iter().all(|&b| primary.has_char(b as char)) {
+        draw_single_font_run(surface, primary, start_x, baseline_y, style.font_size, text);
+        return primary.measure_width(text, style.font_size, style.bold);
+    }
     if !text.chars().any(is_combining_mark) && text.chars().all(|c| primary.has_char(c)) {
-        surface.draw_text(
-            Point::from_xy(start_x as f32, baseline_y as f32),
-            primary.font.clone(),
-            style.font_size as f32,
-            text,
-            false,
-            TextDirection::Auto,
-        );
+        draw_single_font_run(surface, primary, start_x, baseline_y, style.font_size, text);
         return primary.measure_width(text, style.font_size, style.bold);
     }
 
@@ -59,14 +125,7 @@ pub(super) fn draw_text_with_fallback(
         if seg.is_empty() {
             continue;
         }
-        surface.draw_text(
-            Point::from_xy(pen_x as f32, baseline_y as f32),
-            face.font.clone(),
-            style.font_size as f32,
-            &seg,
-            false,
-            TextDirection::Auto,
-        );
+        draw_single_font_run(surface, face, pen_x, baseline_y, style.font_size, &seg);
         pen_x += face.measure_width(&seg, style.font_size, style.bold);
     }
     pen_x - start_x
@@ -420,14 +479,79 @@ pub(crate) fn draw_text_anchored(
     style: AnchoredTextStyle,
 ) {
     let [x, y] = pos;
-    let lines = pdf_parse_lines(text);
-    if lines.is_empty()
+    if text.is_empty()
         || !x.is_finite()
         || !y.is_finite()
         || !style.font_size.is_finite()
         || style.font_size <= 0.0
         || style.color.a <= 0.0
     {
+        return;
+    }
+
+    // Fast path for plain single-line strings (ticks, plain titles/labels): skips
+    // `parse_mathtext_lines` Vec/String allocation completely.
+    let plain_mode = active_pdf_text_mode() == TextMode::Plain;
+    let is_simple_single_line = if plain_mode {
+        !text.as_bytes().iter().any(|&b| b == b'\n' || b == b'\r')
+    } else {
+        !text
+            .as_bytes()
+            .iter()
+            .any(|&b| matches!(b, b'$' | b'\\' | b'\n' | b'\r'))
+    };
+    if is_simple_single_line {
+        let [r8, g8, b8, _] = style.color.to_rgba8();
+        let opacity =
+            NormalizedF32::new(style.color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE);
+        let rotated = style.rotation_deg.is_finite() && style.rotation_deg.abs() > 1e-4;
+        if rotated {
+            surface.push_transform(&Transform::from_rotate_at(
+                style.rotation_deg as f32,
+                x as f32,
+                y as f32,
+            ));
+        }
+        surface.set_stroke(None);
+        surface.set_fill(Some(Fill {
+            paint: rgb::Color::new(r8, g8, b8).into(),
+            opacity,
+            rule: FillRule::NonZero,
+        }));
+        let primary = fonts.select(style.weight);
+        let bold = style.weight == FontWeight::Bold;
+        let start_x = match style.align {
+            TextAlign::Left => x,
+            TextAlign::Center => {
+                let w = fonts.measure_line_width_styled(text, style.font_size, style.weight, false);
+                x - 0.5 * w
+            }
+            TextAlign::Right => {
+                let w = fonts.measure_line_width_styled(text, style.font_size, style.weight, false);
+                x - w
+            }
+        };
+        let baseline_y = y + 0.34 * style.font_size;
+        draw_text_with_fallback(
+            surface,
+            fonts,
+            primary,
+            text,
+            [start_x, baseline_y],
+            GlyphRunStyle {
+                font_size: style.font_size,
+                bold,
+                italic: false,
+            },
+        );
+        if rotated {
+            surface.pop();
+        }
+        return;
+    }
+
+    let lines = pdf_parse_lines(text);
+    if lines.is_empty() {
         return;
     }
 
