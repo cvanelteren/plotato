@@ -4,239 +4,125 @@
 //! Geometry is generic over the sink's native [`Scalar`] so CPU `f32` pixel math and vector
 //! `f64` point math preserve their exact rounding.
 
+pub mod arrow;
 pub mod bars;
+pub mod contour_filled;
+pub mod contours;
+pub mod dispatch;
 pub mod distributions;
+pub mod errorbar;
+pub mod lines_scatter;
+pub mod meshes;
 pub mod patches;
+pub mod pie_stem;
+pub mod quiver_stream;
+pub mod raster;
 pub mod series;
+pub mod types;
 pub mod vectors_hex;
 
-use crate::{CoreError, FigureSpec};
-use plotato_style::{Color, Colormap, HatchPattern, LineStyle, MarkerShape};
+use crate::{ColorNorm, CoreError, DisplayList, FigureSpec, SeriesSpec};
+use plotato_style::{
+    Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextMetricsMode,
+};
 
+pub use arrow::{ArrowMark, lower_arrow};
 pub use bars::{
     BarMark, FillBetweenMark, HistogramMark, lower_bar, lower_fill_between, lower_histogram,
 };
+pub use contours::{ContourMark, lower_contour};
+pub use dispatch::try_lower_cartesian_series;
 pub use distributions::{BoxPlotMark, ViolinPlotMark, lower_boxplot, lower_violinplot};
-pub use patches::{effective_hatch, lower_patch, rect_from_corners};
-pub use series::{ErrorBarMark, lower_errorbar, lower_series, lower_series_with_context};
+pub use errorbar::{ErrorBarMark, lower_errorbar};
+pub use lines_scatter::{
+    LineMark, ScatterMark, ScatterResolved, expand_step, lower_line, lower_scatter,
+};
+pub use meshes::{
+    GeoMeshMark, TriColorMark, TriContourMark, lower_geomesh, lower_tricolor, lower_tricontour,
+    resolve_contour_levels_and_bounds, resolve_vmin_vmax,
+};
+pub use patches::{effective_hatch, lower_patch, rect_from_corners, try_lower_patch};
+pub use pie_stem::{PieMark, StemMark, lower_pie, lower_stem};
+pub use quiver_stream::{QuiverMark, StreamPlotMark, lower_quiver, lower_streamplot};
+pub use raster::{
+    GeoRasterMark, ImageMark, QuadMeshMark, rasterize_rgba_grid, rasterize_scalar_grid_rgba,
+};
+pub use series::{lower_series, lower_series_with_context};
+pub use types::*;
 pub use vectors_hex::{BarbsMark, HexBinMark, lower_barbs, lower_hexbin};
 
-/// Paired `(low_side, high_side)` mapped violin contour points at a single density sample.
-pub type ViolinPair<S> = (Option<(S, S)>, Option<(S, S)>);
-
-/// Native coordinate scalar of a backend (`f64` points or `f32` pixels).
-pub trait Scalar:
-    Copy + PartialOrd + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self>
-{
-    /// Componentwise minimum.
-    fn min_of(self, o: Self) -> Self;
-    /// Componentwise maximum.
-    fn max_of(self, o: Self) -> Self;
-    /// Absolute value.
-    fn abs_of(self) -> Self;
-    /// Half of this scalar (`0.5 * self`).
-    fn half(self) -> Self;
-    /// Convert to `f64`.
-    fn to_f64(self) -> f64;
-    /// Convert from `f64`.
-    fn from_f64(v: f64) -> Self;
-    /// Whether this scalar is finite (neither NaN nor infinite).
-    fn is_finite_scalar(self) -> bool;
+/// Resolve a bar/histogram baseline coordinate on linear or log axes, falling back to the
+/// plot-box origin edge when `v == 0.0` does not map onto a logarithmic axis.
+#[inline]
+pub fn resolve_baseline_coord(
+    mapped: Option<f64>,
+    v: f64,
+    origin_edge: f64,
+    opposite_edge: f64,
+    invert: bool,
+) -> Option<f64> {
+    mapped.or_else(|| (v == 0.0).then_some(if invert { opposite_edge } else { origin_edge }))
 }
 
-impl Scalar for f64 {
-    #[inline]
-    fn min_of(self, o: Self) -> Self {
-        self.min(o)
-    }
-
-    #[inline]
-    fn max_of(self, o: Self) -> Self {
-        self.max(o)
-    }
-
-    #[inline]
-    fn abs_of(self) -> Self {
-        self.abs()
-    }
-
-    #[inline]
-    fn half(self) -> Self {
-        0.5 * self
-    }
-
-    #[inline]
-    fn to_f64(self) -> f64 {
-        self
-    }
-
-    #[inline]
-    fn from_f64(v: f64) -> Self {
-        v
-    }
-
-    #[inline]
-    fn is_finite_scalar(self) -> bool {
-        self.is_finite()
-    }
+/// Return `true` when `series` is a background raster/field layer that promotes default
+/// reference lines (`HLine` / `VLine`) above itself.
+#[inline]
+pub fn is_bg_raster_series(series: &SeriesSpec) -> bool {
+    matches!(
+        series,
+        SeriesSpec::Image { .. }
+            | SeriesSpec::QuadMesh { .. }
+            | SeriesSpec::GeoMesh { .. }
+            | SeriesSpec::GeoRaster { .. }
+            | SeriesSpec::Contour { filled: true, .. }
+    )
 }
 
-impl Scalar for f32 {
-    #[inline]
-    fn min_of(self, o: Self) -> Self {
-        self.min(o)
-    }
-
-    #[inline]
-    fn max_of(self, o: Self) -> Self {
-        self.max(o)
-    }
-
-    #[inline]
-    fn abs_of(self) -> Self {
-        self.abs()
-    }
-
-    #[inline]
-    fn half(self) -> Self {
-        0.5 * self
-    }
-
-    #[inline]
-    fn to_f64(self) -> f64 {
-        f64::from(self)
-    }
-
-    #[inline]
-    fn from_f64(v: f64) -> Self {
-        v as f32
-    }
-
-    #[inline]
-    fn is_finite_scalar(self) -> bool {
-        self.is_finite()
-    }
+/// Return `true` when `series` is a CPU-direct background raster layer.
+#[inline]
+pub fn is_cpu_bg_raster_series(series: &SeriesSpec) -> bool {
+    matches!(
+        series,
+        SeriesSpec::Image { .. }
+            | SeriesSpec::QuadMesh { .. }
+            | SeriesSpec::GeoRaster { .. }
+            | SeriesSpec::Contour { filled: true, .. }
+    )
 }
 
-/// Solid ink: straight color, separate alpha multiplier, and stroke width in points.
-#[derive(Clone, Copy, Debug)]
-pub struct Ink {
-    pub color: Color,
-    pub alpha: f32,
-    pub width_pt: f64,
+/// Return `true` when `series` is an image/mesh raster layer for WCS overlay contrast selection.
+#[inline]
+pub fn is_wcs_raster_series(series: &SeriesSpec) -> bool {
+    matches!(
+        series,
+        SeriesSpec::Image { .. }
+            | SeriesSpec::GeoRaster { .. }
+            | SeriesSpec::QuadMesh { .. }
+            | SeriesSpec::GeoMesh { .. }
+    )
 }
-
-/// Fill, optional outline stroke `(color, width_pt)`, alpha multiplier, and hatch pattern.
-#[derive(Clone, Copy, Debug)]
-pub struct ShapeStyle {
-    pub fill: Color,
-    pub edge: Option<(Color, f64)>,
-    pub alpha: f32,
-    pub hatch: HatchPattern,
-}
-
-impl ShapeStyle {
-    /// Construct a `ShapeStyle` with explicit fields.
-    #[inline]
-    pub const fn new(
-        fill: Color,
-        edge: Option<(Color, f64)>,
-        alpha: f32,
-        hatch: HatchPattern,
-    ) -> Self {
-        Self {
-            fill,
-            edge,
-            alpha,
-            hatch,
-        }
-    }
-
-    /// Return the outline color if an edge is configured.
-    #[inline]
-    pub const fn edge_color(&self) -> Option<Color> {
-        match self.edge {
-            Some((c, _)) => Some(c),
-            None => None,
-        }
-    }
-}
-
-/// Polygon stroke corner join style.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StrokeJoin {
-    /// Backend default join style.
-    Default,
-    /// Rounded stroke corners (used by polygon patches in SVG and violin outlines in CPU).
-    Round,
-}
-
-/// Semantic segment role, allowing sinks to batch and cap segments exactly as their legacy code did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Role {
-    Stem,
-    Cap,
-    Plain,
-    Round,
-}
-
-/// Per-backend styling constants preserved verbatim so migration cannot drift.
-///
-/// Contains constants only; families with algorithmic divergences remain Tier 3.
-#[derive(Clone, Copy, Debug)]
-pub struct Profile {
-    pub box_lw_floor: f64,
-    pub box_min_size_pt: f64,
-    pub median: (f64, f64),
-    pub mean_size: (f64, f64),
-    pub flier_size: (f64, f64),
-    pub interleave_markers: bool,
-    pub skip_nonfinite_pos: bool,
-    pub skip_zero_hist_bins: bool,
-    pub violin_low_first: bool,
-    pub violin_inner_hw_ratio: f64,
-    pub violin_iqr_min_pt: f64,
-    pub violin_iqr_center_narrow: bool,
-    pub violin_median_size: (f64, f64),
-    pub violin_join: StrokeJoin,
-    pub violin_apply_axes_hatch: bool,
-    pub hexbin_edge_width: f64,
-    pub barb_lw_floor: f64,
-    pub barb_lw_fallback: f64,
-}
-
-/// Default styling constants matching SVG (and the base for CPU-direct and WGPU backends).
-pub const PROFILE_DEFAULT: Profile = Profile {
-    box_lw_floor: 0.8,
-    box_min_size_pt: 0.0,
-    median: (1.8, 1.3),
-    mean_size: (1.15, 4.5),
-    flier_size: (0.0, 3.5),
-    interleave_markers: false,
-    skip_nonfinite_pos: true,
-    skip_zero_hist_bins: false,
-    violin_low_first: false,
-    violin_inner_hw_ratio: 0.14,
-    violin_iqr_min_pt: 2.6,
-    violin_iqr_center_narrow: true,
-    violin_median_size: (0.0, 3.6),
-    violin_join: StrokeJoin::Default,
-    violin_apply_axes_hatch: false,
-    hexbin_edge_width: 0.35,
-    barb_lw_floor: 0.5,
-    barb_lw_fallback: 0.0,
-};
 
 /// Backend drawing sink for shared 2D series and patch lowering.
 pub trait MarkSink {
     /// Native coordinate scalar (`f64` points for vector/GPU, `f32` pixels for CPU direct).
     type S: Scalar;
 
+    /// Backend name used in diagnostics (e.g., unsupported 3D layer in 2D axes).
+    const BACKEND_NAME: &'static str = "cartesian";
+
+    /// Whether this sink supports all lowered Cartesian series (`false` for `cpu_direct` subset).
+    const FULL_CARTESIAN: bool = true;
+
     /// Backend-specific styling constants.
     const PROFILE: Profile = PROFILE_DEFAULT;
 
     /// Map a data-space point `(x, y)` into backend coordinates.
     fn map(&self, x: f64, y: f64) -> Option<(Self::S, Self::S)>;
+
+    /// Map a data-space point `(x, y)` into `f64` typographic points (used by arrows & labels).
+    fn map_pt(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        self.map(x, y).map(|(px, py)| (px.to_f64(), py.to_f64()))
+    }
 
     /// Map a data-space `x` coordinate into backend coordinates.
     fn map_x(&self, x: f64) -> Option<Self::S>;
@@ -250,9 +136,28 @@ pub trait MarkSink {
     /// Map an axes-fraction `y` in `[0, 1]` (bottom to top) into backend coordinates.
     fn axis_y(&self, frac: f64) -> Self::S;
 
+    /// Plot box `[x, y, width, height]` in `f64` points.
+    fn plot_box_pt(&self) -> [f64; 4] {
+        let x0 = self.axis_x(0.0).to_f64();
+        let x1 = self.axis_x(1.0).to_f64();
+        let y0 = self.axis_y(1.0).to_f64();
+        let y1 = self.axis_y(0.0).to_f64();
+        [x0, y0, x1 - x0, y1 - y0]
+    }
+
     /// Return `(invert_x, invert_y)` axis inversion flags.
     fn axis_invert(&self) -> (bool, bool) {
         (false, false)
+    }
+
+    /// Return `((x_min, x_max), (y_min, y_max))` data bounds (used by PDF quiver auto-scaling).
+    fn data_bounds(&self) -> ((f64, f64), (f64, f64)) {
+        ((0.0, 1.0), (0.0, 1.0))
+    }
+
+    /// Text measurement mode used when clipping arrow tails to text bounding boxes.
+    fn text_metrics_mode(&self) -> TextMetricsMode {
+        TextMetricsMode::default()
     }
 
     /// Resolve a colormap by name according to the backend's error/fallback policy.
@@ -314,10 +219,7 @@ pub trait MarkSink {
     /// Draw a filled, optionally hatched and stroked closed polygon (`pts.len() >= 3`).
     fn polygon(&mut self, pts: &[(Self::S, Self::S)], style: ShapeStyle, join: StrokeJoin);
 
-    /// Draw an unhatched convex polygon (`HexBin` cells, wind-barb pennants).
-    ///
-    /// Backends may emit single-pass fill+stroke or fan triangulation while keeping
-    /// default delegation to [`MarkSink::polygon`].
+    /// Draw an unhatched convex polygon (`HexBin` cells, wind-barb pennants, triangles).
     fn convex_polygon(&mut self, pts: &[(Self::S, Self::S)], style: ShapeStyle) {
         self.polygon(pts, style, StrokeJoin::Default);
     }
@@ -378,8 +280,214 @@ pub trait MarkSink {
         style: LineStyle,
     );
 
-    /// Open (`true`) or close (`false`) a crisp-edge rendering group (used by SVG HexBin).
+    /// Open (`true`) or close (`false`) a crisp-edge rendering group (used by SVG).
     fn crisp_group(&mut self, _open: bool) {}
+
+    /// Emit an anchored text label in `f64` typographic points (used by arrows and pies).
+    #[allow(clippy::too_many_arguments)]
+    fn label(
+        &mut self,
+        _text: &str,
+        _x_pt: f64,
+        _y_pt: f64,
+        _font_size: f64,
+        _weight: FontWeight,
+        _color: Color,
+        _align: TextAlign,
+    ) {
+    }
+
+    /// Emit an arrow shaft segment in `f64` typographic points.
+    fn arrow_shaft(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink, round_cap: bool) {
+        let role = if round_cap { Role::Round } else { Role::Plain };
+        self.segment(
+            role,
+            (Self::S::from_f64(a.0), Self::S::from_f64(a.1)),
+            (Self::S::from_f64(b.0), Self::S::from_f64(b.1)),
+            ink,
+        );
+    }
+
+    /// Emit a filled triangular arrowhead in `f64` typographic points.
+    fn arrow_head(&mut self, tip: (f64, f64), b1: (f64, f64), b2: (f64, f64), color: Color) {
+        let pts = [
+            (Self::S::from_f64(tip.0), Self::S::from_f64(tip.1)),
+            (Self::S::from_f64(b1.0), Self::S::from_f64(b1.1)),
+            (Self::S::from_f64(b2.0), Self::S::from_f64(b2.1)),
+        ];
+        self.convex_polygon(&pts, ShapeStyle::new(color, None, 1.0, HatchPattern::None));
+    }
+
+    /// Emit a single pie wedge (or full circle when `full` is `true`) in `f64` points.
+    #[allow(clippy::too_many_arguments)]
+    fn pie_wedge(
+        &mut self,
+        _center: (f64, f64),
+        _radius: f64,
+        _a0: f64,
+        _a1: f64,
+        _full: bool,
+        _fill: Color,
+        _alpha: f32,
+        _multi_slice: bool,
+    ) {
+    }
+
+    /// Optional backend fast path for stroking a `Line` series (e.g., decimation, dense fixed4).
+    fn try_line_stroke_fast(&mut self, _m: &LineMark<'_>) -> bool {
+        false
+    }
+
+    /// Emit styled polyline runs for a `Line` series (already split on NaN and step-expanded).
+    fn styled_polyline_runs(&mut self, _runs: &[Vec<(Self::S, Self::S)>], _m: &LineMark<'_>) {}
+
+    /// Optional backend fast path for drawing `Line` series markers (e.g., stamp blit, instanced GPU).
+    fn try_line_markers_fast(
+        &mut self,
+        _m: &LineMark<'_>,
+        _mfc: Color,
+        _mec: Option<Color>,
+        _mew: f64,
+    ) -> bool {
+        false
+    }
+
+    /// Optional backend fast path for `Scatter` (e.g., stamp blit, GPU instancing, PDF batch/raster).
+    fn try_scatter_fast(
+        &mut self,
+        _m: &ScatterMark<'_>,
+        _resolved: &ScatterResolved,
+        _color_norm: &crate::ColorNorm,
+    ) -> bool {
+        false
+    }
+
+    /// Optional fast path for uniform circle markers in `Stem` (WGPU instanced markers).
+    fn try_stem_markers_fast(
+        &mut self,
+        _x: &[f64],
+        _y: &[f64],
+        _size_pt: f64,
+        _color: Color,
+        _alpha: f32,
+    ) -> bool {
+        false
+    }
+
+    /// Begin a Cartesian `GeoMesh` cell batch.
+    fn geomesh_begin(&mut self, _edge: Option<(Color, f64)>, _alpha: f32) {}
+
+    /// Emit a single Cartesian `GeoMesh` polygon cell.
+    fn geomesh_cell(
+        &mut self,
+        pts: &[(Self::S, Self::S)],
+        fill: Color,
+        edge: Option<(Color, f64)>,
+        alpha: f32,
+    ) {
+        self.polygon(
+            pts,
+            ShapeStyle::new(fill, edge, alpha, HatchPattern::None),
+            StrokeJoin::Round,
+        );
+    }
+
+    /// End a Cartesian `GeoMesh` cell batch.
+    fn geomesh_end(&mut self, _edge: Option<(Color, f64)>, _alpha: f32) {}
+
+    /// Emit vertex-colored triangles for Gouraud-shaded `TriColor` (WGPU).
+    fn vertex_colored_tris(
+        &mut self,
+        _verts: &[Option<ColoredVert<Self::S>>],
+        _tris: &[[u32; 3]],
+        _edgecolor: Option<Color>,
+        _edgewidth: f64,
+        _alpha: f32,
+    ) {
+    }
+
+    /// Optional maximum grid dimension for contour LOD striding (WGPU).
+    fn contour_max_grid_dim(&self) -> Option<usize> {
+        None
+    }
+
+    /// Begin accumulating filled polygons/rects for a single contour band.
+    fn contour_band_begin(&mut self, _col: Color, _alpha: f32) {}
+
+    /// Push a clipped filled polygon into the active contour band.
+    fn contour_band_poly(&mut self, _pts: &[(Self::S, Self::S)]) {}
+
+    /// Push a merged axis-aligned rectangle `[x, y, w, h]` into the active contour band (PDF).
+    fn contour_band_rect(&mut self, _r: [Self::S; 4]) {}
+
+    /// Finish and emit the active contour band.
+    fn contour_band_end(&mut self, _col: Color, _alpha: f32) {}
+
+    /// Emit stroked contour polyline runs for a single contour level.
+    fn contour_polylines(
+        &mut self,
+        _runs: &[Vec<(Self::S, Self::S)>],
+        _ink: Ink,
+        _style: ContourLineStyle,
+    ) {
+    }
+
+    /// Emit a single solid round-capped polyline in backend coordinates (used by `StreamPlot`).
+    fn solid_polyline(&mut self, pts: &[(Self::S, Self::S)], ink: Ink) {
+        for seg in pts.windows(2) {
+            self.segment(Role::Round, seg[0], seg[1], ink);
+        }
+    }
+
+    /// Optional backend adapter hook for `StreamPlot` (used by WGPU `tessellate_streamplot`).
+    fn try_streamplot_fast(
+        &mut self,
+        _m: &StreamPlotMark<'_>,
+        _spec: &FigureSpec,
+        _color_norm: &ColorNorm,
+        _theme: &plotato_style::Theme,
+    ) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+
+    /// Backend hook for painting a `SeriesSpec::DisplayList`.
+    fn draw_display_list(
+        &mut self,
+        _dl: &DisplayList,
+        _axes_hatch: HatchPattern,
+    ) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+
+    /// Backend hook for painting a `SeriesSpec::Image`.
+    fn draw_image(
+        &mut self,
+        _m: &ImageMark<'_>,
+        _spec: &FigureSpec,
+        _color_norm: &ColorNorm,
+    ) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+
+    /// Backend hook for painting a `SeriesSpec::GeoRaster`.
+    fn draw_geo_raster(
+        &mut self,
+        _m: &GeoRasterMark<'_>,
+        _spec: &FigureSpec,
+        _color_norm: &ColorNorm,
+    ) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+
+    /// Backend hook for painting a `SeriesSpec::QuadMesh`.
+    fn draw_quadmesh(
+        &mut self,
+        _m: &QuadMeshMark<'_>,
+        _spec: &FigureSpec,
+        _color_norm: &ColorNorm,
+    ) -> Result<bool, CoreError> {
+        Ok(false)
+    }
 }
 
 #[cfg(test)]

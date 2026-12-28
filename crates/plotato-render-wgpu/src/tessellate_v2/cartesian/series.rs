@@ -1,6 +1,4 @@
-//! Cartesian twin-axis chrome and extended 2D series (`Stem`, `Pie`).
-
-use std::f64::consts::TAU;
+//! Cartesian twin-axis chrome and GPU helpers for `Stem` markers and `Pie` wedges.
 
 use plotato_core::{AxesSpec, Side};
 use plotato_layout::{Rect, TwinAxisLayout, resolve_spine_coord};
@@ -338,232 +336,79 @@ pub(crate) fn tessellate_twin_y_chrome(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// GPU instanced circle marker fast path for `Stem` series.
 pub(crate) fn tessellate_stem(
     sb: &mut SceneBuilder<'_>,
     x: &[f64],
     y: &[f64],
-    baseline: f64,
-    line_color: Color,
-    marker_color: Color,
-    linewidth: f64,
     markersize: f64,
+    marker_color: Color,
     alpha: f32,
     mapper: &DataMapper2D<'_>,
-) {
-    let n = x.len().min(y.len());
-    if n == 0 {
-        return;
+) -> bool {
+    if !sb.options.instanced_markers {
+        return false;
     }
-    let lcol = color_to_arr(line_color, alpha);
-    let lw = if linewidth.is_finite() && linewidth > 0.0 {
-        linewidth
-    } else {
-        1.0
+    let Some(shape_id) = marker_shape_id(MarkerShape::Circle) else {
+        return false;
     };
-
-    let mut min_x = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
+    let n = x.len().min(y.len());
+    let inst_start = sb.marker_instances.len() as u32;
+    let fill = color_to_arr(marker_color, alpha);
+    let rad = (0.5 * markersize) as f32;
     for i in 0..n {
-        if x[i].is_finite() && y[i].is_finite() {
-            min_x = min_x.min(x[i]);
-            max_x = max_x.max(x[i]);
-            if let (Some((bx, by)), Some((px, py))) = (
-                mapper.map_point(x[i], baseline),
-                mapper.map_point(x[i], y[i]),
-            ) {
-                sb.b2.push_line_segment(bx, by, px, py, lw, lcol);
-            }
+        if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
+            sb.marker_instances.push(MarkerInstance {
+                cx: px as f32,
+                cy: py as f32,
+                radius: rad,
+                shape_id,
+                fill_color: fill,
+                edge_color: [0.0; 4],
+                edge_width: 0.0,
+            });
         }
     }
-
-    if min_x.is_finite()
-        && max_x.is_finite()
-        && let (Some((bx0, by0)), Some((bx1, by1))) = (
-            mapper.map_point(min_x, baseline),
-            mapper.map_point(max_x, baseline),
-        )
-    {
-        let base_col = color_to_arr(line_color, alpha * 0.75);
-        sb.b2
-            .push_line_segment(bx0, by0, bx1, by1, (lw * 0.85).max(0.6), base_col);
-    }
-
-    if markersize > 0.0 {
-        if sb.options.instanced_markers
-            && let Some(shape_id) = marker_shape_id(MarkerShape::Circle)
-        {
-            let inst_start = sb.marker_instances.len() as u32;
-            let fill = color_to_arr(marker_color, alpha);
-            let rad = (0.5 * markersize) as f32;
-            for i in 0..n {
-                if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
-                    sb.marker_instances.push(MarkerInstance {
-                        cx: px as f32,
-                        cy: py as f32,
-                        radius: rad,
-                        shape_id,
-                        fill_color: fill,
-                        edge_color: [0.0; 4],
-                        edge_width: 0.0,
-                    });
-                }
-            }
-            let inst_end = sb.marker_instances.len() as u32;
-            sb.push_marker_instances(Some(mapper.plot_box), inst_start, inst_end);
-        } else {
-            for i in 0..n {
-                if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
-                    sb.b2.push_marker(
-                        MarkerShape::Circle,
-                        px,
-                        py,
-                        markersize,
-                        marker_color,
-                        None,
-                        0.0,
-                        alpha,
-                    );
-                }
-            }
-        }
-    }
+    let inst_end = sb.marker_instances.len() as u32;
+    sb.push_marker_instances(Some(mapper.plot_box), inst_start, inst_end);
+    true
 }
 
+/// GPU triangle-fan wedge emitter for `Pie` series.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_pie(
     sb: &mut SceneBuilder<'_>,
-    values: &[f64],
-    labels: &[String],
-    colors: &[Color],
-    explode: &[f64],
-    start_angle_deg: f64,
-    show_pct: bool,
+    center: (f64, f64),
+    pie_r: f64,
+    a0: f64,
+    a1: f64,
+    wedge_color: Color,
     alpha: f32,
-    mapper: &DataMapper2D<'_>,
+    multi_slice: bool,
 ) {
-    let total: f64 = values
-        .iter()
-        .copied()
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .sum();
-    if !total.is_finite() || total <= 0.0 {
-        return;
+    let (wcx, wcy) = center;
+    let sweep = a1 - a0;
+    let fill_col = color_to_arr(wedge_color, alpha);
+    let border_col = color_to_arr(sb.theme.axes_facecolor, 1.0);
+    let segs = ((sweep / 0.08).ceil() as usize).clamp(4, 64);
+    let center_v = sb.b2.push_vert(wcx, wcy, fill_col);
+    let first_v = sb.b2.verts.len() as u32;
+    let mut border_pts = Vec::with_capacity(segs + 3);
+    border_pts.push((wcx, wcy));
+    for s in 0..=segs {
+        let a = a0 + sweep * (s as f64 / segs as f64);
+        let (sa, ca) = a.sin_cos();
+        let px = wcx + pie_r * ca;
+        let py = wcy - pie_r * sa;
+        sb.b2.push_vert(px, py, fill_col);
+        border_pts.push((px, py));
     }
-
-    let Some((cx, cy)) = mapper.map_point(0.0, 0.0) else {
-        return;
-    };
-    let rx = (mapper.map_x(1.0) - mapper.map_x(0.0)).abs();
-    let ry = (mapper.map_y(1.0) - mapper.map_y(0.0)).abs();
-    let pie_r = rx.min(ry);
-    if !pie_r.is_finite() || pie_r <= 1.0 {
-        return;
+    for s in 0..segs as u32 {
+        sb.b2.push_tri(center_v, first_v + s, first_v + s + 1);
     }
-
-    let theme = sb.theme;
-    let border_col = color_to_arr(theme.axes_facecolor, 1.0);
-    let mut angle = if start_angle_deg.is_finite() {
-        start_angle_deg.to_radians()
-    } else {
-        0.0
-    };
-
-    for (i, &val) in values.iter().enumerate() {
-        if !val.is_finite() || val <= 0.0 {
-            continue;
-        }
-        let frac = val / total;
-        let sweep = frac * TAU;
-        let mid_angle = angle + 0.5 * sweep;
-        let exp = explode
-            .get(i)
-            .copied()
-            .filter(|e| e.is_finite())
-            .unwrap_or(0.0);
-        let (mid_sin, mid_cos) = mid_angle.sin_cos();
-        let wcx = cx + exp * pie_r * mid_cos;
-        let wcy = cy - exp * pie_r * mid_sin;
-
-        let wedge_color = colors
-            .get(i)
-            .copied()
-            .unwrap_or_else(|| theme.cycle.color_at(i));
-        let fill_col = color_to_arr(wedge_color, alpha);
-
-        let segs = ((sweep / 0.08).ceil() as usize).clamp(4, 64);
-        let center_v = sb.b2.push_vert(wcx, wcy, fill_col);
-        let first_v = sb.b2.verts.len() as u32;
-        let mut border_pts = Vec::with_capacity(segs + 3);
-        border_pts.push((wcx, wcy));
-        for s in 0..=segs {
-            let a = angle + sweep * (s as f64 / segs as f64);
-            let (sa, ca) = a.sin_cos();
-            let px = wcx + pie_r * ca;
-            let py = wcy - pie_r * sa;
-            sb.b2.push_vert(px, py, fill_col);
-            border_pts.push((px, py));
-        }
-        for s in 0..segs as u32 {
-            sb.b2.push_tri(center_v, first_v + s, first_v + s + 1);
-        }
-        border_pts.push((wcx, wcy));
-        if values.len() > 1 {
-            sb.b2
-                .push_solid_polyline(&border_pts, theme.patch_linewidth.max(0.7), border_col);
-        }
-
-        if show_pct && frac >= 0.02 {
-            let pr = 0.62 * pie_r;
-            let lum = 0.2126 * wedge_color.r + 0.7152 * wedge_color.g + 0.0722 * wedge_color.b;
-            let txt_col = if lum < 0.45 {
-                Color::WHITE
-            } else {
-                theme.label_color
-            };
-            sb.labels.push(TextLabel {
-                text: format!("{:.1}%", frac * 100.0),
-                x_pt: wcx + pr * mid_cos,
-                y_pt: wcy - pr * mid_sin,
-                font_size_pt: theme.tick_label_size,
-                weight: FontWeight::Normal,
-                color: txt_col,
-                align: TextAlign::Center,
-                rotation_deg: 0.0,
-                border_color: None,
-                border_width_pt: 0.0,
-                bbox: None,
-                linespacing: None,
-                italic: false,
-            });
-        }
-
-        if let Some(lbl) = labels.get(i).filter(|s| !s.is_empty()) {
-            let lr = 1.12 * pie_r;
-            let align = if mid_cos > 0.2 {
-                TextAlign::Left
-            } else if mid_cos < -0.2 {
-                TextAlign::Right
-            } else {
-                TextAlign::Center
-            };
-            sb.labels.push(TextLabel {
-                text: lbl.clone(),
-                x_pt: wcx + lr * mid_cos,
-                y_pt: wcy - lr * mid_sin,
-                font_size_pt: theme.tick_label_size,
-                weight: FontWeight::Normal,
-                color: theme.label_color,
-                align,
-                rotation_deg: 0.0,
-                border_color: None,
-                border_width_pt: 0.0,
-                bbox: None,
-                linespacing: None,
-                italic: false,
-            });
-        }
-
-        angle += sweep;
+    border_pts.push((wcx, wcy));
+    if multi_slice {
+        sb.b2
+            .push_solid_polyline(&border_pts, sb.theme.patch_linewidth.max(0.7), border_col);
     }
 }

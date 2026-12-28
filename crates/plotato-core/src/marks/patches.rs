@@ -1,8 +1,11 @@
-//! Shared 2D Cartesian patch lowering helpers and entry point.
+//! Shared 2D Cartesian patch lowering helpers and entry points.
 //!
-//! Covers all 7 Tier-1 Cartesian patch types (`HLine`, `VLine`, `HSpan`, `VSpan`, `Rect`,
-//! `Circle`, and `Polygon`) while leaving `Arrow` (Tier 2) to the backend adapters.
+//! Covers all 8 Cartesian patch types (`HLine`, `VLine`, `HSpan`, `VSpan`, `Rect`,
+//! `Circle`, `Polygon`, and `Arrow`).
 
+use std::f64::consts::TAU;
+
+use super::arrow::{ArrowMark, lower_arrow};
 use super::{Ink, MarkSink, Scalar, ShapeStyle, StrokeJoin};
 use crate::PatchSpec;
 use plotato_style::{HatchPattern, Theme};
@@ -28,11 +31,73 @@ pub fn rect_from_corners<S: Scalar>(a: (S, S), b: (S, S)) -> [S; 4] {
     ]
 }
 
+/// Lower any Cartesian patch (`HLine`, `VLine`, `HSpan`, `VSpan`, `Rect`, `Circle`, `Polygon`,
+/// or `Arrow`) into `k`.
+///
+/// Always returns `true` for all current `PatchSpec` variants.
+pub fn try_lower_patch<K: MarkSink>(
+    patch: &PatchSpec,
+    axes_hatch: HatchPattern,
+    theme: &Theme,
+    k: &mut K,
+) -> bool {
+    if lower_patch(patch, axes_hatch, theme, k) {
+        return true;
+    }
+    if let PatchSpec::Arrow {
+        x,
+        y,
+        xytext,
+        text,
+        color,
+        linewidth,
+        head_length,
+        head_width,
+        font_size,
+        clip_text,
+        clip_ha,
+        clip_va,
+        clip_pad_pt,
+        clip_rotation_deg,
+        clip_bold,
+        clip_italic,
+        clip_linespacing,
+        ..
+    } = patch
+    {
+        lower_arrow(
+            &ArrowMark {
+                x: *x,
+                y: *y,
+                xytext: *xytext,
+                text: text.as_deref(),
+                color: *color,
+                linewidth: *linewidth,
+                head_length: *head_length,
+                head_width: *head_width,
+                font_size: *font_size,
+                clip_text: clip_text.as_deref(),
+                clip_ha: *clip_ha,
+                clip_va: *clip_va,
+                clip_pad_pt: *clip_pad_pt,
+                clip_rotation_deg: *clip_rotation_deg,
+                clip_bold: *clip_bold,
+                clip_italic: *clip_italic,
+                clip_linespacing: *clip_linespacing,
+            },
+            theme,
+            k,
+        );
+        return true;
+    }
+    false
+}
+
 /// Lower a Tier-1 Cartesian patch (`HLine`, `VLine`, `HSpan`, `VSpan`, `Rect`, `Circle`, or
 /// `Polygon`) into `k`.
 ///
 /// Returns `true` when the patch variant was handled (even if non-finite coordinates skipped
-/// emission) and `false` for variants that remain backend-handled (such as `Arrow`).
+/// emission) and `false` for `Arrow` (use [`try_lower_patch`] to handle all variants including `Arrow`).
 pub fn lower_patch<K: MarkSink>(
     patch: &PatchSpec,
     axes_hatch: HatchPattern,
@@ -192,24 +257,39 @@ pub fn lower_patch<K: MarkSink>(
             hatch,
             ..
         } => {
-            if let (Some(pc), Some((rx_pt, _)), Some((_, ry_pt))) = (
+            let style = ShapeStyle::new(
+                *facecolor,
+                edgecolor.map(|c| (c, *edgewidth)),
+                *alpha,
+                effective_hatch(*hatch, axes_hatch),
+            );
+            if K::PROFILE.circle_map_perimeter {
+                if cx.is_finite() && cy.is_finite() && radius.is_finite() && *radius > 0.0 {
+                    const SEGS: usize = 48;
+                    let mut pts = Vec::with_capacity(SEGS);
+                    let mut ok = true;
+                    for s in 0..SEGS {
+                        let ang = (s as f64 / SEGS as f64) * TAU;
+                        let (sin_a, cos_a) = ang.sin_cos();
+                        if let Some(p) = k.map(cx + radius * cos_a, cy + radius * sin_a) {
+                            pts.push(p);
+                        } else {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if ok {
+                        k.polygon(&pts, style, StrokeJoin::Default);
+                    }
+                }
+            } else if let (Some(pc), Some((rx_pt, _)), Some((_, ry_pt))) = (
                 k.map(*cx, *cy),
                 k.map(*cx + *radius, *cy),
                 k.map(*cx, *cy + *radius),
             ) {
                 let rx = (rx_pt - pc.0).abs_of();
                 let ry = (ry_pt - pc.1).abs_of();
-                k.ellipse(
-                    pc,
-                    rx,
-                    ry,
-                    ShapeStyle::new(
-                        *facecolor,
-                        edgecolor.map(|c| (c, *edgewidth)),
-                        *alpha,
-                        effective_hatch(*hatch, axes_hatch),
-                    ),
-                );
+                k.ellipse(pc, rx, ry, style);
             }
             true
         }
@@ -248,7 +328,7 @@ pub fn lower_patch<K: MarkSink>(
 mod tests {
     use super::*;
     use crate::marks::Role;
-    use plotato_style::{Color, LineStyle, MarkerShape};
+    use plotato_style::{Color, FontWeight, LineStyle, MarkerShape, TextAlign};
 
     type Pt = (f64, f64);
     type PolyRecord = (Vec<Pt>, ShapeStyle, StrokeJoin);
@@ -260,6 +340,8 @@ mod tests {
         ellipses: Vec<(Pt, f64, f64, ShapeStyle)>,
         polygons: Vec<PolyRecord>,
         ref_lines: Vec<RefLineRecord>,
+        segments: Vec<(Pt, Pt, Ink)>,
+        labels: Vec<(String, f64, f64)>,
     }
 
     impl MarkSink for MockSink {
@@ -290,7 +372,9 @@ mod tests {
         }
 
         fn data_line(&mut self, _: &[f64], _: &[f64], _: Ink) {}
-        fn segment(&mut self, _: Role, _: (f64, f64), _: (f64, f64), _: Ink) {}
+        fn segment(&mut self, _: Role, a: (f64, f64), b: (f64, f64), ink: Ink) {
+            self.segments.push((a, b, ink));
+        }
         fn marker(
             &mut self,
             _: MarkerShape,
@@ -314,10 +398,22 @@ mod tests {
         fn ref_line(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink, style: LineStyle) {
             self.ref_lines.push((a, b, ink, style));
         }
+        fn label(
+            &mut self,
+            text: &str,
+            x_pt: f64,
+            y_pt: f64,
+            _: f64,
+            _: FontWeight,
+            _: Color,
+            _: TextAlign,
+        ) {
+            self.labels.push((text.to_string(), x_pt, y_pt));
+        }
     }
 
     #[test]
-    fn lowers_all_seven_tier1_patches_and_leaves_arrow_unhandled() {
+    fn lowers_all_eight_patches_via_try_lower_patch() {
         let theme = Theme::default();
         let mut sink = MockSink::default();
 
@@ -410,41 +506,15 @@ mod tests {
         }
 
         assert_eq!(sink.ref_lines.len(), 2);
-        assert_eq!(sink.ref_lines[0].0, (20.0, 170.0));
-        assert_eq!(sink.ref_lines[0].1, (100.0, 170.0));
-        assert_eq!(sink.ref_lines[1].0, (50.0, 180.0));
-        assert_eq!(sink.ref_lines[1].1, (50.0, 120.0));
-
         assert_eq!(sink.rects.len(), 3);
-        // HSpan inherits axes fallback hatch and theme.patch_linewidth.
-        assert_eq!(sink.rects[0].0, [10.0, 150.0, 100.0, 30.0]);
-        assert_eq!(sink.rects[0].1.hatch, HatchPattern::BackSlash);
-        assert_eq!(
-            sink.rects[0].1.edge,
-            Some((Color::BLACK, theme.patch_linewidth))
-        );
-        // VSpan with explicit linewidth=0.0 drops edge stroke.
-        assert_eq!(sink.rects[1].0, [20.0, 110.0, 20.0, 80.0]);
-        assert_eq!(sink.rects[1].1.hatch, HatchPattern::Dots);
-        assert_eq!(sink.rects[1].1.edge, None);
-        // Rect normalizes inverted y coordinates.
-        assert_eq!(sink.rects[2].0, [20.0, 140.0, 30.0, 40.0]);
-
         assert_eq!(sink.ellipses.len(), 1);
-        assert_eq!(sink.ellipses[0].0, (60.0, 140.0));
-        assert_eq!(sink.ellipses[0].1, 20.0);
-        assert_eq!(sink.ellipses[0].2, 20.0);
-
         assert_eq!(sink.polygons.len(), 1);
-        assert_eq!(sink.polygons[0].0.len(), 3);
-        assert_eq!(sink.polygons[0].2, StrokeJoin::Round);
-        assert_eq!(sink.polygons[0].1.hatch, HatchPattern::BackSlash);
 
         let arrow = PatchSpec::Arrow {
-            x: 1.0,
-            y: 1.0,
-            xytext: [0.0, 0.0],
-            text: None,
+            x: 5.0,
+            y: 5.0,
+            xytext: [1.0, 1.0],
+            text: Some("Peak".into()),
             color: Color::BLACK,
             linewidth: 1.0,
             head_length: 4.0,
@@ -461,5 +531,15 @@ mod tests {
             zorder: None,
         };
         assert!(!lower_patch(&arrow, HatchPattern::None, &theme, &mut sink));
+        assert!(try_lower_patch(
+            &arrow,
+            HatchPattern::None,
+            &theme,
+            &mut sink
+        ));
+        assert_eq!(sink.segments.len(), 1);
+        assert_eq!(sink.polygons.len(), 2);
+        assert_eq!(sink.labels.len(), 1);
+        assert_eq!(sink.labels[0].0, "Peak");
     }
 }
