@@ -5,11 +5,14 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, TypeVar, cast
 from .._typing import ArrayLike, DataContainer, GuidePlacement
 
 if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
     from ..axes import Axes
+
+_T = TypeVar("_T")
 
 import numpy as np
 import numpy.typing as npt
@@ -46,11 +49,11 @@ def is_seq_like(obj: object) -> bool:
     return isinstance(obj, (Sequence, np.ndarray)) and not isinstance(obj, (str, bytes))
 
 
-def lower_key_map(mapping: Mapping[str, object]) -> dict[str, object]:
-    return {str(k).strip().lower(): k for k in mapping}
+def lower_key_map(mapping: Mapping[str, object]) -> dict[str, str]:
+    return {str(k).strip().lower(): str(k) for k in mapping}
 
 
-def mapping_get(mapping: Mapping[str, object], *keys: str) -> object:
+def mapping_get(mapping: Mapping[str, Any], *keys: str) -> Any:
     for key in keys:
         if key in mapping:
             return mapping[key]
@@ -59,11 +62,13 @@ def mapping_get(mapping: Mapping[str, object], *keys: str) -> object:
 
 def df_to_rows(df: DataContainer) -> list[dict[str, Any]]:
     mod = getattr(type(df), "__module__", "")
-    return (
-        list(df.to_dicts())
-        if mod.startswith("polars") and hasattr(df, "to_dicts")
-        else list(df.to_dict(orient="records"))
-    )
+    to_dicts = getattr(df, "to_dicts", None)
+    if mod.startswith("polars") and callable(to_dicts):
+        return list(cast(Any, to_dicts()))
+    to_dict = getattr(df, "to_dict", None)
+    if callable(to_dict):
+        return list(cast(Any, to_dict(orient="records")))
+    raise TypeError(f"Expected DataFrame-like object, got {type(df).__name__}")
 
 
 def iter_records(obj: Any) -> Iterable[Any]:
@@ -78,14 +83,14 @@ def iter_records(obj: Any) -> Iterable[Any]:
 def parse_structured(
     items: Any,
     *,
-    from_mapping: Callable[[Mapping[str, Any], int], Any],
-    from_seq: Callable[[list[Any], int], Any],
+    from_mapping: Callable[[Mapping[str, Any], int], _T],
+    from_seq: Callable[[list[Any], int], _T],
     kind: str,
-) -> list[object] | None:
+) -> list[_T] | None:
     """Normalize a sequence, single Mapping, or DataFrame of structured specs."""
     if items is None:
         return None
-    out = []
+    out: list[_T] = []
     for idx, item in enumerate(iter_records(items)):
         if isinstance(item, Mapping):
             out.append(from_mapping(item, idx))
@@ -163,7 +168,9 @@ def coerce_equal_1d(
 
 
 def maybe_add_legend(
-    ax: Axes, legend: GuidePlacement, legend_kw: Mapping[str, Any] | None = None
+    ax: Axes | _AxesMixinHost,
+    legend: GuidePlacement | None,
+    legend_kw: Mapping[str, Any] | None = None,
 ) -> None:
     if legend is None or legend is False:
         return
@@ -194,7 +201,9 @@ from .._spec_tree import find_axes_spec
 
 
 def mutate_axes_spec(
-    ax: Axes, axes_id: int, mutator: Callable[[dict[str, object]], bool]
+    ax: Axes | _AxesMixinHost,
+    axes_id: int,
+    mutator: Callable[[dict[str, Any]], bool],
 ) -> bool:
     """Apply an in-place JSON spec mutation to ``ax`` and rebind ``FigureHandle`` if modified."""
     fig, handle = getattr(ax, "_figure", None), getattr(ax, "_handle", None)

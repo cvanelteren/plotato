@@ -294,16 +294,17 @@ def _detect_coord_role(name: str, coord: object) -> str | None:
 
 
 def _extract_epsg_from_crs(
-    crs: TransformLike, gm_attrs: Mapping[str, Any] | None = None
+    crs: TransformLike, gm_attrs: Mapping[str, object] | None = None
 ) -> int | None:
     if crs is None and not gm_attrs:
         return None
-    if hasattr(crs, "to_epsg") and callable(crs.to_epsg):
+    to_epsg = getattr(crs, "to_epsg", None)
+    if callable(to_epsg):
         try:
-            code = crs.to_epsg()
+            code = to_epsg()
         except (TypeError, ValueError, RuntimeError):
             code = None
-        if code is not None:
+        if isinstance(code, (int, str, np.integer)):
             return int(code)
     if isinstance(crs, (int, np.integer)):
         return int(crs)

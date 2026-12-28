@@ -418,6 +418,7 @@ class _FigureExportQaMixin(_MixinBase):
         full-figure artist overlay wrappers from the authoritative native spec."""
         if parsed is None:
             parsed = json.loads(self._handle.spec_meta_json())
+        assert parsed is not None
         axes_specs = parsed.get("axes") or []
         reconstructed: dict[int, Axes] = {}
 
@@ -456,7 +457,7 @@ class _FigureExportQaMixin(_MixinBase):
                 ins_ax = existing_insets.get(ins_id)
                 if ins_ax is None:
                     ins_ax = Axes(
-                        self,
+                        cast("Figure", self),
                         self._handle,
                         ins_id,
                         is_3d=_is_3d_spec(ins_ax_spec),
@@ -511,7 +512,7 @@ class _FigureExportQaMixin(_MixinBase):
             axes_list.append(
                 Axes(None, handle, ax_id, is_3d=_is_3d_spec(ax_spec), _sync_rc=False)
             )
-        fig = cls(handle, nrows=nrows, ncols=ncols, axes_list=axes_list)
+        fig = cast(Any, cls)(handle, nrows=nrows, ncols=ncols, axes_list=axes_list)
         if "text_mode" in parsed:
             fig._text_mode_explicit = True
         if "typst_preamble" in parsed:
@@ -521,7 +522,7 @@ class _FigureExportQaMixin(_MixinBase):
             fig._live_axes_wrappers.add(ax)
 
         fig._reconstruct_figure_roles_from_spec(parsed)
-        return fig
+        return cast("Figure", fig)
 
     @classmethod
     def from_json(cls, json_str: str) -> Figure:

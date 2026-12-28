@@ -54,7 +54,7 @@ def subplots(
     nrows: Any = 1,
     ncols: int = 1,
     *,
-    array: Sequence[Any] | np.ndarray[Any, Any],
+    array: Sequence[object] | np.ndarray[Any, Any],
     squeeze: bool = True,
     **kwargs: Any,
 ) -> tuple[Figure, SubplotGrid]: ...
@@ -62,7 +62,7 @@ def subplots(
 
 @overload
 def subplots(
-    nrows: Sequence[Any] | np.ndarray[Any, Any] | GridSpec,
+    nrows: Sequence[object] | np.ndarray[Any, Any] | GridSpec,
     ncols: int = 1,
     *,
     array: None = None,

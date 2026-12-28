@@ -538,7 +538,14 @@ class _AxesFormatExecuteMixin(_MixinBase):
             zlabel=zlabel,
             xlim=eff_xlim,
             ylim=eff_ylim,
-            zlim=(float(zlim[0]), float(zlim[1])) if zlim is not None else None,
+            zlim=(
+                (
+                    float(zlim[0]) if zlim[0] is not None else 0.0,
+                    float(zlim[1]) if zlim[1] is not None else 1.0,
+                )
+                if zlim is not None and zlim[0] is not None and zlim[1] is not None
+                else None
+            ),
             xscale=scale_info["resolved_xscale"],
             yscale=scale_info["resolved_yscale"],
             zscale=scale_info["resolved_zscale"],

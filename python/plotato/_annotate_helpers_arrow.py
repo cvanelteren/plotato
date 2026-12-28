@@ -184,7 +184,10 @@ def draw_styled_arrow(
         v = arrow_params.get("head_length", arrow_params.get("headlength", 0.6))
         hl = v * mutation_scale if v <= 2.0 else v
     elif "head_length" in props or "headlength" in props:
-        hl = float(props.get("head_length", props.get("headlength"))) * scale_factor
+        raw_hl = props.get("head_length", props.get("headlength"))
+        hl = (
+            float(raw_hl) if raw_hl is not None else _DEFAULT_HEAD_LENGTH_PT
+        ) * scale_factor
     else:
         hl = _DEFAULT_HEAD_LENGTH_PT * scale_factor
 
@@ -192,7 +195,10 @@ def draw_styled_arrow(
         v = arrow_params.get("head_width", arrow_params.get("headwidth", 0.4))
         hw = v * mutation_scale if v <= 2.0 else v
     elif "head_width" in props or "headwidth" in props:
-        hw = float(props.get("head_width", props.get("headwidth"))) * scale_factor
+        raw_hw = props.get("head_width", props.get("headwidth"))
+        hw = (
+            float(raw_hw) if raw_hw is not None else _DEFAULT_HEAD_WIDTH_PT
+        ) * scale_factor
     else:
         hw = _DEFAULT_HEAD_WIDTH_PT * scale_factor
 

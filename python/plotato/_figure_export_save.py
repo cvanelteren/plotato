@@ -96,10 +96,8 @@ class _FigureExportSaveMixin(_MixinBase):
         >>> fig.save(buf, format="png", dpi=96, backend="cpu")
         >>> assert buf.getvalue()[1:4] == b"PNG"
         """
-        is_file_like = (
-            hasattr(path, "write")
-            and callable(path.write)
-            and not isinstance(path, (str, bytes, os.PathLike))
+        is_file_like = callable(getattr(path, "write", None)) and not isinstance(
+            path, (str, bytes, os.PathLike)
         )
         fmt = format.strip().lower().lstrip(".") if format is not None else None
 
@@ -114,7 +112,11 @@ class _FigureExportSaveMixin(_MixinBase):
                 fmt = "svg" if isinstance(path, io.TextIOBase) else "png"
             out: Path | None = None
         else:
-            out = Path(path)
+            out = (
+                Path(os.fspath(path))
+                if not isinstance(path, bytes)
+                else Path(path.decode())
+            )
             if fmt is None:
                 fmt = out.suffix.lower().lstrip(".")
 
@@ -134,7 +136,7 @@ class _FigureExportSaveMixin(_MixinBase):
             label = (
                 f"format {format!r}"
                 if format is not None
-                else f"extension {Path(path).suffix!r}"
+                else f"extension {out.suffix if out is not None else ''!r}"
             )
             raise ValueError(
                 f"Unsupported export {label}; expected .svg, .pdf, .png, .tif, .tiff, .html, .typ, or .json"

@@ -136,7 +136,10 @@ class _Bbox:
             ],
             dtype=np.float64,
         )
-        t_pts = np.asarray(transform.transform(corners), dtype=np.float64)
+        tf_fn = getattr(transform, "transform", None)
+        if not callable(tf_fn):
+            raise TypeError(f"Transform {transform!r} has no callable .transform()")
+        t_pts = np.asarray(tf_fn(corners), dtype=np.float64)
         return _Bbox.from_extents(
             float(np.min(t_pts[:, 0])),
             float(np.min(t_pts[:, 1])),
@@ -158,9 +161,9 @@ class _CompositeTransform:
 
     __slots__ = ("_first", "_second")
 
-    def __init__(self, first: object, second: object) -> None:
-        self._first = first
-        self._second = second
+    def __init__(self, first: Any, second: Any) -> None:
+        self._first: Any = first
+        self._second: Any = second
 
     def transform(self, values: ArrayLike) -> np.ndarray:
         return np.asarray(
@@ -285,7 +288,7 @@ class _Affine2D:
 
 
 def _classify_transform(
-    transform: TransformLike,
+    transform: TransformLike | None,
     *,
     target_ax: object = None,
     target_fig: object = None,
@@ -377,7 +380,7 @@ def _validate_transform_owner(
 
 
 def _validate_transform_object(
-    transform: TransformLike,
+    transform: TransformLike | None,
     *,
     target_ax: object = None,
     target_fig: object = None,

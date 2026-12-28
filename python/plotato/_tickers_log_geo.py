@@ -363,11 +363,11 @@ def _import_cftime() -> Any:
 
 
 def _pick_best_tick_candidates(
-    candidates: Sequence[list[object]],
+    candidates: Sequence[Sequence[float]],
     target_ticks: int,
 ) -> list[Any]:
     """Pick the candidate tick list whose length best matches `target_ticks`."""
-    best: list[object] = []
+    best: list[float] = []
     best_score: tuple[int, int, int] | None = None
     max_preferred = max(2, target_ticks + 1)
     for ticks in candidates:
@@ -383,7 +383,7 @@ def _pick_best_tick_candidates(
         score = (tier, abs(n - target_ticks), n)
         if best_score is None or score < best_score:
             best_score = score
-            best = ticks
+            best = list(ticks)
     return best
 
 

@@ -357,7 +357,7 @@ def add_basemap(
         Drawing layer order (defaults to `0`).
     attribution : bool or str, default True
         Draw provider attribution (`True`), custom string, or suppress (`False`).
-    attribution_kw : Mapping[str, Any], optional
+    attribution_kw : Mapping[str, object], optional
         Optional style overrides forwarded to `ax.text(...)` for attribution.
 
     Returns

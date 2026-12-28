@@ -381,7 +381,7 @@ def execute_plotato_snippet(
     *,
     pre_code: str = DEFAULT_PRE_CODE,
     namespace: dict[str, Any] | None = None,
-    rcparams: Mapping[str, Any] | None = None,
+    rcparams: Mapping[str, object] | None = None,
     filename: str = "<plotato>",
     close_previous_figs: bool = False,
 ) -> tuple[list[Any], dict[str, Any]]:

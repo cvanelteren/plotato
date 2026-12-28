@@ -185,7 +185,7 @@ if HAS_DOCUTILS:
                     env, "plotato_interactive_docs", set()
                 )
                 interactive_docs.add(docname)
-                env.plotato_interactive_docs = interactive_docs
+                setattr(env, "plotato_interactive_docs", interactive_docs)
 
                 html_str = result.html_embed or ""
                 raw_html_node = nodes.raw("", html_str, format="html")

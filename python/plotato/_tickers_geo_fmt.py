@@ -271,7 +271,7 @@ class IndexFormatter(BaseFormatter):
 
     Parameters
     ----------
-    labels : Sequence[Any]
+    labels : Sequence[object]
         Ordered sequence of labels (converted to ``str``) indexed by rounded
         integer tick coordinates ``0, 1, ..., len(labels) - 1``.
     """

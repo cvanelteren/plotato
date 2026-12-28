@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
-from ._typing import ColorLike, ColorSequence, ColormapLike, NormLike
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, NormLike
 
 if TYPE_CHECKING:
     from .axes import Axes
@@ -51,6 +51,11 @@ def _make_curved_quiver_line_collection(
         class _CurvedQuiverLineCollection(LineCollection):
             _mp_norm_ready: bool = False
             _mp_norm: object = None
+            colormap: str = "Fire"
+            vmin: float = 0.0
+            vmax: float = 1.0
+            axes_id: int = 0
+            levels: list[float] | None = None
 
             @property
             def norm(self) -> Any:
@@ -62,7 +67,7 @@ def _make_curved_quiver_line_collection(
             def norm(self, value: object) -> None:
                 if self._mp_norm_ready:
                     self._mp_norm = value
-                else:
+                elif LineCollection.norm.fset is not None:
                     LineCollection.norm.fset(self, value)
 
         lc_cmap = None
@@ -83,6 +88,13 @@ def _make_curved_quiver_line_collection(
     except (ImportError, AttributeError, TypeError, ValueError):
 
         class _FallbackLineCollection:
+            colormap: str = "Fire"
+            vmin: float = 0.0
+            vmax: float = 1.0
+            axes_id: int = 0
+            levels: list[float] | None = None
+            norm: object = None
+
             def __init__(self, segs: list[np.ndarray]) -> None:
                 self._segs = segs
                 self._arr = (
@@ -247,7 +259,7 @@ def _tile_fits_label(w0: float, h0: float, text: str, fontsize: float) -> bool:
 
 def treemap(
     ax: Axes,
-    values: Sequence[float] | np.ndarray | Mapping[str, Any],
+    values: ArrayLike | Mapping[str, Any],
     labels: Sequence[str] | None = None,
     colors: ColorLike | ColorSequence | None = None,
     pad: float = 0.015,

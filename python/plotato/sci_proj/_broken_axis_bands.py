@@ -121,7 +121,7 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
         """
         kw = dict(kwargs)
         if data is None and x is not None and _is_tabular_data_obj(x):
-            data, x = x, None
+            data, x = cast("DataContainer | None", x), None
 
         eff_alpha = 0.35 if alpha is None else float(alpha)
         eff_ew = _pop_alias(kw, "edgewidth", "linewidth", "lw")

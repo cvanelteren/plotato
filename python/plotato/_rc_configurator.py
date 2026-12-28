@@ -226,7 +226,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
 
         Parameters
         ----------
-        *args : Mapping[str, Any] or Iterable[tuple[str, Any]]
+        *args : Mapping[str, object] or Iterable[tuple[str, Any]]
             Optional single mapping or iterable of ``(key, value)`` pairs.
         **kwargs : Any
             Additional ``key=value`` pairs validated and stored via ``__setitem__``.
@@ -279,7 +279,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
 
         Parameters
         ----------
-        props : Mapping[str, Any]
+        props : Mapping[str, object]
             Mapping from destination keyword name to rc key string.
         context : bool, default: False
             If ``True``, look up values only in active ``rc.context(...)`` scopes.
@@ -477,7 +477,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
 
         Parameters
         ----------
-        *args : Mapping[str, Any] or Iterable[tuple[str, Any]]
+        *args : Mapping[str, object] or Iterable[tuple[str, Any]]
             Optional single mapping or iterable of ``(key, value)`` overrides.
         **kwargs : Any
             Additional keyword overrides (for example ``grid=True`` or

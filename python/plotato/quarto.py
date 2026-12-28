@@ -439,7 +439,7 @@ def disable_quarto() -> None:
     _reset_quarto_state_defaults()
 
 
-def _unwrap_quarto_figure(obj: object) -> object:
+def _unwrap_quarto_figure(obj: object) -> Figure:
     from .figure import Figure
 
     if isinstance(obj, Figure):

@@ -88,7 +88,11 @@ def _resolve_cmap_and_lut(
         s = cmap.strip()
         return (s if s else None), None
     if isinstance(cmap, Colormap):
-        if cmap._is_builtin and not cmap._reversed and cmap._shift == 0.0:
+        if (
+            cmap._is_builtin
+            and not getattr(cmap, "_reversed", False)
+            and getattr(cmap, "_shift", 0.0) == 0.0
+        ):
             return cmap.name, None
         return cmap.name, cmap.to_lut(256)
     # Duck-typed Matplotlib colormap fallback
@@ -562,10 +566,12 @@ class LightSource:
         eff_vmin = vmin
         eff_vmax = vmax
         if norm is not None:
-            if eff_vmin is None and getattr(norm, "vmin", None) is not None:
-                eff_vmin = float(getattr(norm, "vmin", None))
-            if eff_vmax is None and getattr(norm, "vmax", None) is not None:
-                eff_vmax = float(getattr(norm, "vmax", None))
+            norm_vmin = getattr(norm, "vmin", None)
+            if eff_vmin is None and norm_vmin is not None:
+                eff_vmin = float(norm_vmin)
+            norm_vmax = getattr(norm, "vmax", None)
+            if eff_vmax is None and norm_vmax is not None:
+                eff_vmax = float(norm_vmax)
         out_u8 = _rust_shade_elevation_rgba(
             arr,
             colormap=cmap_name,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 from ._typing import ColorLike, ColorSequence, LabelLike
 
@@ -162,7 +162,9 @@ def _format_figure_facecolor_rgba(r: float, g: float, b: float, a: float) -> str
     return f"#{ri:02x}{gi:02x}{bi:02x}"
 
 
-def _normalize_figure_facecolor(color: ColorLike | ColorSequence) -> str | None:
+def _normalize_figure_facecolor(
+    color: ColorLike | ColorSequence | None,
+) -> str | None:
     """Validate and normalize a figure facecolor specification to hex, ``'none'``, or ``None``."""
 
     def _coerce_unit_float(val: object, context: object) -> float:
@@ -222,7 +224,7 @@ def _normalize_figure_facecolor(color: ColorLike | ColorSequence) -> str | None:
                 base_parsed = _parse_rgba(base_color, allow_pair=False)
                 if base_parsed is None:
                     raise ValueError(f"Invalid figure facecolor: {spec!r}")
-                if base_parsed == "none":
+                if isinstance(base_parsed, str):
                     return "none"
                 r, g, b, _ = base_parsed
                 return (r, g, b, alpha_val)
@@ -239,7 +241,7 @@ def _normalize_figure_facecolor(color: ColorLike | ColorSequence) -> str | None:
     parsed = _parse_rgba(color)
     if parsed is None:
         return None
-    if parsed == "none":
+    if isinstance(parsed, str):
         return "none"
     r, g, b, a = parsed
     return _format_figure_facecolor_rgba(r, g, b, a)
@@ -422,7 +424,7 @@ def _parse_geo_side_flags(
     return top_on, bot_on, left_on, right_on
 
 
-def _format_axes_list(axes_list: Sequence[Axes], kwargs: dict[str, Any]) -> None:
+def _format_axes_list(axes_list: Sequence[Axes], kwargs: Mapping[str, Any]) -> None:
     if not axes_list or not kwargs:
         return
     shared_kw = {}

@@ -401,7 +401,7 @@ def choropleth(
                 f.get("properties", {}).get(raw_vals, float("nan")) for f in features
             ]
     elif hasattr(geom_obj, "geometry"):
-        geom_list = list(geom_obj.geometry)
+        geom_list = list(getattr(geom_obj, "geometry"))
         if isinstance(raw_vals, str) and hasattr(geom_obj, "__getitem__"):
             raw_vals = list(geom_obj[raw_vals])
     else:

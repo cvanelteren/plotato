@@ -50,8 +50,11 @@ def _resolve_color_mapping(
             and len(robust) == 2
         ):
             p_lo, p_hi = float(robust[0]), float(robust[1])
-        else:
+        elif isinstance(robust, (int, float, np.number)):
             r = float(robust)
+            p_lo, p_hi = (100.0 - r, r) if r > 50.0 else (r, 100.0 - r)
+        else:
+            r = float(np.asarray(robust, dtype=np.float64).ravel()[0])
             p_lo, p_hi = (100.0 - r, r) if r > 50.0 else (r, 100.0 - r)
         dmin, dmax = (float(v) for v in np.percentile(finite, [p_lo, p_hi]))
     else:
@@ -68,10 +71,12 @@ def _resolve_color_mapping(
     eff_vmin = float(vmin) if vmin is not None else dmin
     eff_vmax = float(vmax) if vmax is not None else dmax
     if eff_norm is not None:
-        if vmin is None and getattr(eff_norm, "vmin", None) is not None:
-            eff_vmin = float(getattr(eff_norm, "vmin", None))
-        if vmax is None and getattr(eff_norm, "vmax", None) is not None:
-            eff_vmax = float(getattr(eff_norm, "vmax", None))
+        norm_vmin = getattr(eff_norm, "vmin", None)
+        if vmin is None and norm_vmin is not None:
+            eff_vmin = float(norm_vmin)
+        norm_vmax = getattr(eff_norm, "vmax", None)
+        if vmax is None and norm_vmax is not None:
+            eff_vmax = float(norm_vmax)
 
     if symmetric:
         vc = 0.0 if vcenter is None else float(vcenter)
@@ -98,12 +103,13 @@ def _resolve_color_mapping(
             lvl_arr = lvl_arr[np.isfinite(lvl_arr)]
             if lvl_arr.size >= 2:
                 resolved_levels = lvl_arr.tolist()
+                assert resolved_levels is not None
                 if vmin is None:
                     eff_vmin = float(resolved_levels[0])
                 if vmax is None:
                     eff_vmax = float(resolved_levels[-1])
-    elif eff_norm is not None and hasattr(eff_norm, "boundaries"):
-        b_list = [float(b) for b in eff_norm.boundaries]
+    elif eff_norm is not None and getattr(eff_norm, "boundaries", None) is not None:
+        b_list = [float(b) for b in getattr(eff_norm, "boundaries")]
         if len(b_list) >= 2:
             resolved_levels = b_list
     elif discrete is True:
@@ -144,7 +150,7 @@ def _resolve_color_mapping(
 
 
 def _eval_norm_array(
-    vals: np.ndarray, lo: float, hi: float, norm: NormLike
+    vals: np.ndarray, lo: float, hi: float, norm: NormLike | None
 ) -> np.ndarray:
     """Evaluate scalar or array `vals` into `[0, 1]` using `norm` and bounds `(lo, hi)`."""
     arr = np.asarray(vals, dtype=np.float64)
@@ -174,10 +180,13 @@ def _eval_norm_array(
             np.full_like(arr, 0.5) if hi <= vc else 0.5 + 0.5 * (arr - vc) / (hi - vc)
         )
         return np.clip(np.where(arr <= vc, below, above), 0.0, 1.0)
-    if kind in ("boundary", "discrete") and hasattr(norm, "boundaries"):
+    if (
+        kind in ("boundary", "discrete")
+        and getattr(norm, "boundaries", None) is not None
+    ):
         if kind == "discrete" and callable(norm):
             return np.clip(np.asarray(norm(arr), dtype=np.float64), 0.0, 1.0)
-        edges = np.asarray(norm.boundaries, dtype=np.float64)
+        edges = np.asarray(getattr(norm, "boundaries"), dtype=np.float64)
         nbins = max(1, len(edges) - 1)
         idx = np.clip(np.searchsorted(edges, arr, side="right") - 1, 0, nbins - 1)
         return idx / float(max(1, nbins - 1)) if nbins > 1 else np.zeros_like(arr)
@@ -355,7 +364,11 @@ def parametric(
         arc = np.concatenate([[0.0], np.cumsum(ds)])
         c_arr = arc / arc[-1] if arc[-1] > 0.0 else np.linspace(0.0, 1.0, x_arr.size)
     else:
-        c_seq = list(c) if not isinstance(c, np.ndarray) else c.ravel().tolist()
+        c_seq = (
+            c.ravel().tolist()
+            if isinstance(c, np.ndarray)
+            else np.asarray(c, dtype=object).ravel().tolist()
+        )
         if len(c_seq) > 0 and all(isinstance(v, str) for v in c_seq):
             cat_labels = [str(v) for v in c_seq]
             c_arr = np.arange(len(cat_labels), dtype=np.float64)

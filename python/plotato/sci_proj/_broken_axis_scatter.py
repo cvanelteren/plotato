@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from .._typing import (
     AlphaLike,
     ColorLike,
@@ -194,7 +194,7 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
             a_arr = np.asarray(alpha, dtype=np.float64).ravel()
             eff_alpha = float(np.nanmean(a_arr)) if a_arr.size else 1.0
         else:
-            eff_alpha = float(alpha)
+            eff_alpha = float(np.asarray(alpha, dtype=np.float64))
 
         c_values: np.ndarray | None = None
         per_point_str_colors: list[str] | None = None
@@ -472,6 +472,6 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
             label=eff_label if isinstance(eff_label, str) else None,
             color=last_color,
             edgecolor=resolved_ec,
-            sizes=global_s,
+            sizes=cast("SizeLike | None", global_s),
             alpha=eff_alpha,
         )

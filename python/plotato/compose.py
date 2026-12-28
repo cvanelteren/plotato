@@ -382,8 +382,9 @@ def _rebind_composed_transform(tf: Any, src_ax: Axes, dst_ax: Axes) -> object:
                 return dst_ax.get_xaxis_transform()
             if cs == "yaxis":
                 return dst_ax.get_yaxis_transform()
-        if cs == "figure" and getattr(dst_ax, "_figure", None) is not None:
-            return dst_ax._figure.transFigure
+        dst_fig = getattr(dst_ax, "_figure", None)
+        if cs == "figure" and dst_fig is not None:
+            return dst_fig.transFigure
     return tf
 
 

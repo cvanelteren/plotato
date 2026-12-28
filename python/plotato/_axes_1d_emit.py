@@ -356,9 +356,9 @@ class _Axes1DEmitMixin(_MixinBase):
                 )
                 if has_all_indices:
                     total_grouped_rows = sum(
-                        int(gdict["indices"].size)
+                        int(idx_arr.size)
                         for _, gdict in grouped
-                        if gdict.get("indices") is not None
+                        if (idx_arr := gdict.get("indices")) is not None
                     )
                     if v_all_arr.shape[0] != total_grouped_rows:
                         raise ValueError(

@@ -266,11 +266,11 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
     return _LivePlotatoWidget
 
 
-if HAS_ANYWIDGET:  # pragma: no cover
-    PlotatoWidget: type = _build_anywidget_class(_anywidget, _traitlets)
+if HAS_ANYWIDGET and not TYPE_CHECKING:  # pragma: no cover
+    PlotatoWidget = _build_anywidget_class(_anywidget, _traitlets)
 else:
 
-    class PlotatoWidget(_PlotatoWidgetMixin):  # type: ignore[no-redef]
+    class PlotatoWidget(_PlotatoWidgetMixin):
         """Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).
 
         Parameters

@@ -55,7 +55,7 @@ def sizelegend(
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
-    handle_kw: Mapping[str, Any] | None = None,
+    handle_kw: Mapping[str, object] | None = None,
     add: bool = True,
     **kwargs: object,
 ) -> Any:
@@ -112,7 +112,7 @@ def sizelegend(
         Whether to draw a frame box around the legend.
     fontsize : float, optional
         Legend label font size in points.
-    handle_kw : Mapping[str, Any], optional
+    handle_kw : Mapping[str, object], optional
         Optional swatch style dictionary forwarded to each ``LegendEntry``.
     add : bool, default: True
         If ``True``, attach the legend to ``target``; if ``False``, return
@@ -231,9 +231,11 @@ def sizelegend(
 
 def geolegend(
     target: Axes | Figure,
-    entries_or_labels: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any] | str]
-    | Mapping[str, Any],
-    colors: Sequence[Any] | str | Cycle | Colormap | None = None,
+    entries_or_labels: Sequence[
+        LegendEntry | Mapping[str, object] | tuple[str, Any] | str
+    ]
+    | Mapping[str, object],
+    colors: Sequence[object] | str | Cycle | Colormap | None = None,
     *,
     labels: Sequence[str] | None = None,
     hatches: Sequence[str | None] | str | None = None,
@@ -242,7 +244,7 @@ def geolegend(
     country_territories: bool = False,
     country_proj: Any = None,
     handlesize: float | None = None,
-    handle_kw: Mapping[str, Any] | None = None,
+    handle_kw: Mapping[str, object] | None = None,
     add: bool = True,
     loc: str = "ur",
     title: str | None = None,
@@ -257,10 +259,10 @@ def geolegend(
     ----------
     target : Axes or Figure
         Destination ``Axes`` or ``Figure`` receiving the geographic legend.
-    entries_or_labels : Sequence[LegendEntry | Mapping | tuple[str, Any] | str] or Mapping[str, Any]
+    entries_or_labels : Sequence[LegendEntry | Mapping | tuple[str, Any] | str] or Mapping[str, object]
         Category labels, ``LegendEntry`` items, ``(label, color)`` tuples, or a
         ``{label: color_or_style}`` mapping describing map classes.
-    colors : Sequence[Any], str, Cycle, Colormap, or None, optional
+    colors : Sequence[object], str, Cycle, Colormap, or None, optional
         Fill color source mapped onto labels when not supplied directly in
         ``entries_or_labels``.
     labels : Sequence[str], optional
@@ -279,7 +281,7 @@ def geolegend(
         Optional geographic projection applied to country silhouette swatches.
     handlesize : float, optional
         Optional custom handle box size in points.
-    handle_kw : Mapping[str, Any], optional
+    handle_kw : Mapping[str, object], optional
         Optional swatch style dictionary forwarded to each ``LegendEntry``.
     add : bool, default: True
         If ``True``, attach the legend to ``target``; if ``False``, return

@@ -27,8 +27,12 @@ class _GeoFormatterProxy:
         self._minute_symbol = "\u2032"
         self._second_symbol = "\u2033"
 
-    def __call__(self, x: ArrayLike, pos: Any = None) -> str:
-        val = float(x)
+    def __call__(self, x: float | int | ArrayLike, pos: Any = None) -> str:
+        val = (
+            float(x)
+            if isinstance(x, (int, float, np.number))
+            else float(np.asarray(x, dtype=np.float64).ravel()[0])
+        )
         if not np.isfinite(val):
             return ""
         if self._axis == "lon":
@@ -151,7 +155,11 @@ class _AxisProxy:
         minor: bool = False,
         **kwargs: object,
     ) -> list[object]:
-        tick_list = [float(v) for v in ticks] if ticks is not None else []
+        tick_list = (
+            np.asarray(ticks, dtype=np.float64).ravel().tolist()
+            if ticks is not None
+            else []
+        )
         str_labels = [str(s) for s in labels] if labels is not None else None
         if not minor:
             if self._which == "x":

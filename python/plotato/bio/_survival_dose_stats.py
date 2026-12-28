@@ -171,7 +171,7 @@ def _parse_km_groups_container(
     container: Any,
     *,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
+    colors: str | Sequence[object] | Mapping[Any, Any] | None = None,
 ) -> list[dict[str, Any]]:
     items = []
     if isinstance(container, Mapping):
@@ -255,7 +255,7 @@ def _build_km_groups_from_vectors(
     *,
     label: str | None = None,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
+    colors: str | Sequence[object] | Mapping[Any, Any] | None = None,
 ) -> list[dict[str, Any]]:
     t_arr = _coerce_float_1d(t_raw, "times")
     e_arr, e_valid = _coerce_events_and_mask(e_raw)

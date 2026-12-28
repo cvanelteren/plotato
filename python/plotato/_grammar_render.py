@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 
 from . import _plotato as _native
 from ._grammar_data import _figure_from_handle, _prepare_native_data
@@ -13,6 +13,7 @@ from .figure import Figure
 
 
 if TYPE_CHECKING:
+    from ._grammar import Grammar
     from ._typing_hosts import _GrammarMixinHost as _MixinBase
 else:
     _MixinBase = object
@@ -60,7 +61,9 @@ class _GrammarRenderMixin(_MixinBase):
                 for layer in self._spec["layers"]
             )
             if not has_data_layers:
-                compiled_spec, kde_table = _compile_density_only_grammar(self)
+                compiled_spec, kde_table = _compile_density_only_grammar(
+                    cast("Grammar", self)
+                )
                 prepared = _prepare_native_data(kde_table)
                 handle = _native.compile_grammar_py(json.dumps(compiled_spec), prepared)
                 return _figure_from_handle(handle)
@@ -68,7 +71,7 @@ class _GrammarRenderMixin(_MixinBase):
             prepared = _prepare_native_data(self._data)
             handle = _native.compile_grammar_py(self.to_spec_json(), prepared)
             fig = _figure_from_handle(handle)
-            _overlay_density_layers(self, fig)
+            _overlay_density_layers(cast("Grammar", self), fig)
             return fig
 
         prepared = _prepare_native_data(self._data)

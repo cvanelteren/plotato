@@ -135,7 +135,7 @@ def reproject_coords_to_wgs84(
 
 
 def reproject_geojson_to_wgs84(
-    fc: dict[str, Any], crs: TransformLike, *, context: str = "Vector source"
+    fc: dict[str, Any], crs: TransformLike | None, *, context: str = "Vector source"
 ) -> dict[str, Any]:
     """Batch-reproject all vertices of a GeoJSON FeatureCollection from ``crs`` to WGS84.
 
@@ -201,6 +201,7 @@ def reproject_geojson_to_wgs84(
         lons_arr = np.asarray(lons_arr, dtype=np.float64)
         lats_arr = np.asarray(lats_arr, dtype=np.float64)
     else:
+        assert transformer is not None
         if x_arr.size == 1:
             lon_s, lat_s = transformer.transform(float(x_arr[0]), float(y_arr[0]))
             lons_arr = np.array([float(lon_s)], dtype=np.float64)

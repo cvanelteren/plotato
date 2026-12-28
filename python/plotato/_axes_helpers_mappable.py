@@ -70,8 +70,10 @@ class Mappable:
         self._array = None if array is None else np.asarray(array)
         self._edgecolors = edgecolors
         self._sizes = sizes
+        self.total_binned: int | None = None
+        self.basemap_info: dict[str, object] | None = None
         self._path_effects: list[object] = []
-        self._bound_colorbars: list[tuple[object, bool, bool, bool, bool]] = []
+        self._bound_colorbars: list[tuple[Any, bool, bool, bool, bool]] = []
 
     def _bind_colorbar(
         self,

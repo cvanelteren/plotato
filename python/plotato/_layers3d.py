@@ -52,7 +52,7 @@ def _as_c_u32(arr: ArrayLike, name: str, *, expected_ndim: int) -> np.ndarray:
     return np.ascontiguousarray(a, dtype=np.dtype("<u4"))
 
 
-def _serialize_color_norm(norm: NormLike) -> object:
+def _serialize_color_norm(norm: object) -> object:
     """Convert a string, Plotato Norm object, or dict into a Plotato `ColorNorm` JSON value."""
     if norm is None:
         return "Linear"
@@ -83,8 +83,8 @@ def _resolve_cmap_name(cmap: ColormapLike | None) -> str:
 
 
 def _build_scalar_map(
-    cmap: ColormapLike,
-    norm: NormLike,
+    cmap: ColormapLike | None,
+    norm: NormLike | object | None,
     vmin: float | None,
     vmax: float | None,
 ) -> dict[str, Any]:
@@ -107,10 +107,10 @@ def _rgba_dict(color: ColorLike | ColorSequence) -> dict[str, float]:
 
 
 def _encode_layer_color(
-    color: ColorLike | ColorSequence,
-    values: ArrayLike,
-    cmap: ColormapLike,
-    norm: NormLike,
+    color: ColorLike | ColorSequence | None,
+    values: ArrayLike | None,
+    cmap: ColormapLike | None,
+    norm: NormLike | object | None,
     vmin: float | None,
     vmax: float | None,
     n_expected: int,

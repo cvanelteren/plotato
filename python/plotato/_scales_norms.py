@@ -584,8 +584,10 @@ def Norm(norm: NormLike, *args: Any, **kwargs: Any) -> Any:
         return mpl_norm
     if norm is None:
         return LinearNorm(*args, **kwargs)
-    if isinstance(norm, tuple) and len(norm) >= 1 and isinstance(norm[0], str):
-        return Norm(norm[0], *norm[1:], *args, **kwargs)
+    if isinstance(norm, tuple):
+        norm_t: Any = norm
+        if len(norm_t) >= 1 and isinstance(norm_t[0], str):
+            return Norm(norm_t[0], *norm_t[1:], *args, **kwargs)
     if isinstance(norm, str):
         key = norm.strip().lower()
         if key == "linear":

@@ -203,7 +203,7 @@ class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
             elif hasattr(y, "name"):
                 x = getattr(y, "index")
                 if eff_label is None and getattr(y, "name", None) is not None:
-                    eff_label = str(y.name)
+                    eff_label = str(getattr(y, "name"))
 
         fmt_col, fmt_mk, fmt_ls = _parse_mpl_fmt(fmt) if fmt else (None, None, None)
         r_col = _coerce_single_color(first_not_none(color, kw.pop("c", None), fmt_col))

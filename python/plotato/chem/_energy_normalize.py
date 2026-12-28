@@ -384,9 +384,11 @@ def _normalize_table(
 
     def _col(name: str) -> list[Any]:
         if _is_pyarrow_table(obj_any):
-            return _sequence_values(obj_any.column(name))
+            return _sequence_values(getattr(obj_any, "column")(name))
         return _sequence_values(
-            obj_any.get_column(name) if _is_polars_dataframe(obj_any) else obj_any[name]
+            getattr(obj_any, "get_column")(name)
+            if _is_polars_dataframe(obj_any)
+            else obj_any[name]
         )
 
     energy_col = _find_col(col_names, _ENERGY_COLS)

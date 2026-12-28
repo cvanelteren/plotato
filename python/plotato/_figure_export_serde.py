@@ -46,9 +46,10 @@ def _split_finite_runs(
     body: dict[str, Any], keys: tuple[str, ...]
 ) -> list[dict[str, object]]:
     """Split a contiguous curve/band series at `None` (`NaN`) gaps without inventing `0.0`."""
-    arrays = [body.get(k) for k in keys]
-    if not all(isinstance(a, list) for a in arrays):
+    raw_arrays = [body.get(k) for k in keys]
+    if not all(isinstance(a, list) for a in raw_arrays):
         return [body]
+    arrays: list[list[Any]] = [a for a in raw_arrays if isinstance(a, list)]
     n = min(len(a) for a in arrays)
     runs: list[tuple[int, int]] = []
     start: int | None = None
@@ -84,9 +85,10 @@ def _filter_indices(
     optional_aligned_keys: tuple[str, ...] = (),
 ) -> dict[str, object]:
     """Drop entries where any required coordinate is `None`, keeping aligned arrays in lockstep."""
-    req_lists = [body.get(k) for k in required_keys]
-    if not all(isinstance(a, list) for a in req_lists):
+    raw_req = [body.get(k) for k in required_keys]
+    if not all(isinstance(a, list) for a in raw_req):
         return body
+    req_lists: list[list[Any]] = [a for a in raw_req if isinstance(a, list)]
     n = min(len(a) for a in req_lists)
     keep: list[int] = []
     for i in range(n):

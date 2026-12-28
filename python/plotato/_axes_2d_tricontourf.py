@@ -436,10 +436,12 @@ class _Axes2DTricontourfMixin(_MixinBase):
 
         if norm is not None:
             self._handle.format_axes(self._id, color_norm=_unwrap_plotato_spec(norm))
-            if vmin is None and getattr(norm, "vmin", None) is not None:
-                vmin = float(getattr(norm, "vmin", None))
-            if vmax is None and getattr(norm, "vmax", None) is not None:
-                vmax = float(getattr(norm, "vmax", None))
+            norm_vmin = getattr(norm, "vmin", None)
+            if vmin is None and norm_vmin is not None:
+                vmin = float(norm_vmin)
+            norm_vmax = getattr(norm, "vmax", None)
+            if vmax is None and norm_vmax is not None:
+                vmax = float(norm_vmax)
 
         resolved_cmap = self._register_cmap(raw_cmap) if raw_cmap is not None else None
         mappable = self._record_mappable(z_arr, resolved_cmap, vmin, vmax)

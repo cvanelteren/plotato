@@ -173,15 +173,15 @@ def _unpack_pair(
             raise ValueError(
                 f"pair dict at index {index} must contain ('x1', 'x2') or ('group1', 'group2')"
             )
-        label = pair.get("label")
+        raw_label = pair.get("label")
         raw_p = pair.get("pvalue", pair.get("p"))
         raw_y = pair.get("y")
         return (
             g1,
             g2,
-            str(label) if label is not None else None,
-            float(raw_p) if raw_p is not None else None,
-            float(raw_y) if raw_y is not None else None,
+            str(raw_label) if raw_label is not None else None,
+            float(np.asarray(raw_p, dtype=np.float64)) if raw_p is not None else None,
+            float(np.asarray(raw_y, dtype=np.float64)) if raw_y is not None else None,
         )
 
     if isinstance(pair, (str, bytes)) or not isinstance(pair, Sequence):

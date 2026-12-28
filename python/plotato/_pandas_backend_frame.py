@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -134,7 +134,7 @@ def _select_df_columns(
                 else:
                     raise KeyError(f"Column {item!r} not found in DataFrame")
             return resolved
-        if hasattr(y, "__iter__") and not isinstance(y, (str, bytes)):
+        if isinstance(y, Iterable) and not isinstance(y, (str, bytes)):
             return list(y)
         raise KeyError(f"Column {y!r} not found in DataFrame")
 
@@ -202,8 +202,8 @@ def _apply_common_formatting(
     logx: bool = False,
     logy: bool = False,
     loglog: bool = False,
-    xticks: Sequence[Any] | None = None,
-    yticks: Sequence[Any] | None = None,
+    xticks: Sequence[object] | None = None,
+    yticks: Sequence[object] | None = None,
     rot: float | None = None,
 ) -> None:
     fmt_kw = {}

@@ -97,7 +97,7 @@ TilingLike: TypeAlias = tuple[int, int, int] | Sequence[int] | HyperbolicTilingS
 
 
 def _resolve_axes(ax: Axes | _AxesMixinHost) -> Any:
-    return resolve_axes_handle(ax, allow_1x1_grid=True)[0]
+    return resolve_axes_handle(cast("Axes", ax), allow_1x1_grid=True)[0]
 
 
 def _coerce_1d_float64(
@@ -253,7 +253,7 @@ def _coerce_horocycles(horocycles: Any | None) -> list[tuple[float, float]] | No
             r_val, (int, float, np.number)
         ):
             return [(float(a_val), float(r_val))]
-        angles = _coerce_1d_float64(a_val, name="angle_rad")
+        angles = _coerce_1d_float64(cast("ArrayLike", a_val), name="angle_rad")
         radii = _coerce_1d_float64(r_val, name="radius")
         if angles.size != radii.size:
             raise ValueError(

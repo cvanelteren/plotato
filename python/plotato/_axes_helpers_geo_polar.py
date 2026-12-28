@@ -97,9 +97,9 @@ def _normalize_geo_side_spec(val: object, *, is_lon: bool) -> tuple[bool, str]:
 
 
 def _parse_geo_label_sides(
-    labels: LabelLike,
-    lonlabels: bool | str | Sequence[bool],
-    latlabels: bool | str | Sequence[bool],
+    labels: bool | LabelLike | None,
+    lonlabels: bool | str | Sequence[bool] | None,
+    latlabels: bool | str | Sequence[bool] | None,
 ) -> tuple[bool | None, bool | None, bool | None, str | None, str | None]:
     """Parse UltraPlot `(labels, lonlabels, latlabels)` into booleans and Rust side strings."""
     show_labels: bool | None = None
@@ -278,8 +278,11 @@ def _parse_taylor_quadrant(val: Any) -> int | None:
 def _parse_taylor_corr_ticks(val: Any) -> list[float] | None:
     if val is None:
         return None
-    if hasattr(val, "tick_values") and callable(val.tick_values):
-        return [float(v) for v in val.tick_values(-1.0, 1.0)]
+    tick_fn = getattr(val, "tick_values", None)
+    if callable(tick_fn):
+        return [
+            float(v) for v in np.asarray(tick_fn(-1.0, 1.0), dtype=np.float64).ravel()
+        ]
     arr = np.asarray(val, dtype=np.float64).ravel()
     return [float(v) for v in arr]
 
@@ -475,7 +478,7 @@ def _parse_std_spec(
         return default_pair
     if isinstance(spec, (tuple, list, np.ndarray)) and len(spec) == 2:
         return (float(spec[0]), float(spec[1]))
-    s = abs(float(spec))
+    s = abs(float(np.asarray(spec, dtype=np.float64)))
     return (-s, s)
 
 
@@ -486,6 +489,6 @@ def _parse_pctile_spec(
         return default_pair
     if isinstance(spec, (tuple, list, np.ndarray)) and len(spec) == 2:
         return (float(spec[0]), float(spec[1]))
-    p = float(spec)
+    p = float(np.asarray(spec, dtype=np.float64))
     tail = max(0.0, (100.0 - p) * 0.5)
     return (tail, 100.0 - tail)

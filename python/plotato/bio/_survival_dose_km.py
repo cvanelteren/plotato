@@ -166,7 +166,7 @@ def kaplan_meier(
     ax: Axes | None = None,
     label: str | None = None,
     labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
+    colors: str | Sequence[object] | Mapping[Any, Any] | None = None,
     risk_table: bool = False,
     risk_table_times: Any = None,
     risk_table_height: float | str | None = None,
@@ -472,8 +472,10 @@ def kaplan_meier(
             risk_fmt["ltitle"] = risk_table_title
         risk_ax.format(**risk_fmt)
         target_ax.format(xlabel="")
+        assert fig is not None
         _ensure_risk_table_left_margin(fig, target_ax, row_labels)
 
+    assert fig is not None
     return KaplanMeierResult(
         fig=fig,
         ax=target_ax,

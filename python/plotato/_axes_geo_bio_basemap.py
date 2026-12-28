@@ -90,7 +90,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
             Drawing layer order (default `0`).
         attribution : bool or str, default True
             Display provider attribution (`True`), custom text, or disable (`False`).
-        attribution_kw : Mapping[str, Any], optional
+        attribution_kw : Mapping[str, object], optional
             Extra keyword arguments passed to `ax.text(...)` for attribution styling.
 
         Returns
@@ -337,7 +337,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
             Optional axes title.
         colorbar : bool or str, default "b"
             Colorbar placement side (`"b"`, `"r"`, `"t"`, `"l"`), `True` for default side, or `False` to omit.
-        colorbar_kw : Mapping[str, Any], optional
+        colorbar_kw : Mapping[str, object], optional
             Extra keyword arguments passed to `colorbar(...)`.
         **kwargs : Any
             Additional keyword arguments forwarded to `contourf` or `pcolormesh`.
@@ -470,7 +470,7 @@ class _AxesGeoBioBasemapMixin(_MixinBase):
             Optional axes title.
         colorbar : bool or str, default "r"
             Colorbar placement side (`"r"`, `"b"`, `"t"`, `"l"`), `True` for default side, or `False` to omit.
-        colorbar_kw : Mapping[str, Any], optional
+        colorbar_kw : Mapping[str, object], optional
             Extra keyword arguments forwarded to `colorbar(...)`.
         **kwargs : Any
             Additional keyword arguments forwarded to `contourf` or `pcolormesh`.

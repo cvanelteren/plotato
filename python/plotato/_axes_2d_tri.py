@@ -61,8 +61,10 @@ class _Axes2DTriMixin(_MixinBase):
             and hasattr(eff[0], "triangles")
         ):
             tri_obj = eff[0]
-            x_val, y_val = tri_obj.x, tri_obj.y
-            triangles = tri_obj.triangles if triangles is None else triangles
+            x_val, y_val = getattr(tri_obj, "x"), getattr(tri_obj, "y")
+            triangles = (
+                getattr(tri_obj, "triangles") if triangles is None else triangles
+            )
             if len(eff) >= 2:
                 z_val = eff[1]
                 if allow_levels_pos and len(eff) >= 3:

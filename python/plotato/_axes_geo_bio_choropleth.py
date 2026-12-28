@@ -487,7 +487,11 @@ class _AxesGeoBioChoroplethMixin(_MixinBase):
                 if color_values is not None
                 else None
             )
-            lbls_arr = [str(s) for s in labels] if labels is not None else None
+            lbls_arr = (
+                [str(s) for s in labels]
+                if isinstance(labels, Sequence) and not isinstance(labels, str)
+                else None
+            )
             res = dict(
                 self._handle.add_rings_cartogram(
                     self._id,

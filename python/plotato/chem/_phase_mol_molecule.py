@@ -72,7 +72,7 @@ def _col_map_to_rows(
     return [{k: cols[k][i] for k in cols} for i in range(length or 0)]
 
 
-def _normalize_atom_dict(raw: Mapping[str, Any], idx: int) -> dict[str, Any]:
+def _normalize_atom_dict(raw: Mapping[str, object], idx: int) -> dict[str, Any]:
     lmap = _lower_key_map(raw)
     elem_key = next(
         (lmap[k] for k in ("element", "symbol", "el", "atom") if k in lmap), None
@@ -151,7 +151,7 @@ def _normalize_bond_order(order: object, idx: int) -> str | int:
     )
 
 
-def _normalize_bond_dict(raw: Mapping[str, Any], idx: int) -> dict[str, Any]:
+def _normalize_bond_dict(raw: Mapping[str, object], idx: int) -> dict[str, Any]:
     lmap = _lower_key_map(raw)
     fk = next((lmap[k] for k in ("from", "src", "i", "a") if k in lmap), None)
     tk = next((lmap[k] for k in ("to", "dst", "j", "b") if k in lmap), None)
@@ -335,8 +335,12 @@ def _resolve_molecule_placement(
 
 def molecule2d(
     ax: Axes,
-    atoms_or_preset: MoleculePreset | str | Sequence[Any] | Mapping[str, Any] | Any,
-    bonds: Sequence[Any] | Mapping[str, Any] | np.ndarray | Any | None = None,
+    atoms_or_preset: MoleculePreset
+    | str
+    | Sequence[object]
+    | Mapping[str, object]
+    | Any,
+    bonds: Sequence[object] | Mapping[str, object] | np.ndarray | Any | None = None,
     *,
     box: tuple[float, float, float, float]
     | Sequence[float]

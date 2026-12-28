@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 from ._typing import TransformLike
 import numpy as np
@@ -336,7 +336,7 @@ class _AxesGuidesInsetsMixin(_MixinBase):
         }
         norm_side = side_map.get(str(resolved_side).strip().lower(), "right")
         pax._panel_side = norm_side
-        pax._panel_parent = self
+        pax._panel_parent = cast("Axes", self)
         self._panel_dict.setdefault(norm_side, []).append(pax)
         return pax
 

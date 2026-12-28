@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 from ._typing import ArrayLike
 
 if TYPE_CHECKING:
@@ -61,7 +61,9 @@ def _corr_impl(
     lw = float(linewidth) if linewidth is not None else 1.4
     if usevlines:
         ax.axhline(0.0, color="#6B7280", linewidth=0.8)
-        vlines(ax, lags, 0.0, c_slice, colors=col, linewidth=lw, label=label)
+        vlines(
+            cast("Axes", ax), lags, 0.0, c_slice, colors=col, linewidth=lw, label=label
+        )
         ax.scatter(lags, c_slice, s=16.0, color=col)
     else:
         ax.plot(lags, c_slice, color=col, linewidth=lw, label=label)

@@ -7,7 +7,7 @@ import logging
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from ._typing import ColorLike, ColorSequence
 
@@ -246,10 +246,10 @@ def _is_single_color_sequence(obj: object) -> bool:
     return False
 
 
-def _color_to_hex(color: ColorLike | ColorSequence) -> str:
+def _color_to_hex(color: object) -> str:
     if isinstance(color, str):
         return color
-    return rgba_to_hex(parse_color_rgba(color), include_alpha=True)
+    return rgba_to_hex(parse_color_rgba(cast(Any, color)), include_alpha=True)
 
 
 def _resolve_entry_color_with_alpha(
@@ -302,7 +302,7 @@ def _resolve_target_cycle(target: object, axes_id: int | None = None) -> Cycle:
 
 
 def _resolve_colors_for_count(
-    colors: Sequence[Any] | str | Cycle | Colormap | None,
+    colors: ColorLike | ColorSequence | Cycle | Colormap | None,
     count: int,
     target: object,
     axes_id: int | None = None,
@@ -370,7 +370,8 @@ def _format_numeric_value(val: float, fmt: str | Callable[[float], str]) -> str:
 
 
 def _coerce_entry(
-    item: LegendEntry | Mapping[str, Any] | tuple[str, Any], default_kind: str = "line"
+    item: LegendEntry | Mapping[str, Any] | str | tuple[str, Any],
+    default_kind: str = "line",
 ) -> LegendEntry:
     if isinstance(item, LegendEntry):
         return item

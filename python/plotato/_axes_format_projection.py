@@ -446,7 +446,7 @@ class _AxesFormatProjectionMixin(_MixinBase):
         *,
         lonlocator: LocatorLike,
         latlocator: LocatorLike,
-        labels: LabelLike,
+        labels: bool | LabelLike | None,
         lonlabels: bool | str | Sequence[bool],
         latlabels: bool | str | Sequence[bool],
         show_geo_labels: bool | None,

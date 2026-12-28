@@ -23,7 +23,7 @@ import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -228,7 +228,7 @@ class LiveViewerSession:
 
         Parameters
         ----------
-        command : Mapping[str, Any]
+        command : Mapping[str, object]
             JSON-serializable host command mapping containing a ``"type"`` key
             recognized by the viewer IPC protocol (for example ``"patch"``,
             ``"stream_delta"``, ``"replace_spec"``, ``"set_control"``, or
@@ -267,7 +267,7 @@ class LiveViewerSession:
 
         Parameters
         ----------
-        ops : Sequence[Mapping[str, Any]]
+        ops : Sequence[Mapping[str, object]]
             Sequence of RFC 6902 JSON Patch operation mappings (each specifying
             ``"op"``, ``"path"``, and optional ``"value"`` or ``"from"`` fields)
             to apply to the live ``FigureSpec``.
@@ -294,7 +294,7 @@ class LiveViewerSession:
 
         Parameters
         ----------
-        batch : Mapping[str, Any]
+        batch : Mapping[str, object]
             Serialized ``StreamDeltaBatch`` mapping containing keys such as
             ``protocol_version``, ``generation``, ``layout_dirty``, and
             ``streams`` for incremental series updates.
@@ -590,7 +590,7 @@ def launch_live_window(
 
     proc = subprocess.Popen(cmd, **popen_kwargs)
     return LiveViewerSession(
-        proc=proc,
+        proc=cast("subprocess.Popen[bytes]", proc),
         spec_path=Path(tmp_path),
         title=title,
         ipc=use_ipc,

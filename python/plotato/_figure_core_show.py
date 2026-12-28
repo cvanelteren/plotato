@@ -109,7 +109,7 @@ class _FigureCoreShowMixin(_MixinBase):
                 from IPython.display import display
             except ImportError:
                 if window is False or mode == "inline":
-                    return self
+                    return cast("Figure", self)
             else:
                 display(self)
                 return None

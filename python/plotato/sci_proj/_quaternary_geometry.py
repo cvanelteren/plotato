@@ -87,7 +87,7 @@ def _coerce_4_coords(
     b: ArrayLike,
     c: ColorLike | ColorSequence,
     d: object,
-    data: ArrayLike | DataContainer,
+    data: ArrayLike | DataContainer | None,
 ) -> tuple[
     npt.NDArray[np.float64],
     npt.NDArray[np.float64],

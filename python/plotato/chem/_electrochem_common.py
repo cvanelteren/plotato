@@ -308,7 +308,10 @@ _REAL_1D_KW: dict[str, Any] = {"reject_none_or_bool": True, "reject_complex": Tr
 
 
 def _coerce_1d(
-    values: DataKeyOrArray, *, data: DataContainer | None = None, name: str = "values"
+    values: DataKeyOrArray,
+    *,
+    data: ArrayLike | DataContainer | None = None,
+    name: str = "values",
 ) -> npt.NDArray[np.float64]:
     return _common_coerce_1d(values, data=data, name=name, **_REAL_1D_KW)
 

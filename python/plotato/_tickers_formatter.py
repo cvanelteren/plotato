@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -315,9 +315,9 @@ def Formatter(spec: object, *args: object, **kwargs: object) -> BaseFormatter:
     ):
         return Formatter(spec[0], *spec[1:], *args, **kwargs)
     if isinstance(spec, (Sequence, np.ndarray)) and not isinstance(spec, (str, bytes)):
-        return IndexFormatter(spec)
+        return IndexFormatter(spec.tolist() if isinstance(spec, np.ndarray) else spec)
     if callable(spec):
-        return _CallableFormatter(spec)
+        return _CallableFormatter(cast(Any, spec))
     if isinstance(spec, str):
         key = spec.strip().lower()
         if key in ("auto", ""):

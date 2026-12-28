@@ -182,7 +182,11 @@ class _FigureCoreLifecycleMixin(_MixinBase):
             elif self._added_axes or self._figure_patch_axes is not None:
                 hidden_id = int(self._handle.create_hidden_backing_host())
                 hidden_ax = Axes(
-                    self, self._handle, hidden_id, is_3d=False, _sync_rc=False
+                    cast("Figure", self),
+                    self._handle,
+                    hidden_id,
+                    is_3d=False,
+                    _sync_rc=False,
                 )
                 hidden_ax._axis_on = False
                 hidden_ax._frame_on = False
@@ -542,7 +546,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
         self._datashade_axes.clear()
         self._live_axes_wrappers = weakref.WeakSet(self._axes)
         for a in self._axes:
-            a._figure = self
+            a._figure = cast("Figure", self)
         if self._grid is not None:
             self._grid._figure = self
         if self._live_viewer is not None and self._live_viewer.is_alive():

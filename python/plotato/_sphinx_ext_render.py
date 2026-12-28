@@ -83,7 +83,7 @@ def _uniquify_embed_html(raw_html: str) -> str:
 
 
 def format_sphinx_html_embed(
-    figures: Sequence[Any],
+    figures: Sequence[object],
     *,
     include_runtime: bool = False,
     alt: str | None = None,
@@ -269,10 +269,10 @@ def render_plotato_block(
     base_dir: str | os.PathLike[str] | None = None,
     output_dir: str | os.PathLike[str],
     docname: str = "index",
-    formats: str | Sequence[Any] = ("svg", "pdf"),
+    formats: str | Sequence[object] = ("svg", "pdf"),
     dpi: float = 150.0,
     pre_code: str = DEFAULT_PRE_CODE,
-    rcparams: Mapping[str, Any] | None = None,
+    rcparams: Mapping[str, object] | None = None,
     interactive: bool = False,
     include_source: bool = False,
     nofigs: bool = False,

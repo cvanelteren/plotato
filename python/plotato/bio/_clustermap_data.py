@@ -132,8 +132,8 @@ class ClusterGrid(FigureResultMixin):
     ax_col_colors: Axes | None = None
     row_linkage: dict[str, Any] | None = None
     col_linkage: dict[str, Any] | None = None
-    row_color_palettes: dict[str, dict[object, str]] = field(default_factory=dict)
-    col_color_palettes: dict[str, dict[object, str]] = field(default_factory=dict)
+    row_color_palettes: dict[str, dict[str, str]] = field(default_factory=dict)
+    col_color_palettes: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass

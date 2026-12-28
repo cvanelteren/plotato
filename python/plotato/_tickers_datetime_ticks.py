@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as _dt
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -142,8 +142,9 @@ def compute_datetime_axis_ticks(
                             dt_obj if isinstance(dt_obj, _dt.datetime) else None
                         )
                 elif isinstance(item, _dt.datetime):
-                    py_dt = (
-                        item.to_pydatetime() if hasattr(item, "to_pydatetime") else item
+                    to_pydt = getattr(item, "to_pydatetime", None)
+                    py_dt: _dt.datetime = (
+                        cast("_dt.datetime", to_pydt()) if callable(to_pydt) else item
                     )
                     raw_dts.append(
                         py_dt.replace(tzinfo=None)

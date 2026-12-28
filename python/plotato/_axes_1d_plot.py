@@ -360,7 +360,8 @@ class _Axes1DPlotMixin(_MixinBase):
                     cycle=cycle,
                     cycle_kw=cycle_kw,
                 )
-                multi_handles.extend(sub_res)
+                if isinstance(sub_res, list):
+                    multi_handles.extend(sub_res)
             self._maybe_add_guides(
                 None,
                 colorbar=colorbar,

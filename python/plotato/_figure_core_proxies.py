@@ -152,8 +152,10 @@ class _FigureTransformProxy:
         get_size = getattr(self._figure, "get_size_inches", None)
         if callable(get_size):
             try:
-                w_in, h_in = get_size()
-                return (max(1.0, float(w_in) * dpi), max(1.0, float(h_in) * dpi))
+                raw_sz = get_size()
+                if isinstance(raw_sz, (tuple, list)) and len(raw_sz) == 2:
+                    w_in, h_in = raw_sz
+                    return (max(1.0, float(w_in) * dpi), max(1.0, float(h_in) * dpi))
             except (AttributeError, TypeError, ValueError) as _exc:
                 _LOGGER.debug(
                     "_figure_core_proxies._figure_box_px: suppressed %s: %s",

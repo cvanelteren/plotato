@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -128,7 +128,7 @@ def create_figure_axes(
     journal: str | None = None,
 ) -> tuple[Figure, Axes]:
     """Create a single-axes Plotato figure forwarding only non-None kwargs."""
-    fig_kw = {
+    fig_kw: dict[str, Any] = {
         k: v
         for k, v in (
             ("figsize", figsize),
@@ -209,10 +209,12 @@ def column_to_list(col: Any) -> list[object]:
     col = unwrap_container(col, unwrap_pint=False)
     if isinstance(col, np.ndarray):
         return col.ravel().tolist()
-    if hasattr(col, "to_list") and callable(col.to_list):
-        return list(col.to_list())
-    if hasattr(col, "to_pylist") and callable(col.to_pylist):
-        return list(col.to_pylist())
+    to_list_fn = getattr(col, "to_list", None)
+    if callable(to_list_fn):
+        return list(cast(Any, to_list_fn()))
+    to_pylist_fn = getattr(col, "to_pylist", None)
+    if callable(to_pylist_fn):
+        return list(cast(Any, to_pylist_fn()))
     if hasattr(col, "tolist") and callable(col.tolist):
         vals = col.tolist()
         return (
@@ -229,8 +231,9 @@ def dataframe_to_records(obj: Any) -> list[dict[str, Any]] | None:
     """Convert a Pandas, Polars, PyArrow, or Narwhals table to row dicts if applicable."""
     obj = unwrap_container(obj, unwrap_pint=False)
     if _is_polars_dataframe(obj):
-        if hasattr(obj, "to_dicts") and callable(obj.to_dicts):
-            return list(obj.to_dicts())
+        to_dicts_fn = getattr(obj, "to_dicts", None)
+        if callable(to_dicts_fn):
+            return list(cast(Any, to_dicts_fn()))
         cols = list(obj.columns)
         if not cols:
             return []
@@ -353,7 +356,7 @@ def apply_axes_post(
     xlim: tuple[float | None, float | None] | None = None,
     ylim: tuple[float | None, float | None] | None = None,
     legend: Any = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> None:
     """Apply optional axis labels, limits, title, and legend to ``ax``."""
     fmt_kw = {

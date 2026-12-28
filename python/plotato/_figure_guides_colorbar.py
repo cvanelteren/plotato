@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from ._typing import FormatterLike, LocatorLike
 from ._typing import ColormapLike, LevelsLike, NormLike
 import numpy as np
@@ -248,7 +248,7 @@ class _FigureGuidesColorbarMixin(_MixinBase):
         artist_discrete_labels: list[str | None] | None = None
         if isinstance(mappable, str) or hasattr(mappable, "to_plotato_name"):
             if cmap is None:
-                cmap = mappable
+                cmap = cast("ColormapLike", mappable)
             mappable = None
         elif isinstance(mappable, (list, tuple)):
             if len(mappable) == 0:
@@ -278,16 +278,16 @@ class _FigureGuidesColorbarMixin(_MixinBase):
                     mappable = first_m
                 else:
                     cache: dict[str, Any] = {}
-                    cols: list[str] = []
+                    disc_cols: list[str] = []
                     lbls: list[str | None] = []
                     for item in mappable:
                         ent = _handle_to_entry_dict(item, figure_spec_cache=cache)
                         c = ent.get("color")
                         if c is not None:
-                            cols.append(str(c))
+                            disc_cols.append(str(c))
                             lbls.append(ent.get("label"))
-                    if cols and cmap is None:
-                        artist_discrete_colors = cols
+                    if disc_cols and cmap is None:
+                        artist_discrete_colors = disc_cols
                         artist_discrete_labels = lbls
                     mappable = None
         if mappable is not None and not isinstance(mappable, Mappable):
@@ -558,8 +558,17 @@ class _FigureGuidesColorbarMixin(_MixinBase):
                         ]
                     if hasattr(fmt_obj, "format_ticks"):
                         labels = getattr(fmt_obj, "format_ticks")(eff_ticks)
+                    elif callable(fmt_obj):
+                        tick_iter = (
+                            list(eff_ticks)
+                            if isinstance(eff_ticks, Sequence)
+                            else np.asarray(eff_ticks, dtype=np.float64)
+                            .ravel()
+                            .tolist()
+                        )
+                        labels = [str(fmt_obj(float(v))) for v in tick_iter]
                     else:
-                        labels = [str(fmt_obj(v)) for v in eff_ticks]
+                        labels = []
                     cb_formatter = {"kind": "fixed", "labels": labels}
 
         cb_extra_kw: dict[str, Any] = {}

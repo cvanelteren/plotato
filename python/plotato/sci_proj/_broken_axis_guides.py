@@ -25,8 +25,8 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
         self,
         *args: Any,
         loc: LegendLoc | str | None = None,
-        handles: Sequence[Any] | None = None,
-        labels: Sequence[Any] | None = None,
+        handles: Sequence[object] | None = None,
+        labels: Sequence[object] | None = None,
         **kwargs: Any,
     ) -> Figure:
         """Add a unified legend collecting deduplicated entries across all broken panels.

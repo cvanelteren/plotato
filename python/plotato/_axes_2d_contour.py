@@ -201,7 +201,7 @@ class _Axes2DContourMixin(_MixinBase):
 
     def _resolve_monochrome_contour_cmap(
         self,
-        color: str | None,
+        color: ColorLike | None,
         colors: ColorLike | ColorSequence | None,
         linestyles: LineStyleLike | Sequence[LineStyleLike] | None,
     ) -> str | None:
@@ -225,7 +225,7 @@ class _Axes2DContourMixin(_MixinBase):
         lut[:, 1] = int(round(rgba[1] * 255))
         lut[:, 2] = int(round(rgba[2] * 255))
         lut[:, 3] = int(round(rgba[3] * 255))
-        self._handle.register_colormap(name, lut)
+        self._handle.register_colormap(name, lut.tolist())
         return name
 
     def contour(

@@ -310,18 +310,18 @@ def extract_grouped_hue(
 
     # Preserve order of first appearance in single-pass O(N) while collapsing all NaNs into one group
     nan_key = object()
-    buckets = {}
+    buckets: dict[object, tuple[object, list[int]]] = {}
     for idx, val in enumerate(hue_arr.tolist()):
         key = (
             nan_key
             if isinstance(val, (float, np.floating)) and math.isnan(val)
             else val
         )
-        entry = buckets.get(key)
-        if entry is None:
+        bucket_entry = buckets.get(key)
+        if bucket_entry is None:
             buckets[key] = (val, [idx])
         else:
-            entry[1].append(idx)
+            bucket_entry[1].append(idx)
 
     groups: list[tuple[object, dict[str, np.ndarray | None]]] = []
     for level, indices in buckets.values():

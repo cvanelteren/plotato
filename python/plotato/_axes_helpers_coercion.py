@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -245,9 +245,10 @@ def _coerce_single_color(c: ColorLike | ColorSequence | None) -> Any:
         and len(c) in (3, 4)
         and all(isinstance(v, (int, float, np.number)) for v in c)
     ):
-        return rgba_to_hex(tuple(float(v) for v in c), include_alpha=(len(c) == 4))
+        nums = tuple(float(np.asarray(v, dtype=np.float64)) for v in c)
+        return rgba_to_hex(nums, include_alpha=(len(nums) == 4))
     if isinstance(c, (tuple, list)) and len(c) > 0:
-        first = _coerce_single_color(c[0])
+        first = _coerce_single_color(cast("ColorLike | ColorSequence | None", c[0]))
         if isinstance(first, str):
             return first
     return c

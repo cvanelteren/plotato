@@ -414,7 +414,7 @@ def _draw_clustermap_heatmap(
     yrotation: float | None,
     row_color_edgecolor: str,
     col_color_edgecolor: str,
-    norm: NormLike,
+    norm: NormLike | None,
     linewidths: float,
     linecolor: str,
 ) -> tuple[Mappable, dict[str, dict[str, str]], dict[str, dict[str, str]]]:

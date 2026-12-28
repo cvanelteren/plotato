@@ -171,7 +171,7 @@ class _AxesGeoBioSeismoMixin(_MixinBase):
 
     def stratigraphic_column(
         self,
-        beds: Sequence[Mapping[str, Any]] | Any,
+        beds: Sequence[Mapping[str, object]] | Any,
         *,
         depth_mode: str = "depth",
         x0: float = 0.0,

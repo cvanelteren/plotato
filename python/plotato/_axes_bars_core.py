@@ -235,7 +235,9 @@ class _AxesBarsCoreMixin(_MixinBase):
             and len(color) in (3, 4)
             and all(isinstance(v, (int, float, np.number)) for v in color)
         ):
-            if len(color) == 4 and np.isscalar(alpha):
+            if len(color) == 4 and isinstance(
+                alpha, (int, float, np.floating, np.integer)
+            ):
                 alpha = float(color[3]) * float(alpha)
             color = rgba_to_hex(tuple(float(v) for v in color[:3]), include_alpha=False)
         if (
@@ -264,12 +266,12 @@ class _AxesBarsCoreMixin(_MixinBase):
 
         scalar_width = (
             float(width)
-            if np.isscalar(width)
+            if isinstance(width, (int, float, np.floating, np.integer))
             else float(np.nanmean(np.asarray(width, dtype=np.float64)))
         )
         scalar_alpha = (
             float(alpha)
-            if np.isscalar(alpha)
+            if isinstance(alpha, (int, float, np.floating, np.integer))
             else float(np.nanmean(np.asarray(alpha, dtype=np.float64)))
         )
         scalar_color = color if (color is None or isinstance(color, str)) else None

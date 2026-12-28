@@ -100,7 +100,7 @@ class _AxesFormatTicksMixin(_MixinBase):
         return cast("Axes", self)
 
     def set_xticklabels(
-        self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
+        self, labels: Sequence[object], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
         """Set explicit tick label strings and optional typography overrides on the x-axis.
 
@@ -162,7 +162,7 @@ class _AxesFormatTicksMixin(_MixinBase):
         return proxies
 
     def set_yticklabels(
-        self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
+        self, labels: Sequence[object], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
         """Set explicit tick label strings and optional typography overrides on the y-axis.
 

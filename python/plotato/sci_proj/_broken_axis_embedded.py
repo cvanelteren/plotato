@@ -400,6 +400,7 @@ def broken_axes_in_axes(
     orig_nested_hidden = getattr(host_ax, "_nested_container_hidden", _MISSING)
     orig_converted = getattr(host_ax, "_broken_axis_converted", _MISSING)
     orig_spines_vis = {k: v._visible for k, v in (host_ax._spines_proxy or {}).items()}
+    assert fig is not None
     orig_guide_queue = (
         {k: dict(v) for k, v in fig._guide_queue.items()}
         if hasattr(fig, "_guide_queue")

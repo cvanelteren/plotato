@@ -77,7 +77,7 @@ def _compile_density_only_grammar(
     out_group: list[str] = []
 
     # Partition row indices by (facet_values..., color_value, group_value) preserving first-seen order.
-    buckets: dict[tuple[Any, ...], list[int]] = {}
+    buckets: dict[tuple[object, ...], list[int]] = {}
     for idx in range(n_rows):
         if not math.isfinite(float(x_vals_all[idx])):
             continue
@@ -233,7 +233,8 @@ def _overlay_density_layers(plot: Grammar, fig: Figure | _FigureMixinHost) -> No
         alpha = float(dl.get("alpha", 0.35)) if dl.get("alpha") is not None else 0.35
         fixed_color = dl.get("color")
         outline = bool(dl.get("outline", True))
-        lw = float(dl.get("linewidth")) if dl.get("linewidth") is not None else 1.5
+        raw_lw = dl.get("linewidth")
+        lw = float(raw_lw) if raw_lw is not None else 1.5
 
         for ax, p_rows in zip(axes_list, panel_rows_list):
             if not p_rows:

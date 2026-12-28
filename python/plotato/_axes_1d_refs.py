@@ -316,7 +316,8 @@ class _Axes1DRefsMixin(_MixinBase):
                 and all(isinstance(v, (int, float, np.number)) for v in color)
             ):
                 hx = rgba_to_hex(
-                    tuple(float(v) for v in color), include_alpha=(len(color) == 4)
+                    tuple(float(np.asarray(v, dtype=np.float64)) for v in color),
+                    include_alpha=(len(color) == 4),
                 )
                 kwargs.setdefault("cmap", Colormap([hx, hx]))
             elif isinstance(color, (list, tuple, np.ndarray)) and len(color) > 0:

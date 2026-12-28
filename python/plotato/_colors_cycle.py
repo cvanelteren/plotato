@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 import math
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any
 from ._typing import CycleLike
 
@@ -549,10 +549,11 @@ class Cycle:
 
 def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
     """Extract normalized hex color strings from a Matplotlib ``cycler.Cycler`` object."""
-    if not (hasattr(cycle, "by_key") and callable(cycle.by_key)):
+    by_key = getattr(cycle, "by_key", None)
+    if not callable(by_key):
         return None
     try:
-        bk = cycle.by_key()
+        bk = by_key()
         if isinstance(bk, Mapping):
             raw_cols = bk.get("color") or bk.get("c")
             if raw_cols is not None:
@@ -565,11 +566,12 @@ def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
         )
     try:
         cols: list[str] = []
-        for entry in cycle:
-            if isinstance(entry, Mapping):
-                c = entry.get("color", entry.get("c"))
-                if c is not None:
-                    cols.append(to_hex(c))
+        if isinstance(cycle, Iterable):
+            for entry in cycle:
+                if isinstance(entry, Mapping):
+                    c = entry.get("color", entry.get("c"))
+                    if c is not None:
+                        cols.append(to_hex(c))
         if cols:
             return cols
     except (AttributeError, KeyError, TypeError, ValueError) as _exc:
@@ -581,7 +583,7 @@ def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
     return None
 
 
-def resolve_cycle_spec(cycle: CycleLike) -> Any:
+def resolve_cycle_spec(cycle: CycleLike | None) -> Any:
     """Convert a ``Cycle``, ``Colormap``, or Matplotlib ``Cycler`` into a spec acceptable by Rust ``parse_cycle``.
 
     Parameters
@@ -598,6 +600,8 @@ def resolve_cycle_spec(cycle: CycleLike) -> Any:
         return cycle.to_plotato_cycle()
     if isinstance(cycle, Colormap):
         return cycle.colors(cycle.discrete or 6)
+    if cycle is None:
+        return None
     cyc_cols = _extract_cycler_colors(cycle)
     if cyc_cols is not None:
         return cyc_cols
@@ -618,7 +622,7 @@ def get_colors(
 
     Parameters
     ----------
-    cmap_or_cycle : str, Colormap, Cycle, or Sequence[Any]
+    cmap_or_cycle : str, Colormap, Cycle, or Sequence[object]
         Colormap name, cycle name, ``Colormap``/``Cycle`` object, or color sequence.
     samples : int, optional
         Number of colors to sample (defaults to the cycle length or ``6`` for

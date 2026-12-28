@@ -28,7 +28,7 @@ def register_cmaps(
 
     Parameters
     ----------
-    cmaps_dict_or_list : Mapping[str, Any] or Sequence[Colormap]
+    cmaps_dict_or_list : Mapping[str, object] or Sequence[Colormap]
         Mapping of ``{name: Colormap_or_spec}`` or sequence of named
         ``Colormap`` instances to register globally.
 
@@ -66,7 +66,7 @@ def register_cycles(
 
     Parameters
     ----------
-    cycles_dict_or_list : Mapping[str, Any] or Sequence[Cycle]
+    cycles_dict_or_list : Mapping[str, object] or Sequence[Cycle]
         Mapping of ``{name: Cycle_or_spec}`` or sequence of named ``Cycle``
         instances to register globally.
 
@@ -96,7 +96,7 @@ def register_colors(colors_dict: Mapping[str, object]) -> None:
 
     Parameters
     ----------
-    colors_dict : Mapping[str, Any]
+    colors_dict : Mapping[str, object]
         Mapping from lowercase color name to any color specification accepted
         by ``to_rgba``.
 

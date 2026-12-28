@@ -153,7 +153,7 @@ def _apply_alpha_to_color(color: str | None, alpha: float) -> str | None:
         return color
 
 
-def _normalize_linestyle(ls: LineStyleLike) -> str | None:
+def _normalize_linestyle(ls: object) -> str | None:
     """Normalize Matplotlib linestyle strings or dash tuples to Plotato specs."""
     if ls is None:
         return None
@@ -189,7 +189,7 @@ def _normalize_linestyle(ls: LineStyleLike) -> str | None:
     return "-"
 
 
-def _normalize_marker(marker: MarkerLike) -> str | None:
+def _normalize_marker(marker: object) -> str | None:
     """Normalize Matplotlib marker specs to Plotato's supported marker set."""
     if marker is None:
         return None
@@ -202,7 +202,7 @@ def _normalize_marker(marker: MarkerLike) -> str | None:
     return mapped
 
 
-def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
+def _normalize_hatch(hatch: object) -> str | None:
     """Normalize Matplotlib hatch strings to Plotato's supported hatch patterns."""
     if hatch is None:
         return None
@@ -413,7 +413,10 @@ def _axes_limits(ax: Axes | _AxesMixinHost, axis: str) -> tuple[float, float]:
     getter = getattr(ax, f"get_{axis}lim", None)
     if callable(getter):
         try:
-            lo, hi = getter()
+            raw_lim = getter()
+            if not (isinstance(raw_lim, (tuple, list)) and len(raw_lim) == 2):
+                return (0.0, 1.0)
+            lo, hi = raw_lim
             lo_f, hi_f = float(lo), float(hi)
             if math.isfinite(lo_f) and math.isfinite(hi_f) and abs(hi_f - lo_f) > 1e-12:
                 return (lo_f, hi_f)

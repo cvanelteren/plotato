@@ -8,7 +8,7 @@ import math
 import struct
 from collections.abc import Mapping, Sequence
 from typing import Any
-from ._typing import ArrayLike
+from ._typing import ArrayLike, DataContainer
 from ._typing import TransformLike
 
 import numpy as np
@@ -28,7 +28,7 @@ _LOGGER = logging.getLogger("plotato")
 
 
 def detect_xarray_geo_metadata(
-    da: ArrayLike,
+    da: ArrayLike | DataContainer,
     *,
     orient: bool = True,
     orient_lon: bool | None = None,
@@ -309,7 +309,7 @@ _TIFF_TYPE_SIZES: dict[int, tuple[str, int]] = {
 }
 
 
-def _read_tiff_ifd_tags(raw: bytes) -> dict[int, Any]:
+def _read_tiff_ifd_tags(raw: bytes) -> dict[int | str, Any]:
     """Parse the first IFD of a standard classic TIFF file in pure Python with strict validation."""
     if len(raw) < 8:
         raise ValueError("File too short to be a valid TIFF/GeoTIFF")
@@ -337,7 +337,7 @@ def _read_tiff_ifd_tags(raw: bytes) -> dict[int, Any]:
             f"Truncated TIFF IFD table: {n_entries} entries exceed file length {len(raw)}"
         )
 
-    tags: dict[int, Any] = {"_endian": endian}
+    tags: dict[int | str, Any] = {"_endian": endian}
     pos = ifd_offset + 2
     for _ in range(n_entries):
         tag, ttype, count = struct.unpack_from(f"{endian}HHI", raw, pos)
@@ -403,7 +403,7 @@ def _affine_corners_extent(
 
 
 def _extract_geotiff_meta_from_tags(
-    tags: Mapping[int, Any], width: int, height: int
+    tags: Mapping[int | str, Any], width: int, height: int
 ) -> tuple[
     tuple[float, float, float, float],
     str | None,

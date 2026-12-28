@@ -226,7 +226,11 @@ def heatmap(
                     )[0]
                 )
                 txt_col = contrasting_text_color(cm.sample(t))
-                txt = default_fmt(val) if default_fmt is not None else format(val, fmt)
+                txt = (
+                    default_fmt(val)
+                    if default_fmt is not None
+                    else format(val, fmt or "")
+                )
                 ax.text(
                     float(c),
                     py,

@@ -67,8 +67,9 @@ def boxplot(
         Rendered boxplot :class:`Axes` (or :class:`AxesGrid` when ``by`` is set).
     """
     _ = (fontsize, return_type)
-    if by is not None and hasattr(data, "groupby"):
-        grouped = data.groupby(by)
+    groupby_fn = getattr(data, "groupby", None)
+    if by is not None and callable(groupby_fn):
+        grouped = groupby_fn(by)
         return boxplot_frame_groupby(
             grouped,
             subplots=True,
@@ -239,6 +240,7 @@ def boxplot_frame_groupby(
         for col_name in cols:
             arrays.append(_to_numpy_1d(grp_df[col_name]))
             labels.append(f"{grp_key}, {col_name}" if len(cols) > 1 else str(grp_key))
+    assert ax is not None
     ax.boxplot(arrays, labels=labels)
     _apply_common_formatting(
         ax,

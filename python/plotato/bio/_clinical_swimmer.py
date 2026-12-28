@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 from .._typing import ArrayLike, DataContainer, DataKeyOrArray, GuidePlacement
 
 if TYPE_CHECKING:
@@ -87,7 +87,7 @@ def _normalize_event_list(raw_events: Any) -> list[dict[str, object]]:
 
 
 def _group_events_by_patient(
-    events: ArrayLike,
+    events: ArrayLike | None,
     patient_ids: Sequence[str],
 ) -> list[list[dict[str, Any]]]:
     """Normalize per-patient, mapping, or long-form table events aligned with ``patient_ids``."""
@@ -411,7 +411,9 @@ def swimmer(
                     f"{name_k} length ({actual_len}) must match durations length ({n})"
                 )
 
-        grouped_events = _group_events_by_patient(events_src, resolved_ids)
+        grouped_events = _group_events_by_patient(
+            cast("ArrayLike | None", events_src), resolved_ids
+        )
         for idx in range(n):
             st_val = float(st_arr[idx])
             patient_records.append(

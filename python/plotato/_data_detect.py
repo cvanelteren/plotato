@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as _dt
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -264,17 +264,20 @@ def datetime_scalar_to_unix_seconds(val: Any) -> float:
     if isinstance(val, _dt.datetime):
         if val.tzinfo is not None:
             return float(val.timestamp())
-        py_dt = val.to_pydatetime() if hasattr(val, "to_pydatetime") else val
+        to_pydt = getattr(val, "to_pydatetime", None)
+        py_dt: _dt.datetime = (
+            cast("_dt.datetime", to_pydt()) if callable(to_pydt) else val
+        )
         return float((py_dt - epoch).total_seconds())
     if isinstance(val, _dt.date):
         return float(
             (_dt.datetime(val.year, val.month, val.day) - epoch).total_seconds()
         )
     if hasattr(val, "to_pydatetime") and callable(val.to_pydatetime):
-        py_dt = val.to_pydatetime()
-        if py_dt is None or type(py_dt).__name__ == "NaTType":
+        raw_py_dt = val.to_pydatetime()
+        if raw_py_dt is None or type(raw_py_dt).__name__ == "NaTType":
             return float("nan")
-        return datetime_scalar_to_unix_seconds(py_dt)
+        return datetime_scalar_to_unix_seconds(raw_py_dt)
     raise TypeError(f"Expected a datetime scalar, got {type(val).__name__}: {val!r}")
 
 
@@ -510,7 +513,10 @@ def _datetime_array_to_unix_seconds(arr: np.ndarray) -> np.ndarray:
             if item.tzinfo is not None:
                 out[i] = float(item.timestamp())
             else:
-                py_dt = item.to_pydatetime() if hasattr(item, "to_pydatetime") else item
+                to_pydt = getattr(item, "to_pydatetime", None)
+                py_dt: _dt.datetime = (
+                    cast("_dt.datetime", to_pydt()) if callable(to_pydt) else item
+                )
                 out[i] = (py_dt - epoch).total_seconds()
         elif isinstance(item, _dt.date):
             out[i] = (

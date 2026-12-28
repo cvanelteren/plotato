@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING, cast
 from ._typing import LabelLike
 
 import numpy as np
@@ -316,7 +316,7 @@ def _configure_subplots_figure(
                 if proj_kw_map and all(
                     isinstance(k, (int, np.integer)) for k in proj_kw_map.keys()
                 ):
-                    return proj_kw_map.get(num)
+                    return cast("Mapping[Any, Any]", proj_kw_map).get(num)
                 return proj_kw_map
             if isinstance(eff_proj_kw, Sequence) and not isinstance(
                 eff_proj_kw, (str, bytes)

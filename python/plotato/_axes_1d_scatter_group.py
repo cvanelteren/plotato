@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -18,7 +18,7 @@ from .data import (
 )
 
 if TYPE_CHECKING:
-    pass
+    from ._typing import SizeLike
 
 
 if TYPE_CHECKING:
@@ -283,9 +283,9 @@ class _Axes1DScatterGroupMixin(_MixinBase):
 
             if eff_grp_c is not None:
                 mappable = scatter_mappable(c_for_style)
-                use_cmap = mappable.colormap
-                use_vmin = mappable.vmin
-                use_vmax = mappable.vmax
+                use_cmap = mappable.colormap if mappable is not None else None
+                use_vmin = mappable.vmin if mappable is not None else None
+                use_vmax = mappable.vmax if mappable is not None else None
             else:
                 use_cmap = (
                     self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
@@ -369,7 +369,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
             else str(eff_label),
             color=last_color,
             edgecolor=resolved_ec,
-            sizes=eff_s,
+            sizes=cast("SizeLike | None", eff_s),
             alpha=eff_alpha,
             series_idx=last_series_idx,
             offsets=last_offsets,

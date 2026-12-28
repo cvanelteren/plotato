@@ -374,6 +374,7 @@ def save_animation(
             raise ValueError(
                 "save_animation(callback, path, ...) requires `frames` (int or iterable)"
             )
+        assert fig is not None
         anim = FuncAnimation(
             fig,
             frames_or_callback,

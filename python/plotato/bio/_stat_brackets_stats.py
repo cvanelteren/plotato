@@ -480,11 +480,11 @@ def _axes_tick_info(
 
 def _extract_group_samples(
     *,
-    data: DataContainer,
+    data: DataContainer | None,
     groups: Mapping[Any, Any] | Sequence[Any] | None,
-    x: DataKeyOrArray,
-    y: DataKeyOrArray,
-    hue: DataKeyOrArray,
+    x: DataKeyOrArray | None,
+    y: DataKeyOrArray | None,
+    hue: DataKeyOrArray | None,
     order: Sequence[object] | None,
     hue_order: Sequence[object] | None,
 ) -> tuple[dict[Any, np.ndarray], list[Any], list[Any], bool]:

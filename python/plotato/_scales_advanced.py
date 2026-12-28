@@ -60,13 +60,13 @@ class ExpScale(BaseScale):
     def _eff_base(self) -> float:
         return math.e if self.a == 1.0 else self.a
 
-    def _fwd_exp(self, x: ArrayLike) -> object:
+    def _fwd_exp(self, x: NumericScalar | ArrayLike) -> object:
         base = self._eff_base()
         return _apply_array_or_scalar(
             x, lambda arr: self.c * np.power(base, self.b * arr)
         )
 
-    def _inv_exp(self, y: ArrayLike) -> object:
+    def _inv_exp(self, y: NumericScalar | ArrayLike) -> object:
         base = self._eff_base()
         log_b = math.log(base)
 

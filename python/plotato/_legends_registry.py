@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, TYPE_CHECKING
 from ._typing import ColorLike, ColorSequence
 
@@ -213,7 +213,13 @@ def _parse_labelcolor(labelcolor: ColorLike) -> tuple[Any, ...] | None:
         return ("single", _normalize_color_string(tuple(labelcolor)))
     if isinstance(labelcolor, Iterable):
         cols = [
-            _normalize_color_string(tuple(c) if _is_rgb_tuple(c) else c)
+            _normalize_color_string(
+                tuple(c)
+                if isinstance(c, Sequence)
+                and not isinstance(c, str)
+                and _is_rgb_tuple(c)
+                else c
+            )
             for c in labelcolor
         ]
         if not cols:

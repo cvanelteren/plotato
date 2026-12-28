@@ -41,7 +41,7 @@ class RcConfigurator(
 
     Parameters
     ----------
-    defaults : Mapping[str, Any], optional
+    defaults : Mapping[str, object], optional
         Initial key-value mapping populating the configurator. Defaults to
         Plotato's built-in UltraPlot-compatible defaults when ``None``.
 

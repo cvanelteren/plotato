@@ -320,7 +320,9 @@ def ridgeline(
                                 hv,
                                 e1 - e0,
                                 facecolor=palette[i] if fill else "none",
-                                edgecolor=line_col,
+                                edgecolor=str(line_col)
+                                if line_col is not None
+                                else None,
                                 edgewidth=line_lw,
                                 alpha=float(alpha),
                             )
@@ -332,7 +334,9 @@ def ridgeline(
                                 e1 - e0,
                                 hv,
                                 facecolor=palette[i] if fill else "none",
-                                edgecolor=line_col,
+                                edgecolor=str(line_col)
+                                if line_col is not None
+                                else None,
                                 edgewidth=line_lw,
                                 alpha=float(alpha),
                             )

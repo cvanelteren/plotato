@@ -35,7 +35,7 @@ def sankey(
     links: Any = None,
     layers: Mapping[Any, int] | None = None,
     layer_order: Sequence[int] | None = None,
-    node_order: Sequence[Any] | Mapping[int, Sequence[Any]] | None = None,
+    node_order: Sequence[object] | Mapping[int, Sequence[object]] | None = None,
     style: str | None = None,
     colors: ColorLike | ColorSequence | None = None,
     flow_cycle: Sequence[str] | None = None,
@@ -54,7 +54,7 @@ def sankey(
     value_format: Any = "{:.1f}",
     node_label_outside: bool | str = "auto",
     node_label_offset: float = 0.015,
-    node_label_box: bool | Mapping[str, Any] = False,
+    node_label_box: bool | Mapping[str, object] = False,
     flow_other: float | None = None,
     other_label: str = "Other",
     show_values: bool = False,
@@ -404,7 +404,7 @@ def sankey(
             eff_cycle = st["flow_cycle"]
         eff_node_fc = st["node_facecolor"]
         if alpha is None:
-            eff_alpha = float(st["flow_alpha"])
+            eff_alpha = float(np.asarray(st["flow_alpha"], dtype=np.float64))
 
     in_sum = {nd: 0.0 for nd in node_ids}
     out_sum = {nd: 0.0 for nd in node_ids}
@@ -494,7 +494,7 @@ def sankey(
                 fl_txt = (
                     fmt_s.format(val)
                     if "{" in fmt_s
-                    else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
+                    else (fmt_s % val if "%" in fmt_s else f"{val:{fmt_s}}")
                 )
             ax.text(
                 float(xm),

@@ -94,7 +94,7 @@ def _coerce_rgba_f64(
         if all(isinstance(v, (int, np.integer)) for v in seq):
             vals_i: list[float] = []
             for v in seq:
-                iv = int(v)
+                iv = int(np.asarray(v, dtype=np.int64))
                 if iv < 0 or iv > 255:
                     raise ValueError(
                         f"integer RGBA channels must be in [0, 255], got {color!r}"

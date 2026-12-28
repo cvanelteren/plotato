@@ -274,9 +274,19 @@ class _Axes2DFieldsMixin(_MixinBase):
         from . import extra_plots as _extra_plots
 
         eff_args = list(args)
-        if data is not None:
+        if data is not None and isinstance(data, Mapping):
             eff_args = [
                 data[a] if (isinstance(a, str) and a in data) else a for a in eff_args
+            ]
+        elif (
+            data is not None
+            and hasattr(data, "__getitem__")
+            and hasattr(data, "__contains__")
+        ):
+            data_any: Any = data
+            eff_args = [
+                data_any[a] if (isinstance(a, str) and a in data_any) else a
+                for a in eff_args
             ]
 
         x = None
@@ -291,7 +301,9 @@ class _Axes2DFieldsMixin(_MixinBase):
             and hasattr(eff_args[0], "triangles")
         ):
             tri_obj = eff_args[0]
-            x, y, triangles = tri_obj.x, tri_obj.y, tri_obj.triangles
+            x = getattr(tri_obj, "x")
+            y = getattr(tri_obj, "y")
+            triangles = getattr(tri_obj, "triangles")
             if len(eff_args) >= 2 and isinstance(eff_args[1], str):
                 fmt = eff_args[1]
         elif len(eff_args) == 2:
@@ -666,7 +678,7 @@ class _Axes2DFieldsMixin(_MixinBase):
                 extend=extend,
                 default_discrete=False,
             )
-            resolved_cmap = mappable.colormap
+            resolved_cmap = mappable.colormap if mappable is not None else None
 
         resolved_len = float(length_pt) if length_pt is not None else float(length)
         self._handle.add_barbs(

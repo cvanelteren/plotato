@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 
 from ._typing import ColorLike, ColorSequence
 
@@ -330,7 +330,7 @@ class _LegendRef:
         return _LegendTextProxy(
             info.get("title") or "",
             color=info.get("title_color") or info.get("label_color"),
-            on_color_change=lambda c: self.set_text_color(c, is_title=True),
+            on_color_change=lambda c: (self.set_text_color(c, is_title=True), None)[1],
         )
 
 
@@ -380,7 +380,7 @@ def _legend_ref_for(owner: Any) -> _LegendRef | None:
 
 
 def _queued_slots_for(
-    owner: object, fig: Figure | _FigureMixinHost
+    owner: object, fig: Figure | _FigureMixinHost | None
 ) -> list[tuple[int, Any, Any, Any]]:
     """`(seq, target_key, norm_loc, slot)` of every queued legend slot targeting `owner`, in
     queue order."""
@@ -404,7 +404,7 @@ def _queued_slots_for(
 
 def _ref_for_slot(
     owner: Any,
-    fig: Figure | _FigureMixinHost,
+    fig: Figure | _FigureMixinHost | None,
     target_key: Any,
     norm_loc: Any,
     slot: Any,
@@ -464,7 +464,7 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
             facecolor=fc_rgba,
             edgecolor=ec_rgba,
             linewidth=entry.linewidth if entry.linewidth is not None else 1.0,
-            linestyle=entry.linestyle or "-",
+            linestyle=cast(Any, entry.linestyle or "-"),
             hatch=entry.hatch,
             alpha=entry.alpha,
             label=entry.label,
@@ -475,9 +475,12 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
         color=fc_rgba,
         marker=entry.marker,
         markersize=entry.markersize if entry.markersize is not None else 6.0,
-        linestyle=entry.linestyle
-        if entry.linestyle is not None
-        else ("None" if entry.kind == "marker" else "-"),
+        linestyle=cast(
+            Any,
+            entry.linestyle
+            if entry.linestyle is not None
+            else ("None" if entry.kind == "marker" else "-"),
+        ),
         linewidth=entry.linewidth if entry.linewidth is not None else 1.5,
         alpha=entry.alpha,
         label=entry.label,
@@ -530,9 +533,9 @@ class _LegendProxy:
             return
         removed = ref.remove()
         if getattr(self._target, "_last_legend_ref", None) is ref:
-            self._target._last_legend_ref = None
+            setattr(self._target, "_last_legend_ref", None)
             if removed:
-                self._target._last_legend_entries = None
+                setattr(self._target, "_last_legend_entries", None)
         self._ref = None
 
     def get_lines(self) -> list[object]:

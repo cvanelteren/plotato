@@ -61,9 +61,11 @@ class _Axes1DScatterEmitMixin(_MixinBase):
             mappable: Mappable | None = None
             if c_values is not None:
                 mappable = scatter_mappable(c_values)
-                use_cmap: str | None = mappable.colormap
-                use_vmin: float | None = mappable.vmin
-                use_vmax: float | None = mappable.vmax
+                use_cmap: str | None = (
+                    mappable.colormap if mappable is not None else None
+                )
+                use_vmin: float | None = mappable.vmin if mappable is not None else None
+                use_vmax: float | None = mappable.vmax if mappable is not None else None
             else:
                 use_cmap = (
                     self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
@@ -147,9 +149,15 @@ class _Axes1DScatterEmitMixin(_MixinBase):
                 mappable_tf: Mappable | None = None
                 if c_values is not None:
                     mappable_tf = scatter_mappable(c_values)
-                    use_cmap_tf: str | None = mappable_tf.colormap
-                    use_vmin_tf: float | None = mappable_tf.vmin
-                    use_vmax_tf: float | None = mappable_tf.vmax
+                    use_cmap_tf: str | None = (
+                        mappable_tf.colormap if mappable_tf is not None else None
+                    )
+                    use_vmin_tf: float | None = (
+                        mappable_tf.vmin if mappable_tf is not None else None
+                    )
+                    use_vmax_tf: float | None = (
+                        mappable_tf.vmax if mappable_tf is not None else None
+                    )
                 else:
                     use_cmap_tf = (
                         self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
@@ -407,9 +415,11 @@ class _Axes1DScatterEmitMixin(_MixinBase):
             col_alpha = float(cyc_a) if cyc_a is not None else eff_alpha
             if cc is not None:
                 mappable = scatter_mappable(cc)
-                use_cmap: str | None = mappable.colormap
-                use_vmin: float | None = mappable.vmin
-                use_vmax: float | None = mappable.vmax
+                use_cmap: str | None = (
+                    mappable.colormap if mappable is not None else None
+                )
+                use_vmin: float | None = mappable.vmin if mappable is not None else None
+                use_vmax: float | None = mappable.vmax if mappable is not None else None
             else:
                 use_cmap = (
                     self._register_cmap(raw_cmap, cmap_kw=cmap_kw)

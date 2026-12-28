@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 from .._typing import ArrayLike, LineStyleLike, MarkerLike
 
 import numpy as np
@@ -76,7 +76,7 @@ def _normalize_linestyle(linestyle: LineStyleLike) -> str:
     raise TypeError(f"linestyle must be a str or None, got {type(linestyle).__name__}")
 
 
-def _normalize_marker(marker: MarkerLike) -> str:
+def _normalize_marker(marker: MarkerLike | None) -> str:
     if marker is None:
         return "none"
     if isinstance(marker, str):
@@ -589,7 +589,7 @@ def y_to_gamma(y: object, y0: float = 1.0) -> np.ndarray:
     >>> ax.plot(gamma.real, gamma.imag, color="#dc2626", linewidth=1.8)
     >>> fig.save("smith_y_to_gamma.svg")
     """
-    return -z_to_gamma(y, z0=y0)
+    return -z_to_gamma(cast("ArrayLike", y), z0=y0)
 
 
 def vswr_from_gamma(gamma: Any) -> np.ndarray:

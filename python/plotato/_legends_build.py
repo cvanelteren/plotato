@@ -55,8 +55,11 @@ def _handle_to_entry_dict(
         primary["tuple_entries"] = sub_entries
         return primary
 
-    if hasattr(h, "to_dict") and callable(h.to_dict):
-        return dict(h.to_dict())
+    to_dict_fn = getattr(h, "to_dict", None)
+    if callable(to_dict_fn):
+        raw_d = to_dict_fn()
+        if isinstance(raw_d, Mapping):
+            return dict(raw_d)
     if isinstance(h, Mapping):
         return dict(h)
     if type(h).__name__ == "Mappable" or (
@@ -223,8 +226,8 @@ def _handle_to_entry_dict(
 
 
 def _build_legend_entries(
-    handles: Sequence[Any] | None = None,
-    labels: Sequence[Any] | None = None,
+    handles: Sequence[object] | None = None,
+    labels: Sequence[object] | None = None,
 ) -> list[dict[str, Any]] | None:
     """Build Rust-compatible legend entry dicts from handles and/or labels without leaking object reprs."""
     if handles is None and labels is None:
@@ -277,8 +280,11 @@ def _build_legend_entries(
         for idx, lbl in enumerate(labels):
             if lbl is None or isinstance(lbl, np.ndarray):
                 continue
-            if hasattr(lbl, "to_dict") and callable(lbl.to_dict):
-                entries.append(dict(lbl.to_dict()))
+            to_dict_fn = getattr(lbl, "to_dict", None)
+            if callable(to_dict_fn):
+                raw_d = to_dict_fn()
+                if isinstance(raw_d, Mapping):
+                    entries.append(dict(raw_d))
             elif isinstance(lbl, Mapping):
                 entries.append(dict(lbl))
             elif isinstance(lbl, (str, int, float, np.number)) and not isinstance(

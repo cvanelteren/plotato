@@ -283,7 +283,12 @@ class _AxesBarsBarMixin(_MixinBase):
                 np.nanmedian(arr_2d, axis=0) if use_med else np.nanmean(arr_2d, axis=0)
             )
             bar_w = (
-                float(width) if (np.isscalar(width) and float(width) != 0.8) else 0.4
+                float(width)
+                if (
+                    isinstance(width, (int, float, np.floating, np.integer))
+                    and float(width) != 0.8
+                )
+                else 0.4
             )
             res = self._bar_impl(
                 pos_arg=pos_s,

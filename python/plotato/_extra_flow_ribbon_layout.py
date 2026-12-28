@@ -109,7 +109,7 @@ def _render_bipartite_ribbon(
     *,
     source_order: Sequence[str] | None,
     target_order: Sequence[str] | None,
-    colors: ColorLike | ColorSequence,
+    colors: ColorLike | ColorSequence | None,
     alpha: float,
     gap: float,
     smooth_steps: int,

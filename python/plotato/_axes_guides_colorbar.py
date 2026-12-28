@@ -294,7 +294,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
             )
         if isinstance(mappable, str) or hasattr(mappable, "to_plotato_name"):
             if cmap is None:
-                cmap = mappable
+                cmap = cast("ColormapLike", mappable)
             m = None
         elif isinstance(mappable, _ArtistHandle):
             if cmap is None and getattr(mappable, "_color", None) is not None:
@@ -340,9 +340,9 @@ class _AxesGuidesColorbarMixin(_MixinBase):
         if cb_norm is None:
             if values is not None:
                 val_seq = (
-                    list(values)
-                    if not isinstance(values, np.ndarray)
-                    else values.ravel().tolist()
+                    values.ravel().tolist()
+                    if isinstance(values, np.ndarray)
+                    else np.asarray(values, dtype=object).ravel().tolist()
                 )
                 if len(val_seq) > 0 and any(isinstance(v, str) for v in val_seq):
                     if ticklabels is None:
@@ -524,7 +524,7 @@ class _AxesGuidesColorbarMixin(_MixinBase):
                     explicit_vmax=(vmax is not None),
                     explicit_norm=(norm is not None or levels is not None),
                 )
-            return proxy
+            return cast("Axes", proxy)
         self._handle.add_colorbar(
             target_kind="axes",
             axes_id=self._id,

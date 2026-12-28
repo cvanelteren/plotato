@@ -374,6 +374,7 @@ def matplotlib_axes_context(
     _prepare_clean_slot(ax, keep_frame=keep_frame)
 
     fig = ax._figure
+    assert fig is not None
     layout = json.loads(fig.layout_json())
     _, _, w_pt, h_pt = _slot_box_pt(layout, ax._id, box_mode)
     handle = getattr(fig, "_handle", None)
@@ -462,6 +463,7 @@ def embed_matplotlib(
     _prepare_clean_slot(ax, keep_frame=keep_frame)
 
     fig = ax._figure
+    assert fig is not None
     layout = json.loads(fig.layout_json())
     _, _, w_pt, h_pt = _slot_box_pt(layout, ax._id, box_mode)
     eff_dpi = _resolve_fig_dpi(fig, dpi)

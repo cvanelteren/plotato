@@ -423,7 +423,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         if extra_format_kwargs.get("text_mode") is not None:
             tm = extra_format_kwargs.get("text_mode")
             if self._figure is not None:
-                self._figure.set_text_mode(tm)
+                self._figure.set_text_mode(str(tm))
             else:
                 self._handle.set_text_mode(str(tm))
         if extra_format_kwargs.get("typst_preamble") is not None:

@@ -270,7 +270,13 @@ class _Axes2DContourfMixin(_MixinBase):
         eff_cmap = cmap if cmap is not None else colormap
         if eff_cmap is None and colors is not None:
             eff_cmap = Colormap(
-                [colors, colors] if isinstance(colors, str) else list(colors)
+                [colors, colors]
+                if isinstance(colors, str)
+                else (
+                    list(colors)
+                    if isinstance(colors, Sequence)
+                    else np.asarray(colors, dtype=object).ravel().tolist()
+                )
             )
         if eff_cmap is None:
             if cyclic:

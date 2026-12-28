@@ -34,11 +34,11 @@ def clustermap(
     annot: bool | Any = False,
     fmt: str | None = None,
     annot_fontsize: float = 7.5,
-    annot_kws: Mapping[str, Any] | None = None,
+    annot_kws: Mapping[str, object] | None = None,
     cbar: bool = True,
     cbar_label: str | None = None,
     cbar_loc: str = "r",
-    cbar_kw: Mapping[str, Any] | None = None,
+    cbar_kw: Mapping[str, object] | None = None,
     dendrogram_ratio: float | tuple[float, float] = 0.2,
     colors_ratio: float | tuple[float, float] = 0.035,
     wspace: float | None = None,
@@ -62,7 +62,7 @@ def clustermap(
     linecolor: str = "white",
     theme: str | None = None,
     dpi: float | None = None,
-    tree_kws: Mapping[str, Any] | None = None,
+    tree_kws: Mapping[str, object] | None = None,
     **heatmap_kwargs: Any,
 ) -> ClusterGrid:
     r"""Plot a hierarchically clustered matrix heatmap with aligned dendrograms and color tracks.

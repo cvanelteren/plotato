@@ -274,7 +274,7 @@ class _AxesStatsRidgelineMixin(_MixinBase):
 
         if TYPE_CHECKING:
             self = cast("Axes", self)
-        return _extra_plots.ridgelineh(self, dataset, **kwargs)
+        return cast("Axes", _extra_plots.ridgelineh(self, dataset, **kwargs))
 
     def bxp(self, bxpstats: Any, **kwargs: Any) -> Axes:
         r"""Draw box-and-whisker plots directly from precomputed summary statistics dicts.
@@ -392,7 +392,7 @@ class _AxesStatsRidgelineMixin(_MixinBase):
 
         if TYPE_CHECKING:
             self = cast("Axes", self)
-        return _extra_plots.graph(self, edges_or_adj, **kwargs)
+        return cast("Axes", _extra_plots.graph(self, edges_or_adj, **kwargs))
 
     def phylogeny(self, tree: Any, **kwargs: Any) -> Axes:
         r"""Draw a rectangular or circular phylogenetic tree from Newick, dict, or linkage data.

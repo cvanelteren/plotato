@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from typing import Any, TYPE_CHECKING, cast
 from ._typing import LocatorLike
 from ._typing import (
@@ -405,15 +407,13 @@ class _Axes2DHexbinMixin(_MixinBase):
         if raw_color is not None:
             if isinstance(raw_color, str):
                 resolved_color = raw_color
-            elif (
-                isinstance(raw_color, (tuple, list))
-                and len(raw_color) in (3, 4)
-                and all(isinstance(v, (int, float, np.number)) for v in raw_color)
-            ):
-                resolved_color = rgba_to_hex(
-                    tuple(float(v) for v in raw_color),
-                    include_alpha=(len(raw_color) == 4),
-                )
+            elif isinstance(raw_color, (tuple, list)) and len(raw_color) in (3, 4):
+                rc_seq: Any = raw_color
+                if all(isinstance(v, (int, float, np.number)) for v in rc_seq):
+                    resolved_color = rgba_to_hex(
+                        tuple(float(v) for v in rc_seq),
+                        include_alpha=(len(rc_seq) == 4),
+                    )
             else:
                 color_field = np.asarray(raw_color, dtype=np.float64)
 
@@ -477,7 +477,9 @@ class _Axes2DHexbinMixin(_MixinBase):
                 extend=extend,
                 default_discrete=False,
             )
-            resolved_cmap: str | None = mappable.colormap
+            resolved_cmap: str | None = (
+                mappable.colormap if mappable is not None else None
+            )
         else:
             resolved_cmap = None
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -46,8 +46,9 @@ _GRAIN_SIZE_MAP: dict[str, float] = {
 
 
 def _coerce_bed_records(beds: Any) -> list[dict[str, Any]]:
-    if hasattr(beds, "to_dict") and callable(beds.to_dict):
-        return [dict(r) for r in beds.to_dict(orient="records")]
+    to_dict_fn = getattr(beds, "to_dict", None)
+    if callable(to_dict_fn):
+        return [dict(r) for r in cast(Any, to_dict_fn(orient="records"))]
     if isinstance(beds, Sequence) and not isinstance(beds, (str, bytes)):
         return [dict(r) for r in beds]
     raise TypeError(
@@ -106,7 +107,7 @@ def _draw_lithology_pattern(
                 color=ink,
                 alpha=0.7 * alpha,
                 linewidths=0.0,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
             )
         if lith == "siltstone":
             for yv in ys[::2]:
@@ -117,7 +118,7 @@ def _draw_lithology_pattern(
                     linewidth=0.5,
                     linestyle="--",
                     alpha=0.55 * alpha,
-                    zorder=zorder,
+                    zorder=int(zorder) if zorder is not None else None,
                 )
     elif lith == "shale":
         for r_idx, yv in enumerate(ys):
@@ -130,7 +131,7 @@ def _draw_lithology_pattern(
                     color=ink,
                     linewidth=0.65,
                     alpha=0.75 * alpha,
-                    zorder=zorder,
+                    zorder=int(zorder) if zorder is not None else None,
                 )
                 cur += dash_w + 0.12 * w
     elif lith in ("limestone", "dolomite"):
@@ -142,7 +143,7 @@ def _draw_lithology_pattern(
                 color=ink,
                 linewidth=0.6,
                 alpha=0.75 * alpha,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
             )
         tilt = 0.18 * dx if lith == "dolomite" else 0.0
         for r_idx in range(n_rows):
@@ -156,7 +157,7 @@ def _draw_lithology_pattern(
                     color=ink,
                     linewidth=0.6,
                     alpha=0.75 * alpha,
-                    zorder=zorder,
+                    zorder=int(zorder) if zorder is not None else None,
                 )
                 cur += step
     elif lith == "conglomerate":
@@ -176,7 +177,7 @@ def _draw_lithology_pattern(
                         edgecolor=ink,
                         edgewidth=0.6,
                         alpha=0.65 * alpha,
-                        zorder=zorder,
+                        zorder=int(zorder) if zorder is not None else None,
                     )
     elif lith in ("basalt", "tuff"):
         sx, sy = 0.18 * dx, 0.22 * dy
@@ -191,7 +192,7 @@ def _draw_lithology_pattern(
                         color=ink,
                         linewidth=0.7,
                         alpha=0.75 * alpha,
-                        zorder=zorder,
+                        zorder=int(zorder) if zorder is not None else None,
                     )
     elif lith == "granite":
         sx, sy = 0.18 * dx, 0.22 * dy
@@ -206,7 +207,7 @@ def _draw_lithology_pattern(
                         color=ink,
                         linewidth=0.65,
                         alpha=0.75 * alpha,
-                        zorder=zorder,
+                        zorder=int(zorder) if zorder is not None else None,
                     )
                     ax.plot(
                         [px, px],
@@ -214,7 +215,7 @@ def _draw_lithology_pattern(
                         color=ink,
                         linewidth=0.65,
                         alpha=0.75 * alpha,
-                        zorder=zorder,
+                        zorder=int(zorder) if zorder is not None else None,
                     )
     elif lith == "coal":
         for yv in ys:
@@ -224,7 +225,7 @@ def _draw_lithology_pattern(
                 color=ink,
                 linewidth=0.5,
                 alpha=0.45 * alpha,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
             )
     elif lith == "evaporite":
         for xv in xs[::2]:
@@ -235,7 +236,7 @@ def _draw_lithology_pattern(
                 color=ink,
                 linewidth=0.55,
                 alpha=0.6 * alpha,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
             )
             ax.plot(
                 [xr, float(xv)],
@@ -243,7 +244,7 @@ def _draw_lithology_pattern(
                 color=ink,
                 linewidth=0.55,
                 alpha=0.6 * alpha,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
             )
     elif lith == "chert":
         sx, sy = 0.2 * dx, 0.24 * dy
@@ -266,7 +267,7 @@ def _draw_lithology_pattern(
                         edgecolor=ink,
                         edgewidth=0.6,
                         alpha=0.75 * alpha,
-                        zorder=zorder,
+                        zorder=int(zorder) if zorder is not None else None,
                     )
 
 
@@ -450,7 +451,7 @@ def stratigraphic_column(
                 [y_mid, y_mid],
                 color="#6B7280",
                 linewidth=0.6,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
             )
             ax.text(
                 lbl_x,

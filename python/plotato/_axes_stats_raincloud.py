@@ -34,10 +34,10 @@ class _AxesStatsRaincloudMixin(_MixinBase):
     ) -> tuple[list[np.ndarray], list[str] | None]:
         """Normalize dict, DataFrame, 2D array, or sequence-of-arrays into `(groups, labels)`."""
         if hasattr(data, "columns") and hasattr(data, "iloc"):
-            cols = [str(c) for c in getattr(data, "columns")]
+            df_any: Any = data
+            cols = [str(c) for c in df_any.columns]
             groups = [
-                np.asarray(data[c], dtype=np.float64).ravel()
-                for c in getattr(data, "columns")
+                np.asarray(df_any[c], dtype=np.float64).ravel() for c in df_any.columns
             ]
             return groups, cols
         if isinstance(data, Mapping):
@@ -54,7 +54,9 @@ class _AxesStatsRaincloudMixin(_MixinBase):
         return [np.asarray(data, dtype=np.float64).ravel()], None
 
     @staticmethod
-    def _normalize_color_list(colors: ColorLike | ColorSequence) -> list[str] | None:
+    def _normalize_color_list(
+        colors: ColorLike | ColorSequence | None,
+    ) -> list[str] | None:
         if colors is None:
             return None
         if isinstance(colors, str):

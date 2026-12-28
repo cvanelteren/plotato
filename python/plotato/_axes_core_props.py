@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -187,7 +187,7 @@ def _axes_set(self: Axes | _AxesMixinHost, **kwargs: Any) -> Axes:
         self.set_frame_on(bool(kwargs["frame_on"]))
     if fmt_kw:
         self.format(**fmt_kw)
-    return self
+    return cast("Axes", self)
 
 
 def _axes_add_artist(self: Axes | _AxesMixinHost, artist: object) -> object:
@@ -206,7 +206,7 @@ def _axes_add_artist(self: Axes | _AxesMixinHost, artist: object) -> object:
     """
     from .patches import draw_artist as _draw_artist
 
-    _draw_artist(self, artist)
+    _draw_artist(cast("Axes", self), artist)
     return artist
 
 
@@ -249,7 +249,7 @@ def _axes_add_patch(self: Axes | _AxesMixinHost, patch: object) -> object:
     from .patches import draw_patch as _draw_patch
 
     self.patches.append(patch)
-    _draw_patch(self, patch)
+    _draw_patch(cast("Axes", self), patch)
     return patch
 
 
@@ -270,7 +270,7 @@ def _axes_add_line(self: Axes | _AxesMixinHost, line: object) -> object:
     from .patches import draw_artist as _draw_artist
 
     self.lines.append(line)
-    _draw_artist(self, line)
+    _draw_artist(cast("Axes", self), line)
     return line
 
 
@@ -501,7 +501,7 @@ def _axes_external(
     _ExternalContext
         Context manager setting external plotting state for the duration of the block.
     """
-    return _ExternalContext(self)
+    return _ExternalContext(cast("Axes", self))
 
 
 def _axes_get_external(self: Axes | _AxesMixinHost) -> bool:
@@ -529,4 +529,4 @@ def _axes_set_external(self: Axes | _AxesMixinHost, value: bool = True) -> Axes:
         ``self`` for method chaining.
     """
     self._external = bool(value)
-    return self
+    return cast("Axes", self)

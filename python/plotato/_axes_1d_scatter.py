@@ -428,7 +428,7 @@ class _Axes1DScatterMixin(_MixinBase):
             a_arr = np.asarray(alpha, dtype=np.float64).ravel()
             eff_alpha = float(np.nanmean(a_arr)) if a_arr.size > 0 else 1.0
         else:
-            eff_alpha = float(alpha)
+            eff_alpha = float(np.asarray(alpha, dtype=np.float64))
 
         resolved_color, c_values, per_point_str_colors = self._scatter_resolve_colors(
             data=data, c=c, color=color, eff_fc=eff_fc

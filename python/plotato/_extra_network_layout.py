@@ -7,7 +7,7 @@ import logging
 import inspect
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -126,8 +126,9 @@ def _parse_graph_input(
             raise ValueError(f"nodes length ({len(node_list)}) != adjacency size ({n})")
         is_dir = bool(directed)
         if edges_override is not None:
-            idx_map = {nd: i for i, nd in enumerate(node_list)}
-            edges = _collect_edges(edges_override, node_list, idx_map, True)
+            nl_obj: list[object] = list(node_list)
+            idx_map: dict[object, int] = {nd: i for i, nd in enumerate(nl_obj)}
+            edges = _collect_edges(edges_override, nl_obj, idx_map, True)
         else:
             edges = []
             for i in range(n):
@@ -193,7 +194,11 @@ def _compute_graph_layout(
 
     # Try NetworkX layout if callable or named layout when nx is available
     def _build_nx_graph() -> Any:
-        if nx_graph is not None and len(nx_graph) == n:
+        if (
+            nx_graph is not None
+            and hasattr(nx_graph, "__len__")
+            and len(cast(Any, nx_graph)) == n
+        ):
             return nx_graph
         import networkx as nx
 

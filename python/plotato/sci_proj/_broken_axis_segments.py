@@ -371,7 +371,17 @@ def _parse_segments(
         lo, dt_lo = _coerce_segment_endpoint(lo_r, name=f"{name}[{idx}][0]")
         hi, dt_hi = _coerce_segment_endpoint(hi_r, name=f"{name}[{idx}][1]")
         has_dt = has_dt or dt_lo or dt_hi
-        parsed.append(AxisSegment(lo=lo, hi=hi, weight=weight))
+        parsed.append(
+            AxisSegment(
+                lo=lo,
+                hi=hi,
+                weight=(
+                    float(np.asarray(weight, dtype=np.float64))
+                    if weight is not None
+                    else None
+                ),
+            )
+        )
     return parsed, has_dt
 
 

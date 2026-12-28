@@ -145,6 +145,7 @@ class StreamPlot:
         refresh_hz: float = 60.0,
     ) -> None:
         self._axes: Axes = axes
+        assert axes._figure is not None
         self._figure: Figure = axes._figure
         self._stream_id: int = int(stream_id)
         self._channels: int = int(channels)

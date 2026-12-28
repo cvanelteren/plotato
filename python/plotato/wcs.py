@@ -31,9 +31,10 @@ def _to_deg(val: Any) -> float | None:
     """Convert an `astropy.units.Quantity` or plain float degrees value to a Python `float`."""
     if val is None:
         return None
-    if hasattr(val, "to_value") and callable(val.to_value):
-        return float(val.to_value("deg"))
-    return float(val)
+    to_val = getattr(val, "to_value", None)
+    if callable(to_val):
+        return float(np.asarray(to_val("deg"), dtype=np.float64))
+    return float(np.asarray(val, dtype=np.float64))
 
 
 def _to_deg_array(val: Any) -> np.ndarray:
@@ -577,7 +578,7 @@ class WcsOverlayProxy:
 def transform_xy_for_wcs(
     axes: Axes | _AxesMixinHost,
     x: ArrayLike,
-    y: ArrayLike,
+    y: ArrayLike | None,
     transform: TransformLike | None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Transform ``(x, y)`` (or a ``SkyCoord``) from a world WCS frame into pixel coordinates.

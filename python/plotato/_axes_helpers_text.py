@@ -21,7 +21,7 @@ from ._axes_helpers_mappable import Mappable
 _LOGGER = logging.getLogger("plotato")
 
 
-def _coerce_mpl_rotation_to_svg_deg(rotation: float | str) -> float:
+def _coerce_mpl_rotation_to_svg_deg(rotation: object) -> float:
     """Convert Matplotlib CCW-positive ``rotation`` (or ``'vertical'``/``'horizontal'``)
     to Plotato's screen-space CW-positive ``rotation_deg`` (matching SVG ``rotate()``)."""
     if isinstance(rotation, str):
@@ -33,7 +33,7 @@ def _coerce_mpl_rotation_to_svg_deg(rotation: float | str) -> float:
         else:
             val = float(s)
     else:
-        val = float(rotation)
+        val = float(np.asarray(rotation, dtype=np.float64))
     return 0.0 if val == 0.0 else -val
 
 
@@ -344,8 +344,11 @@ def _handle_to_entry_dict(
         primary["swatches"] = sub_entries
         primary["tuple_entries"] = sub_entries
         return primary
-    if hasattr(h, "to_dict") and callable(h.to_dict):
-        return dict(h.to_dict())
+    to_dict_fn = getattr(h, "to_dict", None)
+    if callable(to_dict_fn):
+        raw_d = to_dict_fn()
+        if isinstance(raw_d, Mapping):
+            return dict(raw_d)
     if isinstance(h, dict):
         return dict(h)
     if isinstance(h, Mappable):
@@ -445,8 +448,8 @@ def _handle_to_entry_dict(
 
 
 def _build_legend_entries(
-    handles: Sequence[Any] | None = None,
-    labels: Sequence[Any] | None = None,
+    handles: Sequence[object] | None = None,
+    labels: Sequence[object] | None = None,
 ) -> list[dict[str, Any]] | None:
     if handles is None and labels is None:
         return None
@@ -472,8 +475,11 @@ def _build_legend_entries(
             entries.append(d)
     elif labels is not None:
         for lbl in labels:
-            if hasattr(lbl, "to_dict") and callable(lbl.to_dict):
-                entries.append(dict(lbl.to_dict()))
+            to_dict_fn = getattr(lbl, "to_dict", None)
+            if callable(to_dict_fn):
+                raw_d = to_dict_fn()
+                if isinstance(raw_d, Mapping):
+                    entries.append(dict(raw_d))
             elif isinstance(lbl, dict):
                 entries.append(dict(lbl))
             else:

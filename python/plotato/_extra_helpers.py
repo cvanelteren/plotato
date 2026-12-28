@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import Any, TypeGuard
 
 
 import numpy as np
@@ -53,7 +53,7 @@ def _pick_colors(n: int, colors: object = None, cmap: object = None) -> list[str
     return [cyc.color_at(i) for i in range(n)]
 
 
-def _is_color_sequence(obj: object) -> bool:
+def _is_color_sequence(obj: object) -> TypeGuard[Sequence[object]]:
     if obj is None or isinstance(obj, str):
         return False
     if isinstance(obj, (tuple, list, np.ndarray)):

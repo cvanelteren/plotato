@@ -55,8 +55,14 @@ class _FigureCoreAxesMixin(_MixinBase):
         """
         if h is None and isinstance(w, Sequence) and not isinstance(w, (str, bytes)):
             width_in, height_in = float(w[0]), float(w[1])
-        elif h is not None:
+        elif (
+            h is not None
+            and isinstance(w, (int, float))
+            and isinstance(h, (int, float))
+        ):
             width_in, height_in = float(w), float(h)
+        elif h is not None:
+            width_in, height_in = float(str(w)), float(str(h))
         else:
             raise TypeError("set_size_inches() expects (w, h) or a 2-element sequence")
         self._handle.set_size_in(width_in, height_in)

@@ -634,7 +634,7 @@ class _Axes1DSpectraMixin(_MixinBase):
         eff_lw = linewidth if linewidth is not None else lw
         eff_ls = linestyle if linestyle is not None else ls
         if eff_ls is not None:
-            eff_ls, _ = _normalize_linestyle_and_dashes(eff_ls)
+            eff_ls, _, _ = _normalize_linestyle_and_dashes(eff_ls)
 
         norm_labels: list[str | None] | None = None
         if labels is not None:
@@ -676,7 +676,8 @@ class _Axes1DSpectraMixin(_MixinBase):
             downsample=str(downsample),
             max_points=int(max_points),
         )
-        self._figure._has_streams = True
+        if self._figure is not None:
+            self._figure._has_streams = True
         if TYPE_CHECKING:
             self = cast("Axes", self)
         return StreamPlot(

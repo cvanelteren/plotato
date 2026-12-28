@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 from ._typing import ColorLike, ColorSequence
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ def _sum_tree_node(val: Any) -> float:
 
 def _resolve_topic_colors(
     topics: Sequence[str],
-    colors: ColorLike | ColorSequence,
+    colors: ColorLike | ColorSequence | None,
     group_map: Mapping[object, object] | None,
     group_colors: Mapping[object, str] | None,
 ) -> list[str]:
@@ -131,7 +131,7 @@ def _ribbon_long_form(
     group_map: Mapping[Any, Any] | None,
     group_colors: Mapping[Any, str] | None,
     flow_curvature: float,
-    colors: ColorLike | ColorSequence,
+    colors: ColorLike | ColorSequence | None,
     alpha: float,
     gap: float,
     smooth_steps: int,
@@ -177,7 +177,7 @@ def _ribbon_long_form(
         from .extra_plots import ribbon as _ribbon
 
         return _ribbon(
-            ax,
+            cast("Axes", ax),
             mat,
             x=np.arange(n_periods, dtype=np.float64),
             labels=[str(t) for t in topics],

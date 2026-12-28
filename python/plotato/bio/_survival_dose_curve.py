@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from .._typing import DataContainer, DataKeyOrArray
 
 import numpy as np
@@ -343,7 +343,7 @@ def dose_response(
     hue: DataKeyOrArray | None = None,
     by: DataKeyOrArray | None = None,
     curves: Any = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
+    colors: str | Sequence[object] | Mapping[Any, Any] | None = None,
     markers: str | Sequence[str] | Mapping[Any, str] | None = None,
     replicates: bool = True,
     show_replicates: bool | None = None,
@@ -518,7 +518,7 @@ def dose_response(
                 raise TypeError(
                     "dose_response(ax, doses, responses, ...) expected an Axes as its first argument"
                 )
-            responses, doses = doses, ax
+            responses, doses = doses, cast("DataKeyOrArray | None", ax)
         fig, target_ax = create_figure_axes(
             figsize=figsize,
             refwidth=refwidth,
@@ -532,8 +532,8 @@ def dose_response(
 
     eff_group = group if group is not None else (hue if hue is not None else by)
     parsed_curves = _extract_dose_curves(
-        doses,
-        responses,
+        cast("DataKeyOrArray", doses),
+        cast("DataKeyOrArray", responses),
         data=data,
         group=eff_group,
         curves=curves,
@@ -599,4 +599,5 @@ def dose_response(
     if (auto_legend if legend is None else bool(legend)) and has_labels:
         target_ax.legend(loc=legend if isinstance(legend, str) else "ur")
 
+    assert fig is not None
     return DoseResponseResult(fig=fig, ax=target_ax, fits=fits)

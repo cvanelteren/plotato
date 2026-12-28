@@ -6,6 +6,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
     from .figure import Figure
 
 
@@ -125,7 +126,7 @@ def find_axes_layout(
     inherit_host_plot_box: bool = False,
     normalize_twin_bounds: bool = False,
     require_plot_box: bool = False,
-) -> dict[str, object] | None:
+) -> dict[str, Any] | None:
     """Locate the layout entry for ``axes_id`` across top-level axes, twins, panels, and insets."""
     entry, host, twin_kind = find_axes_layout_with_host(layout_doc, axes_id)
     if entry is None:
@@ -147,7 +148,7 @@ def find_axes_layout(
 def find_axes_layout_and_bounds(
     layout_doc: Mapping[str, object],
     axes_id: int,
-) -> tuple[Mapping[str, object], Sequence[float], Sequence[float]] | None:
+) -> tuple[Mapping[str, Any], Sequence[float], Sequence[float]] | None:
     """Locate ``(plot_box, x_bounds, y_bounds)`` for ``axes_id`` including twins, panels, and insets."""
     entry = find_axes_layout(
         layout_doc,
@@ -180,7 +181,7 @@ _DEFAULT_EXTRA_FIG_AXES_ATTRS: tuple[str, ...] = (
 
 
 def iter_live_axes(
-    fig: Figure,
+    fig: Figure | _FigureMixinHost,
     *,
     extra_fig_attrs: Sequence[str] = _DEFAULT_EXTRA_FIG_AXES_ATTRS,
     match_handle: bool = False,

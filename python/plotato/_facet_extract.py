@@ -132,7 +132,7 @@ class _LazyXarraySubset(Mapping[object, np.ndarray]):
 
     def __init__(self, ds: Any) -> None:
         self._ds = ds
-        self._keys: tuple[Any, ...] = tuple(
+        self._keys: tuple[object, ...] = tuple(
             dict.fromkeys([*ds.data_vars.keys(), *ds.coords.keys()])
         )
         self._cache: dict[object, np.ndarray] = {}
@@ -364,7 +364,7 @@ _unwrap_data = _data.unwrap_data
 
 def _extract_table(
     data: Any,
-    required_cols: Sequence[Any] = (),
+    required_cols: Sequence[object] = (),
 ) -> tuple[dict[Any, np.ndarray], int, Any]:
     """Normalize any Plotato-supported tabular object into `{col_key: 1D np.ndarray}`.
 
@@ -488,7 +488,7 @@ def _is_column_key(val: object, columns: Mapping[object, object]) -> bool:
 
 def _extract_xarray_dataset(
     ds: Any,
-    required_cols: Sequence[Any],
+    required_cols: Sequence[object],
     *,
     exact: bool = False,
 ) -> tuple[dict[Any, np.ndarray], int, Any]:
@@ -550,7 +550,7 @@ def _extract_xarray_dataset(
 
 def _extract_xarray_dataarray(
     da: Any,
-    required_cols: Sequence[Any],
+    required_cols: Sequence[object],
 ) -> tuple[dict[object, np.ndarray], int, object]:
     """Extract aligned 1D NumPy arrays from an xarray DataArray and its coordinates."""
     raw_name = getattr(da, "name", None)

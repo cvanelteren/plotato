@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 from collections.abc import Sequence
 from ._typing import (
     AlphaLike,
@@ -335,8 +335,12 @@ class _AxesStatsBoxMixin(_MixinBase):
         kwargs.pop("vert", None)
         kwargs.pop("horizontal", None)
         if "x" in kwargs or "y" in kwargs:
-            return self.boxplot(*args, data=data, vert=False, **kwargs)
-        return self.boxplot(data, *args, vert=False, **kwargs)
+            return self.boxplot(
+                *args, data=cast("DataContainer | None", data), vert=False, **kwargs
+            )
+        return self.boxplot(
+            cast("DataKeyOrArray | None", data), *args, vert=False, **kwargs
+        )
 
     boxploth = boxh
 
@@ -524,7 +528,7 @@ class _AxesStatsBoxMixin(_MixinBase):
                 or is_sequence_of_sequences(positions)
             )
         ):
-            dataset, positions = positions, dataset
+            dataset, positions = positions, cast("DataKeyOrArray | None", dataset)
 
         w = width if width is not None else (widths if widths is not None else 0.7)
         horiz = bool(horizontal) if horizontal is not None else (not bool(vert))
@@ -612,7 +616,9 @@ class _AxesStatsBoxMixin(_MixinBase):
         kwargs.pop("vert", None)
         kwargs.pop("horizontal", None)
         if "x" in kwargs or "y" in kwargs:
-            return self.violinplot(*args, data=data, vert=False, **kwargs)
+            return self.violinplot(
+                *args, data=cast("DataContainer | None", data), vert=False, **kwargs
+            )
         return self.violinplot(data, *args, vert=False, **kwargs)
 
     violinploth = violinh

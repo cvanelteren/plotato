@@ -189,7 +189,7 @@ class _AxesBarsFillMixin(_MixinBase):
             and hasattr(x, "columns")
             and (hasattr(x, "iloc") or hasattr(x, "get_column"))
         ):
-            data = x
+            data = cast("DataContainer", x)
             x = None
 
         if hue is not None or by is not None:
@@ -259,11 +259,12 @@ class _AxesBarsFillMixin(_MixinBase):
                     and len(eff_fc) in (3, 4)
                     and all(isinstance(v, (int, float, np.number)) for v in eff_fc)
                 ):
+                    nums = [float(np.asarray(v, dtype=np.float64)) for v in eff_fc]
                     color = rgba_to_hex(
-                        tuple(float(v) for v in eff_fc[:3]), include_alpha=False
+                        (nums[0], nums[1], nums[2]), include_alpha=False
                     )
-                    if len(eff_fc) == 4:
-                        alpha = float(eff_fc[3])
+                    if len(nums) == 4:
+                        alpha = nums[3]
                 else:
                     color = eff_fc
         else:
@@ -313,7 +314,7 @@ class _AxesBarsFillMixin(_MixinBase):
                         for i in range(n_cols)
                     ]
 
-                if np.isscalar(y2):
+                if isinstance(y2, (int, float, np.floating, np.integer)):
                     base = np.full(x_num.size, float(y2), dtype=np.float64)
                 else:
                     y2_num, _, _ = to_numeric_or_categorical(y2)
@@ -373,7 +374,7 @@ class _AxesBarsFillMixin(_MixinBase):
                     legend=legend,
                     legend_kw=legend_kw,
                 )
-                return _ArtistList(self, fb_handles)
+                return cast("Axes", _ArtistList(self, fb_handles))
 
         gx, gy1 = extract_xy(data=data, x=x, y=raw_y1)
         if gx is None or gy1 is None:
@@ -450,7 +451,7 @@ class _AxesBarsFillMixin(_MixinBase):
         if where is not None or negpos:
             x_arr = np.asarray(x_num, dtype=np.float64)
             y1_arr = np.asarray(y1_num, dtype=np.float64)
-            if np.isscalar(gy2):
+            if isinstance(gy2, (int, float, np.floating, np.integer)):
                 y2_arr = np.full_like(y1_arr, float(gy2))
             else:
                 y2_num, _, _ = to_numeric_or_categorical(gy2)
@@ -555,7 +556,7 @@ class _AxesBarsFillMixin(_MixinBase):
             finite_mask = x_fin & y1_fin & y2_fin
             if np.any(finite_mask):
                 if not np.all(finite_mask):
-                    if np.isscalar(gy2):
+                    if isinstance(gy2, (int, float, np.floating, np.integer)):
                         y2_arr = np.full_like(y1_arr, float(gy2))
                     else:
                         y2_num, _, _ = to_numeric_or_categorical(gy2)
@@ -599,7 +600,7 @@ class _AxesBarsFillMixin(_MixinBase):
                         i = j
                 else:
                     if step is not None:
-                        if np.isscalar(gy2):
+                        if isinstance(gy2, (int, float, np.floating, np.integer)):
                             y2_arr = np.full_like(y1_arr, float(gy2))
                         else:
                             y2_num, _, _ = to_numeric_or_categorical(gy2)
@@ -641,4 +642,4 @@ class _AxesBarsFillMixin(_MixinBase):
             legend=legend,
             legend_kw=legend_kw,
         )
-        return fb_handle
+        return cast("Axes", fb_handle)

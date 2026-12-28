@@ -70,7 +70,7 @@ class _FigureExportSpecMixin(_MixinBase):
         from .widget import PlotatoWidget
 
         return PlotatoWidget(
-            self,
+            cast("Figure", self),
             width=width,
             height=height,
             dpi=dpi,

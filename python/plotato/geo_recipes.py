@@ -141,7 +141,7 @@ def _extract_stipple_inputs(
     args: tuple[Any, ...],
     *,
     mask: object,
-    pvalues: ArrayLike,
+    pvalues: ArrayLike | None,
     alpha_level: float | None,
     alpha: float | None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, bool, float]:
@@ -399,7 +399,7 @@ def geo_stipple(
             s=float(size),
             color=color,
             alpha=float(marker_alpha),
-            zorder=zorder,
+            zorder=int(zorder) if zorder is not None else None,
             label=label,
             **scatter_kw,
         )
@@ -611,7 +611,7 @@ def weather_front(
                 linewidth=float(linewidth),
                 alpha=float(alpha),
                 label=label if idx == 0 else None,
-                zorder=zorder,
+                zorder=int(zorder) if zorder is not None else None,
                 **kwargs,
             )
     else:
@@ -627,7 +627,7 @@ def weather_front(
             linewidth=float(linewidth),
             alpha=float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=int(zorder) if zorder is not None else None,
             **kwargs,
         )
 
@@ -673,7 +673,7 @@ def weather_front(
             edgecolor=sym_col,
             edgewidth=0.4,
             alpha=float(alpha),
-            zorder=zorder,
+            zorder=int(zorder) if zorder is not None else None,
         )
 
     return ax

@@ -84,7 +84,7 @@ def _get_axes_bounds(
     if callable(get_xlim):
         with contextlib.suppress(TypeError, ValueError, AttributeError, RuntimeError):
             raw_x = get_xlim()
-            if raw_x is not None and len(raw_x) == 2:
+            if isinstance(raw_x, (list, tuple)) and len(raw_x) == 2:
                 x0, x1 = float(raw_x[0]), float(raw_x[1])
                 if math.isfinite(x0) and math.isfinite(x1) and x0 != x1:
                     xlim = (x0, x1)
@@ -93,7 +93,7 @@ def _get_axes_bounds(
     if callable(get_ylim):
         with contextlib.suppress(TypeError, ValueError, AttributeError, RuntimeError):
             raw_y = get_ylim()
-            if raw_y is not None and len(raw_y) == 2:
+            if isinstance(raw_y, (list, tuple)) and len(raw_y) == 2:
                 y0, y1 = float(raw_y[0]), float(raw_y[1])
                 if math.isfinite(y0) and math.isfinite(y1) and y0 != y1:
                     ylim = (y0, y1)
@@ -169,7 +169,7 @@ def _get_layout_metrics_pt(
         if callable(get_size):
             with contextlib.suppress(TypeError, ValueError, AttributeError):
                 sz = get_size()
-                if sz is not None and len(sz) == 2:
+                if isinstance(sz, (list, tuple)) and len(sz) == 2:
                     w_in, h_in = float(sz[0]), float(sz[1])
                     if fig_w_pt is None and math.isfinite(w_in) and w_in > 0.0:
                         fig_w_pt = w_in * 72.0

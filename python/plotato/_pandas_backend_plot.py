@@ -218,7 +218,7 @@ def plot(
             )
             sub_title = (
                 title[idx]
-                if (is_title_seq and idx < len(title))
+                if (is_title_seq and isinstance(title, Sequence) and idx < len(title))
                 else (lbl if (title is None and lbl is not None) else None)
             )
             sub_xlabel = (

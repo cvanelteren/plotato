@@ -209,8 +209,18 @@ class _ArtistHandle(_ArtistBase):
     def set_linewidth(self, lw: Any) -> None:
         self.linewidth = None if lw is None else float(lw)
 
-    def set_linewidths(self, lw: object) -> None:
-        self.linewidth = lw
+    def set_linewidths(self, lw: float | Sequence[float] | None) -> None:
+        if isinstance(lw, (int, float, np.number)):
+            self.linewidth = float(lw)
+        elif lw is not None:
+            arr = np.asarray(lw, dtype=np.float64).ravel()
+            self.linewidth = float(arr[0]) if arr.size > 0 else None
+        else:
+            self.linewidth = None
+
+    @property
+    def _color(self) -> str | None:
+        return self.color if isinstance(self.color, str) else None
 
     def set_linestyle(self, ls: LineStyleLike) -> None:
         self.linestyle = None if ls is None else str(ls)
@@ -295,18 +305,6 @@ class _ArtistHandle(_ArtistBase):
 
     def get_dash_joinstyle(self) -> str:
         return "round"
-
-    def get_markerfacecolor(self) -> object:
-        return self.get_color()
-
-    def get_markeredgecolor(self) -> object:
-        return self.edgecolor if self.edgecolor is not None else self.get_color()
-
-    def get_markeredgewidth(self) -> float:
-        return 1.0
-
-    def get_drawstyle(self) -> str:
-        return "default"
 
     def get_xdata(self, orig: bool = True) -> np.ndarray:
         return np.empty(0, dtype=np.float64)
@@ -452,7 +450,7 @@ class _SpineProxy:
 
     get_edgecolor = get_color
 
-    def set_linewidth(self, w: ArrayLike) -> None:
+    def set_linewidth(self, w: float | int | None) -> None:
         self._linewidth = None if w is None else float(w)
         if self._linewidth is not None:
             if self._side == "bottom":
@@ -530,6 +528,10 @@ class _SpineProxy:
         ):
             lo, hi = float(low[0]), float(low[1])
         else:
+            if high is None or isinstance(low, (tuple, list, np.ndarray)):
+                raise TypeError(
+                    "set_bounds expects (low, high) scalars or a 2-element sequence"
+                )
             lo, hi = float(low), float(high)
         self._bounds = (lo, hi)
         if self._side in ("bottom", "top"):
@@ -540,7 +542,7 @@ class _SpineProxy:
     def get_bounds(self) -> tuple[float, float] | None:
         return self._bounds
 
-    def set_alpha(self, alpha: AlphaLike) -> None:
+    def set_alpha(self, alpha: float | int | None) -> None:
         self._alpha = None if alpha is None else float(alpha)
 
     def set_linestyle(self, ls: LineStyleLike) -> None:

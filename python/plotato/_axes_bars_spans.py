@@ -520,7 +520,7 @@ class _AxesBarsSpansMixin(_MixinBase):
                     for i in range(n_cols)
                 ]
 
-            if np.isscalar(x2):
+            if isinstance(x2, (int, float, np.floating, np.integer)):
                 base = np.full(y_num.size, float(x2), dtype=np.float64)
             else:
                 x2_num, _, _ = to_numeric_or_categorical(x2)

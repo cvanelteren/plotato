@@ -95,7 +95,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
-            facecolor=self._facecolor,
+            facecolor=self._facecolor if isinstance(self._facecolor, str) else None,
         )
         self._resetting_state = True
         try:
@@ -115,7 +115,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
 
         Parameters
         ----------
-        patch : str or Sequence[Mapping[str, Any]]
+        patch : str or Sequence[Mapping[str, object]]
             RFC 6902 JSON Patch array provided either as a JSON-encoded string
             or as a sequence of patch operation dictionaries (``op``, ``path``,
             and optional ``value``).
@@ -157,7 +157,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
-            facecolor=self._facecolor,
+            facecolor=self._facecolor if isinstance(self._facecolor, str) else None,
         )
         self._patch_counter += 1
         seq = self._patch_counter
@@ -228,7 +228,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
-            facecolor=self._facecolor,
+            facecolor=self._facecolor if isinstance(self._facecolor, str) else None,
         )
         self._patch_counter += 1
         seq = self._patch_counter

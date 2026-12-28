@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -292,7 +292,7 @@ def _axes_matplotlib_axes(
     from .external import matplotlib_axes_context
 
     return matplotlib_axes_context(
-        self,
+        cast("Axes", self),
         projection=projection,
         dpi=dpi,
         apply_theme=apply_theme,
@@ -337,7 +337,11 @@ def _axes_add_display_list(
     from .recipes import _axes_add_display_list
 
     return _axes_add_display_list(
-        self, display_list, label=label, legend_color=legend_color, zorder=zorder
+        cast("Axes", self),
+        display_list,
+        label=label,
+        legend_color=legend_color,
+        zorder=zorder,
     )
 
 
@@ -373,7 +377,11 @@ def _axes_add_recipe(
     from .recipes import _axes_add_recipe
 
     return _axes_add_recipe(
-        self, recipe, label=label, legend_color=legend_color, zorder=zorder
+        cast("Axes", self),
+        recipe,
+        label=label,
+        legend_color=legend_color,
+        zorder=zorder,
     )
 
 
@@ -404,7 +412,7 @@ def _axes_plot_recipe(
     """
     from .recipes import _axes_plot_recipe
 
-    return _axes_plot_recipe(self, name, *args, **kwargs)
+    return _axes_plot_recipe(cast("Axes", self), name, *args, **kwargs)
 
 
 def _axes_embed_matplotlib(
@@ -435,7 +443,7 @@ def _axes_embed_matplotlib(
     from .external import embed_matplotlib
 
     return embed_matplotlib(
-        self,
+        cast("Axes", self),
         source,
         dpi=dpi,
         box=box,
