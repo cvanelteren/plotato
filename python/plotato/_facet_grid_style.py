@@ -59,7 +59,7 @@ class _FacetGridStyleMixin(_MixinBase):
             # Clear individual panel titles and place clean outer super-labels.
             for ax in self._active_axes:
                 ax.set_title("")
-            fig_kw: dict[str, Any] = {}
+            fig_kw = {}
             has_row = self.row_var is not None
             has_col = self.col_var is not None
 
@@ -244,7 +244,7 @@ class _FacetGridStyleMixin(_MixinBase):
             return cast("FacetGrid", self)
 
         kw = dict(kwargs)
-        fig_kw: dict[str, Any] = {}
+        fig_kw = {}
         abc_val = kw.pop("abc", None)
         for fk in list(kw.keys()):
             if fk in _FIGURE_FORMAT_KEYS:
@@ -319,7 +319,7 @@ class _FacetGridStyleMixin(_MixinBase):
         fig_bridge = figure_bridge(self.fig)
         n_before = len(fig_bridge.spec_meta().get("guides", []))
         guide_queue = getattr(self.fig, "_guide_queue", None)
-        prev_queued_slot: dict[str, Any] | None = None
+        prev_queued_slot = None
         prev_queued_key = self._queued_facet_legend_key
         # Verify exact slot object identity before popping so we NEVER remove an
         # unrelated user legend that reused the same `loc` after a prior flush.
@@ -334,7 +334,7 @@ class _FacetGridStyleMixin(_MixinBase):
         # Temporarily stash any user-queued legend slots at `norm_loc` so
         # `self.fig.legend(...)` neither merges into nor flushes unrelated user
         # queued legends sharing the same location.
-        stashed_user_slots: dict[Any, Any] = {}
+        stashed_user_slots: dict[object, object] = {}
         if isinstance(guide_queue, dict):
             for qk in list(guide_queue.keys()):
                 if (
@@ -362,7 +362,7 @@ class _FacetGridStyleMixin(_MixinBase):
                         if self._legend_color_override is not None
                         else self.palette[hue_val]
                     )
-                    entry_kw: dict[str, Any] = {
+                    entry_kw = {
                         "label": str(hue_val),
                         "color": color,
                         "kind": self._legend_kind,
@@ -389,15 +389,15 @@ class _FacetGridStyleMixin(_MixinBase):
         # Move any newly queued facet legend slot to an isolated private queue key
         # before restoring stashed user slots so user and facet queued legends at
         # the same `loc` remain strictly independent.
-        new_isolated_key: Any = None
-        new_isolated_slot: dict[str, Any] | None = None
+        new_isolated_key = None
+        new_isolated_slot = None
         if isinstance(guide_queue, dict):
             added_qkeys = [k for k in guide_queue if k not in before_qkeys]
             if added_qkeys:
                 raw_qkey = added_qkeys[-1]
                 raw_slot = guide_queue.pop(raw_qkey)
                 if isinstance(raw_qkey, tuple) and len(raw_qkey) == 3:
-                    iso_qkey: Any = (
+                    iso_qkey = (
                         raw_qkey[0],
                         raw_qkey[1],
                         ("facet", id(self), raw_qkey[2]),
@@ -451,7 +451,7 @@ class _FacetGridStyleMixin(_MixinBase):
 
                 def _on_flush(
                     emitted_idx: int,
-                    _slot: dict[str, Any] = tracked_slot,
+                    _slot: dict[str, object] = tracked_slot,
                 ) -> None:
                     if self._queued_facet_slot is _slot:
                         self._facet_legend_index = emitted_idx

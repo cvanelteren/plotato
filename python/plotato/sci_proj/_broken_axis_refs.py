@@ -21,7 +21,7 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
     def _emit_ref(
         self,
         kind: str,
-        *coords: Any,
+        *coords: object,
         span_min: float,
         span_max: float,
         label: str | None,
@@ -80,7 +80,7 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
         xmax: float = 1.0,
         *,
         label: str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> BrokenAxes:
         """Add a horizontal reference line across matching Y segments and all X segments.
 
@@ -128,7 +128,7 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
         ymax: float = 1.0,
         *,
         label: str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> BrokenAxes:
         """Add a vertical reference line across matching X segments and all Y segments.
 
@@ -177,7 +177,7 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
         xmax: float = 1.0,
         *,
         label: str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> BrokenAxes:
         """Add a horizontal shaded span across matching Y segments and all X segments.
 
@@ -233,7 +233,7 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
         ymax: float = 1.0,
         *,
         label: str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> BrokenAxes:
         """Add a vertical shaded span across matching X segments and all Y segments.
 

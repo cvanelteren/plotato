@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 from .._typing import ArrayLike, LineStyleLike, MarkerLike
 
 import numpy as np
@@ -76,7 +76,7 @@ def _normalize_linestyle(linestyle: LineStyleLike) -> str:
     raise TypeError(f"linestyle must be a str or None, got {type(linestyle).__name__}")
 
 
-def _normalize_marker(marker: MarkerLike) -> str:
+def _normalize_marker(marker: MarkerLike | None) -> str:
     if marker is None:
         return "none"
     if isinstance(marker, str):
@@ -87,13 +87,13 @@ def _normalize_marker(marker: MarkerLike) -> str:
     raise TypeError(f"marker must be a str or None, got {type(marker).__name__}")
 
 
-def _is_scalar_number(val: Any) -> bool:
+def _is_scalar_number(val: object) -> bool:
     return isinstance(
         val, (int, float, complex, np.number, bool)
     ) or _is_missing_scalar(val)
 
 
-def _is_1d_sequence_like(val: Any) -> bool:
+def _is_1d_sequence_like(val: object) -> bool:
     if val is None or isinstance(val, (str, bytes, Mapping)) or _is_scalar_number(val):
         return False
     if isinstance(val, np.ndarray):
@@ -107,7 +107,7 @@ def _is_1d_sequence_like(val: Any) -> bool:
     )
 
 
-def _coerce_real_1d(val: Any) -> np.ndarray:
+def _coerce_real_1d(val: object) -> np.ndarray:
     try:
         return _common_coerce_1d_float64(
             val, name="values", ravel_nd=True, reject_complex=True
@@ -118,7 +118,7 @@ def _coerce_real_1d(val: Any) -> np.ndarray:
         raise
 
 
-def _coerce_optional_float_seq(val: Any | None, *, name: str) -> np.ndarray | None:
+def _coerce_optional_float_seq(val: object, *, name: str) -> np.ndarray | None:
     if val is None:
         return None
     if isinstance(val, (str, bytes, Mapping, bool)):
@@ -293,7 +293,7 @@ def _format_freq(val: Any, unit: str | None = None) -> str:
     return f"{f:.4g} Hz"
 
 
-def _is_sparse_freq_markers(obj: Any) -> bool:
+def _is_sparse_freq_markers(obj: object) -> bool:
     if not isinstance(obj, Sequence) or isinstance(obj, (str, bytes)) or not obj:
         return False
     first = obj[0]
@@ -430,7 +430,7 @@ def _validate_z0(z0: float) -> float:
     return z0_f
 
 
-def z_to_gamma(z: Any, z0: float = 1.0) -> np.ndarray:
+def z_to_gamma(z: ArrayLike, z0: float = 1.0) -> np.ndarray:
     """Convert impedance ``z`` normalized by ``z0`` to reflection coefficient ``Gamma``.
 
     Evaluates the Mobius transform ``Gamma = (z / z0 - 1) / (z / z0 + 1)``
@@ -555,7 +555,7 @@ def gamma_to_z(gamma: Any, z0: float = 1.0) -> np.ndarray:
     return out
 
 
-def y_to_gamma(y: Any, y0: float = 1.0) -> np.ndarray:
+def y_to_gamma(y: object, y0: float = 1.0) -> np.ndarray:
     """Convert admittance ``y`` normalized by ``y0`` to reflection coefficient ``Gamma``.
 
     Evaluates ``Gamma = -(y / y0 - 1) / (y / y0 + 1) = (y0 - y) / (y0 + y)``
@@ -589,7 +589,7 @@ def y_to_gamma(y: Any, y0: float = 1.0) -> np.ndarray:
     >>> ax.plot(gamma.real, gamma.imag, color="#dc2626", linewidth=1.8)
     >>> fig.save("smith_y_to_gamma.svg")
     """
-    return -z_to_gamma(y, z0=y0)
+    return -z_to_gamma(cast("ArrayLike", y), z0=y0)
 
 
 def vswr_from_gamma(gamma: Any) -> np.ndarray:

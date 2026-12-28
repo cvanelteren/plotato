@@ -72,7 +72,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
         clip_on: bool | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         """Annotate a data or axes point ``xy`` with text and an optional styled arrow.
 
@@ -191,7 +191,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
         eff_weight_raw = fontweight if fontweight is not None else weight
         eff_weight = str(eff_weight_raw) if eff_weight_raw is not None else None
         eff_in_axes_frac = bool(in_axes_fraction)
-        eff_xycoords: Any = xycoords
+        eff_xycoords = xycoords
         if (
             transform is not None
             and not _is_wcs_transform(transform)
@@ -199,11 +199,11 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             and not eff_in_axes_frac
         ):
             eff_xycoords = transform
-        eff_textcoords: Any = textcoords if textcoords is not None else eff_xycoords
+        eff_textcoords = textcoords if textcoords is not None else eff_xycoords
 
         direct_fig_ann = False
         direct_target_ax = self
-        blended_record: dict[str, Any] | None = None
+        blended_record = None
 
         if _is_wcs_transform(transform):
             if _is_skycoord(xy):
@@ -446,7 +446,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             _register_blended_annotation_record(direct_target_ax, blended_record)
         return cast("Axes", self)
 
-    def twinx(self, **kwargs: Any) -> Axes:
+    def twinx(self, **kwargs: object) -> Axes:
         """Create a twin axes sharing the X-axis with an independent right-hand Y-axis.
 
         Parameters

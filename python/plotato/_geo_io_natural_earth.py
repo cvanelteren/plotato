@@ -69,7 +69,7 @@ def read_geoparquet(
     if not p.exists():
         raise FileNotFoundError(f"GeoParquet file not found: {p}")
 
-    geo_meta: dict[str, Any] = {}
+    geo_meta = {}
     column_names: list[str]
     col_data: dict[str, list[Any]]
 
@@ -152,7 +152,7 @@ def read_geoparquet(
             all_binary = False
             break
 
-    features: list[dict[str, Any]] = []
+    features: list[dict[str, object]] = []
     if all_binary and wkb_bytes_list:
         from . import _plotato
 
@@ -197,7 +197,7 @@ load_geoparquet = read_geoparquet
 
 
 def load_topojson(
-    source: str | os.PathLike[str] | Mapping[str, Any],
+    source: str | os.PathLike[str] | Mapping[str, object],
     *,
     object_name: str | None = None,
     allow_projected: bool = False,
@@ -259,7 +259,7 @@ def natural_earth_cache_dir() -> Path:
 def store_natural_earth_cache(
     resolution: str,
     layer: str,
-    payload: str | Mapping[str, Any],
+    payload: str | Mapping[str, object],
     *,
     cache_dir: str | os.PathLike[str] | None = None,
 ) -> Path:
@@ -369,7 +369,7 @@ def load_natural_earth(
         "yes",
     )
 
-    def _query_rust() -> dict[str, Any]:
+    def _query_rust() -> dict[str, object]:
         if lyr_norm == "countries":
             return dict(
                 _plotato.load_natural_earth_countries_info(res_norm, cache_dir=cdir)

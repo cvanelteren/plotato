@@ -23,7 +23,7 @@ from .figure import subplots as subplots
 
 def boxplot(
     data: ArrayLike | DataContainer,
-    column: Any = None,
+    column: object = None,
     by: DataKeyOrArray | None = None,
     ax: Axes | None = None,
     fontsize: float | str | None = None,
@@ -67,8 +67,9 @@ def boxplot(
         Rendered boxplot :class:`Axes` (or :class:`AxesGrid` when ``by`` is set).
     """
     _ = (fontsize, return_type)
-    if by is not None and hasattr(data, "groupby"):
-        grouped = data.groupby(by)
+    groupby_fn = getattr(data, "groupby", None)
+    if by is not None and callable(groupby_fn):
+        grouped = groupby_fn(by)
         return boxplot_frame_groupby(
             grouped,
             subplots=True,
@@ -94,7 +95,7 @@ def boxplot(
 
 def boxplot_frame(
     data: ArrayLike | DataContainer,
-    column: Any = None,
+    column: object = None,
     by: DataKeyOrArray | None = None,
     ax: Axes | None = None,
     fontsize: float | str | None = None,
@@ -103,8 +104,8 @@ def boxplot_frame(
     figsize: tuple[float, float] | None = None,
     layout: tuple[int, int] | None = None,
     return_type: str | None = None,
-    **kwargs: Any,
-) -> Any:
+    **kwargs: object,
+) -> object:
     """Pandas backend ``DataFrame.boxplot`` implementation.
 
     Parameters
@@ -155,7 +156,7 @@ def boxplot_frame(
 def boxplot_frame_groupby(
     grouped: Any,
     subplots: bool = True,
-    column: Any = None,
+    column: object = None,
     fontsize: float | str | None = None,
     rot: float = 0,
     grid: bool = True,
@@ -164,8 +165,8 @@ def boxplot_frame_groupby(
     layout: tuple[int, int] | None = None,
     sharex: bool = False,
     sharey: bool = True,
-    **kwargs: Any,
-) -> Any:
+    **kwargs: object,
+) -> object:
     """Pandas backend ``DataFrameGroupBy.boxplot`` implementation.
 
     Parameters
@@ -239,6 +240,7 @@ def boxplot_frame_groupby(
         for col_name in cols:
             arrays.append(_to_numpy_1d(grp_df[col_name]))
             labels.append(f"{grp_key}, {col_name}" if len(cols) > 1 else str(grp_key))
+    assert ax is not None
     ax.boxplot(arrays, labels=labels)
     _apply_common_formatting(
         ax,

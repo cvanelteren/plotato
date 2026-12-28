@@ -170,13 +170,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -200,7 +200,7 @@
         "params": [
           {
             "name": "frames",
-            "type": "Iterable[Any]",
+            "type": "Iterable[object]",
             "default": "",
             "desc": "Ordered frame sequence (Plotato figures, RGB/RGBA arrays, Pillow images, or zero-argument frame factories)."
           },
@@ -320,7 +320,7 @@
           },
           {
             "name": "frames_or_figs",
-            "type": "Iterable[Any]",
+            "type": "Iterable[object]",
             "default": "",
             "desc": "Ordered collection of pre-built frames or zero-argument frame factories."
           },
@@ -572,13 +572,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -608,7 +608,7 @@
           },
           {
             "name": "renderer",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Callable accepting `(fig, **kwargs)` and returning rendered output (bytes, markup string, or interactive handle)."
           },
@@ -648,7 +648,7 @@
           },
           {
             "name": "renderer",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "desc": "Callable accepting `(fig, **kwargs)` and returning rendered output (bytes, markup string, or interactive handle)."
           },
           {
@@ -1132,7 +1132,7 @@
           },
           {
             "name": "crs",
-            "type": "Any",
+            "type": "object",
             "desc": "Detected coordinate reference system specification (EPSG, WKT, PROJJSON, or CRS object)."
           },
           {
@@ -1448,7 +1448,7 @@
           },
           {
             "name": "details",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "default": "<factory>",
             "desc": "Additional structured diagnostic metadata dictionary."
           }
@@ -1490,7 +1490,7 @@
           },
           {
             "name": "metric",
-            "type": "Any",
+            "type": "object",
             "desc": "Measured numeric or structured diagnostic metric (for example contrast ratio or font size in pt)."
           },
           {
@@ -1500,7 +1500,7 @@
           },
           {
             "name": "details",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "desc": "Additional structured diagnostic metadata dictionary."
           }
         ]
@@ -1562,7 +1562,7 @@
           },
           {
             "name": "summary",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "default": "",
             "desc": "Aggregate check statistics and threshold metadata dictionary."
           },
@@ -1615,7 +1615,7 @@
           },
           {
             "name": "summary",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "desc": "Aggregate check statistics and threshold metadata dictionary."
           },
           {
@@ -1778,7 +1778,7 @@
           },
           {
             "name": "children",
-            "type": "Sequence[Any]",
+            "type": "Sequence[object]",
             "default": "",
             "desc": "Ordered child figures, empty spacers, or nested composition groups."
           },
@@ -2223,7 +2223,7 @@
         "params": [
           {
             "name": "colors",
-            "type": "Sequence[Any] | str",
+            "type": "Sequence[object] | str",
             "default": "",
             "desc": "Non-empty sequence of color specifications (or a single color string)."
           },
@@ -2532,13 +2532,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -2610,13 +2610,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -2820,13 +2820,13 @@
           },
           {
             "name": "subplot_kw",
-            "type": "dict[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional subplot creation keyword overrides forwarded to `plotato.subplots` (for example `{\"proj\": \"polar\"}`)."
           },
           {
             "name": "gridspec_kw",
-            "type": "dict[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional grid geometry overrides (`wspace`, `hspace`, `width_ratios`, `height_ratios`) forwarded to `plotato.subplots`."
           },
@@ -3251,13 +3251,13 @@
           },
           {
             "name": "func",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Update function called as `func(frame, *fargs)` for each item in `frames`."
           },
           {
             "name": "frames",
-            "type": "int | Iterable[Any]",
+            "type": "int | Iterable[object]",
             "default": "",
             "desc": "Total frame count (iterating `0 .. frames - 1`) or explicit iterable of frame values."
           },
@@ -3275,13 +3275,13 @@
           },
           {
             "name": "init_func",
-            "type": "Callable[[], Any] | None",
+            "type": "Callable[[], object] | None",
             "default": "None",
             "desc": "Optional zero-argument setup hook invoked once at the start of rendering."
           },
           {
             "name": "fargs",
-            "type": "tuple[Any, ...]",
+            "type": "tuple[object, ...]",
             "default": "()",
             "desc": "Extra positional arguments unpacked into every call to `func`."
           },
@@ -3359,7 +3359,7 @@
         "params": [
           {
             "name": "functions",
-            "type": "tuple[Callable[[Any], Any], Callable[[Any], Any]]",
+            "type": "tuple[Callable[[Any], object], Callable[[Any], object]]",
             "default": "",
             "desc": "Two-element tuple `(forward, inverse)` of callables implementing the monotonic coordinate transform and its inverse."
           }
@@ -3457,13 +3457,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -3487,7 +3487,7 @@
         "params": [
           {
             "name": "data",
-            "type": "ArrayLike | DataContainer",
+            "type": "ArrayLike | DataContainer | None",
             "default": "",
             "desc": "Columnar tabular data source converted zero-copy to Arrow for Rust compilation."
           },
@@ -3702,7 +3702,7 @@
         "params": [
           {
             "name": "labels",
-            "type": "Sequence[Any]",
+            "type": "Sequence[object]",
             "default": "",
             "desc": "Ordered sequence of labels (converted to `str`) indexed by rounded integer tick coordinates `0, 1, ..., len(labels) - 1`."
           }
@@ -3779,13 +3779,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -3809,13 +3809,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -3839,13 +3839,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -4865,13 +4865,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -4925,13 +4925,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -4955,13 +4955,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -5139,13 +5139,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -5203,13 +5203,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -5479,13 +5479,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -6200,7 +6200,7 @@
           },
           {
             "name": "details",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "default": "<factory>",
             "desc": "Additional structured diagnostic metadata dictionary."
           }
@@ -6241,7 +6241,7 @@
           },
           {
             "name": "metric",
-            "type": "Any",
+            "type": "object",
             "desc": "Measured numeric or structured diagnostic metric (for example contrast ratio or font size in pt)."
           },
           {
@@ -6251,7 +6251,7 @@
           },
           {
             "name": "details",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "desc": "Additional structured diagnostic metadata dictionary."
           }
         ]
@@ -6313,7 +6313,7 @@
           },
           {
             "name": "summary",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "default": "",
             "desc": "Aggregate check statistics and threshold metadata dictionary."
           },
@@ -6365,7 +6365,7 @@
           },
           {
             "name": "summary",
-            "type": "dict[str, Any]",
+            "type": "dict[str, object]",
             "desc": "Aggregate check statistics and threshold metadata dictionary."
           },
           {
@@ -6628,13 +6628,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -6658,13 +6658,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -6973,13 +6973,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -7020,13 +7020,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -7648,13 +7648,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -7768,13 +7768,13 @@
         "params": [
           {
             "name": "*args",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Positional data or format-string arguments."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -8835,7 +8835,7 @@
           },
           {
             "name": "r",
-            "type": "ArrayLike",
+            "type": "float or array-like",
             "default": "",
             "desc": "Bottom-right simplex component (component C). Accepts a scalar float or any NumPy-compatible array broadcastable with `t` and `l`."
           },
@@ -9044,7 +9044,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -9409,13 +9409,13 @@
           },
           {
             "name": "labels",
-            "type": "Sequence[str] | Mapping[str, Any]",
+            "type": "Sequence[str] | Mapping[str, object]",
             "default": "",
             "desc": "Ordered category labels, or a `{label: color}` dictionary supplying both category names and colors."
           },
           {
             "name": "colors",
-            "type": "Sequence[Any] | Mapping[str, Any] | str | Cycle | Colormap |...",
+            "type": "Sequence[object] | Mapping[str, object] | str | Cycle | Color...",
             "default": "None",
             "desc": "Color source mapped onto `labels` (sequence, per-label dict, palette or cycle name, `Cycle`, `Colormap`, or single color). Defaults to the target's active color cycle."
           },
@@ -9469,7 +9469,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-handle style dictionary (for example `marker`, `markersize`, `linewidth`, `edgecolor`, `alpha`)."
           },
@@ -9559,7 +9559,7 @@
           },
           {
             "name": "proj_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional projection parameters merged over CF `grid_mapping` parameters."
           },
@@ -9649,7 +9649,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments passed to `colorbar(...)`."
           },
@@ -9973,7 +9973,7 @@
           },
           {
             "name": "annot_kws",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax_heatmap.text` for cell labels."
           },
@@ -9997,7 +9997,7 @@
           },
           {
             "name": "cbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax_heatmap.colorbar`."
           },
@@ -10141,7 +10141,7 @@
           },
           {
             "name": "tree_kws",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the dendrogram renderer."
           },
@@ -11171,7 +11171,7 @@
           },
           {
             "name": "entries",
-            "type": "Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]] |...",
+            "type": "Sequence[LegendEntry | Mapping[str, object] | tuple[str, Any]...",
             "default": "",
             "desc": "Explicit legend entries as `LegendEntry` instances, style dicts, `(label, color)` tuples, or a `{label: color_or_dict}` mapping."
           },
@@ -11482,19 +11482,19 @@
           },
           {
             "name": "row_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit level ordering for the `row` facet dimension."
           },
           {
             "name": "col_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit level ordering for the `col` facet dimension."
           },
           {
             "name": "hue_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit level ordering for the `hue` color dimension."
           },
@@ -11663,13 +11663,13 @@
           },
           {
             "name": "row_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit row or column facet level ordering."
           },
           {
             "name": "col_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit row or column facet level ordering."
           },
@@ -11717,7 +11717,7 @@
           },
           {
             "name": "order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit panel ordering."
           }
@@ -11741,13 +11741,13 @@
         "params": [
           {
             "name": "figsize",
-            "type": "tuple[Any, Any] | None",
+            "type": "tuple[object, object] | None",
             "default": "None",
             "desc": "Explicit overall figure `(width, height)` in inches or unit strings."
           },
           {
             "name": "size_in",
-            "type": "tuple[Any, Any] | None",
+            "type": "tuple[object, object] | None",
             "default": "None",
             "desc": "Alias for `figsize` specifying `(width, height)` in inches."
           },
@@ -12334,13 +12334,13 @@
           },
           {
             "name": "entries_or_labels",
-            "type": "Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any] |...",
+            "type": "Sequence[LegendEntry | Mapping[str, object] | tuple[str, Any]...",
             "default": "",
             "desc": "Category labels, `LegendEntry` items, `(label, color)` tuples, or a `{label: color_or_style}` mapping describing map classes."
           },
           {
             "name": "colors",
-            "type": "Sequence[Any] | str | Cycle | Colormap | None",
+            "type": "Sequence[object] | str | Cycle | Colormap | None",
             "default": "None",
             "desc": "Fill color source mapped onto labels when not supplied directly in `entries_or_labels`."
           },
@@ -12388,7 +12388,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional swatch style dictionary forwarded to each `LegendEntry`."
           },
@@ -12454,7 +12454,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -12520,7 +12520,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -12598,7 +12598,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -12676,7 +12676,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -12754,7 +12754,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -12838,7 +12838,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -12988,7 +12988,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -13072,7 +13072,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -13150,7 +13150,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides (e.g. `aes(ymin=\"lo\", ymax=\"hi\")`)."
           },
@@ -13210,7 +13210,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -13288,7 +13288,7 @@
         "params": [
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional per-layer aesthetic overrides."
           },
@@ -13473,7 +13473,7 @@
         "params": [
           {
             "name": "cmap_or_cycle",
-            "type": "str | Colormap | Cycle | Sequence[Any]",
+            "type": "str | Colormap | Cycle | Sequence[object]",
             "default": "",
             "desc": "Colormap name, cycle name, `Colormap`/`Cycle` object, or color sequence."
           },
@@ -13561,7 +13561,7 @@
           },
           {
             "name": "mapping",
-            "type": "Aes | Mapping[str, Any] | None",
+            "type": "Aes | Mapping[str, object] | None",
             "default": "None",
             "desc": "Plot-level aesthetic mapping created via `aes`."
           },
@@ -13930,7 +13930,7 @@
           },
           {
             "name": "colors",
-            "type": "str | Sequence[Any] | Mapping[Any, Any] | None",
+            "type": "str | Sequence[object] | Mapping[Any, Any] | None",
             "default": "None",
             "desc": "Override cohort curve colors globally, by index, or by group name."
           },
@@ -14725,7 +14725,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional swatch style dictionary forwarded to each `LegendEntry`."
           },
@@ -15535,7 +15535,7 @@
           },
           {
             "name": "renderer",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Callable accepting `(fig, **kwargs)` that produces the rendered output."
           },
@@ -15593,7 +15593,7 @@
         "params": [
           {
             "name": "cmaps_dict_or_list",
-            "type": "Mapping[str, Any] | Sequence[Colormap]",
+            "type": "Mapping[str, object] | Sequence[Colormap]",
             "default": "",
             "desc": "Mapping of `{name: Colormap_or_spec}` or sequence of named `Colormap` instances to register globally."
           }
@@ -15659,7 +15659,7 @@
         "params": [
           {
             "name": "colors_dict",
-            "type": "Mapping[str, Any]",
+            "type": "Mapping[str, object]",
             "default": "",
             "desc": "Mapping from lowercase color name to any color specification accepted by `to_rgba`."
           }
@@ -15731,7 +15731,7 @@
         "params": [
           {
             "name": "cycles_dict_or_list",
-            "type": "Mapping[str, Any] | Sequence[Cycle]",
+            "type": "Mapping[str, object] | Sequence[Cycle]",
             "default": "",
             "desc": "Mapping of `{name: Cycle_or_spec}` or sequence of named `Cycle` instances to register globally."
           }
@@ -16013,7 +16013,7 @@
         "params": [
           {
             "name": "cmap",
-            "type": "str | Colormap | None",
+            "type": "str, Colormap, or None",
             "default": "",
             "desc": "Colormap name (including `_r`/`_s` suffixes), `Colormap` instance, object exposing `.name`, or `None`."
           }
@@ -16037,7 +16037,7 @@
         "params": [
           {
             "name": "cycle",
-            "type": "CycleLike",
+            "type": "CycleLike | None",
             "default": "",
             "desc": "Cycle object, colormap, registered cycle name, or color sequence."
           }
@@ -16091,7 +16091,7 @@
         "params": [
           {
             "name": "frames_or_callback",
-            "type": "_BaseAnimation | Iterable[Any] | Callable[..., Any]",
+            "type": "_BaseAnimation | Iterable[object] | Callable[..., object]",
             "default": "",
             "desc": "Existing animation instance, iterable of figures/RGBA arrays, or update callback `fn(frame)`."
           },
@@ -16133,7 +16133,7 @@
           },
           {
             "name": "frames",
-            "type": "int | Iterable[Any] | None",
+            "type": "int | Iterable[object] | None",
             "default": "None",
             "desc": "Frame count or iterable required when `frames_or_callback` is a callback."
           },
@@ -16241,7 +16241,7 @@
           },
           {
             "name": "order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit categorical level ordering."
           },
@@ -16828,7 +16828,7 @@
         "params": [
           {
             "name": "colors",
-            "type": "Mapping[str, Any] | Sequence[Any] | None",
+            "type": "Mapping[str, object] | Sequence[object] | None",
             "default": "None",
             "desc": "Custom color mapping `{name: color}` or sequence of color specs to display instead of built-in named color tables."
           },
@@ -17183,7 +17183,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional swatch style dictionary forwarded to each `LegendEntry`."
           },
@@ -18113,7 +18113,7 @@
           },
           {
             "name": "cellText",
-            "type": "Sequence[Sequence[Any]] | None",
+            "type": "Sequence[Sequence[object]] | None",
             "default": "None",
             "desc": "2D row-major sequence of cell values rendered as strings."
           },
@@ -18987,7 +18987,7 @@
         "params": [
           {
             "name": "style",
-            "type": "str | os.PathLike[str] | Mapping[str, Any] | Sequence[Any]",
+            "type": "str | os.PathLike[str] | Mapping[str, object] | Sequence[object]",
             "default": "",
             "desc": "Theme name (e.g. `\"dark\"`, `\"publication\"`), path to a JSON style file, mapping of `rc` key-value overrides, or ordered sequence of styles."
           }
@@ -19011,7 +19011,7 @@
         "params": [
           {
             "name": "spec",
-            "type": "str | Mapping[str, Any] | Any",
+            "type": "str | Mapping[str, object] | Any",
             "default": "",
             "desc": "Serialized `FigureSpec` JSON string, decoded mapping, or `Figure` instance."
           }
@@ -19315,7 +19315,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `Axes.colorbar` / `Figure.colorbar`."
           },
@@ -19518,7 +19518,7 @@
           },
           {
             "name": "owned_slashes",
-            "type": "Mapping[int, Sequence[dict[str, Any]]] | None",
+            "type": "Mapping[int, Sequence[dict[str, object]]] | None",
             "default": "None",
             "desc": "Mapping from child axes IDs to their owned break-slash annotation specs."
           },
@@ -20248,7 +20248,7 @@
           },
           {
             "name": "direction_labels",
-            "type": "Sequence[Any] | Any | None",
+            "type": "Sequence[object] | Any | None",
             "default": "None",
             "desc": "Optional per-direction annotation labels matching the number of rows in `orientations`."
           },
@@ -20482,7 +20482,7 @@
           },
           {
             "name": "horocycles",
-            "type": "Sequence[HorocycleLike] | Mapping[str, Any] | npt.NDArray[Any...",
+            "type": "Sequence[HorocycleLike] | Mapping[str, object] | npt.NDArray[...",
             "default": "None",
             "desc": "Horocycles tangent to the ideal boundary, specified as `(angle_rad, radius)` tuples, a `(K, 2)` NumPy array, dicts/DataFrame with `('angle_rad', 'radius')` or `('angle', 'radius')`."
           },
@@ -21008,7 +21008,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -21224,7 +21224,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.colorbar()` (such as `{'label': 'Liquidus ($T$, K)'}`)."
           },
@@ -21236,7 +21236,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -21650,7 +21650,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -22388,7 +22388,7 @@
           },
           {
             "name": "point_labels",
-            "type": "Sequence[Any] | Any | None",
+            "type": "Sequence[object] | Any | None",
             "default": "None",
             "desc": "Optional per-point text annotations matching coordinate length (or a column name resolved against `data`)."
           },
@@ -22598,7 +22598,7 @@
         "params": [
           {
             "name": "z",
-            "type": "complex, float, array-like, tuple, Mapping, or DataFrame",
+            "type": "ArrayLike",
             "default": "",
             "desc": "Complex impedance(s) in ohms (or already normalized when `z0=1.0`). Accepts a scalar, 1D complex array/sequence, `(z_real, z_imag)` tuple, `(N, 2)` real array, dict, or pandas/Polars DataFrame with columns such as `('z_real', 'z_imag')`, `('r', 'x')`, or `'z'`."
           },
@@ -23119,7 +23119,7 @@
         "params": [
           {
             "name": "states",
-            "type": "Sequence[Any]",
+            "type": "Sequence[object]",
             "default": "",
             "desc": "Ordered states along this reaction pathway, each accepted by `energy_diagram` (`EnergyState`, state dict, or tuple)."
           },
@@ -23880,7 +23880,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -24066,7 +24066,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -24292,7 +24292,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -24508,7 +24508,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -24724,13 +24724,13 @@
           },
           {
             "name": "atoms_or_preset",
-            "type": "MoleculePreset | str | Sequence[Any] | Mapping[str, Any] | Any",
+            "type": "MoleculePreset | str | Sequence[object] | Mapping[str, object...",
             "default": "",
             "desc": "Either a built-in molecule preset name (`'benzene'`/`'c6h6'`, `'caffeine'`, `'aspirin'`, or `'water'`/`'h2o'`), a molecule dict with keys `'atoms'` and optional `'bonds'`, `'name'`, `'formula'`, or an atom list/table where each atom is a `(element, x, y)` tuple, a `(element, x, y, attrs_dict)` tuple, a dict with `'element'`/`'symbol'`, `'x'`, `'y'` (plus optional `'label'`, `'charge'`, `'explicit_hydrogens'`, `'show_label'`), a columnar mapping, or a pandas/Polars DataFrame."
           },
           {
             "name": "bonds",
-            "type": "Sequence[Any] | Mapping[str, Any] | np.ndarray | Any | None",
+            "type": "Sequence[object] | Mapping[str, object] | np.ndarray | Any |...",
             "default": "None",
             "desc": "Bond connectivity specifications (must be omitted when using a named preset). Accepts a sequence of `(from_idx, to_idx)` or `(from_idx, to_idx, order)` tuples, an `(M, 2)` or `(M, 3)` NumPy array, dicts with `'from'`/`'src'`/`'i'`, `'to'`/`'dst'`/`'j'`, and optional `'order'`/`'type'` (`1`, `2`, `3`, `1.5`, `'single'`, `'double'`, `'triple'`, `'aromatic'`, `'wedge'`, `'dash'`), or a DataFrame."
           },
@@ -25486,7 +25486,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -26038,13 +26038,13 @@
           },
           {
             "name": "row_color_palettes",
-            "type": "dict[str, dict[Any, str]]",
+            "type": "dict[str, dict[str, str]]",
             "default": "<factory>",
             "desc": "Mapping from row track name to `{category: hex_color}` for categorical tracks."
           },
           {
             "name": "col_color_palettes",
-            "type": "dict[str, dict[Any, str]]",
+            "type": "dict[str, dict[str, str]]",
             "default": "<factory>",
             "desc": "Mapping from column track name to `{category: hex_color}` for categorical tracks."
           }
@@ -26130,12 +26130,12 @@
           },
           {
             "name": "row_color_palettes",
-            "type": "dict[str, dict[Any, str]]",
+            "type": "dict[str, dict[str, str]]",
             "desc": "Mapping from row track name to `{category: hex_color}` for categorical tracks."
           },
           {
             "name": "col_color_palettes",
-            "type": "dict[str, dict[Any, str]]",
+            "type": "dict[str, dict[str, str]]",
             "desc": "Mapping from column track name to `{category: hex_color}` for categorical tracks."
           }
         ]
@@ -26438,7 +26438,7 @@
           },
           {
             "name": "curves",
-            "type": "list[dict[str, Any]]",
+            "type": "list[dict[str, object]]",
             "default": "",
             "desc": "Per-group survival summary dictionaries returned by the Rust estimator (times, survival probabilities, confidence intervals, and medians)."
           },
@@ -26500,7 +26500,7 @@
           },
           {
             "name": "curves",
-            "type": "list[dict[str, Any]]",
+            "type": "list[dict[str, object]]",
             "desc": "Per-group survival summary dictionaries returned by the Rust estimator (times, survival probabilities, confidence intervals, and medians)."
           },
           {
@@ -26963,12 +26963,12 @@
           },
           {
             "name": "group1",
-            "type": "Any",
+            "type": "object",
             "desc": "Original identifier of the first compared group (label, numeric x, or `(category, hue)` tuple)."
           },
           {
             "name": "group2",
-            "type": "Any",
+            "type": "object",
             "desc": "Original identifier of the second compared group (label, numeric x, or `(category, hue)` tuple)."
           },
           {
@@ -27444,7 +27444,7 @@
           },
           {
             "name": "tips",
-            "type": "Sequence[str] | NDArray[Any] | None",
+            "type": "Sequence[str] | np.ndarray | None",
             "default": "None",
             "desc": "Explicit row tip names aligned with the rows of `matrix` when passing a plain NumPy array or unindexed DataFrame."
           },
@@ -27804,7 +27804,7 @@
           },
           {
             "name": "annot_kws",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax_heatmap.text` for cell labels."
           },
@@ -27828,7 +27828,7 @@
           },
           {
             "name": "cbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax_heatmap.colorbar`."
           },
@@ -27972,7 +27972,7 @@
           },
           {
             "name": "tree_kws",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the dendrogram renderer."
           },
@@ -28396,7 +28396,7 @@
           },
           {
             "name": "colors",
-            "type": "str | Sequence[Any] | Mapping[Any, Any] | None",
+            "type": "str | Sequence[object] | Mapping[Any, Any] | None",
             "default": "None",
             "desc": "Per-curve color overrides globally, by index, or by label."
           },
@@ -29026,7 +29026,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -29170,7 +29170,7 @@
           },
           {
             "name": "colors",
-            "type": "str | Sequence[Any] | Mapping[Any, Any] | None",
+            "type": "str | Sequence[object] | Mapping[Any, Any] | None",
             "default": "None",
             "desc": "Override cohort curve colors globally, by index, or by group name."
           },
@@ -29374,7 +29374,7 @@
         "params": [
           {
             "name": "groups",
-            "type": "Sequence[tuple[Any, Any]] | Mapping[Any, tuple[Any, Any]]",
+            "type": "Sequence[tuple[object, object]] | Mapping[object, tuple[objec...",
             "default": "",
             "desc": "Two or more survival cohorts where each entry is a `(times, events)` tuple of 1D array-likes (event values accept booleans, 0/1 ints, or strings such as `\"event\"` / `\"censored\"`)."
           }
@@ -29488,7 +29488,7 @@
           },
           {
             "name": "colors",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Alternating chromosome palette (hex strings, named colors, or RGB/RGBA tuples). Defaults to a colorblind-safe alternating blue/slate pair."
           },
@@ -29590,7 +29590,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -29752,13 +29752,13 @@
           },
           {
             "name": "top_colors",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Alternating chromosome palette for the upper trait."
           },
           {
             "name": "bottom_colors",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Alternating chromosome palette for the lower trait."
           },
@@ -29878,7 +29878,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -30016,7 +30016,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -30396,7 +30396,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -30910,7 +30910,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -31322,7 +31322,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -31463,19 +31463,19 @@
           },
           {
             "name": "config",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
           },
           {
             "name": "bindings",
-            "type": "Sequence[Mapping[str, Any]] | None",
+            "type": "Sequence[Mapping[str, object]] | None",
             "default": "None",
             "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
           },
           {
             "name": "on_change",
-            "type": "Callable[..., Any] | None",
+            "type": "Callable[..., object] | None",
             "default": "None",
             "desc": "Optional display label, JSON initial value, widget config dict, declarative bindings, and host callback."
           }
@@ -31505,7 +31505,7 @@
           },
           {
             "name": "options",
-            "type": "Sequence[Any]",
+            "type": "Sequence[object]",
             "default": "",
             "desc": "Selectable choices supplied as strings, `(value, label)` pairs, or mappings with `\"value\"` and optional `\"label\"`."
           },
@@ -31523,13 +31523,13 @@
           },
           {
             "name": "bindings",
-            "type": "Sequence[Mapping[str, Any]] | None",
+            "type": "Sequence[Mapping[str, object]] | None",
             "default": "None",
             "desc": "Additional declarative client-side binding dictionaries."
           },
           {
             "name": "bind_camera",
-            "type": "tuple[Any, Mapping[str, Mapping[str, Any]]] | None",
+            "type": "tuple[object, Mapping[str, Mapping[str, object]]] | None",
             "default": "None",
             "desc": "Shortcut `(ax, presets)` mapping each option value to a 3D camera dict (`elev`/`azim`/`dist`/`fov`/`ortho`)."
           },
@@ -31541,7 +31541,7 @@
           },
           {
             "name": "on_change",
-            "type": "Callable[..., Any] | None",
+            "type": "Callable[..., object] | None",
             "default": "None",
             "desc": "Python host callback invoked when the selection changes in a live session."
           }
@@ -31722,7 +31722,7 @@
           },
           {
             "name": "bindings",
-            "type": "Sequence[Mapping[str, Any]] | None",
+            "type": "Sequence[Mapping[str, object]] | None",
             "default": "None",
             "desc": "Explicit declarative binding dictionaries evaluated client-side on change."
           },
@@ -31746,7 +31746,7 @@
           },
           {
             "name": "on_change",
-            "type": "Callable[..., Any] | None",
+            "type": "Callable[..., object] | None",
             "default": "None",
             "desc": "Python host callback invoked when the slider value changes in a live session."
           }
@@ -31848,19 +31848,19 @@
           },
           {
             "name": "bindings",
-            "type": "Sequence[Mapping[str, Any]] | None",
+            "type": "Sequence[Mapping[str, object]] | None",
             "default": "None",
             "desc": "Additional declarative client-side binding dictionaries."
           },
           {
             "name": "bind_series",
-            "type": "tuple[Any, int | Sequence[int]] | None",
+            "type": "tuple[object, int | Sequence[int]] | None",
             "default": "None",
             "desc": "Shortcut binding toggling visibility of the given series index or indices on the specified axes."
           },
           {
             "name": "bind_scale",
-            "type": "tuple[Any, str, Any] | tuple[Any, str, Any, Any] | None",
+            "type": "tuple[object, str, object] | tuple[object, str, object, objec...",
             "default": "None",
             "desc": "Shortcut binding switching an axis scale between two states: either `(ax, axis_name, when_true)` (defaulting `when_false=\"linear\"`) or `(ax, axis_name, when_true, when_false)` where scales are names such as `\"linear\"`, `\"log\"`, `\"log2\"`, `\"symlog\"`, or `\"logit\"`."
           },
@@ -31878,7 +31878,7 @@
           },
           {
             "name": "on_change",
-            "type": "Callable[..., Any] | None",
+            "type": "Callable[..., object] | None",
             "default": "None",
             "desc": "Python host callback invoked when the toggle changes in a live session."
           }
@@ -31939,7 +31939,7 @@
         "params": [
           {
             "name": "patch",
-            "type": "str | Sequence[Mapping[str, Any]]",
+            "type": "str | Sequence[Mapping[str, object]]",
             "default": "",
             "desc": "RFC 6902 JSON Patch array as a JSON string or Python sequence of op dicts."
           }
@@ -32051,7 +32051,7 @@
         "params": [
           {
             "name": "journal",
-            "type": "str | Mapping[str, Any] | None",
+            "type": "str | Mapping[str, object] | None",
             "default": "None",
             "desc": "Target journal or page preset name (e.g. `\"nature\"`, `\"science\"`, `\"pnas\"`, `\"cell\"`, `\"ieee\"`, `\"aps\"`, `\"lancet\"`, `\"nejm\"`, `\"elsevier\"`, `\"agu\"`, `\"a4\"`, `\"single_col\"`, `\"double_col\"`), or a custom specification dict with keys `name`, `col1_mm`, `col2_mm`, and optional `col15_mm`, `max_height_mm`, `min_font_pt`, `min_dpi`."
           },
@@ -32559,7 +32559,7 @@
         "params": [
           {
             "name": "axes",
-            "type": "Iterable[Any] | None",
+            "type": "Iterable[object] | None",
             "default": "None",
             "desc": "Participating subplots (`None` enables all 2D axes)."
           },
@@ -32595,7 +32595,7 @@
           },
           {
             "name": "on_select",
-            "type": "Callable[..., Any] | None",
+            "type": "Callable[..., object] | None",
             "default": "None",
             "desc": "Cross-panel linking, unselected point opacity, highlight color, callback, and brush ID."
           },
@@ -32799,13 +32799,13 @@
           },
           {
             "name": "size_in",
-            "type": "tuple[Any, Any] | None",
+            "type": "tuple[object, object] | None",
             "default": "None",
             "desc": "Update overall figure `(width, height)` in inches or unit strings."
           },
           {
             "name": "figsize",
-            "type": "tuple[Any, Any] | None",
+            "type": "tuple[object, object] | None",
             "default": "None",
             "desc": "Matplotlib-compatible alias for `size_in`."
           },
@@ -33186,11 +33186,11 @@
         "group": "Figure property",
         "kind": "property",
         "signature": "fig.gridspec",
-        "full_signature": "fig.gridspec -> Any",
+        "full_signature": "fig.gridspec -> object",
         "desc": "Return a `GridSpec` representing this figure's grid geometry and spacing.",
         "full_desc": "Return a `GridSpec` representing this figure's grid geometry and spacing.",
         "params": [],
-        "returns": "Any",
+        "returns": "object",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = fig.gridspec",
         "icon": ""
       },
@@ -33272,13 +33272,13 @@
           },
           {
             "name": "handles",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit artist handles, `Mappable`, `Axes`, or `LegendEntry` objects (auto-collected from subplots if omitted)."
           },
           {
             "name": "labels",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Override legend labels aligned with `handles`."
           },
@@ -33482,7 +33482,7 @@
         "params": [
           {
             "name": "axes",
-            "type": "Iterable[Any]",
+            "type": "Iterable[object]",
             "default": "",
             "desc": "Subplots whose viewports stay synchronized during interactive pan and zoom."
           },
@@ -33524,7 +33524,7 @@
         "params": [
           {
             "name": "axes",
-            "type": "Iterable[Any]",
+            "type": "Iterable[object]",
             "default": "",
             "desc": "3D subplots whose elevation and azimuth angles rotate in lockstep."
           },
@@ -33602,7 +33602,7 @@
           },
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Control identifier and host callback function."
           }
@@ -33626,7 +33626,7 @@
         "params": [
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Host callback function and selection brush identifier (default `'brush_0'`)."
           },
@@ -35323,7 +35323,7 @@
           },
           {
             "name": "attribution_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments passed to `ax.text(...)` for attribution styling."
           }
@@ -35582,13 +35582,13 @@
           },
           {
             "name": "handles",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit artist handles or `LegendEntry` objects (auto-collected if omitted)."
           },
           {
             "name": "labels",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Override legend entry labels matching `handles`."
           },
@@ -35762,7 +35762,7 @@
           },
           {
             "name": "handler_map",
-            "type": "Mapping[Any, Any] | None",
+            "type": "Mapping[object, object] | None",
             "default": "None",
             "desc": "Matplotlib compatibility placeholder for custom legend handlers."
           },
@@ -36723,7 +36723,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Reserved keyword options for cycle customization."
           },
@@ -36741,7 +36741,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `ax.legend()`."
           },
@@ -36753,7 +36753,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `ax.colorbar()` when `colorbar` is requested."
           }
@@ -36904,7 +36904,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Reserved keyword options for cycle customization."
           },
@@ -36922,7 +36922,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `ax.legend()`."
           },
@@ -36934,7 +36934,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `ax.colorbar()`."
           }
@@ -36958,13 +36958,13 @@
         "params": [
           {
             "name": "temp_k",
-            "type": "ArrayOrColumn",
+            "type": "array-like of float",
             "default": "",
             "desc": "Absolute reaction temperatures `T` in Kelvin (strictly positive)."
           },
           {
             "name": "rate_k",
-            "type": "ArrayOrColumn",
+            "type": "array-like of float",
             "default": "",
             "desc": "Measured positive rate constants `k(T)` matching `temp_k`."
           },
@@ -37108,7 +37108,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -38056,7 +38056,7 @@
           },
           {
             "name": "bar_labels_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to bar label rendering (such as `fontsize`, `padding`, `color`)."
           },
@@ -38098,7 +38098,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -38110,7 +38110,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -38122,7 +38122,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -38339,7 +38339,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -38351,7 +38351,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -38495,7 +38495,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -38507,7 +38507,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -38735,7 +38735,7 @@
           },
           {
             "name": "bar_labels_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to bar label annotations."
           },
@@ -38777,7 +38777,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -38789,7 +38789,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -38801,7 +38801,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -39012,7 +39012,7 @@
         "params": [
           {
             "name": "bed_records",
-            "type": "Sequence[Any]",
+            "type": "Sequence[object]",
             "default": "",
             "desc": "Genomic interval annotations `(chrom, start, end[, name[, score]])`, dicts, or BED-formatted text lines to render as linear interval blocks."
           },
@@ -39391,7 +39391,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to ax.legend() when legend is enabled."
           }
@@ -39686,7 +39686,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -39945,25 +39945,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides (such as `color`, `linewidth`) for whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the quartile box patches."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the median indicator line."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for optional mean markers."
           },
@@ -39975,7 +39975,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -40227,25 +40227,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides (such as `color`, `linewidth`) for whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the quartile box patches."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the median indicator line."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for optional mean markers."
           },
@@ -40257,7 +40257,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -40521,25 +40521,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides (such as `color`, `linewidth`) for whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the quartile box patches."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the median indicator line."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for optional mean markers."
           },
@@ -40551,7 +40551,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -40804,25 +40804,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides (such as `color`, `linewidth`) for whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the quartile box patches."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for the median indicator line."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for optional mean markers."
           },
@@ -40834,7 +40834,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -41628,7 +41628,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -41724,7 +41724,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra styling keywords merged onto each constructed `LegendEntry`."
           },
@@ -42013,7 +42013,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.colorbar`."
           },
@@ -42522,7 +42522,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments passed to `Colormap` (e.g. `left`, `right`, `reverse`)."
           },
@@ -42847,7 +42847,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -42919,7 +42919,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -42985,7 +42985,7 @@
           },
           {
             "name": "labels_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `clabel` when `labels=True` (e.g. `fmt`, `fontsize`, `color`)."
           },
@@ -43039,7 +43039,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -43051,7 +43051,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -43225,7 +43225,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -43279,7 +43279,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -43357,7 +43357,7 @@
           },
           {
             "name": "labels_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `clabel`."
           },
@@ -43411,7 +43411,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -43423,7 +43423,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -43717,7 +43717,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `ax.colorbar()`."
           },
@@ -43988,7 +43988,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -44346,7 +44346,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `colorbar`."
           },
@@ -44358,7 +44358,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `legend`."
           },
@@ -44467,7 +44467,7 @@
           },
           {
             "name": "colors",
-            "type": "str | Sequence[Any] | Mapping[Any, Any] | None",
+            "type": "str | Sequence[object] | Mapping[Any, Any] | None",
             "default": "None",
             "desc": "Per-curve color overrides globally, by index, or by label."
           },
@@ -44959,7 +44959,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `self.colorbar()`."
           },
@@ -45025,7 +45025,7 @@
           },
           {
             "name": "functions",
-            "type": "tuple[Callable[[Any], Any], Callable[[Any], Any]] | None",
+            "type": "tuple[Callable[[Any], object], Callable[[Any], object]] | None",
             "default": "None",
             "desc": "Explicit `(forward, inverse)` transform pair overriding `funcscale`."
           },
@@ -45085,7 +45085,7 @@
           },
           {
             "name": "functions",
-            "type": "tuple[Callable[[Any], Any], Callable[[Any], Any]] | None",
+            "type": "tuple[Callable[[Any], object], Callable[[Any], object]] | None",
             "default": "None",
             "desc": "Explicit `(forward, inverse)` transform pair overriding `funcscale`."
           },
@@ -45428,7 +45428,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -45452,7 +45452,7 @@
         "params": [
           {
             "name": "entries",
-            "type": "Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]] |...",
+            "type": "sequence of (LegendEntry or mapping)",
             "default": "",
             "desc": "Explicit legend entry specifications defining label, color, marker, line style, hatch, or swatch geometry for each item."
           },
@@ -45584,13 +45584,13 @@
         "params": [
           {
             "name": "x",
-            "type": "array-like of float",
+            "type": "ArrayLike",
             "default": "",
             "desc": "X-coordinates of equilibrium or bifurcation points."
           },
           {
             "name": "y",
-            "type": "array-like of float",
+            "type": "ArrayLike",
             "default": "",
             "desc": "Y-coordinates matching x."
           },
@@ -45686,7 +45686,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to ax.legend() when legend is enabled."
           }
@@ -46257,7 +46257,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -46281,7 +46281,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -46293,7 +46293,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -46353,7 +46353,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -46365,7 +46365,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -46377,7 +46377,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -46437,13 +46437,13 @@
         "params": [
           {
             "name": "x",
-            "type": "array-like of float",
+            "type": "ArrayLike",
             "default": "",
             "desc": "X-coordinates of equilibrium or bifurcation points."
           },
           {
             "name": "y",
-            "type": "array-like of float",
+            "type": "ArrayLike",
             "default": "",
             "desc": "Y-coordinates matching x."
           },
@@ -46539,7 +46539,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to ax.legend() when legend is enabled."
           }
@@ -48144,7 +48144,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -48216,13 +48216,13 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments passed to `colorbar(...)`."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -48288,13 +48288,13 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments passed to `colorbar(...)`."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -48414,7 +48414,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -48432,7 +48432,7 @@
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -48690,7 +48690,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -48708,7 +48708,7 @@
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -48774,13 +48774,13 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments passed to `colorbar(...)`."
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -48888,7 +48888,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -49172,7 +49172,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -49202,7 +49202,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -49298,7 +49298,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -49310,7 +49310,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -49430,7 +49430,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -49448,7 +49448,7 @@
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -49569,7 +49569,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -49587,7 +49587,7 @@
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -49611,7 +49611,7 @@
         "params": [
           {
             "name": "entries_or_labels",
-            "type": "Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any] |...",
+            "type": "sequence of str, sequence of LegendEntry, or mapping",
             "default": "",
             "desc": "Region or class names, explicit `LegendEntry` items, or a `{label: color}` mapping for choropleth map classes."
           },
@@ -49665,7 +49665,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra styling keywords merged onto each constructed `LegendEntry`."
           },
@@ -50808,7 +50808,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -50826,7 +50826,7 @@
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
@@ -51061,7 +51061,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -51091,7 +51091,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -51175,7 +51175,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -51187,7 +51187,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -51199,7 +51199,7 @@
           },
           {
             "name": "locator_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `locator`."
           },
@@ -51386,7 +51386,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
@@ -51584,7 +51584,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -51596,7 +51596,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -51608,7 +51608,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -51772,7 +51772,7 @@
           },
           {
             "name": "bins",
-            "type": "int | Sequence[float] | str | None",
+            "type": "int or None",
             "default": "None",
             "desc": "Number of equal-width bins along y (auto-selected when `None`)."
           },
@@ -51922,7 +51922,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -51934,7 +51934,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -51946,7 +51946,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -52228,7 +52228,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `colorbar(...)`."
           },
@@ -52390,7 +52390,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -52444,7 +52444,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing a named `norm`."
           },
@@ -52570,7 +52570,7 @@
           },
           {
             "name": "labels_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra styling arguments for cell text labels (e.g. `fontsize`)."
           },
@@ -52588,7 +52588,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -52600,7 +52600,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -53013,7 +53013,7 @@
           },
           {
             "name": "direction_labels",
-            "type": "Sequence[Any] | Any | None",
+            "type": "Sequence[object] | Any | None",
             "default": "None",
             "desc": "Optional per-direction annotation labels matching the number of rows in `orientations`."
           },
@@ -53595,7 +53595,7 @@
           },
           {
             "name": "colors",
-            "type": "str | Sequence[Any] | Mapping[Any, Any] | None",
+            "type": "str | Sequence[object] | Mapping[Any, Any] | None",
             "default": "None",
             "desc": "Override cohort curve colors globally, by index, or by group name."
           },
@@ -53889,13 +53889,13 @@
           },
           {
             "name": "handles",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit artist handles or `LegendEntry` objects (auto-collected if omitted)."
           },
           {
             "name": "labels",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Override legend entry labels matching `handles`."
           },
@@ -54069,7 +54069,7 @@
           },
           {
             "name": "handler_map",
-            "type": "Mapping[Any, Any] | None",
+            "type": "Mapping[object, object] | None",
             "default": "None",
             "desc": "Matplotlib compatibility placeholder for custom legend handlers."
           },
@@ -54099,11 +54099,11 @@
         "group": "Formatting & axes state",
         "kind": "property",
         "signature": "ax.legend_handles",
-        "full_signature": "ax.legend_handles -> list[Any]",
+        "full_signature": "ax.legend_handles -> list[object]",
         "desc": "Shallow list copy of labeled artist handles registered on this axes.",
         "full_desc": "Shallow list copy of labeled artist handles registered on this axes.",
         "params": [],
-        "returns": "list[Any]",
+        "returns": "list[object]",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = ax.legend_handles",
         "icon": ""
       },
@@ -54410,7 +54410,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -54428,7 +54428,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -54440,7 +54440,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -54824,7 +54824,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -54842,7 +54842,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -54854,7 +54854,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -55335,7 +55335,7 @@
           },
           {
             "name": "colors",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Alternating chromosome palette (hex strings, named colors, or RGB/RGBA tuples). Defaults to a colorblind-safe alternating blue/slate pair."
           },
@@ -55437,7 +55437,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -55671,7 +55671,7 @@
           },
           {
             "name": "norm",
-            "type": "str | Mapping[str, Any] | object | None",
+            "type": "str | Mapping[str, object] | object | None",
             "default": "None",
             "desc": "Scalar normalization (`\"linear\"`, `\"log\"`, or a Plotato `Norm` object/dict)."
           },
@@ -55695,7 +55695,7 @@
           },
           {
             "name": "wireframe",
-            "type": "bool | str | Mapping[str, Any] | None",
+            "type": "bool | str | Mapping[str, object] | None",
             "default": "None",
             "desc": "Optional edge wireframe overlay (`True`, color string, or `{color, width_pt, alpha}`)."
           },
@@ -55911,13 +55911,13 @@
           },
           {
             "name": "top_colors",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Alternating chromosome palette for the upper trait."
           },
           {
             "name": "bottom_colors",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Alternating chromosome palette for the lower trait."
           },
@@ -56037,7 +56037,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -56078,13 +56078,13 @@
         "params": [
           {
             "name": "atoms_or_preset",
-            "type": "MoleculePreset | str | Sequence[Any] | Mapping[str, Any] | Any",
+            "type": "str or sequence of tuple or Mapping",
             "default": "",
             "desc": "Built-in preset molecule name (for example `\"benzene\"`, `\"caffeine\"`, `\"aspirin\"`) or explicit atom coordinate records."
           },
           {
             "name": "bonds",
-            "type": "Sequence[Any] | Mapping[str, Any] | np.ndarray | Any | None",
+            "type": "sequence of tuple or None",
             "default": "None",
             "desc": "Optional bond connectivity records `(i, j, order)` when supplying explicit atom coordinates instead of a preset name."
           },
@@ -56804,7 +56804,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra styling keywords merged onto each constructed `LegendEntry`."
           },
@@ -56840,13 +56840,13 @@
         "params": [
           {
             "name": "z_real",
-            "type": "ArrayOrColumn",
+            "type": "array-like of float or complex",
             "default": "",
             "desc": "Real impedance component `Z'` in Ohms, or a 1D complex impedance array `Z = Z' + j Z''` when `z_imag` is omitted."
           },
           {
             "name": "z_imag",
-            "type": "ArrayOrColumn | None",
+            "type": "array-like of float or None",
             "default": "None",
             "desc": "Imaginary impedance component `Z''` in Ohms (plotted as `-Z''` on the vertical axis by EIS convention) matching `z_real`."
           },
@@ -57002,7 +57002,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the axes legend builder."
           }
@@ -57140,7 +57140,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -57728,7 +57728,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -57782,7 +57782,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing a named `norm`."
           },
@@ -57926,7 +57926,7 @@
           },
           {
             "name": "labels_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Styling keyword arguments for cell labels."
           },
@@ -57944,7 +57944,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -57956,7 +57956,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -58040,7 +58040,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -58094,7 +58094,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing a named `norm`."
           },
@@ -58238,7 +58238,7 @@
           },
           {
             "name": "labels_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Styling keyword arguments for cell labels."
           },
@@ -58256,7 +58256,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -58268,7 +58268,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -58352,7 +58352,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -58406,7 +58406,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing a named `norm`."
           },
@@ -58550,7 +58550,7 @@
           },
           {
             "name": "labels_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Styling keyword arguments for cell labels."
           },
@@ -58568,7 +58568,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -58580,7 +58580,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -59459,7 +59459,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -59477,7 +59477,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -59489,7 +59489,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -59838,7 +59838,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `self.colorbar()`."
           }
@@ -60210,7 +60210,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -60228,7 +60228,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -60240,7 +60240,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -60276,7 +60276,7 @@
         "params": [
           {
             "name": "distance_rings",
-            "type": "ArrayLike1D | None",
+            "type": "sequence of float or None",
             "default": "None",
             "desc": "Hyperbolic geodesic radii (in hyperbolic distance units) at which to draw concentric reference rings inside the unit Poincare disk."
           },
@@ -60354,7 +60354,7 @@
           },
           {
             "name": "horocycles",
-            "type": "Sequence[HorocycleLike] | Mapping[str, Any] | npt.NDArray[Any...",
+            "type": "Sequence[HorocycleLike] | Mapping[str, object] | npt.NDArray[...",
             "default": "None",
             "desc": "Horocycles tangent to the ideal boundary, specified as `(angle_rad, radius)` tuples, a `(K, 2)` NumPy array, dicts/DataFrame with `('angle_rad', 'radius')` or `('angle', 'radius')`."
           },
@@ -60420,7 +60420,7 @@
         "params": [
           {
             "name": "edges",
-            "type": "EdgesLike",
+            "type": "sequence of tuple",
             "default": "",
             "desc": "Sequence of endpoint pairs `((x0, y0), (x1, y1))` or complex-number pairs strictly inside the open unit disk `|z| < 1`."
           },
@@ -60522,7 +60522,7 @@
         "params": [
           {
             "name": "points",
-            "type": "Points2DLike",
+            "type": "array-like of float or complex",
             "default": "",
             "desc": "Sequence of 2D `(x, y)` coordinates or complex numbers strictly inside the open unit disk `|z| < 1`."
           },
@@ -60702,7 +60702,7 @@
           },
           {
             "name": "norm",
-            "type": "str | Mapping[str, Any] | object | None",
+            "type": "str | Mapping[str, object] | object | None",
             "default": "None",
             "desc": "Scalar normalization (`\"linear\"`, `\"log\"`, or a Plotato `Norm` object/dict)."
           },
@@ -60960,7 +60960,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments passed to `colorbar(...)`."
           },
@@ -61157,7 +61157,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -61318,7 +61318,7 @@
           },
           {
             "name": "d",
-            "type": "ArrayOrColumn",
+            "type": "array-like of float",
             "default": "",
             "desc": "Ordered composition trajectory values for vertex D matching `a`."
           },
@@ -61414,7 +61414,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -61456,7 +61456,7 @@
           },
           {
             "name": "d",
-            "type": "ArrayOrColumn",
+            "type": "array-like of float",
             "default": "",
             "desc": "Composition weights or fractions for vertex D matching `a`."
           },
@@ -61624,7 +61624,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.colorbar()` (such as `{'label': 'Liquidus ($T$, K)'}`)."
           },
@@ -61636,7 +61636,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -61882,7 +61882,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -61894,7 +61894,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -62737,7 +62737,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -62893,13 +62893,13 @@
           },
           {
             "name": "period_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit left-to-right ordering of periods in long-form mode."
           },
           {
             "name": "topic_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit top-to-bottom ordering of topics in long-form mode."
           },
@@ -62947,13 +62947,13 @@
           },
           {
             "name": "group_map",
-            "type": "Mapping[Any, Any] | None",
+            "type": "Mapping[object, object] | None",
             "default": "None",
             "desc": "Optional mapping from category/topic name to a higher-level group for shared color assignment."
           },
           {
             "name": "group_colors",
-            "type": "Mapping[Any, str] | None",
+            "type": "Mapping[object, str] | None",
             "default": "None",
             "desc": "Mapping from group name (from `group_map`) to hex color string."
           },
@@ -63218,9 +63218,9 @@
         "group": "Distributions & stats",
         "kind": "method",
         "signature": "ax.ridgelineh(dataset, labels=None, overlap=0.65, colors=None, alpha=0.78, edgecolor='#22252A', linewid, ...)",
-        "full_signature": "ax.ridgelineh(dataset, labels=None, overlap=0.65, colors=None, alpha=0.78, edgecolor='#22252A', linewidth=0.9, bw=None, cmap=None, facecolor=None, fc=None, ec=None, lw=None, color=None, linestyle=None, ls=None, hist=False, bins=20, histtype='stepfilled', positions=None, height=None, fill=True, points=160, bw_method=None, kde_kw=None, hist_kw=None, norm=None, vmin=None, vmax=None, colorbar=None, colorbar_kw=None)",
-        "desc": "Plot stacked overlapping KDE or histogram ridgeline (\"joy\") distributions.",
-        "full_desc": "Plot stacked overlapping KDE or histogram ridgeline (\"joy\") distributions.\n\nDraws multiple 1D distributions offset vertically (or horizontally when `horizontal=True`) with controllable `overlap`, optional continuous `positions`/`height` scaling, and optional colormap encoding across ridges.",
+        "full_signature": "ax.ridgelineh(dataset, labels=None, overlap=0.65, colors=None, alpha=0.78, edgecolor='#22252A', linewidth=0.9, bw=None, **kwargs)",
+        "desc": "Plot horizontal stacked KDE or histogram ridges (`ridgeline(..., horizontal=True)`).",
+        "full_desc": "Plot horizontal stacked KDE or histogram ridges (`ridgeline(..., horizontal=True)`).\n\nConvenience wrapper around `ridgeline` that places ridge baselines along the horizontal axis and draws density curves vertically along y.",
         "params": [
           {
             "name": "dataset",
@@ -63232,37 +63232,37 @@
             "name": "labels",
             "type": "Sequence[str] | None",
             "default": "None",
-            "desc": "Labels for each ridge (inferred from dict keys or DataFrame columns when omitted)."
+            "desc": "Category labels for each ridge."
           },
           {
             "name": "overlap",
             "type": "float",
             "default": "0.65",
-            "desc": "Fractional overlap in `[0, 0.95]` between consecutive ridges when `positions` is `None`."
+            "desc": "Fractional overlap in `[0, 0.95]` between consecutive ridges."
           },
           {
             "name": "colors",
             "type": "ColorLike | ColorSequence | None",
             "default": "None",
-            "desc": "Fill colors assigned across ridges when `cmap` is `None`."
+            "desc": "Fill color or per-ridge color palette (overridden when `cmap` is set)."
           },
           {
             "name": "alpha",
             "type": "float",
             "default": "0.78",
-            "desc": "Fill opacity of ridge polygons in `[0, 1]`."
+            "desc": "Fill opacity in `[0, 1]`."
           },
           {
             "name": "edgecolor",
             "type": "ColorLike | ColorSequence",
             "default": "'#22252A'",
-            "desc": "Outline stroke color along each ridge crest (overridden by `ec`)."
+            "desc": "Outline stroke color or per-ridge color sequence along each ridge."
           },
           {
             "name": "linewidth",
             "type": "float",
             "default": "0.9",
-            "desc": "Outline stroke width in points (overridden by `lw`)."
+            "desc": "Outline stroke width in points."
           },
           {
             "name": "bw",
@@ -63271,142 +63271,10 @@
             "desc": "Explicit Gaussian KDE bandwidth in data units."
           },
           {
-            "name": "cmap",
-            "type": "ColormapLike | None",
-            "default": "None",
-            "desc": "Colormap mapping ridge index or continuous `positions` to fill colors."
-          },
-          {
-            "name": "facecolor",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Explicit ridge fill color(s) taking precedence over `colors`."
-          },
-          {
-            "name": "fc",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Short alias for `facecolor` specifying fill color(s) when set."
-          },
-          {
-            "name": "ec",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Short alias overriding `edgecolor` for ridge outlines when set."
-          },
-          {
-            "name": "lw",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Short alias overriding `linewidth`."
-          },
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Fallback fill color(s) when `colors` and `facecolor` are `None`."
-          },
-          {
-            "name": "linestyle",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Ridge outline dash style (overridden by `ls` when set)."
-          },
-          {
-            "name": "ls",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Short alias overriding `linestyle`."
-          },
-          {
-            "name": "hist",
-            "type": "bool",
-            "default": "False",
-            "desc": "If `True`, render binned histogram ridges instead of smooth Gaussian KDE curves."
-          },
-          {
-            "name": "bins",
-            "type": "int | Sequence[float]",
-            "default": "20",
-            "desc": "Bin count or explicit bin edges used when `hist=True`."
-          },
-          {
-            "name": "histtype",
-            "type": "str",
-            "default": "'stepfilled'",
-            "desc": "Histogram ridge style when `hist=True`."
-          },
-          {
-            "name": "positions",
-            "type": "Sequence[float] | None",
-            "default": "None",
-            "desc": "Explicit continuous baseline coordinates for each ridge (length `n_groups`)."
-          },
-          {
-            "name": "height",
-            "type": "float | Sequence[float] | None",
-            "default": "None",
-            "desc": "Peak amplitude of each ridge in baseline-axis units when `positions` is supplied."
-          },
-          {
-            "name": "fill",
-            "type": "bool",
-            "default": "True",
-            "desc": "Whether to fill beneath each ridge curve to its baseline."
-          },
-          {
-            "name": "points",
-            "type": "int",
-            "default": "160",
-            "desc": "Number of grid evaluation points per Gaussian KDE curve."
-          },
-          {
-            "name": "bw_method",
-            "type": "str | float | None",
-            "default": "None",
-            "desc": "Bandwidth rule or scalar multiplier passed to the KDE estimator when `bw` is `None`."
-          },
-          {
-            "name": "kde_kw",
-            "type": "Mapping[str, Any] | None",
-            "default": "None",
-            "desc": "Extra keyword arguments configuring KDE evaluation."
-          },
-          {
-            "name": "hist_kw",
-            "type": "Mapping[str, Any] | None",
-            "default": "None",
-            "desc": "Extra keyword arguments forwarded to `numpy.histogram` when `hist=True`."
-          },
-          {
-            "name": "norm",
-            "type": "NormLike | None",
-            "default": "None",
-            "desc": "Color normalizer used together with `cmap`."
-          },
-          {
-            "name": "vmin",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Lower color-mapping bound when `cmap` is set."
-          },
-          {
-            "name": "vmax",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Upper color-mapping bound when `cmap` is set."
-          },
-          {
-            "name": "colorbar",
-            "type": "GuidePlacement | None",
-            "default": "None",
-            "desc": "If truthy (or location string like `'r'`), attach a colorbar when `cmap` is set."
-          },
-          {
-            "name": "colorbar_kw",
-            "type": "Mapping[str, Any] | None",
-            "default": "None",
-            "desc": "Keyword arguments forwarded to `ax.colorbar()`."
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional options forwarded to `plotato.extra_plots.ridgelineh`, including `labels`, `overlap`, `colors`, `cmap`, `alpha`, `hist`, and `bw`."
           }
         ],
         "returns": "list of Any List of rendered horizontal ridge artist handles.",
@@ -63458,7 +63326,7 @@
           },
           {
             "name": "node_order",
-            "type": "Sequence[Any] | Mapping[int, Sequence[Any]] | None",
+            "type": "Sequence[object] | Mapping[int, Sequence[object]] | None",
             "default": "None",
             "desc": "Explicit top-to-bottom ordering of all nodes or per-layer node lists `{layer_index: [node_ids...]}`."
           },
@@ -63572,7 +63440,7 @@
           },
           {
             "name": "node_label_box",
-            "type": "bool | Mapping[str, Any]",
+            "type": "bool | Mapping[str, object]",
             "default": "False",
             "desc": "Draw a rounded background box behind node labels (or pass box styling kwargs)."
           },
@@ -63777,7 +63645,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -63807,7 +63675,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing a named `norm`."
           },
@@ -64125,7 +63993,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -64137,7 +64005,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -64149,7 +64017,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -64444,7 +64312,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -64474,7 +64342,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing a named `norm`."
           },
@@ -64792,7 +64660,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building `cycle`."
           },
@@ -64804,7 +64672,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -64816,7 +64684,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -64858,7 +64726,7 @@
           },
           {
             "name": "functions",
-            "type": "tuple[Callable[[Any], Any], Callable[[Any], Any]] | None",
+            "type": "tuple[Callable[[Any], object], Callable[[Any], object]] | None",
             "default": "None",
             "desc": "Pair `(forward, inverse)` mapping host x-data values to secondary-axis units and back."
           },
@@ -64906,7 +64774,7 @@
           },
           {
             "name": "functions",
-            "type": "tuple[Callable[[Any], Any], Callable[[Any], Any]] | None",
+            "type": "tuple[Callable[[Any], object], Callable[[Any], object]] | None",
             "default": "None",
             "desc": "Pair `(forward, inverse)` mapping host y-data values to secondary-axis units and back."
           },
@@ -65770,7 +65638,7 @@
         "params": [
           {
             "name": "labels",
-            "type": "Sequence[Any]",
+            "type": "Sequence[object]",
             "default": "",
             "desc": "Ordered sequence of values converted to strings for x-axis tick labels."
           },
@@ -65986,7 +65854,7 @@
         "params": [
           {
             "name": "labels",
-            "type": "Sequence[Any]",
+            "type": "Sequence[object]",
             "default": "",
             "desc": "Ordered sequence of values converted to strings for y-axis tick labels."
           },
@@ -66262,7 +66130,7 @@
           },
           {
             "name": "handle_kw",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Extra styling keywords merged onto each constructed `LegendEntry`."
           },
@@ -66478,19 +66346,19 @@
         "params": [
           {
             "name": "pressure",
-            "type": "ArrayOrColumn",
+            "type": "array-like of float",
             "default": "",
             "desc": "Vertical pressure levels in hPa (mb), typically ordered from surface to upper troposphere."
           },
           {
             "name": "temperature",
-            "type": "ArrayOrColumn",
+            "type": "array-like of float",
             "default": "",
             "desc": "Environmental air temperature profile in degrees Celsius matching `pressure`."
           },
           {
             "name": "dewpoint",
-            "type": "ArrayOrColumn | None",
+            "type": "array-like of float or None",
             "default": "None",
             "desc": "Optional dewpoint temperature profile in degrees Celsius matching `pressure`."
           },
@@ -66628,7 +66496,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to the legend builder."
           }
@@ -68372,7 +68240,7 @@
           },
           {
             "name": "point_labels",
-            "type": "Sequence[Any] | Any | None",
+            "type": "Sequence[object] | Any | None",
             "default": "None",
             "desc": "Optional per-point text annotations matching coordinate length (or a column name resolved against `data`)."
           },
@@ -68539,7 +68407,7 @@
         "params": [
           {
             "name": "beds",
-            "type": "Sequence[Mapping[str, Any]] | Any",
+            "type": "Sequence[Mapping[str, object]] | Any",
             "default": "",
             "desc": "Ordered beds, each providing either `\"thickness\"` or (`\"top\"`, `\"bottom\"`), plus `\"lithology\"`, optional `\"grain_size\"`, `\"label\"`/`\"formation\"`, and optional `\"color\"`."
           },
@@ -68731,7 +68599,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -68761,7 +68629,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -68857,7 +68725,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -68869,7 +68737,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -69115,7 +68983,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -69145,7 +69013,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -69241,7 +69109,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -69253,7 +69121,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -69422,7 +69290,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -69452,7 +69320,7 @@
         "params": [
           {
             "name": "cellText",
-            "type": "Sequence[Sequence[Any]] | None",
+            "type": "Sequence[Sequence[object]] | None",
             "default": "None",
             "desc": "2D row-major matrix of cell values rendered as strings inside the table grid."
           },
@@ -70125,7 +69993,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to ax.legend() when legend is enabled."
           }
@@ -70678,7 +70546,7 @@
           },
           {
             "name": "cmap_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `Colormap`."
           },
@@ -70732,7 +70600,7 @@
           },
           {
             "name": "norm_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when building a named `norm`."
           },
@@ -70792,7 +70660,7 @@
           },
           {
             "name": "labels_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Extra keyword arguments forwarded to `clabel`."
           },
@@ -70840,7 +70708,7 @@
           },
           {
             "name": "colorbar_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.colorbar()`."
           },
@@ -70852,7 +70720,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           },
@@ -71417,25 +71285,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner box whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner quartile boxes."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for median markers."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for mean markers."
           },
@@ -71561,7 +71429,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -71694,25 +71562,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner box whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner quartile boxes."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for median markers."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for mean markers."
           },
@@ -71832,7 +71700,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -71970,25 +71838,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner box whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner quartile boxes."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for median markers."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for mean markers."
           },
@@ -72114,7 +71982,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -72247,25 +72115,25 @@
           },
           {
             "name": "whiskerprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner box whiskers."
           },
           {
             "name": "boxprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for inner quartile boxes."
           },
           {
             "name": "medianprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for median markers."
           },
           {
             "name": "meanprops",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Style overrides for mean markers."
           },
@@ -72385,7 +72253,7 @@
           },
           {
             "name": "cycle_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing `cycle`."
           },
@@ -72661,7 +72529,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to `self.legend()`."
           }
@@ -73010,7 +72878,7 @@
           },
           {
             "name": "legend_kw",
-            "type": "dict[str, Any] | None",
+            "type": "dict[str, object] | None",
             "default": "None",
             "desc": "Additional keyword arguments forwarded to `ax.legend`."
           }
@@ -73376,7 +73244,7 @@
         "desc": "Iterate over `(facet_key, hue_val, ax, subset_dict)` across all active panels.",
         "full_desc": "Iterate over `(facet_key, hue_val, ax, subset_dict)` across all active panels.",
         "params": [],
-        "returns": "Iterator[tuple[tuple[Any, Any], Any, Axes, dict[Any, np.ndarr...",
+        "returns": "Iterator[tuple[tuple[object, object], object, Axes, dict[obje...",
         "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 4.0, 20)\ndata = {\"x\": np.tile(x, 2), \"y\": np.concatenate([np.sin(x), np.cos(x)]), \"panel\": [\"A\"] * 20 + [\"B\"] * 20}\ng = plt.FacetGrid(data, col=\"panel\")\nsubsets = list(g.facet_data())\nassert len(subsets) == 2",
         "icon": "",
         "yields": "tuple of (tuple[Any, Any], Any, Axes, dict[Any, numpy.ndarray]) Four-tuple `((row_val, col_val), hue_val, ax, subset)` for each active facet panel and hue level."
@@ -73431,11 +73299,11 @@
         "group": "FacetGrid",
         "kind": "property",
         "signature": "FacetGrid.hue_colors",
-        "full_signature": "FacetGrid.hue_colors -> dict[Any, str]",
+        "full_signature": "FacetGrid.hue_colors -> dict[object, str]",
         "desc": "Copy of the active `{hue_level: hex_color}` mapping.",
         "full_desc": "Copy of the active `{hue_level: hex_color}` mapping.",
         "params": [],
-        "returns": "dict[Any, str]",
+        "returns": "dict[object, str]",
         "example": "import plotato as plt\n\nvalue = FacetGrid.hue_colors",
         "icon": ""
       },
@@ -73454,7 +73322,7 @@
         "params": [
           {
             "name": "func",
-            "type": "str | Callable[..., Any]",
+            "type": "str | Callable[..., object]",
             "default": "",
             "desc": "Either an `Axes` method name (e.g. `\"scatter\"`, `\"plot\"`, `\"hist\"`), an unbound `Axes` method (e.g. `Axes.scatter`), or a callable receiving `(*column_arrays, ...)` (and `ax=ax`, `color=...`, `label=...` if accepted)."
           },
@@ -73466,7 +73334,7 @@
           },
           {
             "name": "**kwargs",
-            "type": "Any",
+            "type": "object",
             "default": "",
             "desc": "Additional keyword arguments forwarded to `func`."
           }
@@ -73490,7 +73358,7 @@
         "params": [
           {
             "name": "func",
-            "type": "str | Callable[..., Any]",
+            "type": "str | Callable[..., object]",
             "default": "",
             "desc": "Either an `Axes` method name (e.g. `\"scatter\"`, `\"boxplot\"`), an unbound `Axes` method, or a callable accepting `data=subset` (plus `ax=ax`, `color=...`, `label=...` if accepted)."
           },
@@ -73935,11 +73803,11 @@
         "group": "AxesGrid",
         "kind": "property",
         "signature": "AxesGrid.gridspec",
-        "full_signature": "AxesGrid.gridspec -> Any",
+        "full_signature": "AxesGrid.gridspec -> object",
         "desc": "Parent figure's `GridSpec` (or a default `GridSpec(nrows, ncols)`).",
         "full_desc": "Parent figure's `GridSpec` (or a default `GridSpec(nrows, ncols)`).",
         "params": [],
-        "returns": "Any",
+        "returns": "object",
         "example": "import plotato as plt\n\nvalue = AxesGrid.gridspec",
         "icon": ""
       },
@@ -74314,13 +74182,13 @@
           },
           {
             "name": "row_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit ordered sequence of row facet levels."
           },
           {
             "name": "col_order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit ordered sequence of column facet levels."
           },
@@ -74368,7 +74236,7 @@
           },
           {
             "name": "order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit ordered sequence of facet levels."
           }
@@ -75189,7 +75057,7 @@
           },
           {
             "name": "order",
-            "type": "Sequence[Any] | None",
+            "type": "Sequence[object] | None",
             "default": "None",
             "desc": "Explicit ordering for categorical color levels."
           },
@@ -75705,7 +75573,7 @@
         "params": [
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Handler invoked with the `camera_3d` mapping keyed by axes ID, where each entry contains `elev`, `azim`, `dist`, and `zoom`."
           },
@@ -75735,7 +75603,7 @@
         "params": [
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Handler invoked with the click event dictionary (containing data coordinates and axes metadata) on every click event."
           },
@@ -75771,7 +75639,7 @@
           },
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Handler invoked when the control updates. Receives the new control value for a specific `control_id`, or the full `control_event` mapping when `control_id=\"*\"`."
           },
@@ -75807,7 +75675,7 @@
         "params": [
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Handler invoked with the list of selected point dictionaries whenever a `plotato:select` or `plotato:selection` event arrives."
           },
@@ -75837,7 +75705,7 @@
         "params": [
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Handler invoked with the full decoded `plotato:selection` event dictionary including brush mode, axis indices, bounds, and points."
           },
@@ -75867,7 +75735,7 @@
         "params": [
           {
             "name": "callback",
-            "type": "Callable[..., Any]",
+            "type": "Callable[..., object]",
             "default": "",
             "desc": "Handler invoked with `{\"xlim\": dict, \"ylim\": dict}` keyed by axes ID strings after each 2D zoom or pan update."
           },
@@ -75897,7 +75765,7 @@
         "params": [
           {
             "name": "patch",
-            "type": "str | Sequence[Mapping[str, Any]]",
+            "type": "str | Sequence[Mapping[str, object]]",
             "default": "",
             "desc": "RFC 6902 JSON Patch array provided either as a JSON-encoded string or as a sequence of patch operation dictionaries (`op`, `path`, and optional `value`)."
           }
@@ -76411,7 +76279,7 @@
         "params": [
           {
             "name": "source",
-            "type": "Iterable[tuple[Any, Any]] | Callable[[int], tuple[Any, Any] |...",
+            "type": "Iterable[tuple[object, object]] | Callable[[int], tuple[objec...",
             "default": "",
             "desc": "Either an iterable yielding `(x, y)` scalar samples or `(xs, ys)` batch tuples, or a callable `fn(frame_idx) -> (x, y) | None` where returning `None` terminates the loop."
           },
@@ -76447,7 +76315,7 @@
           },
           {
             "name": "on_frame",
-            "type": "Callable[[int, Any], Any] | None",
+            "type": "Callable[[int, Any], object] | None",
             "default": "None",
             "desc": "Optional callback receiving `(frame_idx, frame_output)` each tick."
           }
@@ -76583,13 +76451,13 @@
           },
           {
             "name": "metadata",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Key-value container metadata entries written via `ffmpeg -metadata`."
           },
           {
             "name": "progress_callback",
-            "type": "Callable[[int, int], Any] | None",
+            "type": "Callable[[int, int], object] | None",
             "default": "None",
             "desc": "Optional callback `fn(frame_index, total_frames)` invoked as each frame is rendered."
           },
@@ -77051,13 +76919,13 @@
           },
           {
             "name": "metadata",
-            "type": "Mapping[str, Any] | None",
+            "type": "Mapping[str, object] | None",
             "default": "None",
             "desc": "Key-value container metadata entries written via `ffmpeg -metadata`."
           },
           {
             "name": "progress_callback",
-            "type": "Callable[[int, int], Any] | None",
+            "type": "Callable[[int, int], object] | None",
             "default": "None",
             "desc": "Optional callback `fn(frame_index, total_frames)` invoked as each frame is rendered."
           },

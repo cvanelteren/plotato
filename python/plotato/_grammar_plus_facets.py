@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
 
 from ._grammar import Grammar
 from ._grammar_plus_core import GrammarComponent
@@ -34,7 +33,7 @@ def facet_wrap(
     *,
     ncol: int | None = None,
     scales: str = "fixed",
-    order: Sequence[Any] | None = None,
+    order: Sequence[object] | None = None,
 ) -> FacetWrap:
     """Wrap 1D facet panels across `ncol` columns.
 
@@ -110,8 +109,8 @@ def facet_grid(
     scales: str = "fixed",
     share_x: bool | None = None,
     share_y: bool | None = None,
-    row_order: Sequence[Any] | None = None,
-    col_order: Sequence[Any] | None = None,
+    row_order: Sequence[object] | None = None,
+    col_order: Sequence[object] | None = None,
     margin_titles: bool | None = None,
 ) -> FacetGrid:
     """Arrange panels in a 2D matrix conditioned on `rows` and/or `cols`.
@@ -441,7 +440,7 @@ def scale_color_cmap(
     *,
     palette: str | None = None,
     colors: Sequence[str] | None = None,
-    order: Sequence[Any] | None = None,
+    order: Sequence[object] | None = None,
     limits: Sequence[float] | None = None,
     discrete: bool | None = None,
 ) -> ScaleColorCmap:

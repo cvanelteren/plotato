@@ -256,9 +256,10 @@ def parallel_coords(
         eff_groups = None
 
     if hasattr(data, "columns") and hasattr(data, "__getitem__"):
-        df_cols = [str(c) for c in getattr(data, "columns")]
+        df_any: Any = data
+        df_cols = [str(c) for c in df_any.columns]
         if eff_class_col is not None and eff_class_col in df_cols:
-            eff_groups = list(data[eff_class_col])
+            eff_groups = list(df_any[eff_class_col])
             feat_cols = (
                 [str(c) for c in columns]
                 if columns is not None
@@ -266,7 +267,7 @@ def parallel_coords(
             )
         else:
             feat_cols = [str(c) for c in columns] if columns is not None else df_cols
-        mat = np.asarray(data[feat_cols].to_numpy(), dtype=np.float64)
+        mat = np.asarray(df_any[feat_cols].to_numpy(), dtype=np.float64)
         col_names = feat_cols
     elif isinstance(data, Mapping):
         all_keys = [str(k) for k in data.keys()]
@@ -317,12 +318,16 @@ def parallel_coords(
                 f"group_ids length ({len(resolved_gids)}) != number of rows ({n_rows})"
             )
     elif eff_groups is not None:
-        raw_g = list(eff_groups)
+        raw_g = (
+            list(eff_groups)
+            if isinstance(eff_groups, Sequence) and not isinstance(eff_groups, str)
+            else np.asarray(eff_groups, dtype=object).ravel().tolist()
+        )
         if len(raw_g) != n_rows:
             raise ValueError(
                 f"groups length ({len(raw_g)}) != number of rows ({n_rows})"
             )
-        seen: dict[Any, int] = {}
+        seen: dict[object, int] = {}
         ordered_lbls: list[str] = []
         gids: list[int] = []
         for g in raw_g:
@@ -366,7 +371,7 @@ def parallel_coords(
 
 def radar(
     ax: Axes,
-    values: Sequence[float] | np.ndarray | Mapping[str, Sequence[float]],
+    values: ArrayLike | Mapping[str, Sequence[float]],
     labels: Sequence[str] | None = None,
     *,
     colors: ColorLike | ColorSequence | None = None,

@@ -74,7 +74,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
                 _LOGGER.debug(
                     "Failed to copy next_colorbar_id during handle rebind: %s", exc
                 )
-        target: Any = new_handle
+        target: object = new_handle
         if (
             self._live_viewer is not None
             and self._live_viewer.is_alive()
@@ -86,7 +86,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
     def _attach_live_sync(self) -> None:
         """Wrap the underlying `FigureHandle` with `_LiveSyncHandle` across this figure and all axes."""
         raw = self._handle
-        proxy: Any = (
+        proxy: object = (
             raw
             if isinstance(raw, _LiveSyncHandle)
             else _LiveSyncHandle(raw, cast("Figure", self))
@@ -182,7 +182,11 @@ class _FigureCoreLifecycleMixin(_MixinBase):
             elif self._added_axes or self._figure_patch_axes is not None:
                 hidden_id = int(self._handle.create_hidden_backing_host())
                 hidden_ax = Axes(
-                    self, self._handle, hidden_id, is_3d=False, _sync_rc=False
+                    cast("Figure", self),
+                    self._handle,
+                    hidden_id,
+                    is_3d=False,
+                    _sync_rc=False,
                 )
                 hidden_ax._axis_on = False
                 hidden_ax._frame_on = False
@@ -345,7 +349,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
                     self._grid._grid = []
                     self._grid._is_mosaic = True
 
-    def subplot(self, *args: Any, **kwargs: Any) -> Axes:
+    def subplot(self, *args: object, **kwargs: object) -> Axes:
         """Retrieve or create a 1-based subplot :class:`Axes` on this figure.
 
         Parameters
@@ -367,7 +371,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
             args = (1,)
         return self.add_subplot(*args, **kwargs)
 
-    def subplots(self, *args: Any, **kwargs: Any) -> AxesGrid:
+    def subplots(self, *args: object, **kwargs: object) -> AxesGrid:
         """Return :attr:`subplotgrid` if already populated, or create a subplot grid on this figure.
 
         Parameters
@@ -405,7 +409,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
                 self.format(**kwargs)
             return self.subplotgrid
 
-        sp_kw: dict[str, Any] = dict(self._figure_defaults)
+        sp_kw = dict(self._figure_defaults)
         sp_kw.update(kwargs)
         spec_doc = json.loads(self._handle.spec_meta_json())
         if "dpi" not in sp_kw and "dpi" in spec_doc:
@@ -436,7 +440,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
                 sp_kw["text_mode"] = self._handle.get_text_mode()
             else:
                 sp_kw.pop("text_mode", None)
-        live_fc_exact: dict[str, Any] | None = None
+        live_fc_exact: dict[str, object] | None = None
         if "facecolor" not in kwargs:
             live_fc = self._handle.get_figure_facecolor_override()
             if live_fc is not None:
@@ -542,7 +546,7 @@ class _FigureCoreLifecycleMixin(_MixinBase):
         self._datashade_axes.clear()
         self._live_axes_wrappers = weakref.WeakSet(self._axes)
         for a in self._axes:
-            a._figure = self
+            a._figure = cast("Figure", self)
         if self._grid is not None:
             self._grid._figure = self
         if self._live_viewer is not None and self._live_viewer.is_alive():

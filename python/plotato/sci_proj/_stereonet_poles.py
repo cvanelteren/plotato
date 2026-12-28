@@ -62,7 +62,7 @@ def stereonet_poles(
     edgewidth: float = 0.75,
     alpha: float = 0.95,
     label: str | None = None,
-    point_labels: Sequence[Any] | Any | None = None,
+    point_labels: Sequence[object] | Any | None = None,
     label_fontsize: float = 8.0,
     zorder: int = 10,
     data: ArrayLike | DataContainer | None = None,
@@ -371,7 +371,7 @@ def stereonet_small_circle(
 
 def ipf_triangle(
     ax: Axes,
-    orientations: Any = None,
+    orientations: object = None,
     *,
     kind: StereonetKind | str = "wulff",
     show_grid: bool = True,
@@ -399,7 +399,7 @@ def ipf_triangle(
     edgewidth: float = 0.75,
     alpha: float = 0.95,
     label: str | None = None,
-    direction_labels: Sequence[Any] | Any | None = None,
+    direction_labels: Sequence[object] | Any | None = None,
     label_fontsize: float = 8.0,
     zorder: int = 4,
 ) -> Any:

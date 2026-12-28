@@ -68,7 +68,7 @@ def sync_transformed_patches_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
         for ax in candidates
     )
 
-    clean_spec_for_layout: dict[str, Any] | None = None
+    clean_spec_for_layout = None
     if has_scatter_recs and hasattr(fig_handle, "clone_handle"):
         clean_spec_for_layout = _copy.deepcopy(spec_doc)
         for ax in candidates:

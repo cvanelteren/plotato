@@ -184,7 +184,7 @@ def _map_axis_value_to_frac(
     val: float,
     lo: float,
     hi: float,
-    scale_spec: Any,
+    scale_spec: object,
     *,
     invert: bool = False,
 ) -> float | None:
@@ -240,7 +240,7 @@ def _map_axis_value_to_frac(
     return frac
 
 
-def _projection_name(proj: Any) -> str:
+def _projection_name(proj: object) -> str:
     if isinstance(proj, str):
         return proj
     if isinstance(proj, dict) and proj:

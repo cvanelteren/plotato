@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -21,7 +21,7 @@ from ._extra_flow_treemap import (
 # Dual-Mode Sankey Diagram (Classic Matplotlib-style & UltraPlot Layered)
 # ---------------------------------------------------------------------------
 
-_SANKEY_STYLES: dict[str, dict[str, Any]] = {
+_SANKEY_STYLES: dict[str, dict[str, object]] = {
     "budget": {
         "flow_cycle": [
             "#1f4e79",
@@ -65,7 +65,7 @@ _SANKEY_STYLES: dict[str, dict[str, Any]] = {
 }
 
 
-def _sankey_is_layered(flows: Any, nodes: Any, links: Any) -> bool:
+def _sankey_is_layered(flows: object, nodes: object, links: object) -> bool:
     if nodes is not None or links is not None:
         return True
     if flows is None:
@@ -84,7 +84,7 @@ def _sankey_is_layered(flows: Any, nodes: Any, links: Any) -> bool:
 
 def _render_classic_sankey(
     ax: Axes | _AxesMixinHost,
-    flows: Any,
+    flows: object,
     *,
     labels: Sequence[str] | None = None,
     orientations: Sequence[int] | None = None,
@@ -97,7 +97,7 @@ def _render_classic_sankey(
     fontsize: float = 8.5,
     format: str = "{:g}",
     unit: str = "",
-    connect: Any = (0, 0),
+    connect: object = (0, 0),
     rotation: float = 0.0,
 ) -> ClassicSankeyDiagram:
     """Render a classic single-node Matplotlib-style Sankey diagram natively."""

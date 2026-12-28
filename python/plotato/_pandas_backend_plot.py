@@ -218,7 +218,7 @@ def plot(
             )
             sub_title = (
                 title[idx]
-                if (is_title_seq and idx < len(title))
+                if (is_title_seq and isinstance(title, Sequence) and idx < len(title))
                 else (lbl if (title is None and lbl is not None) else None)
             )
             sub_xlabel = (
@@ -300,17 +300,17 @@ def plot(
 def hist_series(
     data: Any,
     by: Any = None,
-    ax: Any = None,
+    ax: object = None,
     grid: bool = True,
     xlabelsize: int | None = None,
     xrot: float | None = None,
     ylabelsize: int | None = None,
     yrot: float | None = None,
     figsize: tuple[float, float] | None = None,
-    bins: Any = 10,
+    bins: object = 10,
     legend: bool = False,
     **kwargs: Any,
-) -> Any:
+) -> object:
     """Pandas backend ``Series.hist`` implementation.
 
     Parameters
@@ -381,22 +381,22 @@ def hist_series(
 
 def hist_frame(
     data: Any,
-    column: Any = None,
+    column: object = None,
     by: Any = None,
     grid: bool = True,
     xlabelsize: int | None = None,
     xrot: float | None = None,
     ylabelsize: int | None = None,
     yrot: float | None = None,
-    ax: Any = None,
+    ax: object = None,
     sharex: bool = False,
     sharey: bool = False,
     figsize: tuple[float, float] | None = None,
     layout: tuple[int, int] | None = None,
-    bins: Any = 10,
+    bins: object = 10,
     legend: bool = False,
-    **kwargs: Any,
-) -> Any:
+    **kwargs: object,
+) -> object:
     """Pandas backend ``DataFrame.hist`` implementation.
 
     Parameters

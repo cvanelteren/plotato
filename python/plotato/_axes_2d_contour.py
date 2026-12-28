@@ -67,9 +67,9 @@ class _Axes2DContourMixin(_MixinBase):
         label: str | None,
         zorder: int | None,
         colorbar: GuidePlacement | None,
-        colorbar_kw: dict[str, Any] | None,
+        colorbar_kw: dict[str, object] | None,
         legend: GuidePlacement | None,
-        legend_kw: dict[str, Any] | None,
+        legend_kw: dict[str, object] | None,
         slices: Sequence[str | int] | None = None,
         transform: TransformLike | None = None,
         cbar_label: str | None = None,
@@ -201,7 +201,7 @@ class _Axes2DContourMixin(_MixinBase):
 
     def _resolve_monochrome_contour_cmap(
         self,
-        color: str | None,
+        color: ColorLike | None,
         colors: ColorLike | ColorSequence | None,
         linestyles: LineStyleLike | Sequence[LineStyleLike] | None,
     ) -> str | None:
@@ -225,7 +225,7 @@ class _Axes2DContourMixin(_MixinBase):
         lut[:, 1] = int(round(rgba[1] * 255))
         lut[:, 2] = int(round(rgba[2] * 255))
         lut[:, 3] = int(round(rgba[3] * 255))
-        self._handle.register_colormap(name, lut)
+        self._handle.register_colormap(name, lut.tolist())
         return name
 
     def contour(
@@ -238,7 +238,7 @@ class _Axes2DContourMixin(_MixinBase):
         discrete: bool | None = None,
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         color: ColorLike | None = None,
         colors: ColorLike | ColorSequence | None = None,
         sequential: bool = False,
@@ -250,7 +250,7 @@ class _Axes2DContourMixin(_MixinBase):
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
         positive: bool = False,
@@ -261,7 +261,7 @@ class _Axes2DContourMixin(_MixinBase):
         linewidth: float | None = None,
         lw: float | None = None,
         labels: bool = False,
-        labels_kw: dict[str, Any] | None = None,
+        labels_kw: dict[str, object] | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
         slices: Sequence[str | int] | None = None,
@@ -270,10 +270,10 @@ class _Axes2DContourMixin(_MixinBase):
         label: str | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Draw isoline contour lines for a 2D scalar field ``Z(X, Y)``.
 

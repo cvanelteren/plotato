@@ -342,7 +342,7 @@ class CFDatetimeFormatter(BaseFormatter):
         fmt: str = "%Y-%m-%d",
         units: str = "days since 1970-01-01",
         calendar: str = "standard",
-        **kwargs: Any,
+        **kwargs: object,
     ) -> None:
         if (
             isinstance(fmt, str)
@@ -384,7 +384,7 @@ class CFDatetimeFormatter(BaseFormatter):
             Formatted calendar string, or ``""`` for non-finite/``NaT`` inputs.
         """
         if isinstance(val, _dt.datetime):
-            dt: Any = val
+            dt = val
         elif isinstance(val, _dt.date):
             dt = _dt.datetime(val.year, val.month, val.day)
         elif isinstance(val, np.datetime64):

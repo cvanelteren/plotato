@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -237,7 +237,7 @@ def inject_external_overlays_into_json(
         return spec_json
     spec = json.loads(spec_json)
 
-    def _inject_ax(ax: Axes | _AxesMixinHost) -> None:
+    def _inject_ax(ax: Any) -> None:
         if not isinstance(ax, dict):
             return
         aid = int(ax.get("id", -1))

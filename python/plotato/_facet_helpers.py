@@ -25,13 +25,13 @@ from .rc import rc
 def _ordered_unique_levels(
     arr: np.ndarray,
     *,
-    order: Sequence[Any] | None = None,
+    order: Sequence[object] | None = None,
     dropna: bool = True,
 ) -> list[Any]:
     """Return unique facet/hue levels in explicit `order` or order of first appearance."""
     if order is not None:
-        seen: set[Any] = set()
-        out: list[Any] = []
+        seen: set[object] = set()
+        out: list[object] = []
         for raw_val in order:
             val = _to_python_scalar(raw_val)
             if val not in seen:
@@ -46,7 +46,7 @@ def _ordered_unique_levels(
         if miss[idx]:
             if dropna:
                 continue
-            val: Any = _NA_LABEL
+            val: object = _NA_LABEL
         else:
             val = _to_python_scalar(raw_val)
         if val not in seen:
@@ -59,15 +59,15 @@ def _index_groups(
     arr: np.ndarray,
     *,
     dropna: bool = True,
-) -> dict[Any, list[int]]:
+) -> dict[object, list[int]]:
     """Group row indices by normalized scalar level in a single O(N) pass."""
     miss = _missing_mask(arr)
-    groups: dict[Any, list[int]] = {}
+    groups: dict[object, list[int]] = {}
     for idx, raw_val in enumerate(_iter_array_values(arr)):
         if miss[idx]:
             if dropna:
                 continue
-            key: Any = _NA_LABEL
+            key: object = _NA_LABEL
         else:
             key = _to_python_scalar(raw_val)
         bucket = groups.get(key)
@@ -79,10 +79,10 @@ def _index_groups(
 
 
 def _resolve_hue_palette(
-    hue_names: Sequence[Any],
-    palette: Any = None,
+    hue_names: Sequence[object],
+    palette: object = None,
     cycle: CycleLike | None = None,
-) -> dict[Any, str]:
+) -> dict[object, str]:
     """Resolve a deterministic `{hue_level: hex_color}` mapping for all `hue_names`."""
     if not hue_names:
         return {}
@@ -92,7 +92,7 @@ def _resolve_hue_palette(
 
     if isinstance(spec, Mapping):
         fallback = _colors.get_colors(str(rc["cycle"]), max(n, 1))
-        out: dict[Any, str] = {}
+        out: dict[object, str] = {}
         for idx, name in enumerate(hue_names):
             if name in spec:
                 out[name] = _colors.to_hex(spec[name])
@@ -187,7 +187,7 @@ def _t_critical_95(df: int) -> float:
     return 1.96
 
 
-def _callable_accepts(func: Callable[..., Any]) -> tuple[bool, set[str], list[str]]:
+def _callable_accepts(func: Callable[..., object]) -> tuple[bool, set[str], list[str]]:
     """Inspect a callable and return `(has_var_keyword, accepted_kw_names, pos_names)`."""
     try:
         sig = inspect.signature(func)
@@ -211,7 +211,7 @@ def _callable_accepts(func: Callable[..., Any]) -> tuple[bool, set[str], list[st
     return has_varkw, kw_names, pos_names
 
 
-def _is_unbound_axes_method(func: Any) -> bool:
+def _is_unbound_axes_method(func: object) -> bool:
     """Return True if `func` is an unbound method defined on :class:`plotato.Axes`."""
     name = getattr(func, "__name__", None)
     if not name or not callable(func):
@@ -219,12 +219,12 @@ def _is_unbound_axes_method(func: Any) -> bool:
     return getattr(Axes, name, None) is func
 
 
-def _is_bound_axes_method(func: Any) -> bool:
+def _is_bound_axes_method(func: object) -> bool:
     """Return True if `func` is a method bound to a specific :class:`plotato.Axes` instance."""
     return inspect.ismethod(func) and isinstance(getattr(func, "__self__", None), Axes)
 
 
-def _share_is_disabled(val: Any) -> bool:
+def _share_is_disabled(val: object) -> bool:
     """Return True if a share/sharex/sharey setting disables sharing."""
     if val is False or val == 0:
         return True

@@ -59,7 +59,7 @@ def ridgeline(
     vmax: float | None = None,
     colorbar: GuidePlacement | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
-) -> list[Any]:
+) -> list[object]:
     r"""Plot stacked overlapping KDE or histogram ridgeline ("joy") distributions.
 
     Draws multiple 1D distributions offset vertically (or horizontally when
@@ -222,7 +222,7 @@ def ridgeline(
     eff_ls = linestyle if linestyle is not None else ls
 
     mappable: Mappable | None = None
-    ax_norm: Any = None
+    ax_norm = None
     if cmap is not None:
         c_vals = (
             np.asarray(pos_list, dtype=np.float64)
@@ -275,7 +275,7 @@ def ridgeline(
     eff_bins = hist_opts.pop("bins", bins)
     eff_histtype = str(hist_opts.pop("histtype", histtype)).strip().lower()
 
-    artists: list[Any] = [None] * n_groups
+    artists: list[object] = [None] * n_groups
     draw_order = (
         sorted(range(n_groups), key=lambda idx: (pos_list[idx], idx))
         if horizontal
@@ -308,7 +308,7 @@ def ridgeline(
                 else (eff_ec if eff_ec not in (None, "none") else palette[i])
             )
             if eff_histtype == "bar":
-                bar_handles: list[Any] = []
+                bar_handles = []
                 for b_idx in range(vals_i.size):
                     e0 = float(bin_edges[b_idx])
                     e1 = float(bin_edges[b_idx + 1])
@@ -320,7 +320,9 @@ def ridgeline(
                                 hv,
                                 e1 - e0,
                                 facecolor=palette[i] if fill else "none",
-                                edgecolor=line_col,
+                                edgecolor=str(line_col)
+                                if line_col is not None
+                                else None,
                                 edgewidth=line_lw,
                                 alpha=float(alpha),
                             )
@@ -332,7 +334,9 @@ def ridgeline(
                                 e1 - e0,
                                 hv,
                                 facecolor=palette[i] if fill else "none",
-                                edgecolor=line_col,
+                                edgecolor=str(line_col)
+                                if line_col is not None
+                                else None,
                                 edgewidth=line_lw,
                                 alpha=float(alpha),
                             )
@@ -489,7 +493,7 @@ def ridgelineh(
     linewidth: float = 0.9,
     bw: float | None = None,
     **kwargs: Any,
-) -> list[Any]:
+) -> list[object]:
     r"""Plot horizontal stacked KDE or histogram ridges (``ridgeline(..., horizontal=True)``).
 
     Convenience wrapper around :func:`ridgeline` that places ridge baselines

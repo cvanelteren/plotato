@@ -36,8 +36,8 @@ _LOGGER = logging.getLogger("plotato")
 
 def entrylegend(
     target: Axes | Figure,
-    entries: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]]
-    | Mapping[str, Any],
+    entries: Sequence[LegendEntry | Mapping[str, object] | tuple[str, Any]]
+    | Mapping[str, object],
     *,
     loc: str = "ur",
     title: str | None = None,
@@ -64,7 +64,7 @@ def entrylegend(
     ----------
     target : Axes or Figure
         Destination ``Axes`` or ``Figure`` receiving the legend.
-    entries : Sequence[LegendEntry | Mapping | tuple[str, Any]] or Mapping[str, Any]
+    entries : Sequence[LegendEntry | Mapping | tuple[str, Any]] or Mapping[str, object]
         Explicit legend entries as ``LegendEntry`` instances, style dicts,
         ``(label, color)`` tuples, or a ``{label: color_or_dict}`` mapping.
     loc : str, default: "ur"
@@ -114,7 +114,7 @@ def entrylegend(
         Legend proxy handle when ``add=True``, or ``(entries, labels)`` when
         ``add=False``.
     """
-    span_kwargs: dict[str, Any] = {}
+    span_kwargs = {}
     extra_frame = kwargs.pop("frame", None)
     extra_frame_alpha = kwargs.pop("framealpha", None)
     labelcolor = kwargs.pop("labelcolor", None)
@@ -144,7 +144,7 @@ def entrylegend(
     handle, target_kind, axes_id, r0, r1, c0, c1 = _resolve_target(target, span_kwargs)
     lc_spec = _effective_labelcolor(labelcolor)
 
-    extra_legend_kw: dict[str, Any] = {}
+    extra_legend_kw = {}
     try:
         add_leg_params = inspect.signature(handle.add_legend).parameters
     except (TypeError, ValueError):
@@ -197,15 +197,24 @@ def entrylegend(
             ref.apply_labelcolor(lc_spec)
         try:
             target._last_legend_ref = ref
-        except (AttributeError, TypeError):
-            pass
+        except (AttributeError, TypeError) as _exc:
+            _LOGGER.debug(
+                "_legends_entry_builders.entrylegend: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return _LegendProxy(target, entry_list, ref=ref, title=title)
 
 
 def catlegend(
     target: Axes | Figure,
-    labels: Sequence[str] | Mapping[str, Any],
-    colors: Sequence[Any] | Mapping[str, Any] | str | Cycle | Colormap | None = None,
+    labels: Sequence[str] | Mapping[str, object],
+    colors: Sequence[object]
+    | Mapping[str, object]
+    | str
+    | Cycle
+    | Colormap
+    | None = None,
     *,
     kind: str = "marker",
     loc: str = "ur",
@@ -215,7 +224,7 @@ def catlegend(
     fontsize: float | None = None,
     color: ColorLike | ColorSequence | None = None,
     line: bool | None = None,
-    handle_kw: Mapping[str, Any] | None = None,
+    handle_kw: Mapping[str, object] | None = None,
     add: bool = True,
     **kwargs: Any,
 ) -> Any:
@@ -225,10 +234,10 @@ def catlegend(
     ----------
     target : Axes or Figure
         Destination ``Axes`` or ``Figure`` receiving the categorical legend.
-    labels : Sequence[str] or Mapping[str, Any]
+    labels : Sequence[str] or Mapping[str, object]
         Ordered category labels, or a ``{label: color}`` dictionary supplying
         both category names and colors.
-    colors : Sequence[Any], Mapping[str, Any], str, Cycle, Colormap, or None, optional
+    colors : Sequence[object], Mapping[str, object], str, Cycle, Colormap, or None, optional
         Color source mapped onto ``labels`` (sequence, per-label dict, palette
         or cycle name, ``Cycle``, ``Colormap``, or single color). Defaults to
         the target's active color cycle.
@@ -248,7 +257,7 @@ def catlegend(
         Alias for ``colors`` when ``colors`` is ``None``.
     line : bool, optional
         If ``True`` and ``kind == "marker"``, switch swatch kind to ``"line"``.
-    handle_kw : Mapping[str, Any], optional
+    handle_kw : Mapping[str, object], optional
         Optional per-handle style dictionary (for example ``marker``,
         ``markersize``, ``linewidth``, ``edgecolor``, ``alpha``).
     add : bool, default: True
@@ -374,7 +383,8 @@ def _normalize_scalar(
                 return 0.5
             return min(1.0, max(0.0, (math.log(val) - lmin) / (lmax - lmin)))
         if kind == "twoslope":
-            vc = float(getattr(norm, "vcenter", None))
+            vc_raw = getattr(norm, "vcenter", None)
+            vc = float(vc_raw) if vc_raw is not None else 0.0
             if val <= vc:
                 return (
                     0.5
@@ -387,7 +397,7 @@ def _normalize_scalar(
                 else min(1.0, max(0.5, 0.5 + 0.5 * (val - vc) / (hi - vc)))
             )
         if kind == "boundary":
-            bounds = list(norm.boundaries)
+            bounds = list(getattr(norm, "boundaries"))
             if len(bounds) < 2:
                 return 0.5
             nbins = len(bounds) - 1
@@ -426,7 +436,7 @@ def numlegend(
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
-    handle_kw: Mapping[str, Any] | None = None,
+    handle_kw: Mapping[str, object] | None = None,
     add: bool = True,
     **kwargs: Any,
 ) -> Any:
@@ -462,7 +472,7 @@ def numlegend(
         Whether to draw a frame box around the legend.
     fontsize : float, optional
         Legend label font size in points.
-    handle_kw : Mapping[str, Any], optional
+    handle_kw : Mapping[str, object], optional
         Optional swatch style dictionary forwarded to each ``LegendEntry``.
     add : bool, default: True
         If ``True``, attach the legend to ``target``; if ``False``, return

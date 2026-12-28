@@ -21,7 +21,7 @@ from ._geo_io_warp import reproject_geojson_to_wgs84
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _normalize_geojson_obj(obj: Any) -> dict[str, Any]:
+def _normalize_geojson_obj(obj: object) -> dict[str, object]:
     if not isinstance(obj, Mapping):
         raise TypeError(f"Expected GeoJSON mapping, got {type(obj).__name__}")
     gtype = obj.get("type")
@@ -81,7 +81,7 @@ def load_geo_vector(
         Normalized GeoJSON ``FeatureCollection`` dictionary with WGS84 vertices.
     """
     fc: dict[str, Any]
-    detected_crs: Any = crs
+    detected_crs = crs
 
     if isinstance(source, (str, os.PathLike)):
         s = os.fspath(source)
@@ -120,7 +120,7 @@ def load_geo_vector(
     elif isinstance(source, Mapping):
         fc = _normalize_geojson_obj(source)
     elif isinstance(source, Iterable):
-        features: list[dict[str, Any]] = []
+        features = []
         for item in source:
             sub_fc = load_geo_vector(
                 item, allow_projected=allow_projected, crs=detected_crs, layer=layer
@@ -147,7 +147,7 @@ def load_geo_vector(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def normalize_lon_180(lon: Any) -> Any:
+def normalize_lon_180(lon: object) -> object:
     """Wrap longitude(s) in degrees from ``[0, 360]`` or arbitrary ranges into ``[-180, 180]``.
 
     Parameters
@@ -183,7 +183,7 @@ def normalize_lon_180(lon: Any) -> Any:
     return out
 
 
-def _detect_xarray_lon_dim(obj: Any, dim: str | None) -> str:
+def _detect_xarray_lon_dim(obj: object, dim: str | None) -> str:
     dims = tuple(getattr(obj, "dims", ()))
     coords = getattr(obj, "coords", {})
     if dim is not None:
@@ -207,7 +207,7 @@ def _add_cyclic_xarray_dataarray(
     *,
     dim: str | None = None,
     period: float = 360.0,
-) -> Any:
+) -> object:
     lon_dim = _detect_xarray_lon_dim(da, dim)
     dims = tuple(da.dims)
     axis = dims.index(lon_dim)
@@ -230,7 +230,7 @@ def _add_cyclic_xarray_dataarray(
     try:
         import xarray as xr
 
-        new_coords: dict[str, Any] = {}
+        new_coords = {}
         for k, v in da.coords.items():
             if k == lon_dim and new_lon is not None:
                 c_attrs = dict(getattr(v, "attrs", {}) or {})
@@ -262,7 +262,7 @@ def _add_cyclic_xarray_dataarray(
 
 def add_cyclic(
     data: Any,
-    coord: Any = None,
+    coord: object = None,
     *,
     axis: int = -1,
     period: float = 360.0,
@@ -314,7 +314,7 @@ def add_cyclic(
                 "Do not pass `coord` when calling add_cyclic() on an xarray Dataset"
             )
         lon_dim = _detect_xarray_lon_dim(data, dim)
-        new_vars: dict[str, Any] = {}
+        new_vars = {}
         for vname, da in data.data_vars.items():
             if lon_dim in getattr(da, "dims", ()):
                 new_vars[vname] = _add_cyclic_xarray_dataarray(

@@ -8,7 +8,7 @@ import shutil
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -46,8 +46,8 @@ class _BaseAnimationSaveMixin(_MixinBase):
         codec: str | None = None,
         bitrate: int | str | None = None,
         extra_args: Sequence[str] | None = None,
-        metadata: Mapping[str, Any] | None = None,
-        progress_callback: Callable[[int, int], Any] | None = None,
+        metadata: Mapping[str, object] | None = None,
+        progress_callback: Callable[[int, int], object] | None = None,
         fast: bool = True,
     ) -> Path:
         """Save animation to ``.apng``, ``.gif``, ``.html``, or video (``.mp4``, ``.webm``, ``.mkv``, ``.mov``, ``.avi``).

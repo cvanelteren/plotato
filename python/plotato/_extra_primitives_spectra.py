@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 from ._typing import ArrayLike
 
 if TYPE_CHECKING:
@@ -23,13 +23,13 @@ def _corr_impl(
     y: ArrayLike,
     *,
     normed: bool = True,
-    detrend: Any = None,
+    detrend: object = None,
     usevlines: bool = True,
     maxlags: int | None = 10,
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
-) -> Any:
+) -> object:
     xa = np.asarray(x, dtype=np.float64).ravel()
     ya = np.asarray(y, dtype=np.float64).ravel()
     if xa.size != ya.size:
@@ -61,7 +61,9 @@ def _corr_impl(
     lw = float(linewidth) if linewidth is not None else 1.4
     if usevlines:
         ax.axhline(0.0, color="#6B7280", linewidth=0.8)
-        vlines(ax, lags, 0.0, c_slice, colors=col, linewidth=lw, label=label)
+        vlines(
+            cast("Axes", ax), lags, 0.0, c_slice, colors=col, linewidth=lw, label=label
+        )
         ax.scatter(lags, c_slice, s=16.0, color=col)
     else:
         ax.plot(lags, c_slice, color=col, linewidth=lw, label=label)
@@ -74,13 +76,13 @@ def acorr(
     x: ArrayLike,
     *,
     normed: bool = True,
-    detrend: Any = None,
+    detrend: object = None,
     usevlines: bool = True,
     maxlags: int | None = 10,
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
-) -> Any:
+) -> object:
     r"""Plot the autocorrelation function of ``x`` across lags ``[-maxlags, +maxlags]``.
 
     Evaluates discrete lag correlation of ``x`` with itself (optionally
@@ -151,13 +153,13 @@ def xcorr(
     y: ArrayLike,
     *,
     normed: bool = True,
-    detrend: Any = None,
+    detrend: object = None,
     usevlines: bool = True,
     maxlags: int | None = 10,
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
-) -> Any:
+) -> object:
     r"""Plot the cross-correlation between ``x`` and ``y`` across ``[-maxlags, +maxlags]``.
 
     Evaluates lag-shifted inner products between equal-length 1D signals ``x``
@@ -224,7 +226,7 @@ def _spectrum_fft(
     x: ArrayLike,
     *,
     Fs: float = 2.0,
-    window: Any = None,
+    window: object = None,
     pad_to: int | None = None,
     sides: str = "default",
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -255,14 +257,14 @@ def magnitude_spectrum(
     x: ArrayLike,
     *,
     Fs: float = 2.0,
-    window: Any = None,
+    window: object = None,
     pad_to: int | None = None,
     sides: str = "default",
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> Any:
+) -> object:
     r"""Plot the FFT amplitude (magnitude) spectrum of a 1D signal ``x``.
 
     Applies a window function and zero-padding (optional), computes the FFT,
@@ -324,14 +326,14 @@ def phase_spectrum(
     x: ArrayLike,
     *,
     Fs: float = 2.0,
-    window: Any = None,
+    window: object = None,
     pad_to: int | None = None,
     sides: str = "default",
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> Any:
+) -> object:
     r"""Plot the unwrapped FFT phase spectrum (radians) of a 1D signal ``x``.
 
     Computes the windowed FFT of ``x`` and plots ``np.unwrap(np.angle(X(f)))``
@@ -396,14 +398,14 @@ def angle_spectrum(
     x: ArrayLike,
     *,
     Fs: float = 2.0,
-    window: Any = None,
+    window: object = None,
     pad_to: int | None = None,
     sides: str = "default",
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> Any:
+) -> object:
     r"""Plot the wrapped FFT phase angle spectrum (radians in ``[-pi, pi]``) of ``x``.
 
     Computes the windowed FFT of ``x`` and plots ``np.angle(X(f))`` without

@@ -400,8 +400,12 @@ def beeswarm(
     all_c: list[np.ndarray] = []
     palette = _pick_colors(n_groups, colors=eff_colors)
 
+    eff_vmin: float = 0.0
+    eff_vmax: float = 1.0
+    eff_vmin: float = 0.0
+    eff_vmax: float = 1.0
+    raw_fv_list: list[np.ndarray] = []
     if shap_mode and fv_groups is not None:
-        raw_fv_list: list[np.ndarray] = []
         for g_idx, (m, fv_raw) in enumerate(zip(finite_masks, fv_groups)):
             fv_sub = (
                 fv_raw[m]

@@ -42,10 +42,10 @@ class _AxesGeoBioHealpixMixin(_MixinBase):
         linewidths: float | None = None,
         lw: float | None = None,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Mappable:
         """Render a native pure-Rust HEALPix spherical pixel map (RING or NESTED ordering).
 
@@ -234,10 +234,10 @@ class _AxesGeoBioHealpixMixin(_MixinBase):
         linewidths: float | None = None,
         lw: float | None = None,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Mappable:
         """Render an unstructured spherical polygon or cell mesh on geographic axes.
 

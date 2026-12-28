@@ -17,6 +17,7 @@ from ._typing import (
     OrientationKind,
 )
 from .colors import Cycle
+from ._axes_helpers_coercion import _coerce_single_color
 from .data import (
     compute_dodged_offsets,
     extract_1d_values,
@@ -69,12 +70,12 @@ class _AxesStatsHistMixin(_MixinBase):
         linewidth: float | None = None,
         lw: float | None = None,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> Axes:
         r"""Draw a 1D histogram with optional density normalization, stacking, and grouping.
 
@@ -190,7 +191,7 @@ class _AxesStatsHistMixin(_MixinBase):
         eff_alpha = 0.85 if alpha is None else float(alpha)
         rust_bins: int | None = None
         if isinstance(bins, (int, np.integer)):
-            bins_arg: Any = int(bins)
+            bins_arg: object = int(bins)
             rust_bins = int(bins)
         elif bins is None:
             bins_arg = 10
@@ -295,8 +296,8 @@ class _AxesStatsHistMixin(_MixinBase):
                     width=bin_w,
                     bottoms=cum_bottom.copy(),
                     horizontal=is_horiz,
-                    color=s_col,
-                    edgecolor=eff_ec,
+                    color=_coerce_single_color(s_col),
+                    edgecolor=_coerce_single_color(eff_ec),
                     edgewidth=None,
                     alpha=eff_alpha,
                     label=lbl,
@@ -344,8 +345,8 @@ class _AxesStatsHistMixin(_MixinBase):
                     width=bar_w,
                     bottoms=None,
                     horizontal=is_horiz,
-                    color=s_col,
-                    edgecolor=eff_ec,
+                    color=_coerce_single_color(s_col),
+                    edgecolor=_coerce_single_color(eff_ec),
                     edgewidth=None,
                     alpha=eff_alpha,
                     label=lbl,
@@ -396,8 +397,8 @@ class _AxesStatsHistMixin(_MixinBase):
                         density=bool(density),
                         cumulative=bool(cumulative),
                         horizontal=is_horiz,
-                        color=s_col,
-                        edgecolor=eff_ec,
+                        color=_coerce_single_color(s_col),
+                        edgecolor=_coerce_single_color(eff_ec),
                         alpha=eff_alpha,
                         label=str(hue_label)
                         if hue_label is not None
@@ -419,11 +420,11 @@ class _AxesStatsHistMixin(_MixinBase):
             return cast("Axes", self)
 
         if data is None and is_sequence_of_sequences(x):
-            seq = (
-                list(x)
-                if not isinstance(x, np.ndarray)
-                else [x[:, i] for i in _builtins.range(x.shape[1])]
-            )
+            if isinstance(x, np.ndarray):
+                x_arr = cast(Any, x)
+                seq = [x_arr[:, i] for i in _builtins.range(x_arr.shape[1])]
+            else:
+                seq = list(x)
             labels_seq = (
                 [str(l) if l is not None else None for l in label]
                 if isinstance(label, (list, tuple))
@@ -476,8 +477,8 @@ class _AxesStatsHistMixin(_MixinBase):
             density=bool(density),
             cumulative=bool(cumulative),
             horizontal=is_horiz,
-            color=use_col,
-            edgecolor=eff_ec,
+            color=_coerce_single_color(use_col),
+            edgecolor=_coerce_single_color(eff_ec),
             alpha=eff_alpha,
             label=label if isinstance(label, str) or label is None else str(label),
             zorder=zorder,
@@ -493,7 +494,7 @@ class _AxesStatsHistMixin(_MixinBase):
         return cast("Axes", self)
 
     def histh(
-        self, x: ArrayLike | None = None, bins: Any = None, **kwargs: Any
+        self, x: ArrayLike | None = None, bins: object = None, **kwargs: Any
     ) -> Axes:
         r"""Draw a horizontal 1D histogram (convenience wrapper for ``hist(..., orientation='horizontal')``).
 

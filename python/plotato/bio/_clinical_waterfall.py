@@ -64,7 +64,7 @@ def waterfall(
     ylabel: str | None = None,
     title: str | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> WaterfallResult:
     r"""Plot a clinical RECIST 1.1 tumor-change waterfall chart onto ``ax``.
 

@@ -46,8 +46,8 @@ class _FigureGuidesLegendMixin(_MixinBase):
         self,
         *args: Any,
         loc: LegendLoc | str = "b",
-        handles: Sequence[Any] | None = None,
-        labels: Sequence[Any] | None = None,
+        handles: Sequence[object] | None = None,
+        labels: Sequence[object] | None = None,
         span: Any = None,
         row: Any = None,
         col: Any = None,
@@ -249,7 +249,7 @@ class _FigureGuidesLegendMixin(_MixinBase):
                     f"bbox_to_anchor must be a 2-tuple or 4-tuple, got {type(bbox_to_anchor).__name__}"
                 )
 
-        leg_kw: dict[str, Any] = {
+        leg_kw = {
             "loc": loc,
             "title": title,
             "ncols": cols_val,
@@ -314,7 +314,7 @@ class _FigureGuidesLegendMixin(_MixinBase):
             self._last_legend_ref = ref
         return cast("Figure", self)
 
-    def get_texts(self) -> list[Any]:
+    def get_texts(self) -> list[object]:
         """Return live text proxies of the last figure legend's labels in display order.
 
         For example, ``fig.legend(); fig.get_texts()[0].set_color("w")`` recolors
@@ -333,7 +333,7 @@ class _FigureGuidesLegendMixin(_MixinBase):
             return []
         return ref.texts() or []
 
-    def get_legend(self) -> Any:
+    def get_legend(self) -> object:
         """Return a live Matplotlib-style proxy of the last figure legend, or ``None``.
 
         Returns
@@ -346,7 +346,7 @@ class _FigureGuidesLegendMixin(_MixinBase):
 
         return _legends_mod._legend_proxy_for(self)
 
-    def entrylegend(self, entries: Any, **kwargs: Any) -> Figure:
+    def entrylegend(self, entries: object, **kwargs: object) -> Figure:
         """Add a figure-level or spanning legend from explicit :class:`LegendEntry` items.
 
         Parameters
@@ -371,7 +371,7 @@ class _FigureGuidesLegendMixin(_MixinBase):
         self,
         labels: LabelLike,
         colors: ColorLike | ColorSequence | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Figure:
         """Add a figure-level or spanning categorical swatch legend.
 
@@ -395,7 +395,7 @@ class _FigureGuidesLegendMixin(_MixinBase):
 
         return _legends.catlegend(self, labels, colors=colors, **kwargs)  # type: ignore[return-value]
 
-    def numlegend(self, values: ArrayLike | None = None, **kwargs: Any) -> Figure:
+    def numlegend(self, values: ArrayLike | None = None, **kwargs: object) -> Figure:
         """Add a figure-level or spanning numeric-level legend.
 
         Parameters
@@ -416,7 +416,7 @@ class _FigureGuidesLegendMixin(_MixinBase):
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
-    def sizelegend(self, sizes: SizeLike | None = None, **kwargs: Any) -> Figure:
+    def sizelegend(self, sizes: SizeLike | None = None, **kwargs: object) -> Figure:
         """Add a figure-level or spanning marker-size legend.
 
         Parameters
@@ -439,9 +439,9 @@ class _FigureGuidesLegendMixin(_MixinBase):
 
     def geolegend(
         self,
-        entries_or_labels: Any,
+        entries_or_labels: object,
         colors: ColorLike | ColorSequence | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Figure:
         """Add a figure-level or spanning geographic or choropleth patch legend.
 

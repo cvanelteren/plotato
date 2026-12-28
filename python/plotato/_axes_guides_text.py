@@ -201,7 +201,7 @@ class _AxesGuidesTextMixin(_MixinBase):
             )
             else self
         )
-        blended_record: dict[str, Any] | None = None
+        blended_record = None
         is_figure_tf = (in_axes_fraction is None or not in_axes_fraction) and (
             tf_kind == "figure"
         )
@@ -249,11 +249,11 @@ class _AxesGuidesTextMixin(_MixinBase):
             frac = False
             tx = _mp_data.coerce_coord_scalar(x)
             ty = _mp_data.coerce_coord_scalar(y)
-        elif transform is not None and callable(getattr(transform, "transform", None)):
+        elif transform is not None and callable(
+            tf_fn := getattr(transform, "transform", None)
+        ):
             frac = False
-            px_pt = np.asarray(
-                transform.transform((float(x), float(y))), dtype=np.float64
-            ).ravel()
+            px_pt = np.asarray(tf_fn((float(x), float(y))), dtype=np.float64).ravel()
             inv_pt = np.asarray(
                 self.transData.inverted().transform(px_pt[:2]), dtype=np.float64
             ).ravel()
@@ -409,7 +409,7 @@ class _AxesGuidesTextMixin(_MixinBase):
         coords: str = "data",
         wrap_chars: int | None = None,
         zorder: int = 20,
-    ) -> Any:
+    ) -> object:
         """Draw a rounded-rectangle callout card with title, optional divider, and wrapped body text.
 
         Parameters
@@ -502,7 +502,7 @@ class _AxesGuidesTextMixin(_MixinBase):
             facecolor=facecolor,
             edgecolor=edgecolor,
             accent=accent,
-            accent_side=accent_side,
+            accent_side=accent_side if accent_side is not None else "left",
             title_color=title_color,
             body_color=body_color,
             subtitle_color=subtitle_color,

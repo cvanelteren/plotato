@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 import math
 import os
@@ -21,12 +23,14 @@ if TYPE_CHECKING:
 else:
     _MixinBase = object
 
+_LOGGER = logging.getLogger("plotato")
+
 
 class _FigureExportQaMixin(_MixinBase):
     """QA check, CVD simulation, and spec reconstruction methods for Plotato Figure."""
 
     def _preview_legend_slot(
-        self, target_key: Any, slot: dict[str, Any] | None
+        self, target_key: object, slot: dict[str, object] | None
     ) -> dict[str, Any] | None:
         """`legend_text_info` of a pending `queue=True` legend slot, as it will export.
 
@@ -42,7 +46,7 @@ class _FigureExportQaMixin(_MixinBase):
 
     def _snapshot_flushed_handle(
         self,
-        _capture_slot: dict[str, Any] | None = None,
+        _capture_slot: Mapping[str, object] | None = None,
         _captured: list[int] | None = None,
     ) -> FigureHandle:
         """Return a detached `FigureHandle` with deferred guides flushed WITHOUT mutating `self`."""
@@ -141,13 +145,21 @@ class _FigureExportQaMixin(_MixinBase):
             for a, le in orig_axes_last_legend:
                 try:
                     a._last_legend_entries = le
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as _exc:
+                    _LOGGER.debug(
+                        "_figure_export_qa._snapshot_flushed_handle: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             for a, r in orig_axes_refs:
                 try:
                     a._last_legend_ref = r
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as _exc:
+                    _LOGGER.debug(
+                        "_figure_export_qa._snapshot_flushed_handle: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             self._last_legend_ref = orig_fig_ref
             self.stale = orig_stale
             for a, recs in orig_fancy:
@@ -165,7 +177,7 @@ class _FigureExportQaMixin(_MixinBase):
     def check(
         self,
         *,
-        journal: str | Mapping[str, Any] | None = None,
+        journal: str | Mapping[str, object] | None = None,
         strict: bool = False,
         cvd: bool = True,
         cvd_severity: float = 1.0,
@@ -406,14 +418,15 @@ class _FigureExportQaMixin(_MixinBase):
         full-figure artist overlay wrappers from the authoritative native spec."""
         if parsed is None:
             parsed = json.loads(self._handle.spec_meta_json())
+        assert parsed is not None
         axes_specs = parsed.get("axes") or []
         reconstructed: dict[int, Axes] = {}
 
-        def _is_3d_spec(ax_spec: dict[str, Any]) -> bool:
+        def _is_3d_spec(ax_spec: dict[str, object]) -> bool:
             proj = ax_spec.get("projection", "Cartesian2D")
             return isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
 
-        def _is_full_plate_bounds(bounds: Any) -> bool:
+        def _is_full_plate_bounds(bounds: object) -> bool:
             return (
                 isinstance(bounds, (list, tuple))
                 and len(bounds) == 4
@@ -444,7 +457,7 @@ class _FigureExportQaMixin(_MixinBase):
                 ins_ax = existing_insets.get(ins_id)
                 if ins_ax is None:
                     ins_ax = Axes(
-                        self,
+                        cast("Figure", self),
                         self._handle,
                         ins_id,
                         is_3d=_is_3d_spec(ins_ax_spec),
@@ -489,7 +502,7 @@ class _FigureExportQaMixin(_MixinBase):
         ncols = int(grid.get("ncols", 1))
         axes_specs = parsed.get("axes", [])
 
-        def _is_3d_spec(ax_spec: dict[str, Any]) -> bool:
+        def _is_3d_spec(ax_spec: dict[str, object]) -> bool:
             proj = ax_spec.get("projection", "Cartesian2D")
             return isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
 
@@ -499,7 +512,7 @@ class _FigureExportQaMixin(_MixinBase):
             axes_list.append(
                 Axes(None, handle, ax_id, is_3d=_is_3d_spec(ax_spec), _sync_rc=False)
             )
-        fig = cls(handle, nrows=nrows, ncols=ncols, axes_list=axes_list)
+        fig = cast(Any, cls)(handle, nrows=nrows, ncols=ncols, axes_list=axes_list)
         if "text_mode" in parsed:
             fig._text_mode_explicit = True
         if "typst_preamble" in parsed:
@@ -509,7 +522,7 @@ class _FigureExportQaMixin(_MixinBase):
             fig._live_axes_wrappers.add(ax)
 
         fig._reconstruct_figure_roles_from_spec(parsed)
-        return fig
+        return cast("Figure", fig)
 
     @classmethod
     def from_json(cls, json_str: str) -> Figure:

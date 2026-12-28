@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from .._typing import (
     AlphaLike,
     ColorLike,
@@ -194,11 +194,11 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
             a_arr = np.asarray(alpha, dtype=np.float64).ravel()
             eff_alpha = float(np.nanmean(a_arr)) if a_arr.size else 1.0
         else:
-            eff_alpha = float(alpha)
+            eff_alpha = float(np.asarray(alpha, dtype=np.float64))
 
         c_values: np.ndarray | None = None
         per_point_str_colors: list[str] | None = None
-        resolved_color: Any = _coerce_single_color(
+        resolved_color = _coerce_single_color(
             first_not_none(color, _pop_alias(kw, "fc", "facecolor", "facecolors"))
         )
         if (
@@ -370,7 +370,7 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
                     if not np.any(mask):
                         continue
                     ax = self.axs[r, c_idx]
-                    sub_c: Any = (
+                    sub_c = (
                         c_np[mask]
                         if (c_np is not None and (c_is_rgba or c_is_1d))
                         else (
@@ -379,7 +379,7 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
                             else None
                         )
                     )
-                    kw_sc: dict[str, Any] = {
+                    kw_sc = {
                         "s": s_vec[mask] if s_vec is not None else grp_s,
                         "color": grp_color if sub_c is None else None,
                         "c": sub_c,
@@ -472,6 +472,6 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
             label=eff_label if isinstance(eff_label, str) else None,
             color=last_color,
             edgecolor=resolved_ec,
-            sizes=global_s,
+            sizes=cast("SizeLike | None", global_s),
             alpha=eff_alpha,
         )

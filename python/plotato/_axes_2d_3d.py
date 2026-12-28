@@ -42,7 +42,7 @@ class _Axes2D3DMixin(_MixinBase):
         altdeg: float = 45.0,
         multidirectional: bool = True,
         lights: Sequence[Sequence[float]] | None = None,
-        lightsource: Any = None,
+        lightsource: object = None,
         vert_exag: float = 1.0,
         dx: float | None = None,
         dy: float | None = None,
@@ -54,7 +54,7 @@ class _Axes2D3DMixin(_MixinBase):
         wireframe: bool = False,
         alpha: float = 1.0,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
     ) -> Mappable:
         r"""Render a 3D elevation surface mesh draped with pure-Rust hillshaded hypsometric relief.
@@ -176,10 +176,12 @@ class _Axes2D3DMixin(_MixinBase):
         eff_vmin = vmin
         eff_vmax = vmax
         if eff_norm is not None:
-            if eff_vmin is None and getattr(eff_norm, "vmin", None) is not None:
-                eff_vmin = float(getattr(eff_norm, "vmin", None))
-            if eff_vmax is None and getattr(eff_norm, "vmax", None) is not None:
-                eff_vmax = float(getattr(eff_norm, "vmax", None))
+            norm_vmin = getattr(eff_norm, "vmin", None)
+            if eff_vmin is None and norm_vmin is not None:
+                eff_vmin = float(norm_vmin)
+            norm_vmax = getattr(eff_norm, "vmax", None)
+            if eff_vmax is None and norm_vmax is not None:
+                eff_vmax = float(norm_vmax)
 
         lo, hi = self._handle.add_drape_terrain(
             self._id,
@@ -337,7 +339,7 @@ class _Axes2D3DMixin(_MixinBase):
             alpha=float(alpha),
             label=label,
         )
-        return mappable if mappable is not None else self
+        return mappable if mappable is not None else cast("Axes", self)
 
     def plot3d(
         self,
@@ -504,11 +506,11 @@ class _Axes2D3DMixin(_MixinBase):
         x: ArrayLike,
         y: ArrayLike,
         z: ArrayLike,
-        dx: Any,
-        dy: Any,
-        dz: Any,
+        dx: object,
+        dy: object,
+        dz: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render 3D rectangular prism bars using the native 3D mesh Z-buffer.
 
         Convenience method delegating to :func:`plotato.plot3d.bar3d`.
@@ -560,11 +562,11 @@ class _Axes2D3DMixin(_MixinBase):
         X: ArrayLike,
         Y: ArrayLike,
         Z: ArrayLike,
-        U: Any,
-        V: Any,
-        W: Any,
+        U: object,
+        V: object,
+        W: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render 3D vector arrows with shafts and arrowheads in ``(X, Y, Z)`` space.
 
         Convenience method delegating to :func:`plotato.plot3d.quiver3d`.
@@ -617,7 +619,7 @@ class _Axes2D3DMixin(_MixinBase):
         Y: ArrayLike,
         Z: ArrayLike,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render 3D contour isolines with optional wall projection via ``zdir``/``offset``.
 
         Convenience method delegating to :func:`plotato.plot3d.contour3d`.
@@ -661,9 +663,9 @@ class _Axes2D3DMixin(_MixinBase):
 
     def voxels(
         self,
-        filled: Any,
+        filled: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render exposed exterior faces of a 3D boolean voxel occupancy grid.
 
         Convenience method delegating to :func:`plotato.plot3d.voxels`.

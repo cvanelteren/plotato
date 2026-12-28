@@ -120,12 +120,12 @@ def _worker_env() -> dict[str, str]:
 
 
 def _render_spec_in_process(
-    spec: str | dict[str, Any],
+    spec: str | dict[str, object],
     *,
     output_format: str,
     dpi: float,
     backend: str | None,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
     if isinstance(spec, dict):
         spec_str = json.dumps(spec, separators=(",", ":"))
     elif isinstance(spec, str):
@@ -148,7 +148,7 @@ def _render_spec_in_process(
             eff_backend = "cpu"
         raw = fig.to_png(dpi=dpi, backend=eff_backend)
         w_px, h_px = _png_dimensions(raw)
-        rendered: dict[str, Any] = {
+        rendered: dict[str, object] = {
             "output_format": "png",
             "mime_type": "image/png",
             "size_bytes": len(raw),
@@ -522,7 +522,7 @@ def _execute_plot(
         )
 
     render_dpi = dpi_f if eff_fmt in ("png", "tiff") else None
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "ok": True,
         "output_format": rendered["output_format"],
         "mime_type": rendered["mime_type"],
@@ -599,7 +599,7 @@ def plotato_exec(
     data: dict[str, object] | None = None,
     allowed_output_dir: str | os.PathLike[str] | None = None,
     allow_file_write: bool = True,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Execute a Plotato script or declarative Rust figure workflow and render output.
 
     Parameters

@@ -35,7 +35,7 @@ class _Axes1DEmit2DMixin(_MixinBase):
         x: ArrayLike,
         y: ArrayLike,
         y_2d: np.ndarray,
-        raw_x_temporal: Any,
+        raw_x_temporal: object,
         autoformat: bool,
         has_stat_reduction: bool,
         eff_means: bool,
@@ -57,9 +57,9 @@ class _Axes1DEmit2DMixin(_MixinBase):
         negcolor: str | None,
         poscolor: str | None,
         colorbar: GuidePlacement,
-        colorbar_kw: dict[str, Any] | None,
+        colorbar_kw: dict[str, object] | None,
         legend: GuidePlacement,
-        legend_kw: dict[str, Any] | None,
+        legend_kw: dict[str, object] | None,
     ) -> _ArtistList:
         """Emit 2D ``y`` input via statistical reduction or column-by-column line iteration."""
         x_2d: np.ndarray | None = None

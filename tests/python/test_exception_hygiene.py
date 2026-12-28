@@ -183,6 +183,31 @@ def test_zero_bare_and_silent_broad_excepts_in_plotato() -> None:
     )
 
 
+def test_zero_swallowed_excepts_in_plotato() -> None:
+    """Enforce zero silent ``except`` handlers (``pass`` / ``continue`` / literal-only) across ``python/plotato/``."""
+    pkg_root = Path(plt.__file__).resolve().parent
+    swallowed: list[str] = []
+    for path in sorted(pkg_root.rglob("*.py")):
+        rel = path.relative_to(pkg_root).as_posix()
+        source = path.read_text(encoding="utf-8")
+        lines = source.splitlines()
+        tree = ast.parse(source, filename=rel)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ExceptHandler):
+                continue
+            if all(
+                isinstance(stmt, (ast.Pass, ast.Continue))
+                or (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant))
+                for stmt in node.body
+            ):
+                header = lines[node.lineno - 1].strip()
+                swallowed.append(f"{rel}:{node.lineno}: {header}")
+    assert not swallowed, (
+        "Swallowed `except` handlers found (log via `_LOGGER.debug(...)` or handle explicitly):\n"
+        + "\n".join(swallowed)
+    )
+
+
 def test_zero_silent_native_handle_or_bridge_catches() -> None:
     """Enforce zero silent or broad exception catches around ``_handle`` / ``_bridge`` calls."""
     audit = _audit_package()

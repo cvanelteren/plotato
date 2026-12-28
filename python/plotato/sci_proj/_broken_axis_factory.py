@@ -59,7 +59,7 @@ def broken_axes(
     xscale: ScaleLike | None = None,
     yscale: ScaleLike | None = None,
     apply_ratios: bool = True,
-    **subplot_kw: Any,
+    **subplot_kw: object,
 ) -> BrokenAxes:
     """Create a broken or split-scale axes grid with automatic break markers.
 

@@ -37,7 +37,7 @@ def _collect_tracked_live_axes(
     fig: Figure | _FigureMixinHost,
     tracked_attr: str,
     record_attr: str,
-) -> list[Any]:
+) -> list[object]:
     """Return live Axes on ``fig`` carrying ``record_attr`` while pruning stale tracked refs."""
     fig_handle = getattr(fig, "_handle", None)
     if fig_handle is None:
@@ -60,7 +60,7 @@ def _collect_tracked_live_axes(
 
 
 def _register_custom_arrow_record(
-    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+    ax: Axes | _AxesMixinHost, record: dict[str, object]
 ) -> None:
     """Attach a live custom styled-arrow record on ``ax`` and register ``ax`` on its figure."""
     if not hasattr(ax, "_custom_arrows"):
@@ -82,7 +82,7 @@ def _collect_custom_arrow_axes(fig: Figure | _FigureMixinHost) -> list[Any]:
 
 
 def _register_blended_annotation_record(
-    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+    ax: Axes | _AxesMixinHost, record: dict[str, object]
 ) -> None:
     """Attach a live blended-transform annotation record on ``ax`` for post-layout sync."""
     if not hasattr(ax, "_blended_annotations"):
@@ -157,7 +157,7 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
             y0, y1 = state["y0"], state["y1"]
             xscale, yscale = state["xscale"], state["yscale"]
             inv_x, inv_y = state["invert_x"], state["invert_y"]
-            cur_key: Any = state["layout_key"]
+            cur_key = state["layout_key"]
         else:
             found = _find_axes_layout_and_bounds(layout, ax_id)
             if found is None:
@@ -216,7 +216,7 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
     return dirty
 
 
-def sync_custom_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
+def sync_custom_arrows_in_spec(fig: Figure, spec_doc: Mapping[str, object]) -> bool:
     """Recompute custom styled-arrow shaft and head geometry in ``spec_doc``.
 
     Synchronizes point-space curved/bar arrow paths and shrink margins whenever
@@ -341,7 +341,9 @@ def sync_custom_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
     return dirty
 
 
-def sync_custom_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> bool:
+def sync_custom_arrows_in_handle(
+    fig: Figure, spec_meta_doc: Mapping[str, object]
+) -> bool:
     """Recompute custom styled-arrow shaft and head geometry directly in the Rust handle.
 
     Avoids full JSON round-trips by patching updated arrow polylines and heads

@@ -201,7 +201,7 @@ class _AxesStatsDistMixin(_MixinBase):
                         grp_arrays.append(v_num)
                         grp_labels.append(str(hue_label))
                 pos = (
-                    positions
+                    np.asarray(positions, dtype=np.float64).ravel().tolist()
                     if positions is not None
                     else [float(i) for i in range(len(grp_arrays))]
                 )
@@ -259,7 +259,7 @@ class _AxesStatsDistMixin(_MixinBase):
                         grp_arrays.append(v_num)
                         grp_labels.append(str(cat_label))
                 pos = (
-                    positions
+                    np.asarray(positions, dtype=np.float64).ravel().tolist()
                     if positions is not None
                     else [float(i) for i in range(len(grp_arrays))]
                 )
@@ -311,11 +311,11 @@ class _AxesStatsDistMixin(_MixinBase):
         if dataset is None:
             raise ValueError("dataset or data= must be provided")
         if hasattr(dataset, "columns") and hasattr(dataset, "to_numpy"):
+            ds_any: Any = dataset
             if labels is None:
-                labels = [str(c) for c in getattr(dataset, "columns")]
+                labels = [str(c) for c in ds_any.columns]
             raw_groups = [
-                _to_float_array(dataset[c].to_numpy()).ravel()
-                for c in getattr(dataset, "columns")
+                _to_float_array(ds_any[c].to_numpy()).ravel() for c in ds_any.columns
             ]
         elif isinstance(dataset, np.ndarray) and dataset.ndim == 2:
             ds_f = _to_float_array(dataset)
@@ -328,7 +328,7 @@ class _AxesStatsDistMixin(_MixinBase):
             raw_groups = [_to_float_array(dataset).ravel()]
 
         pos_list = (
-            [float(p) for p in positions]
+            np.asarray(positions, dtype=np.float64).ravel().tolist()
             if positions is not None
             else [float(i) for i in range(len(raw_groups))]
         )
@@ -445,4 +445,4 @@ class _AxesStatsDistMixin(_MixinBase):
                 self._handle.format_axes(self._id, yticks=pos_list)
             else:
                 self._handle.format_axes(self._id, xticks=pos_list)
-        return _ArtistList(self, dist_handles)
+        return cast("Axes", _ArtistList(self, dist_handles))

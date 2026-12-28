@@ -46,7 +46,7 @@ class Proj:
     >>> assert proj.to_dict()["name"] == "robinson"
     """
 
-    def __init__(self, name: str | Proj, **kwargs: Any) -> None:
+    def __init__(self, name: str | Proj, **kwargs: object) -> None:
         if isinstance(name, Proj):
             self.name = name.name
             merged = dict(name.kwargs)
@@ -58,7 +58,7 @@ class Proj:
             self.name = name
             self.kwargs = dict(kwargs)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize this projection specification to a plain dictionary.
 
         Returns
@@ -152,7 +152,7 @@ class AxesGrid:
         return self._figure
 
     @property
-    def gridspec(self) -> Any:
+    def gridspec(self) -> object:
         """Parent figure's :class:`GridSpec` (or a default ``GridSpec(nrows, ncols)``)."""
         if self._figure is not None:
             return self._figure.gridspec
@@ -220,36 +220,26 @@ class AxesGrid:
     @overload
     def __getitem__(
         self,
-        key: int
-        | np.integer[Any]
-        | tuple[int | np.integer[Any], int | np.integer[Any]],
+        key: int | np.integer | tuple[int | np.integer, int | np.integer],
     ) -> Axes: ...
 
     @overload
     def __getitem__(
         self,
         key: slice
-        | Sequence[int | np.integer[Any]]
-        | np.ndarray[Any, Any]
+        | Sequence[int | np.integer]
+        | np.ndarray
         | tuple[
-            int
-            | np.integer[Any]
-            | slice
-            | Sequence[int | np.integer[Any]]
-            | np.ndarray[Any, Any],
-            slice | Sequence[int | np.integer[Any]] | np.ndarray[Any, Any],
+            int | np.integer | slice | Sequence[int | np.integer] | np.ndarray,
+            slice | Sequence[int | np.integer] | np.ndarray,
         ]
         | tuple[
-            slice | Sequence[int | np.integer[Any]] | np.ndarray[Any, Any],
-            int
-            | np.integer[Any]
-            | slice
-            | Sequence[int | np.integer[Any]]
-            | np.ndarray[Any, Any],
+            slice | Sequence[int | np.integer] | np.ndarray,
+            int | np.integer | slice | Sequence[int | np.integer] | np.ndarray,
         ],
     ) -> AxesGrid: ...
 
-    def __getitem__(self, key: Any) -> Axes | AxesGrid:
+    def __getitem__(self, key: object) -> Axes | AxesGrid:
         if isinstance(key, tuple):
             if len(key) != 2:
                 raise IndexError("AxesGrid expects at most 2 indices (row, col)")
@@ -303,7 +293,7 @@ class AxesGrid:
             f"AxesGrid indices must be integers, slices, sequences, or 2-tuples, not {type(key).__name__}"
         )
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         if name.startswith("_"):
             raise AttributeError(
                 f"{type(self).__name__!r} object has no attribute {name!r}"
@@ -316,7 +306,7 @@ class AxesGrid:
         if not callable(sample):
             return [getattr(ax, name) for ax in self._axes]
 
-        def _broadcast(*args: Any, **kwargs: Any) -> Any:
+        def _broadcast(*args: object, **kwargs: object) -> object:
             results = [getattr(ax, name)(*args, **kwargs) for ax in self._axes]
             if all(r is ax for r, ax in zip(results, self._axes)):
                 return self
@@ -412,7 +402,7 @@ class AxesGrid:
             "text_mode",
             "typst_preamble",
         )
-        fig_kw: dict[str, Any] = {}
+        fig_kw = {}
         for fk in fig_keys:
             if fk in kw:
                 fig_kw[fk] = kw.pop(fk)
@@ -488,7 +478,7 @@ class AxesGrid:
     alty = twinx
     altx = twiny
 
-    def dualx(self, *args: Any, **kwargs: Any) -> AxesGrid:
+    def dualx(self, *args: object, **kwargs: object) -> AxesGrid:
         """Broadcast ``ax.dualx(*args, **kwargs)`` across all axes in this grid.
 
         Parameters
@@ -513,7 +503,7 @@ class AxesGrid:
             figure=self._figure,
         )
 
-    def dualy(self, *args: Any, **kwargs: Any) -> AxesGrid:
+    def dualy(self, *args: object, **kwargs: object) -> AxesGrid:
         """Broadcast ``ax.dualy(*args, **kwargs)`` across all axes in this grid.
 
         Parameters
@@ -564,7 +554,7 @@ class AxesGrid:
 
     panel_axes = panel
 
-    def inset(self, *args: Any, **kwargs: Any) -> AxesGrid:
+    def inset(self, *args: object, **kwargs: object) -> AxesGrid:
         """Broadcast ``ax.inset(*args, **kwargs)`` across all axes in this grid.
 
         Parameters
@@ -590,7 +580,9 @@ class AxesGrid:
 
     inset_axes = inset
 
-    def share_labels(self, *args: Any, axis: str = "both", **kwargs: Any) -> AxesGrid:
+    def share_labels(
+        self, *args: object, axis: str = "both", **kwargs: object
+    ) -> AxesGrid:
         """No-op compatibility helper (Plotato's layout engine shares labels automatically).
 
         Parameters

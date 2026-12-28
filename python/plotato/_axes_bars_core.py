@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 import numpy as np
@@ -26,6 +28,8 @@ if TYPE_CHECKING:
 else:
     _MixinBase = object
 
+_LOGGER = logging.getLogger("plotato")
+
 
 class _AxesBarsCoreMixin(_MixinBase):
     """Core bar implementation, vector-property bars, and bar errorbar helpers for Plotato Axes."""
@@ -35,12 +39,12 @@ class _AxesBarsCoreMixin(_MixinBase):
         *,
         pos_arr: np.ndarray,
         val_arr: np.ndarray,
-        width: Any,
-        color: Any,
-        edgecolor: Any,
-        alpha: Any,
-        hatch: Any,
-        bottom: Any,
+        width: object,
+        color: object,
+        edgecolor: object,
+        alpha: object,
+        hatch: object,
+        bottom: object,
         eff_w: float,
         scalar_alpha: float,
         scalar_color: str | None,
@@ -48,12 +52,12 @@ class _AxesBarsCoreMixin(_MixinBase):
         scalar_hatch: str | None,
         edgewidth: float | None,
         horizontal: bool,
-        label: Any,
+        label: object,
         final_cats: list[str] | None,
         zorder: int | None,
         call_colors: list[str] | None,
-        bar_labels: Any,
-        bar_labels_kw: Mapping[str, Any] | None,
+        bar_labels: object,
+        bar_labels_kw: Mapping[str, object] | None,
     ) -> _ArtistList:
         bar_handles: list[_ArtistHandle] = []
         n_bars = pos_arr.size
@@ -153,27 +157,27 @@ class _AxesBarsCoreMixin(_MixinBase):
         pos_arg: Any,
         val_arg: Any,
         width: Any,
-        bottom: Any,
+        bottom: object,
         horizontal: bool,
         data: Any,
-        hue: Any,
-        by: Any,
+        hue: object,
+        by: object,
         color: Any,
-        edgecolor: Any,
+        edgecolor: object,
         edgewidth: float | None,
         alpha: Any,
-        label: Any,
+        label: object,
         tick_label: list[str] | None,
         zorder: int | None,
-        hatch: Any = None,
+        hatch: object = None,
         stacked: bool = False,
         negpos: bool = False,
         negcolor: str | None = None,
         poscolor: str | None = None,
         call_colors: list[str] | None = None,
         absolute_width: bool | None = None,
-        bar_labels: Any = None,
-        bar_labels_kw: Mapping[str, Any] | None = None,
+        bar_labels: object = None,
+        bar_labels_kw: Mapping[str, object] | None = None,
         align: str = "center",
         autoformat: bool = True,
     ) -> _ArtistList:
@@ -193,8 +197,12 @@ class _AxesBarsCoreMixin(_MixinBase):
                     else:
                         pos_arg = None
                     data = None
-                except (AttributeError, KeyError, TypeError, ValueError):
-                    pass
+                except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+                    _LOGGER.debug(
+                        "_axes_bars_core._bar_impl: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
         if autoformat and auto_val_label:
             if horizontal:
                 self._apply_autoformat_labels(auto_val_label, None)
@@ -213,8 +221,12 @@ class _AxesBarsCoreMixin(_MixinBase):
                 idx_vals = list(val_arg.index)
                 if idx_vals and any(isinstance(v, str) for v in idx_vals):
                     df_index_cats = [str(v) for v in idx_vals]
-            except (AttributeError, TypeError, ValueError):
-                pass
+            except (AttributeError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_axes_bars_core._bar_impl: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
 
         # Coerce 3/4-tuple RGBA single color cleanly (e.g. from Seaborn histplot)
         if (
@@ -223,7 +235,9 @@ class _AxesBarsCoreMixin(_MixinBase):
             and len(color) in (3, 4)
             and all(isinstance(v, (int, float, np.number)) for v in color)
         ):
-            if len(color) == 4 and np.isscalar(alpha):
+            if len(color) == 4 and isinstance(
+                alpha, (int, float, np.floating, np.integer)
+            ):
                 alpha = float(color[3]) * float(alpha)
             color = rgba_to_hex(tuple(float(v) for v in color[:3]), include_alpha=False)
         if (
@@ -252,12 +266,12 @@ class _AxesBarsCoreMixin(_MixinBase):
 
         scalar_width = (
             float(width)
-            if np.isscalar(width)
+            if isinstance(width, (int, float, np.floating, np.integer))
             else float(np.nanmean(np.asarray(width, dtype=np.float64)))
         )
         scalar_alpha = (
             float(alpha)
-            if np.isscalar(alpha)
+            if isinstance(alpha, (int, float, np.floating, np.integer))
             else float(np.nanmean(np.asarray(alpha, dtype=np.float64)))
         )
         scalar_color = color if (color is None or isinstance(color, str)) else None
@@ -513,10 +527,10 @@ class _AxesBarsCoreMixin(_MixinBase):
 
     def _draw_bar_errorbars(
         self,
-        pos_arg: Any,
-        val_arg: Any,
-        bottom: Any,
-        err: Any,
+        pos_arg: object,
+        val_arg: object,
+        bottom: object,
+        err: object,
         horizontal: bool,
         ecolor: str = "#22252A",
         elinewidth: float = 1.25,

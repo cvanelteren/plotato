@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 import sys
 import weakref
@@ -160,6 +162,8 @@ from ._figure_core_lifecycle import _FigureCoreLifecycleMixin
 from ._figure_core_show import _FigureCoreShowMixin
 from ._figure_core_format import _FigureCoreFormatMixin
 from ._figure_core_axes import _FigureCoreAxesMixin
+
+_LOGGER = logging.getLogger("plotato")
 
 Proj.__module__ = __name__
 
@@ -380,8 +384,10 @@ def set_backend(name: BackendName | str) -> str:
         if mapped in _backends_mod._REGISTRY:
             _backends_mod._ACTIVE_BACKEND = mapped
             rc["backend"] = mapped
-    except (ImportError, AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (ImportError, AttributeError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "figure.set_backend: suppressed %s: %s", type(_exc).__name__, _exc
+        )
     return _CURRENT_BACKEND
 
 
@@ -461,7 +467,7 @@ class Figure(
         )
         self._text_mode_explicit: bool = False
         self._typst_preamble_explicit: bool = False
-        self._figure_defaults: dict[str, Any] = {}
+        self._figure_defaults: dict[str, object] = {}
         if text_mode is not None:
             self.set_text_mode(text_mode)
         if typst_preamble is not None:
@@ -478,14 +484,16 @@ class Figure(
             self._grid = AxesGrid(self._axes, self._nrows, self._ncols, figure=self)
         else:
             self._grid = None
-        self._external_slots: dict[int, Any] = {}
-        self._datashade_axes: dict[int, Any] = {}
+        self._external_slots: dict[int, object] = {}
+        self._datashade_axes: dict[int, object] = {}
         self._live_axes_wrappers: weakref.WeakSet[Any] = weakref.WeakSet(self._axes)
-        self._guide_queue: dict[tuple[str, tuple[Any, ...], str], dict[str, Any]] = {}
-        self._pending_1d_colorbars: dict[
-            tuple[tuple[Any, ...], str], dict[str, Any]
+        self._guide_queue: dict[
+            tuple[str, tuple[object, ...], str], dict[str, Any]
         ] = {}
-        self._layout_options: dict[str, Any] = {}
+        self._pending_1d_colorbars: dict[
+            tuple[tuple[object, ...], str], dict[str, Any]
+        ] = {}
+        self._layout_options: dict[str, object] = {}
         self._tight_effective: bool = bool(rc["subplots.tight"])
         self._wspace_explicit: bool = False
         self._hspace_explicit: bool = False
@@ -507,9 +515,9 @@ class Figure(
         self._has_streams: bool = False
         self._canvas = _FigureCanvas(self)
         self._trans_figure_proxy: _FigureTransformProxy | None = None
-        self.patches: list[Any] = []
-        self.artists: list[Any] = []
-        self.lines: list[Any] = []
+        self.patches: list[object] = []
+        self.artists: list[object] = []
+        self.lines: list[object] = []
         self._added_axes: list[Axes] = []
         self._implicit_canvas_hidden: bool = False
         self._implicit_canvas_ax: Axes | None = None
@@ -518,8 +526,8 @@ class Figure(
             tuple[Axes, Axes, tuple[float, float, float, float]]
         ] = []
         self._subplots_adjust_params: dict[str, float] = {}
-        self._control_callbacks: dict[str, list[Any]] = {}
-        self._selection_callbacks: dict[str, list[Any]] = {}
+        self._control_callbacks: dict[str, list[object]] = {}
+        self._selection_callbacks: dict[str, list[object]] = {}
         _CURRENT_FIGURE = self
 
     def set_facecolor(self, color: ColorLike | None) -> Figure:
@@ -616,28 +624,28 @@ class Figure(
             self._trans_figure_proxy = _FigureTransformProxy(self)
         return self._trans_figure_proxy
 
-    def __or__(self, other: Any) -> Figure:
+    def __or__(self, other: object) -> Figure:
         from .compose import ComposeGroup, Spacer, _compose_pair
 
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
             return _compose_pair("h", self, other)
         return NotImplemented
 
-    def __ror__(self, other: Any) -> Figure:
+    def __ror__(self, other: object) -> Figure:
         from .compose import ComposeGroup, Spacer, _compose_pair
 
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
             return _compose_pair("h", other, self)
         return NotImplemented
 
-    def __truediv__(self, other: Any) -> Figure:
+    def __truediv__(self, other: object) -> Figure:
         from .compose import ComposeGroup, Spacer, _compose_pair
 
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
             return _compose_pair("v", self, other)
         return NotImplemented
 
-    def __rtruediv__(self, other: Any) -> Figure:
+    def __rtruediv__(self, other: object) -> Figure:
         from .compose import ComposeGroup, Spacer, _compose_pair
 
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:

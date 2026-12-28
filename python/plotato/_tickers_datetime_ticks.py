@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as _dt
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -93,9 +93,9 @@ def compute_datetime_axis_ticks(
     # Classify raw_values and convert into uniform comparable datetime objects
     is_cftime = False
     calendar: str | None = None
-    cftime_cls: Any = None
-    cftime_mod: Any = None
-    raw_dts: list[Any] = []
+    cftime_cls = None
+    cftime_mod = None
+    raw_dts = []
 
     if np.issubdtype(raw_arr.dtype, np.datetime64):
         try:
@@ -142,8 +142,9 @@ def compute_datetime_axis_ticks(
                             dt_obj if isinstance(dt_obj, _dt.datetime) else None
                         )
                 elif isinstance(item, _dt.datetime):
-                    py_dt = (
-                        item.to_pydatetime() if hasattr(item, "to_pydatetime") else item
+                    to_pydt = getattr(item, "to_pydatetime", None)
+                    py_dt: _dt.datetime = (
+                        cast("_dt.datetime", to_pydt()) if callable(to_pydt) else item
                     )
                     raw_dts.append(
                         py_dt.replace(tzinfo=None)
@@ -160,7 +161,7 @@ def compute_datetime_axis_ticks(
         return [], [], 0.0
 
     # Pair valid datetimes with finite numeric coordinates
-    pairs: list[tuple[Any, float]] = []
+    pairs = []
     if len(raw_dts) == num_arr.size:
         for dt_item, num_val in zip(raw_dts, num_arr):
             if dt_item is not None and math.isfinite(float(num_val)):
@@ -224,22 +225,22 @@ def compute_datetime_axis_ticks(
             cftime_mod=cftime_mod,
         )
 
-    def _dt_to_num(dt_obj: Any) -> float:
+    def _dt_to_num(dt_obj: object) -> float:
         return _clean_float(
             num_at_start + _dt_diff_days(dt_obj, t_start) * units_per_day
         )
 
-    tick_dts: list[Any] = []
+    tick_dts = []
     auto_fmt: str
 
     if total_days >= 360.0 * 3.0:
         # Multi-year span -> clean year ticks on Jan 1
         auto_fmt = "%Y"
         span_years = max(1.0, float(t_end.year - t_start.year))
-        candidates: list[list[Any]] = []
+        candidates = []
         for step in _generate_year_steps(span_years):
             y0 = (t_start.year // step) * step
-            cand: list[Any] = []
+            cand = []
             y = y0
             iters = 0
             while y <= t_end.year + step and iters < 5000:

@@ -315,7 +315,7 @@ def enable_quarto(
         _validate_positive_float_arg("height", height) if height is not None else None
     )
 
-    journal_info: dict[str, Any] | None = None
+    journal_info = None
     if journal is not None:
         journal_info = journal_preset(journal, columns=columns)
 
@@ -439,7 +439,7 @@ def disable_quarto() -> None:
     _reset_quarto_state_defaults()
 
 
-def _unwrap_quarto_figure(obj: Any) -> Any:
+def _unwrap_quarto_figure(obj: object) -> Figure:
     from .figure import Figure
 
     if isinstance(obj, Figure):
@@ -601,8 +601,8 @@ class QuartoEmbed:
         eff_fmt = self._effective_format()
 
         if eff_fmt == "retina":
-            bundle: dict[str, Any] = {}
-            metadata: dict[str, Any] = {}
+            bundle = {}
+            metadata = {}
             if _allowed("image/png"):
                 eff_dpi = self._effective_dpi()
                 png_bytes = self.fig.to_png(dpi=2.0 * eff_dpi)

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, TypeGuard
 from ._typing import ArrayLike, DataContainer
 
 import numpy as np
@@ -12,6 +14,8 @@ import numpy.typing as npt
 
 from ._data_categories import is_missing_scalar, unwrap_container, unwrap_raw
 from ._data_detect import _is_narwhals_object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarray:
@@ -49,16 +53,21 @@ def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarra
                 return np.asarray(
                     getattr(raw, "to_numpy")(dtype=np.float64, na_value=np.nan)
                 )
-            except (TypeError, ValueError):
-                pass
+            except (TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_data_raw.raw_to_numpy_array: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         try:
             arr = getattr(raw, "to_numpy")()
         except (TypeError, ValueError, RuntimeError):
             try:
                 arr = getattr(raw, "to_numpy")(zero_copy_only=False)
             except (TypeError, ValueError, RuntimeError):
-                if hasattr(raw, "to_list") and callable(raw.to_list):
-                    arr = np.asarray(raw.to_list())
+                to_list_fn = getattr(raw, "to_list", None)
+                if callable(to_list_fn):
+                    arr = np.asarray(to_list_fn())
                 else:
                     raise
         return np.asarray(arr)
@@ -70,7 +79,7 @@ def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarra
 
 
 def coerce_1d(
-    values: Any,
+    values: object,
     *,
     data: ArrayLike | DataContainer | None = None,
     name: str = "values",
@@ -211,7 +220,7 @@ def coerce_1d(
     return np.ascontiguousarray(arr, dtype=np.float64)
 
 
-def is_sequence_of_sequences(obj: Any) -> bool:
+def is_sequence_of_sequences(obj: object) -> TypeGuard[Sequence[object]]:
     """Check if ``obj`` is a 2D array or list/tuple of 1D sequences (excluding strings/bytes).
 
     Parameters

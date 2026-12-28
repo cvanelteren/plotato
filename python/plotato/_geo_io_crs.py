@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 import re
 from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+
+_LOGGER = logging.getLogger("plotato")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Xarray CRS & Bounds Auto-Detection
@@ -44,7 +48,7 @@ _GEOGRAPHIC_EPSG_CODES = frozenset(
 _EPSG_RE = re.compile(r"^\s*epsg\s*:\s*(\d+)\s*$", re.IGNORECASE)
 
 
-def _is_xarray_dataarray(obj: Any) -> bool:
+def _is_xarray_dataarray(obj: object) -> bool:
     return (
         hasattr(obj, "dims")
         and hasattr(obj, "coords")
@@ -54,7 +58,7 @@ def _is_xarray_dataarray(obj: Any) -> bool:
     )
 
 
-def _coord_1d_values(coord: Any) -> np.ndarray | None:
+def _coord_1d_values(coord: object) -> np.ndarray | None:
     try:
         arr = np.asarray(getattr(coord, "values", coord))
     except (AttributeError, TypeError, ValueError):
@@ -67,7 +71,7 @@ def _coord_1d_values(coord: Any) -> np.ndarray | None:
     return out
 
 
-def _detect_axis_role(name: str, coord: Any) -> str | None:
+def _detect_axis_role(name: str, coord: object) -> str | None:
     attrs = getattr(coord, "attrs", {}) or {}
     std = str(attrs.get("standard_name", "")).strip().lower()
     axis = str(attrs.get("axis", "")).strip().upper()
@@ -137,7 +141,7 @@ def _finite_float_attr(
     return val
 
 
-def _cf_ellipsoid_status(attrs: Mapping[str, Any]) -> str:
+def _cf_ellipsoid_status(attrs: Mapping[str, object]) -> str:
     """Classify CF grid_mapping ellipsoid attributes: 'wgs84', 'wgs84_sphere', 'unspecified', or 'other'."""
     has_any = any(
         attrs.get(k) is not None
@@ -193,7 +197,7 @@ def _cf_ellipsoid_status(attrs: Mapping[str, Any]) -> str:
     return "wgs84"
 
 
-def _extract_cf_crs_from_attrs(attrs: Mapping[str, Any]) -> Any:
+def _extract_cf_crs_from_attrs(attrs: Mapping[str, object]) -> Any:
     if not attrs:
         return None
     for key in (
@@ -325,7 +329,7 @@ def _extract_cf_crs_from_attrs(attrs: Mapping[str, Any]) -> Any:
     return gm_name
 
 
-def _detect_cf_crs(da: Any) -> Any:
+def _detect_cf_crs(da: object) -> Any:
     # 1. rioxarray accessor when available
     rio = getattr(da, "rio", None)
     if rio is not None:
@@ -333,8 +337,19 @@ def _detect_cf_crs(da: Any) -> Any:
             rio_crs = rio.crs
             if rio_crs is not None:
                 return rio_crs
-        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as _exc:
+            _LOGGER.debug(
+                "_geo_io_crs._detect_cf_crs: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     attrs = getattr(da, "attrs", {}) or {}
     coords = getattr(da, "coords", {}) or {}
@@ -366,8 +381,12 @@ def _detect_cf_crs(da: Any) -> Any:
                     s = str(raw_val.item()).strip()
                     if s and s.lower() not in ("0", "none", "nan"):
                         return s
-            except (AttributeError, TypeError, ValueError):
-                pass
+            except (AttributeError, TypeError, ValueError) as _exc:
+                _LOGGER.debug(
+                    "_geo_io_crs._detect_cf_crs: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
 
     # 4. Direct attributes on the DataArray itself
     found = _extract_cf_crs_from_attrs(attrs)
@@ -397,8 +416,12 @@ def _is_geographic_crs(crs: Any) -> bool:
                 if "derivingconversion" in wkt_low or "pole rotation" in wkt_low:
                     return False
             return bool(crs.is_geographic)
-        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_geo_io_crs._is_geographic_crs: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     # PROJJSON or CF grid_mapping dict
     if isinstance(crs, Mapping):
@@ -482,7 +505,7 @@ def _is_geographic_crs(crs: Any) -> bool:
     return False
 
 
-def _format_crs_label(crs: Any) -> str:
+def _format_crs_label(crs: object) -> str:
     if isinstance(crs, Mapping):
         if "grid_mapping_name" in crs:
             return f"CF:{crs['grid_mapping_name']}"
@@ -522,8 +545,12 @@ def _crs_to_parseable_str(crs: Any) -> str | None:
             if auth == "EPSG" and code is not None:
                 try:
                     return f"EPSG:{int(code)}"
-                except (TypeError, ValueError):
-                    pass
+                except (TypeError, ValueError) as _exc:
+                    _LOGGER.debug(
+                        "_geo_io_crs._crs_to_parseable_str: suppressed %s: %s",
+                        type(_exc).__name__,
+                        _exc,
+                    )
             if auth == "OGC" and str(code).upper() in ("CRS84", "CRS84H"):
                 return "CRS:84"
         name = crs.get("name")
@@ -544,20 +571,28 @@ def _crs_to_parseable_str(crs: Any) -> str | None:
             epsg = crs.to_epsg()
             if epsg is not None:
                 return f"EPSG:{int(epsg)}"
-        except (AttributeError, RuntimeError, TypeError, ValueError):
-            pass
+        except (AttributeError, RuntimeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_geo_io_crs._crs_to_parseable_str: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     if hasattr(crs, "to_wkt"):
         try:
             wkt = crs.to_wkt()
             if wkt:
                 return str(wkt)
-        except (AttributeError, RuntimeError, TypeError, ValueError):
-            pass
+        except (AttributeError, RuntimeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_geo_io_crs._crs_to_parseable_str: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     s = str(crs).strip()
     return s if s else None
 
 
-def parse_builtin_crs(crs: Any) -> str | None:
+def parse_builtin_crs(crs: object) -> str | None:
     """Resolve ``crs`` into a canonical built-in pure-Rust CRS string, or ``None`` if exotic.
 
     Parameters

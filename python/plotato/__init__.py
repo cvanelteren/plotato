@@ -6,7 +6,7 @@ import importlib
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ._init_exports import _PUBLIC_ALL as __all__
 from ._init_lazy import _ERROR_NAMES as _ERROR_NAMES
@@ -473,7 +473,7 @@ _bootstrap_startup()
 
 if not TYPE_CHECKING:
 
-    def __getattr__(name: str) -> Any:
+    def __getattr__(name: str) -> object:
         target = _LAZY_IMPORTS.get(name)
         if target is not None:
             module_name, attr_name = target

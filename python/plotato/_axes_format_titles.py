@@ -29,7 +29,7 @@ _LOGGER = logging.getLogger("plotato")
 class _AxesFormatTitlesMixin(_MixinBase):
     """Axes clearing, prop cycle, extra metadata, and title/abc resolution helpers."""
 
-    def set_prop_cycle(self, cycle: CycleLike, **kwargs: Any) -> Axes:
+    def set_prop_cycle(self, cycle: CycleLike, **kwargs: object) -> Axes:
         """Set the axes property/color cycle from a cycle name, :class:`Cycle`, or color sequence.
 
         Parameters
@@ -192,7 +192,7 @@ class _AxesFormatTitlesMixin(_MixinBase):
             ):
                 tracked = getattr(fig, attr, None)
                 if isinstance(tracked, list):
-                    kept: list[Any] = []
+                    kept: list[object] = []
                     for a in tracked:
                         aid = int(getattr(a, "_id", -1))
                         if aid in removed_ids or aid not in valid_ids:
@@ -315,7 +315,7 @@ class _AxesFormatTitlesMixin(_MixinBase):
     clear = cla
 
     @staticmethod
-    def _coerce_tickwidth_pt(val: Any) -> float | None:
+    def _coerce_tickwidth_pt(val: object) -> float | None:
         if val is None:
             return None
         if isinstance(val, str):
@@ -334,7 +334,7 @@ class _AxesFormatTitlesMixin(_MixinBase):
         return _coerce_unit_pt(val)
 
     @staticmethod
-    def _resolve_scale_arg(sc: Any) -> Any:
+    def _resolve_scale_arg(sc: object) -> object:
         if sc is None:
             return None
         if isinstance(sc, tuple) and len(sc) >= 1 and isinstance(sc[0], str):
@@ -347,7 +347,7 @@ class _AxesFormatTitlesMixin(_MixinBase):
         return _unwrap_plotato_spec(sc)
 
     @staticmethod
-    def _is_datetime_scale_spec(sc: Any) -> bool:
+    def _is_datetime_scale_spec(sc: object) -> bool:
         if isinstance(sc, str):
             return sc.strip().lower() in ("datetime", "date")
         if isinstance(sc, dict):
@@ -369,7 +369,7 @@ class _AxesFormatTitlesMixin(_MixinBase):
         latformatter: FormatterLike,
         xminorlocator: LocatorLike,
         yminorlocator: LocatorLike,
-        extra_format_kwargs: dict[str, Any],
+        extra_format_kwargs: dict[str, object],
     ) -> None:
         """Validate unit-bearing extra kwargs, record style aliases, and warn on unknown keys."""
         for pad_key in ("labelpad", "xlabelpad", "ylabelpad"):
@@ -451,7 +451,7 @@ class _AxesFormatTitlesMixin(_MixinBase):
         extra_format_kwargs: dict[str, Any],
     ) -> tuple[str | None, str | None, dict[str, str | None], str | None]:
         """Resolve title, title alignment/location, corner titles, and abc label spec."""
-        eff_title: Any = (
+        eff_title = (
             title
             if title is not None
             else (

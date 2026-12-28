@@ -281,10 +281,10 @@ class AxisSegment:
 
 SegmentInput: TypeAlias = (
     AxisSegment
-    | tuple[Any, Any]
-    | tuple[Any, Any, float | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | tuple[object, object]
+    | tuple[object, object, float | None]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 
 
@@ -295,11 +295,11 @@ class _BrokenArtistList(_ArtistList):
         super().__init__(bax.axs[0], items)
         self._bax = bax
 
-    def format(self, **kwargs: Any) -> BrokenAxes:  # type: ignore[override]
+    def format(self, **kwargs: object) -> BrokenAxes:  # type: ignore[override]
         return self._bax.format(**kwargs)
 
 
-def _pop_alias(kw: dict[str, Any], *keys: str, default: Any = None) -> Any:
+def _pop_alias(kw: dict[str, object], *keys: str, default: object = None) -> Any:
     """Pop all alias keys from ``kw`` and return the first non-``None`` value."""
     vals = [kw.pop(k, None) for k in keys]
     return first_not_none(*vals, default=default)
@@ -371,7 +371,17 @@ def _parse_segments(
         lo, dt_lo = _coerce_segment_endpoint(lo_r, name=f"{name}[{idx}][0]")
         hi, dt_hi = _coerce_segment_endpoint(hi_r, name=f"{name}[{idx}][1]")
         has_dt = has_dt or dt_lo or dt_hi
-        parsed.append(AxisSegment(lo=lo, hi=hi, weight=weight))
+        parsed.append(
+            AxisSegment(
+                lo=lo,
+                hi=hi,
+                weight=(
+                    float(np.asarray(weight, dtype=np.float64))
+                    if weight is not None
+                    else None
+                ),
+            )
+        )
     return parsed, has_dt
 
 
@@ -466,10 +476,10 @@ def _expand_step_runs(
     return tuple(np.concatenate(buf) for buf in chunks)
 
 
-def _hue_group_masks(hue_arr: np.ndarray) -> list[tuple[Any, np.ndarray]]:
+def _hue_group_masks(hue_arr: np.ndarray) -> list[tuple[object, np.ndarray]]:
     n = int(hue_arr.size)
     nan_key = object()
-    buckets: dict[Any, tuple[Any, list[int]]] = {}
+    buckets: dict[object, tuple[object, list[int]]] = {}
     for idx, val in enumerate(hue_arr.tolist()):
         key = (
             nan_key
@@ -477,7 +487,7 @@ def _hue_group_masks(hue_arr: np.ndarray) -> list[tuple[Any, np.ndarray]]:
             else val
         )
         buckets.setdefault(key, (val, []))[1].append(idx)
-    out: list[tuple[Any, np.ndarray]] = []
+    out: list[tuple[object, np.ndarray]] = []
     for level, indices in buckets.values():
         mask = np.zeros(n, dtype=bool)
         mask[indices] = True

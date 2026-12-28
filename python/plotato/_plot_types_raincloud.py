@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, TYPE_CHECKING
-from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, DataContainer
+from typing import TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    CycleLike,
+    DataContainer,
+)
 
 if TYPE_CHECKING:
     from .axes import Axes
@@ -18,7 +25,7 @@ from .rc import rc
 
 def _pick_colors(
     n: int,
-    colors: ColorLike | ColorSequence | None = None,
+    colors: ColorLike | ColorSequence | CycleLike | None = None,
     cmap: ColormapLike | None = None,
 ) -> list[str]:
     if n <= 0:
@@ -97,7 +104,7 @@ def raincloud(
     point_size: float = 11.0,
     edgecolor: str = "#22252A",
     gridsize: int = 96,
-) -> Any:
+) -> object:
     r"""Draw a raincloud plot combining a half-KDE cloud, slim boxplot, and jittered raw points.
 
     Renders three complementary views of each group's distribution side by

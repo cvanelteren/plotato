@@ -25,7 +25,7 @@ def _normalize_ratios(
     return vals
 
 
-def _normalize_axis_index(key: Any, size: int, axis_name: str) -> slice:
+def _normalize_axis_index(key: object, size: int, axis_name: str) -> slice:
     if isinstance(key, (int, np.integer)):
         idx = int(key)
         if idx < 0:
@@ -373,10 +373,10 @@ class GridSpec:
         wspace: float | str | Sequence[float | str] | None = None,
         hspace: float | str | Sequence[float | str] | None = None,
         space: float | str | Sequence[float | str] | None = None,
-        left: Any = None,
-        right: Any = None,
-        top: Any = None,
-        bottom: Any = None,
+        left: object = None,
+        right: object = None,
+        top: object = None,
+        bottom: object = None,
     ) -> None:
         nr = int(nrows)
         nc = int(ncols)
@@ -661,7 +661,7 @@ class GridSpec:
             Dictionary containing ``nrows``, ``ncols``, ``width_ratios``,
             ``height_ratios``, and any configured spacing or margin overrides.
         """
-        out: dict[str, Any] = {
+        out: dict[str, object] = {
             "nrows": self._nrows,
             "ncols": self._ncols,
             "width_ratios": list(self._width_ratios),
@@ -689,7 +689,7 @@ class GridSpec:
             for c in range(self._ncols):
                 yield SubplotSpec(self, slice(r, r + 1), slice(c, c + 1))
 
-    def __getitem__(self, key: Any) -> SubplotSpec:
+    def __getitem__(self, key: object) -> SubplotSpec:
         if isinstance(key, tuple):
             if len(key) != 2:
                 raise IndexError(

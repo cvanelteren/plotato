@@ -243,7 +243,7 @@ def _resolve_subplots_layout(
     eff_proj_preview = proj if proj is not None else projection
     if eff_proj_preview is None and subplot_kw is not None:
         eff_proj_preview = subplot_kw.get("proj", subplot_kw.get("projection"))
-    ref_proj_item: Any = None
+    ref_proj_item = None
     if eff_proj_preview is not None:
         if (
             isinstance(eff_proj_preview, (str, Proj))
@@ -428,7 +428,7 @@ def _resolve_subplots_layout(
         )
         fig = Figure(handle, nrows=grid_rows, ncols=grid_cols, backend=backend)
 
-    ctx: dict[str, Any] = {
+    ctx = {
         "norm_facecolor": norm_facecolor,
         "suptitle": suptitle,
         "toplabels": toplabels,

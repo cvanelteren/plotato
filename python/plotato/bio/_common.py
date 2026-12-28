@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -67,12 +67,12 @@ __all__ = [
 ]
 
 
-def is_missing(val: Any) -> bool:
+def is_missing(val: object) -> bool:
     """Return True for None, NaN/Inf floats, masked scalars, or pandas NA/NaT."""
     return is_missing_scalar(val, nonfinite_is_missing=True)
 
 
-def is_numeric_scalar(val: Any) -> bool:
+def is_numeric_scalar(val: object) -> bool:
     """Return True for int/float/NumPy numeric scalars (excluding booleans)."""
     return isinstance(val, (int, float, np.integer, np.floating)) and not isinstance(
         val, (bool, np.bool_)
@@ -87,7 +87,7 @@ def opt_int(val: Any) -> int | None:
     return int(val) if val is not None else None
 
 
-def opt_str(val: Any) -> str | None:
+def opt_str(val: object) -> str | None:
     return str(val) if val is not None else None
 
 
@@ -101,7 +101,7 @@ def validate_finite_scalar(val: float | None, name: str) -> float | None:
     return f
 
 
-def is_axes(obj: Any) -> bool:
+def is_axes(obj: object) -> bool:
     return isinstance(obj, Axes) or (
         obj is not None
         and hasattr(obj, "_handle")
@@ -111,7 +111,7 @@ def is_axes(obj: Any) -> bool:
     )
 
 
-def is_dark_axes(ax: Any) -> bool:
+def is_dark_axes(ax: object) -> bool:
     fig = getattr(ax, "_figure", None)
     theme = getattr(fig, "_theme", None)
     return isinstance(theme, str) and "dark" in theme.lower()
@@ -119,7 +119,7 @@ def is_dark_axes(ax: Any) -> bool:
 
 def create_figure_axes(
     *,
-    figsize: tuple[Any, Any] | None = None,
+    figsize: tuple[object, object] | None = None,
     refwidth: float | str | None = None,
     refaspect: float | None = None,
     dpi: float | None = None,
@@ -128,7 +128,7 @@ def create_figure_axes(
     journal: str | None = None,
 ) -> tuple[Figure, Axes]:
     """Create a single-axes Plotato figure forwarding only non-None kwargs."""
-    fig_kw = {
+    fig_kw: dict[str, Any] = {
         k: v
         for k, v in (
             ("figsize", figsize),
@@ -144,7 +144,7 @@ def create_figure_axes(
     return subplots(**fig_kw)
 
 
-def is_tabular(obj: Any, *, include_duckdb: bool = False) -> bool:
+def is_tabular(obj: object, *, include_duckdb: bool = False) -> bool:
     """Return True if ``obj`` is a Pandas, Polars, PyArrow (or DuckDB) table."""
     if obj is None or isinstance(obj, (str, bytes)):
         return False
@@ -184,7 +184,7 @@ def pick_col(
     return None
 
 
-def pick_first_present(row: Mapping[str, Any], keys: Sequence[str]) -> Any:
+def pick_first_present(row: Mapping[str, object], keys: Sequence[str]) -> Any:
     """Return the value for the first present non-None key in ``row``."""
     for key in keys:
         if key in row and row[key] is not None:
@@ -192,7 +192,7 @@ def pick_first_present(row: Mapping[str, Any], keys: Sequence[str]) -> Any:
     return None
 
 
-def extract_col(data: Any, key_or_values: Any) -> Any:
+def extract_col(data: Any, key_or_values: Any) -> object:
     """Resolve ``key_or_values`` from ``data`` when ``data`` is provided and key is str."""
     if data is None or not isinstance(key_or_values, str):
         return key_or_values
@@ -204,15 +204,17 @@ def extract_col(data: Any, key_or_values: Any) -> Any:
     return _get_column(src, key_or_values)
 
 
-def column_to_list(col: Any) -> list[Any]:
+def column_to_list(col: Any) -> list[object]:
     """Convert a Series, Arrow column, ndarray, or iterable to a Python list."""
     col = unwrap_container(col, unwrap_pint=False)
     if isinstance(col, np.ndarray):
         return col.ravel().tolist()
-    if hasattr(col, "to_list") and callable(col.to_list):
-        return list(col.to_list())
-    if hasattr(col, "to_pylist") and callable(col.to_pylist):
-        return list(col.to_pylist())
+    to_list_fn = getattr(col, "to_list", None)
+    if callable(to_list_fn):
+        return list(cast(Any, to_list_fn()))
+    to_pylist_fn = getattr(col, "to_pylist", None)
+    if callable(to_pylist_fn):
+        return list(cast(Any, to_pylist_fn()))
     if hasattr(col, "tolist") and callable(col.tolist):
         vals = col.tolist()
         return (
@@ -229,8 +231,9 @@ def dataframe_to_records(obj: Any) -> list[dict[str, Any]] | None:
     """Convert a Pandas, Polars, PyArrow, or Narwhals table to row dicts if applicable."""
     obj = unwrap_container(obj, unwrap_pint=False)
     if _is_polars_dataframe(obj):
-        if hasattr(obj, "to_dicts") and callable(obj.to_dicts):
-            return list(obj.to_dicts())
+        to_dicts_fn = getattr(obj, "to_dicts", None)
+        if callable(to_dicts_fn):
+            return list(cast(Any, to_dicts_fn()))
         cols = list(obj.columns)
         if not cols:
             return []
@@ -243,7 +246,7 @@ def dataframe_to_records(obj: Any) -> list[dict[str, Any]] | None:
     return None
 
 
-def pandas_non_range_index_labels(df_or_series: Any) -> list[str] | None:
+def pandas_non_range_index_labels(df_or_series: object) -> list[str] | None:
     """Return stringified Pandas index labels when the index carries meaningful labels."""
     idx = getattr(df_or_series, "index", None)
     if idx is None:
@@ -279,9 +282,9 @@ def to_float_1d(
 
 
 def to_str_list(
-    values: Any,
+    values: object,
     *,
-    data: Any = None,
+    data: object = None,
     prefix: str | None = None,
 ) -> list[str]:
     """Coerce a column/sequence to strings, optionally filling blanks with ``prefix + index``."""
@@ -304,13 +307,13 @@ def to_str_list(
     return out
 
 
-def to_str_opt_list(values: Any, *, data: Any = None) -> list[str | None]:
+def to_str_opt_list(values: object, *, data: object = None) -> list[str | None]:
     """Coerce a column/sequence into ``list[str | None]``."""
     items = column_to_list(extract_col(data, values))
     return [None if is_missing(item) else (str(item).strip() or None) for item in items]
 
 
-def to_bool_list(values: Any, *, data: Any = None) -> list[bool]:
+def to_bool_list(values: object, *, data: object = None) -> list[bool]:
     """Coerce a boolean-like column/sequence into ``list[bool]``."""
     items = column_to_list(extract_col(data, values))
     out: list[bool] = []
@@ -353,7 +356,7 @@ def apply_axes_post(
     xlim: tuple[float | None, float | None] | None = None,
     ylim: tuple[float | None, float | None] | None = None,
     legend: Any = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> None:
     """Apply optional axis labels, limits, title, and legend to ``ax``."""
     fmt_kw = {

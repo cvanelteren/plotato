@@ -44,7 +44,7 @@ def _coerce_geo_lines(val: Any) -> tuple[float | None, list[float] | None]:
     return float(val), None
 
 
-def _normalize_geo_side_spec(val: Any, *, is_lon: bool) -> tuple[bool, str]:
+def _normalize_geo_side_spec(val: object, *, is_lon: bool) -> tuple[bool, str]:
     """Parse a single `lonlabels` or `latlabels` argument into `(enabled, rust_side_str)`."""
     if isinstance(val, bool):
         return (True, "default") if val else (False, "")
@@ -97,9 +97,9 @@ def _normalize_geo_side_spec(val: Any, *, is_lon: bool) -> tuple[bool, str]:
 
 
 def _parse_geo_label_sides(
-    labels: LabelLike,
-    lonlabels: bool | str | Sequence[bool],
-    latlabels: bool | str | Sequence[bool],
+    labels: bool | LabelLike | None,
+    lonlabels: bool | str | Sequence[bool] | None,
+    latlabels: bool | str | Sequence[bool] | None,
 ) -> tuple[bool | None, bool | None, bool | None, str | None, str | None]:
     """Parse UltraPlot `(labels, lonlabels, latlabels)` into booleans and Rust side strings."""
     show_labels: bool | None = None
@@ -241,7 +241,7 @@ def _parse_polar_thetadir(val: Any) -> float | None:
     return float(val)
 
 
-def _parse_polar_rscale(val: Any) -> bool | None:
+def _parse_polar_rscale(val: object) -> bool | None:
     if val is None:
         return None
     tok = str(val).strip().lower()
@@ -278,8 +278,11 @@ def _parse_taylor_quadrant(val: Any) -> int | None:
 def _parse_taylor_corr_ticks(val: Any) -> list[float] | None:
     if val is None:
         return None
-    if hasattr(val, "tick_values") and callable(val.tick_values):
-        return [float(v) for v in val.tick_values(-1.0, 1.0)]
+    tick_fn = getattr(val, "tick_values", None)
+    if callable(tick_fn):
+        return [
+            float(v) for v in np.asarray(tick_fn(-1.0, 1.0), dtype=np.float64).ravel()
+        ]
     arr = np.asarray(val, dtype=np.float64).ravel()
     return [float(v) for v in arr]
 
@@ -314,9 +317,9 @@ _ALT_AXIS_PREFIX_KEYS = frozenset(
 )
 
 
-def _prefix_alt_kwargs(kwargs: dict[str, Any], axis: str) -> dict[str, Any]:
+def _prefix_alt_kwargs(kwargs: dict[str, object], axis: str) -> dict[str, Any]:
     """Translate UltraPlot `alty(**kw)` / `altx(**kw)` shorthand keys to `Axes.format` kwargs."""
-    out: dict[str, Any] = {}
+    out: dict[str, object] = {}
     for k, v in kwargs.items():
         if k == "loc":
             out[f"{axis}loc"] = v
@@ -378,7 +381,7 @@ def _wrap_globe_grid(
     return lon_pad, lat_out, z_out
 
 
-def _extract_locator_spec(obj: Any) -> tuple[Any, Any]:
+def _extract_locator_spec(obj: object) -> tuple[Any, Any]:
     """Return `(rust_spec_or_None, resolved_locator_or_None)`."""
     if obj is None:
         return None, None
@@ -408,7 +411,7 @@ def _extract_locator_spec(obj: Any) -> tuple[Any, Any]:
     return None, loc
 
 
-def _extract_formatter_spec(obj: Any) -> tuple[Any, Any]:
+def _extract_formatter_spec(obj: object) -> tuple[Any, Any]:
     """Return `(rust_spec_or_None, resolved_formatter_or_None)`."""
     if obj is None:
         return None, None
@@ -469,23 +472,23 @@ def _compute_nice_level_edges(lo: float, hi: float, n_lvl: int = 10) -> list[flo
 
 
 def _parse_std_spec(
-    spec: Any, default_pair: tuple[float, float]
+    spec: object, default_pair: tuple[float, float]
 ) -> tuple[float, float]:
     if spec is True:
         return default_pair
     if isinstance(spec, (tuple, list, np.ndarray)) and len(spec) == 2:
         return (float(spec[0]), float(spec[1]))
-    s = abs(float(spec))
+    s = abs(float(np.asarray(spec, dtype=np.float64)))
     return (-s, s)
 
 
 def _parse_pctile_spec(
-    spec: Any, default_pair: tuple[float, float]
+    spec: object, default_pair: tuple[float, float]
 ) -> tuple[float, float]:
     if spec is True:
         return default_pair
     if isinstance(spec, (tuple, list, np.ndarray)) and len(spec) == 2:
         return (float(spec[0]), float(spec[1]))
-    p = float(spec)
+    p = float(np.asarray(spec, dtype=np.float64))
     tail = max(0.0, (100.0 - p) * 0.5)
     return (tail, 100.0 - tail)

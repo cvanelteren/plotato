@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -19,6 +21,8 @@ from ._common import (
     FigureResultMixin,
     unwrap_container,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 # Okabe-Ito extended with Tableau muted accents for categorical annotation tracks.
 _DEFAULT_CATEGORY_PALETTE: tuple[str, ...] = (
@@ -128,8 +132,8 @@ class ClusterGrid(FigureResultMixin):
     ax_col_colors: Axes | None = None
     row_linkage: dict[str, Any] | None = None
     col_linkage: dict[str, Any] | None = None
-    row_color_palettes: dict[str, dict[Any, str]] = field(default_factory=dict)
-    col_color_palettes: dict[str, dict[Any, str]] = field(default_factory=dict)
+    row_color_palettes: dict[str, dict[str, str]] = field(default_factory=dict)
+    col_color_palettes: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -137,8 +141,8 @@ class _ExtractedMatrix:
     values: np.ndarray
     row_labels: list[str]
     col_labels: list[str]
-    row_index_keys: list[Any] | None
-    col_index_keys: list[Any] | None
+    row_index_keys: list[object] | None
+    col_index_keys: list[object] | None
     default_xlabel: str | None
     default_ylabel: str | None
 
@@ -147,18 +151,22 @@ class _ExtractedMatrix:
 class _ColorTrack:
     name: str | None
     colors: list[str]
-    palette: dict[Any, str] | None = None
+    palette: dict[object, str] | None = None
 
 
-def _is_polars_numeric_dtype(dtype: Any) -> bool:
+def _is_polars_numeric_dtype(dtype: object) -> bool:
     if dtype is None:
         return False
     is_num = getattr(dtype, "is_numeric", None)
     if callable(is_num):
         try:
             return bool(is_num())
-        except (AttributeError, TypeError, ValueError):
-            pass
+        except (AttributeError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_clustermap_data._is_polars_numeric_dtype: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     return str(dtype).startswith(("Int", "UInt", "Float", "Decimal"))
 
 
@@ -354,11 +362,11 @@ def _scale_along_axis(
 
 
 def hierarchical_cluster(
-    data: Any,
+    data: object,
     *,
     metric: str = "euclidean",
     method: str = "ward",
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Run pure-Rust hierarchical agglomerative clustering on a 2D observation matrix.
 
     Computes pairwise distances across rows using ``metric``, merges clusters via

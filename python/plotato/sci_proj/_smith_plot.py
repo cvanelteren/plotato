@@ -43,7 +43,7 @@ def _outward_alignment(ux: float, uy: float) -> tuple[str, str]:
 
 def _emit_smith_labels(
     ax: Axes | _AxesMixinHost,
-    handle: Any,
+    handle: object,
     axes_id: int,
     *,
     r_vals: Sequence[float] | np.ndarray,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import math
 from typing import Any, TYPE_CHECKING
 from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, LevelsLike
@@ -67,7 +69,7 @@ def _shade_rgba(
 def _record_or_make_mappable(
     ax: Axes | _AxesMixinHost,
     values: LevelsLike,
-    cmap: ColormapLike,
+    cmap: ColormapLike | None,
     vmin: float | None = None,
     vmax: float | None = None,
     *,
@@ -286,7 +288,11 @@ def bar3d(
             )
             bar_rgbas = [parse_color_rgba(cm.sample(float(t))) for t in norm_vals]
         else:
-            seq = list(color)
+            seq = (
+                list(color)
+                if isinstance(color, Sequence)
+                else np.asarray(color, dtype=object).ravel().tolist()
+            )
             if not seq:
                 default_rgba = parse_color_rgba(Cycle(rc["cycle"]).color_at(0))
                 bar_rgbas = [default_rgba] * n
@@ -333,9 +339,9 @@ def quiver3d(
     X: ArrayLike,
     Y: ArrayLike,
     Z: ArrayLike,
-    U: Any,
-    V: Any,
-    W: Any,
+    U: object,
+    V: object,
+    W: object,
     *,
     length: float = 1.0,
     normalize: bool = False,
@@ -344,7 +350,7 @@ def quiver3d(
     linewidth: float = 1.2,
     alpha: float = 1.0,
     label: str | None = None,
-) -> Any:
+) -> object:
     """Draw 3D vector shafts and symmetric arrowhead barbs via ``ax.plot3d``.
 
     Broadcasts tail positions ``(X, Y, Z)`` and vector components ``(U, V, W)``,
@@ -445,7 +451,11 @@ def quiver3d(
             color if isinstance(color, str) else rgba_to_hex(parse_color_rgba(color))
         )
     else:
-        seq = list(color)
+        seq = (
+            list(color)
+            if isinstance(color, Sequence)
+            else np.asarray(color, dtype=object).ravel().tolist()
+        )
         if not seq:
             uniform_color = Cycle(rc["cycle"]).color_at(0)
         else:

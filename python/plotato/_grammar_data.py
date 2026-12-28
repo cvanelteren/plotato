@@ -14,7 +14,7 @@ from .figure import Figure
 _unwrap_data = _data.unwrap_data
 
 
-def _has_arrow_c_stream(obj: Any) -> bool:
+def _has_arrow_c_stream(obj: object) -> bool:
     """Return True if `obj` exposes the Apache Arrow PyCapsule stream interface."""
     return callable(getattr(obj, "__arrow_c_stream__", None))
 
@@ -63,7 +63,7 @@ def _prepare_native_data(data: ArrayLike | DataContainer) -> Any:
 
     # pandas DataFrame: convert each column cleanly to a typed 1D NumPy array.
     if _data._is_pandas_dataframe(raw):
-        cols: dict[str, Any] = {}
+        cols = {}
         for col_name in raw.columns:
             cols[str(col_name)] = _normalize_col_array(raw[col_name])
         return cols
@@ -87,7 +87,7 @@ def _prepare_native_data(data: ArrayLike | DataContainer) -> Any:
     )
 
 
-def _normalize_col_array(col: Any) -> Any:
+def _normalize_col_array(col: object) -> Any:
     """Normalize a 1D column into a NumPy array or Python list compatible with Rust extraction."""
     arr = _data._to_numpy_1d(col)
     if np.ma.isMaskedArray(arr):
@@ -113,7 +113,7 @@ def _normalize_col_array(col: Any) -> Any:
     if arr.dtype.kind in ("U", "S"):
         return arr.tolist()
     # Object / nullable extension arrays: replace pd.NA / NaN cleanly.
-    out_list: list[Any] = []
+    out_list: list[object] = []
     for item in arr.tolist():
         if item is None:
             out_list.append(None)
@@ -138,7 +138,7 @@ def _build_axis_scale(
     linthresh: float,
     linscale: float,
     linear_width: float,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     k = str(kind).strip().lower()
     if k == "linear":
         return {"kind": "linear"}

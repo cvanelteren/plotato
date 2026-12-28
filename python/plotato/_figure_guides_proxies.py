@@ -29,7 +29,7 @@ class _ColorbarOutlineProxy:
 class _ColorbarAxesProxy:
     """Proxy for `cb.ax` routing colorbar tick/label mutations to the backing Rust colorbar."""
 
-    def __init__(self, cb: _ColorbarProxy, host_ax: Any) -> None:
+    def __init__(self, cb: _ColorbarProxy, host_ax: object) -> None:
         self._cb = cb
         self._host_ax = host_ax
 
@@ -51,8 +51,8 @@ class _ColorbarAxesProxy:
     def set_yticks(
         self,
         ticks: Sequence[float],
-        labels: Sequence[Any] | None = None,
-        **kwargs: Any,
+        labels: Sequence[object] | None = None,
+        **kwargs: object,
     ) -> _ColorbarAxesProxy:
         self._cb.set_ticks(ticks, labels=labels, **kwargs)
         return self
@@ -60,20 +60,20 @@ class _ColorbarAxesProxy:
     def set_xticks(
         self,
         ticks: Sequence[float],
-        labels: Sequence[Any] | None = None,
-        **kwargs: Any,
+        labels: Sequence[object] | None = None,
+        **kwargs: object,
     ) -> _ColorbarAxesProxy:
         self._cb.set_ticks(ticks, labels=labels, **kwargs)
         return self
 
     def set_yticklabels(
-        self, labels: Sequence[Any], **kwargs: Any
+        self, labels: Sequence[object], **kwargs: object
     ) -> _ColorbarAxesProxy:
         self._cb.set_ticklabels(labels, **kwargs)
         return self
 
     def set_xticklabels(
-        self, labels: Sequence[Any], **kwargs: Any
+        self, labels: Sequence[object], **kwargs: object
     ) -> _ColorbarAxesProxy:
         self._cb.set_ticklabels(labels, **kwargs)
         return self
@@ -116,7 +116,7 @@ class _ColorbarAxesProxy:
         )
         return self
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         if self._host_ax is not None:
             return getattr(self._host_ax, name)
         raise AttributeError(
@@ -132,9 +132,9 @@ class _ColorbarProxy:
         fig: Figure,
         cb_id: int | None,
         *,
-        slot_ref: dict[str, Any] | None = None,
-        host_ax: Any = None,
-        fallback: Any = None,
+        slot_ref: dict[str, object] | None = None,
+        host_ax: object = None,
+        fallback: object = None,
     ) -> None:
         self._fig = fig
         self._cb_id: int | None = cb_id
@@ -189,7 +189,7 @@ class _ColorbarProxy:
         *,
         fontsize: float | str | None = None,
         size: float | str | None = None,
-        **kw: Any,
+        **kw: object,
     ) -> None:
         ls = (
             fontsize
@@ -203,14 +203,14 @@ class _ColorbarProxy:
         self,
         vals: Sequence[float],
         *,
-        labels: Sequence[Any] | None = None,
-        **kw: Any,
+        labels: Sequence[object] | None = None,
+        **kw: object,
     ) -> None:
         tick_list = [float(v) for v in vals]
         str_labels = [str(s) for s in labels] if labels is not None else None
         self._update(ticks=tick_list, ticklabels=str_labels)
 
-    def set_ticklabels(self, labels: Sequence[Any], **kw: Any) -> None:
+    def set_ticklabels(self, labels: Sequence[object], **kw: object) -> None:
         str_labels = [str(s) for s in labels]
         ts = kw.get("fontsize", kw.get("size"))
         ts_pt = _coerce_fontsize_pt(ts) if ts is not None else None
@@ -222,8 +222,8 @@ class _ColorbarProxy:
     def minorticks_on(self) -> None:
         self._update(minor_ticks=True)
 
-    def update_normal(self, m: Any) -> None:
+    def update_normal(self, m: object) -> None:
         return None
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         return getattr(self._fallback, name)

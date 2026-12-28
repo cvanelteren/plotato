@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -187,10 +187,10 @@ def _axes_set(self: Axes | _AxesMixinHost, **kwargs: Any) -> Axes:
         self.set_frame_on(bool(kwargs["frame_on"]))
     if fmt_kw:
         self.format(**fmt_kw)
-    return self
+    return cast("Axes", self)
 
 
-def _axes_add_artist(self: Axes | _AxesMixinHost, artist: Any) -> Any:
+def _axes_add_artist(self: Axes | _AxesMixinHost, artist: object) -> object:
     """Render a Plotato or duck-typed Matplotlib artist onto this axes.
 
     Parameters
@@ -206,13 +206,13 @@ def _axes_add_artist(self: Axes | _AxesMixinHost, artist: Any) -> Any:
     """
     from .patches import draw_artist as _draw_artist
 
-    _draw_artist(self, artist)
+    _draw_artist(cast("Axes", self), artist)
     return artist
 
 
 def _axes_add_collection(
-    self: Axes | _AxesMixinHost, collection: Any, autolim: bool = True
-) -> Any:
+    self: Axes | _AxesMixinHost, collection: object, autolim: bool = True
+) -> object:
     """Register a Matplotlib-compatible artist collection on this axes.
 
     Parameters
@@ -232,7 +232,7 @@ def _axes_add_collection(
     return collection
 
 
-def _axes_add_patch(self: Axes | _AxesMixinHost, patch: Any) -> Any:
+def _axes_add_patch(self: Axes | _AxesMixinHost, patch: object) -> object:
     """Render a Plotato :class:`Patch` (or duck-typed Matplotlib patch) onto this axes.
 
     Parameters
@@ -249,11 +249,11 @@ def _axes_add_patch(self: Axes | _AxesMixinHost, patch: Any) -> Any:
     from .patches import draw_patch as _draw_patch
 
     self.patches.append(patch)
-    _draw_patch(self, patch)
+    _draw_patch(cast("Axes", self), patch)
     return patch
 
 
-def _axes_add_line(self: Axes | _AxesMixinHost, line: Any) -> Any:
+def _axes_add_line(self: Axes | _AxesMixinHost, line: object) -> object:
     """Render a :class:`Line2D` artist onto this axes.
 
     Parameters
@@ -270,13 +270,13 @@ def _axes_add_line(self: Axes | _AxesMixinHost, line: Any) -> Any:
     from .patches import draw_artist as _draw_artist
 
     self.lines.append(line)
-    _draw_artist(self, line)
+    _draw_artist(cast("Axes", self), line)
     return line
 
 
 def _axes_get_legend_handles_labels(
     self: Axes | _AxesMixinHost,
-) -> tuple[list[Any], list[str]]:
+) -> tuple[list[object], list[str]]:
     """Return deduplicated labeled artist handles and their legend strings.
 
     Returns
@@ -284,7 +284,7 @@ def _axes_get_legend_handles_labels(
     tuple of (list, list of str)
         Pair ``(handles, labels)`` omitting private labels starting with ``"_"``.
     """
-    handles: list[Any] = []
+    handles: list[object] = []
     labels: list[str] = []
     seen: set[str] = set()
     for h in self._labeled_handles:
@@ -296,7 +296,7 @@ def _axes_get_legend_handles_labels(
     return (handles, labels)
 
 
-def _axes_get_legend(self: Axes | _AxesMixinHost) -> Any:
+def _axes_get_legend(self: Axes | _AxesMixinHost) -> object:
     """Return a live Matplotlib-style legend proxy for this axes' legend, or ``None``.
 
     Returns
@@ -310,7 +310,7 @@ def _axes_get_legend(self: Axes | _AxesMixinHost) -> Any:
 
 
 def _axes_autoscale_view(
-    self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any
+    self: Axes | _AxesMixinHost, *args: object, **kwargs: object
 ) -> None:
     """No-op Matplotlib compatibility method (Plotato autoscales data bounds automatically).
 
@@ -324,7 +324,7 @@ def _axes_autoscale_view(
     return None
 
 
-def _axes_relim(self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any) -> None:
+def _axes_relim(self: Axes | _AxesMixinHost, *args: object, **kwargs: object) -> None:
     """No-op Matplotlib compatibility method (data limits are tracked natively in Rust).
 
     Parameters
@@ -360,8 +360,8 @@ def _axes_get_autoscale_on(self: Axes | _AxesMixinHost) -> bool:
 
 
 def _axes_findobj(
-    self: Axes | _AxesMixinHost, match: Any = None, include_self: bool = True
-) -> list[Any]:
+    self: Axes | _AxesMixinHost, match: object = None, include_self: bool = True
+) -> list[object]:
     """Return child text/artist proxies matching a Matplotlib-style ``findobj`` query.
 
     Parameters
@@ -485,7 +485,7 @@ def _axes_get_window_extent(self: Axes | _AxesMixinHost, renderer: Any = None) -
 
 
 def _axes_external(
-    self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any
+    self: Axes | _AxesMixinHost, *args: object, **kwargs: object
 ) -> _ExternalContext:
     """Context manager enabling UltraPlot-compatible external plotting mode on this axes.
 
@@ -501,7 +501,7 @@ def _axes_external(
     _ExternalContext
         Context manager setting external plotting state for the duration of the block.
     """
-    return _ExternalContext(self)
+    return _ExternalContext(cast("Axes", self))
 
 
 def _axes_get_external(self: Axes | _AxesMixinHost) -> bool:
@@ -529,4 +529,4 @@ def _axes_set_external(self: Axes | _AxesMixinHost, value: bool = True) -> Axes:
         ``self`` for method chaining.
     """
     self._external = bool(value)
-    return self
+    return cast("Axes", self)

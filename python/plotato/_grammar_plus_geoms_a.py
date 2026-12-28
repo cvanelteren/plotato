@@ -234,7 +234,7 @@ class GeomLayer(GrammarComponent):
 
 
 def geom_point(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     size: float | None = None,
     marker: str | None = None,
@@ -297,7 +297,7 @@ def geom_point(
 
 
 def geom_line(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     linewidth: float | None = None,
     size: float | None = None,
@@ -364,7 +364,7 @@ def geom_line(
 
 
 def geom_bar(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     width: float | None = None,
     position: str = "identity",
@@ -429,7 +429,7 @@ def geom_bar(
 
 
 def geom_col(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     width: float | None = None,
     position: str = "identity",
@@ -494,7 +494,7 @@ def geom_col(
 
 
 def geom_area(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     position: str = "identity",
     alpha: float | None = None,
@@ -552,7 +552,7 @@ def geom_area(
 
 
 def geom_ribbon(
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     *,
     alpha: float | None = None,
     color: str | None = None,

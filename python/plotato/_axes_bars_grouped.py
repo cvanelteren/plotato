@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from ._typing import ArrayLike, NumericScalar
 from ._typing import DataContainer, LabelLike
 import numpy as np
@@ -35,10 +35,10 @@ class _AxesBarsGroupedMixin(_MixinBase):
     def _bar_impl_grouped_hue(
         self,
         *,
-        groups: list[tuple[Any, dict[str, Any]]],
+        groups: list[tuple[object, dict[str, object]]],
         data: DataContainer,
-        pos_arg: Any,
-        val_arg: Any,
+        pos_arg: object,
+        val_arg: object,
         bottom: NumericScalar | ArrayLike,
         horizontal: bool,
         stacked: bool,
@@ -205,7 +205,7 @@ class _AxesBarsGroupedMixin(_MixinBase):
         self,
         *,
         val_raw: np.ndarray,
-        pos_arg: Any,
+        pos_arg: object,
         df_index_cats: list[str] | None,
         tick_label: list[str] | None,
         bottom: NumericScalar | ArrayLike,

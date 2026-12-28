@@ -9,7 +9,7 @@ from typing import Any, TypeVar
 
 from .rosti import rosti_warning
 
-F = TypeVar("F", bound=Callable[..., Any])
+F = TypeVar("F", bound=Callable[..., object])
 
 
 class PlotatoDeprecationWarning(DeprecationWarning):
@@ -148,7 +148,7 @@ def deprecated(
                 target_name = getattr(fn, "__name__", repr(fn))
 
         @functools.wraps(fn)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: object, **kwargs: object) -> Any:
             warn_deprecated(
                 target_name,
                 new=alternative,

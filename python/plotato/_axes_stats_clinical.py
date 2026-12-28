@@ -43,7 +43,7 @@ class _AxesStatsClinicalMixin(_MixinBase):
         down_label: str = "Down",
         ns_label: str = "NS",
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Axes:
         r"""Draw a differential-expression volcano plot (``log2fc`` vs ``-log10(pvalues)``).
 
@@ -305,7 +305,7 @@ class _AxesStatsClinicalMixin(_MixinBase):
         alpha: float = 0.82,
         band_alpha: float = 0.18,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Axes:
         r"""Draw a Normal Q-Q plot with reference line and pointwise confidence envelope.
 
@@ -398,7 +398,7 @@ class _AxesStatsClinicalMixin(_MixinBase):
         band_alpha: float = 0.10,
         fontsize: float = 7.8,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Axes:
         r"""Draw a Bland-Altman method-agreement plot (``(m1 + m2) / 2`` vs ``m1 - m2``).
 

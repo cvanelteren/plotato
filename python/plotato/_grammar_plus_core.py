@@ -60,7 +60,7 @@ def _extract_columns_dict(
         return {str(col): _normalize_col_array(raw[col]) for col in raw.columns}
 
     if _data._is_xarray_dataset(raw):
-        out: dict[str, Any] = {}
+        out = {}
         for k in list(raw.data_vars.keys()) + list(raw.coords.keys()):
             arr = np.asarray(raw[k].values)
             if arr.ndim == 1:
@@ -305,7 +305,7 @@ class Aes(GrammarComponent):
             out["label"] = str(self.label)
         return out
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Return all non-None aesthetic mappings as a plain dictionary.
 
         Returns
@@ -426,7 +426,7 @@ def aes(
 
 def ggplot(
     data: ArrayLike | DataContainer | None = None,
-    mapping: Aes | Mapping[str, Any] | None = None,
+    mapping: Aes | Mapping[str, object] | None = None,
     **aes_kwargs: Any,
 ) -> Grammar:
     """Create an immutable Plotato :class:`Grammar` object supporting additive ``+`` composition.

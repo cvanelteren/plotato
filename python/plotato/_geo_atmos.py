@@ -44,8 +44,8 @@ _STD_PRESSURE_TICKS: tuple[float, ...] = (
 
 def _extract_pressure_section_inputs(
     x: DataKeyOrArray,
-    pressure_hpa: Any,
-    data: ArrayLike | DataContainer,
+    pressure_hpa: object,
+    data: ArrayLike | DataContainer | None,
     *,
     auto_pa_to_hpa: bool,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, str | None, str | None, str | None]:
@@ -61,9 +61,10 @@ def _extract_pressure_section_inputs(
             raise ValueError(
                 f"pressure_section(DataArray) expects a 2D DataArray, got {len(dims)}D"
             )
+        da_shape = tuple(getattr(da, "shape", ()))
         p_dim: str | None = None
         h_dim: str | None = None
-        for d in dims:
+        for d in tuple(dims):
             role = _xarray_cf._detect_coord_role(str(d), coords.get(d))
             if role == "vertical" and p_dim is None:
                 p_dim = str(d)
@@ -74,14 +75,14 @@ def _extract_pressure_section_inputs(
         assert h_dim is not None
         p_coord, h_coord = coords.get(p_dim), coords.get(h_dim)
         p_arr = np.asarray(
-            getattr(p_coord, "values", np.arange(da.shape[dims.index(p_dim)])),
+            getattr(p_coord, "values", np.arange(da_shape[dims.index(p_dim)])),
             dtype=np.float64,
         ).ravel()
         x_arr = np.asarray(
-            getattr(h_coord, "values", np.arange(da.shape[dims.index(h_dim)])),
+            getattr(h_coord, "values", np.arange(da_shape[dims.index(h_dim)])),
             dtype=np.float64,
         ).ravel()
-        z_arr = np.asarray(da.values, dtype=np.float64)
+        z_arr = np.asarray(getattr(da, "values"), dtype=np.float64)
         if dims[0] != p_dim:
             z_arr = z_arr.T
         if str(getattr(p_coord, "attrs", {}).get("units", "")).strip().lower() in (
@@ -167,7 +168,7 @@ def pressure_section(
     ylabel: str = "Pressure ($p$, hPa)",
     title: str | None = None,
     colorbar: GuidePlacement = "b",
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     **kwargs: Any,
 ) -> Any:
     """Plot a vertical atmospheric log-pressure cross-section with altitude axis.
@@ -240,7 +241,7 @@ def pressure_section(
         Optional axes title.
     colorbar : bool or str, default "b"
         Colorbar placement (`"b"`, `"r"`, `"t"`, `"l"`, `True`, or `False`).
-    colorbar_kw : Mapping[str, Any], optional
+    colorbar_kw : Mapping[str, object], optional
         Extra keyword arguments forwarded to `colorbar(...)`.
     **kwargs : Any
         Additional keyword arguments forwarded to `ax.contourf` or `ax.pcolormesh`.
@@ -361,7 +362,7 @@ def pressure_section(
     if len(p_ticks) < 3:
         p_ticks = sorted({round(v, 2) for v in np.geomspace(p_lo, p_hi, 6).tolist()})
 
-    fmt_kw: dict[str, Any] = {
+    fmt_kw = {
         "yscale": "log",
         "ylim": (p_hi, p_lo),
         "yticks": p_ticks,
@@ -387,7 +388,7 @@ def pressure_section(
             )
             return float(out) if np.ndim(p_val) == 0 else out
 
-        def _z_to_p(z_val: Any) -> Any:
+        def _z_to_p(z_val: Any) -> object:
             out = p0 * np.exp(-np.asarray(z_val, dtype=np.float64) / h_km)
             return float(out) if np.ndim(z_val) == 0 else out
 
@@ -415,7 +416,7 @@ def pressure_section(
 
 
 def _convert_time_coord(
-    time_vals: Any,
+    time_vals: object,
 ) -> tuple[np.ndarray, list[float] | None, list[str] | None]:
     """Convert numeric, datetime64, datetime, cftime, or string time coordinates."""
     raw_list = list(np.asarray(time_vals, dtype=object).ravel())
@@ -498,7 +499,7 @@ def hovmoller(
     vcenter: float | None = None,
     diverging: bool | None = None,
     norm: NormLike | None = None,
-    contours: Any = None,
+    contours: object = None,
     contour_levels: int | Sequence[float] = 6,
     contour_color: str = "#111111",
     contour_linewidth: float = 0.75,
@@ -506,7 +507,7 @@ def hovmoller(
     ylabel: str | None = None,
     title: str | None = None,
     colorbar: GuidePlacement = "r",
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     **kwargs: Any,
 ) -> Any:
     """Plot a longitude-time or latitude-time Hovmoller wave-propagation diagram.
@@ -558,7 +559,7 @@ def hovmoller(
         Optional axes title.
     colorbar : bool or str, default "r"
         Colorbar placement (`"r"`, `"b"`, `"t"`, `"l"`, `True`, or `False`).
-    colorbar_kw : Mapping[str, Any], optional
+    colorbar_kw : Mapping[str, object], optional
         Extra keyword arguments forwarded to `colorbar(...)`.
     **kwargs : Any
         Additional keyword arguments forwarded to `ax.contourf` or `ax.pcolormesh`.
@@ -589,8 +590,10 @@ def hovmoller(
             raise ValueError(
                 f"hovmoller(DataArray) expects a 2D DataArray, got {len(dims)}D"
             )
-        t_dim = s_dim = None
-        for d in dims:
+        da_shape = tuple(getattr(da, "shape", ()))
+        t_dim: str | None = None
+        s_dim: str | None = None
+        for d in tuple(dims):
             role = _xarray_cf._detect_coord_role(str(d), coords.get(d))
             if role == "time" and t_dim is None:
                 t_dim = str(d)
@@ -600,9 +603,9 @@ def hovmoller(
             t_dim, s_dim = str(dims[0]), str(dims[1])
         assert s_dim is not None
         t_coord, s_coord = coords.get(t_dim), coords.get(s_dim)
-        time_raw = getattr(t_coord, "values", np.arange(da.shape[dims.index(t_dim)]))
+        time_raw = getattr(t_coord, "values", np.arange(da_shape[dims.index(t_dim)]))
         x_arr = np.asarray(
-            getattr(s_coord, "values", np.arange(da.shape[dims.index(s_dim)])),
+            getattr(s_coord, "values", np.arange(da_shape[dims.index(s_dim)])),
             dtype=np.float64,
         ).ravel()
         z_arr = np.asarray(getattr(da, "values"), dtype=np.float64)
@@ -711,7 +714,7 @@ def hovmoller(
 
     space_lbl = auto_space_label or r"Longitude ($\lambda$, deg)"
     time_lbl = auto_time_label or r"Time ($t$)"
-    fmt_kw: dict[str, Any] = {}
+    fmt_kw = {}
     if orient == "vertical":
         fmt_kw["xlabel"] = xlabel if xlabel is not None else space_lbl
         fmt_kw["ylabel"] = ylabel if ylabel is not None else time_lbl

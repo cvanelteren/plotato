@@ -44,7 +44,7 @@ def resolve_axes_handle(
     *,
     allow_1x1_grid: bool = False,
     required_method: str | None = None,
-) -> tuple[Any, Any, int]:
+) -> tuple[object, object, int]:
     """Validate and extract ``(target_ax, handle, axes_id)`` from a Plotato ``Axes``."""
     target = ax
     if allow_1x1_grid and hasattr(target, "_axes") and not hasattr(target, "_handle"):
@@ -78,7 +78,7 @@ def unwrap_axes(ax: Axes, *, required_method: str | None = None) -> tuple[Any, i
     return handle, axes_id
 
 
-def is_pandas_series(obj: Any) -> bool:
+def is_pandas_series(obj: object) -> bool:
     """Return True if ``obj`` appears to be a ``pandas.Series`` without importing pandas."""
     mod = getattr(type(obj), "__module__", "")
     return (
@@ -138,7 +138,7 @@ def coerce_palette_color(color: ColorLike | ColorSequence | None) -> str | None:
     raise TypeError(f"Unsupported color specification type: {type(color).__name__}")
 
 
-def to_float64_ndarray(raw: Any) -> npt.NDArray[np.float64]:
+def to_float64_ndarray(raw: object) -> npt.NDArray[np.float64]:
     """Convert any array-like container (preserving shape) to ``float64``."""
     arr = raw_to_numpy_array(unwrap_container(raw, unwrap_pint=True))
     if arr.dtype == object:
@@ -149,7 +149,7 @@ def to_float64_ndarray(raw: Any) -> npt.NDArray[np.float64]:
     return np.asarray(arr, dtype=np.float64) if arr.dtype != np.float64 else arr
 
 
-def coerce_nonneg_int(val: Any, name: str) -> int:
+def coerce_nonneg_int(val: object, name: str) -> int:
     """Convert an integer-like scalar (rejecting booleans and non-integers) to ``int >= 0``."""
     val = unwrap_container(val, unwrap_pint=True)
     if isinstance(val, bool):
@@ -168,7 +168,7 @@ def coerce_nonneg_int(val: Any, name: str) -> int:
     return iv
 
 
-def first_not_none(*values: Any, default: Any = None) -> Any:
+def first_not_none(*values: object, default: object = None) -> Any:
     """Return the first non-``None`` item in ``values``, or ``default``."""
     for v in values:
         if v is not None:
@@ -190,7 +190,7 @@ def resolve_colormap(
     ax: Axes,
     cmap: ColormapLike,
     *,
-    cmap_kw: dict[str, Any] | None = None,
+    cmap_kw: dict[str, object] | None = None,
     default: str | None = "Viridis",
 ) -> str:
     """Resolve a colormap spec into a Rust-registered colormap name."""
@@ -208,12 +208,12 @@ def resolve_colormap(
 
 def maybe_add_guides(
     ax: Axes,
-    mappable: Any = None,
+    mappable: object = None,
     *,
     colorbar: GuidePlacement | None = None,
-    colorbar_kw: dict[str, Any] | None = None,
+    colorbar_kw: dict[str, object] | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> None:
     """Forward optional ``colorbar`` / ``legend`` triggers through ``ax._maybe_add_guides``."""
     fn = getattr(ax, "_maybe_add_guides", None)
@@ -250,7 +250,7 @@ def fmt_clean_number(val: float, *, decimals: int = 4, int_tol: float = 1e-9) ->
     return "0" if text in ("", "-0") else text
 
 
-def _spec_color_to_rgba(obj: Any) -> tuple[float, float, float, float] | None:
+def _spec_color_to_rgba(obj: object) -> tuple[float, float, float, float] | None:
     if obj is None:
         return None
     if isinstance(obj, str):
@@ -308,7 +308,7 @@ class FigureResultMixin:
     fig: Any
 
     @property
-    def figure(self) -> Any:
+    def figure(self) -> object:
         """Parent :class:`~plotato.figure.Figure`."""
         return self.fig
 
@@ -318,7 +318,7 @@ class FigureResultMixin:
         dpi: float | None = None,
         backend: str | None = None,
         format: str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Path | None:
         """Save the underlying figure to a file path or writable buffer."""
         return self.fig.save(path, dpi=dpi, backend=backend, format=format, **kwargs)
@@ -329,12 +329,12 @@ class FigureResultMixin:
         dpi: float | None = None,
         backend: str | None = None,
         format: str | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Path | None:
         """Matplotlib/Seaborn-compatible alias for :meth:`save`."""
         return self.save(path, dpi=dpi, backend=backend, format=format, **kwargs)
 
-    def show(self, **kwargs: Any) -> Any:
+    def show(self, **kwargs: object) -> Any:
         """Display the underlying figure interactively via :meth:`Figure.show`."""
         return self.fig.show(**kwargs)
 
@@ -379,7 +379,7 @@ class MappingResultMixin:
     _EXTRA_KEYS: ClassVar[tuple[str, ...]] = ()
     _KEY_ALIASES: ClassVar[Mapping[str, str]] = {}
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Return a plain dictionary summary of the primary result fields."""
         return {k: getattr(self, k) for k in self._DICT_KEYS}
 
@@ -387,14 +387,14 @@ class MappingResultMixin:
         """Return supported string keys for mapping-style access."""
         return self._DICT_KEYS + self._EXTRA_KEYS
 
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(self, key: str, default: object = None) -> Any:
         """Return a named field or ``default`` when absent."""
         try:
             return self[key]
         except KeyError:
             return default
 
-    def __getitem__(self, key: Any) -> Any:
+    def __getitem__(self, key: object) -> Any:
         if isinstance(key, str):
             target = self._KEY_ALIASES.get(key, key)
             if key in self.keys() or target in self.keys():
@@ -408,14 +408,14 @@ class TupleResultMixin(MappingResultMixin):
 
     _TUPLE_ATTRS: ClassVar[tuple[str, ...]] = ()
 
-    def __iter__(self) -> Iterator[Any]:
+    def __iter__(self) -> Iterator[object]:
         for attr in self._TUPLE_ATTRS:
             yield getattr(self, attr)
 
     def __len__(self) -> int:
         return len(self._TUPLE_ATTRS)
 
-    def __getitem__(self, key: Any) -> Any:
+    def __getitem__(self, key: object) -> Any:
         if isinstance(key, int):
             try:
                 attr = self._TUPLE_ATTRS[key]

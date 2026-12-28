@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import hashlib
 import html as _html
 import json
@@ -38,6 +40,8 @@ from ._sphinx_ext_options import (
     parse_formats,
     resolve_script_path,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _sanitize_css_dimension(value: str | None) -> str | None:
@@ -79,7 +83,7 @@ def _uniquify_embed_html(raw_html: str) -> str:
 
 
 def format_sphinx_html_embed(
-    figures: Sequence[Any],
+    figures: Sequence[object],
     *,
     include_runtime: bool = False,
     alt: str | None = None,
@@ -189,7 +193,7 @@ def format_sphinx_html_embed(
     return "\n".join(parts)
 
 
-def _canonical_json(obj: Any) -> str:
+def _canonical_json(obj: object) -> str:
     return json.dumps(obj, sort_keys=True, default=repr, separators=(",", ":"))
 
 
@@ -201,7 +205,7 @@ def _compute_cache_key(
     close_previous_figs: bool,
     formats: tuple[str, ...],
     dpi: float,
-    rcparams: Mapping[str, Any] | None,
+    rcparams: Mapping[str, object] | None,
     interactive: bool,
     nofigs: bool,
 ) -> str:
@@ -265,10 +269,10 @@ def render_plotato_block(
     base_dir: str | os.PathLike[str] | None = None,
     output_dir: str | os.PathLike[str],
     docname: str = "index",
-    formats: str | Sequence[Any] = ("svg", "pdf"),
+    formats: str | Sequence[object] = ("svg", "pdf"),
     dpi: float = 150.0,
     pre_code: str = DEFAULT_PRE_CODE,
-    rcparams: Mapping[str, Any] | None = None,
+    rcparams: Mapping[str, object] | None = None,
     interactive: bool = False,
     include_source: bool = False,
     nofigs: bool = False,
@@ -396,7 +400,7 @@ def render_plotato_block(
             ctx_mode = _parse_context_option(str(context))
 
         # Per-document context state (isolated by docname)
-        ctx_entry: dict[str, Any] | None = None
+        ctx_entry = None
         context_history: list[str] = []
         close_prev = ctx_mode == "close-figs"
 
@@ -511,8 +515,12 @@ def render_plotato_block(
                             runtime_emitted=emitted_now,
                             script_path=resolved_script,
                         )
-            except (OSError, ValueError, KeyError, TypeError):
-                pass  # Corrupt cache entry -> regenerate cleanly
+            except (OSError, ValueError, KeyError, TypeError) as _exc:
+                _LOGGER.debug(
+                    "_sphinx_ext_render.render_plotato_block: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )  # Corrupt cache entry -> regenerate cleanly
 
         _sphinx_mod = sys.modules.get("plotato.sphinx_ext")
         _exec_snippet = getattr(
@@ -520,7 +528,7 @@ def render_plotato_block(
         )
 
         # Cache miss: replay any lazily skipped `:context:` code first
-        exec_ns: dict[str, Any] | None = None
+        exec_ns = None
         if ctx_entry is not None:
             exec_ns = ctx_entry["namespace"]
             if ctx_entry["pending"]:
@@ -560,7 +568,7 @@ def render_plotato_block(
             ctx_entry["history"].append(f"{history_tag}{source_code}")
 
         artifacts: list[PlotatoFigureArtifact] = []
-        manifest_items: list[dict[str, Any]] = []
+        manifest_items: list[dict[str, object]] = []
 
         if not nofigs:
             for idx, fig in enumerate(figures):

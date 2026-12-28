@@ -14,7 +14,7 @@ from ._colors_cmap_helpers import _interpolate_stops
 from ._colors_convert import _clamp01, parse_color_rgba, rgba_to_hex
 
 
-def _eval_segment_channel(spec: Any, xs: np.ndarray) -> np.ndarray:
+def _eval_segment_channel(spec: object, xs: np.ndarray) -> np.ndarray:
     if callable(spec):
         vals = np.asarray(spec(xs), dtype=np.float64)
         return np.clip(vals, 0.0, 1.0)
@@ -45,7 +45,7 @@ def _eval_segment_channel(spec: Any, xs: np.ndarray) -> np.ndarray:
     return np.clip(out, 0.0, 1.0)
 
 
-def _normalize_segmentdata(segmentdata: Mapping[str, Any]) -> dict[str, Any]:
+def _normalize_segmentdata(segmentdata: Mapping[str, object]) -> dict[str, object]:
     alias = {
         "r": "red",
         "red": "red",
@@ -56,7 +56,7 @@ def _normalize_segmentdata(segmentdata: Mapping[str, Any]) -> dict[str, Any]:
         "a": "alpha",
         "alpha": "alpha",
     }
-    out: dict[str, Any] = {}
+    out: dict[str, object] = {}
     for key, val in segmentdata.items():
         canon = alias.get(str(key).lower())
         if canon is None:
@@ -193,8 +193,8 @@ class ContinuousColormap(Colormap):
     @classmethod
     def from_list(
         cls,
-        name: str | Sequence[Any],
-        colors: Sequence[Any] | None = None,
+        name: str | Sequence[object],
+        colors: Sequence[object] | None = None,
         N: int = 256,
         gamma: float = 1.0,
         alpha: float | None = None,
@@ -283,7 +283,7 @@ class DiscreteColormap(Colormap):
 
     def __init__(
         self,
-        colors: Sequence[Any] | str,
+        colors: Sequence[object] | str,
         name: str = "custom",
         N: int | None = None,
         alpha: float | None = None,
@@ -292,7 +292,7 @@ class DiscreteColormap(Colormap):
         reverse: bool = False,
     ) -> None:
         if isinstance(colors, str):
-            raw_list: list[Any] = [colors]
+            raw_list: list[object] = [colors]
         elif isinstance(colors, Sequence):
             raw_list = list(colors)
         else:
@@ -503,7 +503,7 @@ class DiscreteColormap(Colormap):
 
     def append(
         self,
-        *others: Any,
+        *others: object,
         ratios: Sequence[float] | None = None,
         name: str | None = None,
     ) -> Colormap:

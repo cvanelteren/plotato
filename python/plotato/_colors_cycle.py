@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any
 from ._typing import CycleLike
 
@@ -24,6 +26,8 @@ from ._colors_convert import (
     rgba_to_hex,
     to_hex,
 )
+
+_LOGGER = logging.getLogger("plotato")
 
 _CYCLE_PROP_ALIASES: dict[str, str] = {
     "c": "color",
@@ -58,7 +62,7 @@ _CYCLE_PROP_ALIASES: dict[str, str] = {
 }
 
 
-def _normalize_cycle_prop_list(prop_name: str, val: Any) -> list[Any]:
+def _normalize_cycle_prop_list(prop_name: str, val: object) -> list[Any]:
     if prop_name == "dashes":
         if (
             isinstance(val, (tuple, list))
@@ -150,7 +154,7 @@ class Cycle:
         if isinstance(samples, (int, np.integer)) and int(samples) < 1:
             raise ValueError(f"samples must be >= 1, got {samples!r}")
 
-        extra_props: dict[str, list[Any]] = {}
+        extra_props = {}
         kw_colors: list[str] | None = None
         for k, v in kwargs.items():
             canon = _CYCLE_PROP_ALIASES.get(k.lower(), k)
@@ -165,13 +169,13 @@ class Cycle:
                 extra_props[canon] = vals
 
         base_colors: list[str] = []
-        merged_props: dict[str, list[Any]] = {}
+        merged_props = {}
         derived_name: str | None = None
         sampled_directly = False
 
         n_args = len(raw_args)
 
-        def _expand_cycle_opt(opt: Any, default: Any) -> list[Any]:
+        def _expand_cycle_opt(opt: object, default: object) -> list[Any]:
             if n_args == 0:
                 return []
             if isinstance(opt, Sequence) and not isinstance(opt, (str, bytes)):
@@ -256,8 +260,12 @@ class Cycle:
                             for pk, pv in bk.items():
                                 if pk != "color" and isinstance(pv, Sequence):
                                     merged_props.setdefault(pk, []).extend(list(pv))
-                    except (AttributeError, KeyError, TypeError, ValueError):
-                        pass
+                    except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_colors_cycle.__init__: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
                 elif isinstance(item, Colormap):
                     cm = Colormap(
                         item,
@@ -435,11 +443,11 @@ class Cycle:
                 )
 
         # Align all property lists to their least common multiple length.
-        all_lists: dict[str, list[Any]] = {"color": list(base_colors)}
+        all_lists = {"color": list(base_colors)}
         all_lists.update(merged_props)
         lengths = [len(v) for v in all_lists.values() if len(v) > 0]
         cycle_len = math.lcm(*lengths) if lengths else 1
-        aligned: dict[str, list[Any]] = {}
+        aligned = {}
         for pk, pv in all_lists.items():
             aligned[pk] = [pv[i % len(pv)] for i in range(cycle_len)]
 
@@ -459,7 +467,7 @@ class Cycle:
         """
         return {k: list(v) for k, v in self._props.items()}
 
-    def props_at(self, index: int) -> dict[str, Any]:
+    def props_at(self, index: int) -> dict[str, object]:
         """Return the property dictionary at ``index`` wrapping cyclically.
 
         Parameters
@@ -475,7 +483,7 @@ class Cycle:
         idx = int(index) % len(self.colors)
         return {k: v[idx] for k, v in self._props.items()}
 
-    def get_next(self) -> dict[str, Any]:
+    def get_next(self) -> dict[str, object]:
         """Advance the internal cycle cursor and return the next property dictionary.
 
         Returns
@@ -541,31 +549,41 @@ class Cycle:
 
 def _extract_cycler_colors(cycle: CycleLike) -> list[str] | None:
     """Extract normalized hex color strings from a Matplotlib ``cycler.Cycler`` object."""
-    if not (hasattr(cycle, "by_key") and callable(cycle.by_key)):
+    by_key = getattr(cycle, "by_key", None)
+    if not callable(by_key):
         return None
     try:
-        bk = cycle.by_key()
+        bk = by_key()
         if isinstance(bk, Mapping):
             raw_cols = bk.get("color") or bk.get("c")
             if raw_cols is not None:
                 return [to_hex(c) for c in raw_cols]
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_colors_cycle._extract_cycler_colors: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     try:
         cols: list[str] = []
-        for entry in cycle:
-            if isinstance(entry, Mapping):
-                c = entry.get("color", entry.get("c"))
-                if c is not None:
-                    cols.append(to_hex(c))
+        if isinstance(cycle, Iterable):
+            for entry in cycle:
+                if isinstance(entry, Mapping):
+                    c = entry.get("color", entry.get("c"))
+                    if c is not None:
+                        cols.append(to_hex(c))
         if cols:
             return cols
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (AttributeError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_colors_cycle._extract_cycler_colors: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
     return None
 
 
-def resolve_cycle_spec(cycle: CycleLike) -> Any:
+def resolve_cycle_spec(cycle: CycleLike | None) -> Any:
     """Convert a ``Cycle``, ``Colormap``, or Matplotlib ``Cycler`` into a spec acceptable by Rust ``parse_cycle``.
 
     Parameters
@@ -582,6 +600,8 @@ def resolve_cycle_spec(cycle: CycleLike) -> Any:
         return cycle.to_plotato_cycle()
     if isinstance(cycle, Colormap):
         return cycle.colors(cycle.discrete or 6)
+    if cycle is None:
+        return None
     cyc_cols = _extract_cycler_colors(cycle)
     if cyc_cols is not None:
         return cyc_cols
@@ -593,7 +613,7 @@ def resolve_cycle_spec(cycle: CycleLike) -> Any:
 
 
 def get_colors(
-    cmap_or_cycle: str | Colormap | Cycle | Sequence[Any],
+    cmap_or_cycle: str | Colormap | Cycle | Sequence[object],
     samples: int | None = None,
     left: float = 0.0,
     right: float = 1.0,
@@ -602,7 +622,7 @@ def get_colors(
 
     Parameters
     ----------
-    cmap_or_cycle : str, Colormap, Cycle, or Sequence[Any]
+    cmap_or_cycle : str, Colormap, Cycle, or Sequence[object]
         Colormap name, cycle name, ``Colormap``/``Cycle`` object, or color sequence.
     samples : int, optional
         Number of colors to sample (defaults to the cycle length or ``6`` for

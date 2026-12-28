@@ -34,7 +34,7 @@ class _FigureExportSpecMixin(_MixinBase):
         interactive: bool = True,
         linked_brush: bool = False,
         facecolor: str | None = None,
-    ) -> Any:
+    ) -> object:
         """Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).
 
         Requires `anywidget` and `traitlets` (`pip install anywidget`). Supports
@@ -70,7 +70,7 @@ class _FigureExportSpecMixin(_MixinBase):
         from .widget import PlotatoWidget
 
         return PlotatoWidget(
-            self,
+            cast("Figure", self),
             width=width,
             height=height,
             dpi=dpi,
@@ -127,7 +127,7 @@ class _FigureExportSpecMixin(_MixinBase):
         return cls.from_json(json_str)
 
     @staticmethod
-    def spec_schema() -> dict[str, Any]:
+    def spec_schema() -> dict[str, object]:
         """Return the JSON Schema (Draft 2020-12) document for ``FigureSpec`` 1.0.
 
         Returns
@@ -141,7 +141,7 @@ class _FigureExportSpecMixin(_MixinBase):
 
     def apply_patch(
         self,
-        patch: str | Sequence[Mapping[str, Any]],
+        patch: str | Sequence[Mapping[str, object]],
     ) -> Figure:
         """Atomically apply an RFC 6902 JSON Patch in place to this figure.
 
@@ -209,7 +209,7 @@ class _FigureExportSpecMixin(_MixinBase):
         if not isinstance(parsed, dict):
             return
 
-        spec_by_id: dict[int, dict[str, Any]] = {}
+        spec_by_id = {}
 
         def _collect_specs(ax_spec: dict[str, Any]) -> None:
             if not isinstance(ax_spec, dict) or "id" not in ax_spec:

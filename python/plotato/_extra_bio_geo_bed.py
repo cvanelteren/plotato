@@ -22,7 +22,7 @@ from .colors import Colormap
 
 def bed(
     ax: Axes,
-    bed_records: Sequence[Any],
+    bed_records: Sequence[object],
     *,
     color: str | None = None,
     colors: ColorLike | ColorSequence | None = None,
@@ -198,7 +198,7 @@ def choropleth(
     layer: str | None = None,
     crs: TransformLike | None = None,
     missing_kw: Mapping[str, Any] | None = None,
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     zorder: int | None = None,
     linewidth: float | None = None,
 ) -> Mappable:
@@ -401,7 +401,7 @@ def choropleth(
                 f.get("properties", {}).get(raw_vals, float("nan")) for f in features
             ]
     elif hasattr(geom_obj, "geometry"):
-        geom_list = list(geom_obj.geometry)
+        geom_list = list(getattr(geom_obj, "geometry"))
         if isinstance(raw_vals, str) and hasattr(geom_obj, "__getitem__"):
             raw_vals = list(geom_obj[raw_vals])
     else:

@@ -109,7 +109,7 @@ class KaplanMeierResult(TupleResultMixin):
     fig: Figure
     ax: Axes
     risk_ax: Axes | None
-    curves: list[dict[str, Any]]
+    curves: list[dict[str, object]]
     log_rank_chi2: float | None
     log_rank_pvalue: float | None
     group_colors: list[str]
@@ -306,7 +306,7 @@ class DoseResponseResult:
     def __getitem__(self, index: int | slice) -> Any:
         return self.fits[index]
 
-    def to_dicts(self) -> list[dict[str, Any]]:
+    def to_dicts(self) -> list[dict[str, object]]:
         """Serialize every :class:`HillFitResult` in :attr:`fits` to a plain dictionary.
 
         Returns
@@ -334,7 +334,7 @@ class DoseResponseResult:
 # ---------------------------------------------------------------------------
 
 
-def _is_tabular(obj: Any) -> bool:
+def _is_tabular(obj: object) -> bool:
     return _common_is_tabular(obj, include_duckdb=True)
 
 
@@ -342,11 +342,11 @@ def _coerce_color_str(color: ColorLike | ColorSequence) -> str | None:
     return normalize_color_str(color, strip_empty=True, keep_alpha=False)
 
 
-def _coerce_float_1d(val: Any, name: str) -> np.ndarray:
+def _coerce_float_1d(val: object, name: str) -> np.ndarray:
     return _common_to_float_1d(val, name=name, missing_str_set=_MISSING_STRINGS)
 
 
-def _coerce_events_and_mask(val: Any) -> tuple[np.ndarray, np.ndarray]:
+def _coerce_events_and_mask(val: object) -> tuple[np.ndarray, np.ndarray]:
     arr = _to_numpy_1d(val)
     n = int(arr.size)
     if n == 0:
@@ -387,7 +387,7 @@ def _coerce_events_and_mask(val: Any) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _clean_survival_pair(
-    times_raw: Any, events_raw: Any, *, label: str
+    times_raw: object, events_raw: object, *, label: str
 ) -> tuple[np.ndarray, np.ndarray]:
     t_arr = _coerce_float_1d(times_raw, "times")
     e_arr, e_valid = _coerce_events_and_mask(events_raw)
@@ -407,7 +407,7 @@ def _clean_survival_pair(
     return t_clean, e_clean
 
 
-def _ordered_group_indices(group_raw: Any) -> list[tuple[Any, np.ndarray]]:
+def _ordered_group_indices(group_raw: object) -> list[tuple[Any, np.ndarray]]:
     group_raw = unwrap_container(group_raw, unwrap_pint=False)
     dtype = getattr(group_raw, "dtype", None)
     cat_order = (
@@ -416,7 +416,7 @@ def _ordered_group_indices(group_raw: Any) -> list[tuple[Any, np.ndarray]]:
         else None
     )
 
-    buckets: dict[Any, list[int]] = {}
+    buckets: dict[object, list[int]] = {}
     for idx, val in enumerate(_to_numpy_1d(group_raw).tolist()):
         if is_missing(val):
             continue
@@ -441,7 +441,7 @@ def _ordered_group_indices(group_raw: Any) -> list[tuple[Any, np.ndarray]]:
 
 
 def _resolve_per_group_mapping(
-    spec: Any, idx: int, raw_key: Any, label: str, n_groups: int
+    spec: object, idx: int, raw_key: object, label: str, n_groups: int
 ) -> Any:
     if spec is None:
         return None
@@ -460,9 +460,9 @@ def _resolve_per_group_mapping(
 
 
 def _resolve_label_override(
-    labels: str | Sequence[str] | Mapping[Any, str] | None,
+    labels: str | Sequence[str] | Mapping[object, str] | None,
     idx: int,
-    raw_key: Any,
+    raw_key: object,
     default_label: str,
 ) -> str:
     if labels is None:

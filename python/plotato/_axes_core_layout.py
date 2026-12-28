@@ -101,7 +101,7 @@ def _axes_is_ticklabel_on(self: Axes | _AxesMixinHost, side: str) -> bool:
         if hasattr(self._gridlines_major, attr):
             return bool(getattr(self._gridlines_major, attr))
 
-    ax_lay: dict[str, Any] | None = None
+    ax_lay: dict[str, object] | None = None
     try:
         full_layout = json.loads(self._handle.layout_json())
         ax_lay = _find_axes_layout_entry(full_layout, self._id)
@@ -109,7 +109,7 @@ def _axes_is_ticklabel_on(self: Axes | _AxesMixinHost, side: str) -> bool:
         _LOGGER.debug("Failed to read axes layout entry: %s", exc)
         ax_lay = None
 
-    def _parse_loc_sides(raw: Any, default_side: str) -> set[str]:
+    def _parse_loc_sides(raw: object, default_side: str) -> set[str]:
         if raw is None:
             return {default_side}
         if raw is False:
@@ -210,7 +210,7 @@ def _axes_is_ticklabel_on(self: Axes | _AxesMixinHost, side: str) -> bool:
 
 
 def _axes_toggle_gridliner_labels(
-    self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any
+    self: Axes | _AxesMixinHost, *args: object, **kwargs: object
 ) -> None:
     """Update Geo gridliner label visibility flags (compatible with UltraPlot's CartopyAxes)."""
     gl = self.gridlines_major

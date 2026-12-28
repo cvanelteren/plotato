@@ -87,7 +87,7 @@ def read_shapefile(
         if raw_prj:
             prj_text = raw_prj
 
-    eff_crs: Any = crs if crs is not None else prj_text
+    eff_crs: object = crs if crs is not None else prj_text
     needs_reproj = (
         eff_crs is not None and not allow_projected and not _is_geographic_crs(eff_crs)
     )
@@ -251,7 +251,7 @@ def _ring_signed_area(ring: list[list[float]]) -> float:
     return 0.5 * area
 
 
-def _read_dbf_records(dbf_path: Path) -> list[dict[str, Any]]:
+def _read_dbf_records(dbf_path: Path) -> list[dict[str, object]]:
     raw = dbf_path.read_bytes()
     if len(raw) < 32:
         raise ValueError(
@@ -307,13 +307,13 @@ def _read_dbf_records(dbf_path: Path) -> list[dict[str, Any]]:
             f"({expected_end} bytes), file has {len(raw)} bytes"
         )
 
-    records: list[dict[str, Any]] = []
+    records: list[dict[str, object]] = []
     rec_pos = header_len
     for _ in range(num_records):
         rec_bytes = raw[rec_pos : rec_pos + record_len]
         rec_pos += record_len
         offset = 1  # byte 0 is deletion flag
-        props: dict[str, Any] = {}
+        props: dict[str, object] = {}
         for name, ftype, flen, fdec in fields:
             chunk = rec_bytes[offset : offset + flen]
             offset += flen
@@ -453,7 +453,7 @@ def _parse_wkb_at(buf: memoryview, offset: int) -> tuple[dict[str, Any], int]:
 
     if base_type == 7:  # GeometryCollection
         n_geoms = read_u32()
-        geoms: list[dict[str, Any]] = []
+        geoms: list[dict[str, object]] = []
         for _ in range(n_geoms):
             sub, offset = _parse_wkb_at(buf, offset)
             geoms.append(sub)
@@ -464,7 +464,7 @@ def _parse_wkb_at(buf: memoryview, offset: int) -> tuple[dict[str, Any], int]:
     )
 
 
-def parse_wkb(data: bytes | bytearray | memoryview) -> dict[str, Any]:
+def parse_wkb(data: bytes | bytearray | memoryview) -> dict[str, object]:
     """Decode OGC/ISO/EWKB geometry bytes into a GeoJSON geometry dict in pure Python.
 
     Parameters

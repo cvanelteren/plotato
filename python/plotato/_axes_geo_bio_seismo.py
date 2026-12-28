@@ -40,7 +40,7 @@ class _AxesGeoBioSeismoMixin(_MixinBase):
         aspect_corr: float | None = None,
         zorder: int | float | None = None,
         label: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Render a lower-hemisphere seismic focal-mechanism beachball on this axes.
 
         Supports both 3-tuple `(strike_deg, dip_deg, rake_deg)` double-couple
@@ -124,8 +124,8 @@ class _AxesGeoBioSeismoMixin(_MixinBase):
         *,
         radii: float | Sequence[float] = 1.0,
         facecolors: str | Sequence[str] = "#1F2937",
-        **kwargs: Any,
-    ) -> list[dict[str, Any]]:
+        **kwargs: object,
+    ) -> list[dict[str, object]]:
         """Render a catalog of seismic focal-mechanism beachballs at `(xs, ys)`.
 
         Parameters
@@ -171,7 +171,7 @@ class _AxesGeoBioSeismoMixin(_MixinBase):
 
     def stratigraphic_column(
         self,
-        beds: Sequence[Mapping[str, Any]] | Any,
+        beds: Sequence[Mapping[str, object]] | Any,
         *,
         depth_mode: str = "depth",
         x0: float = 0.0,

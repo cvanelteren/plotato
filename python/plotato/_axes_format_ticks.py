@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-def _coerce_single_color(val: Any) -> str | None:
+def _coerce_single_color(val: object) -> str | None:
     """Resolve ``_coerce_single_color`` via the ``_axes_format`` facade so monkeypatching works."""
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
@@ -100,7 +100,7 @@ class _AxesFormatTicksMixin(_MixinBase):
         return cast("Axes", self)
 
     def set_xticklabels(
-        self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
+        self, labels: Sequence[object], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
         """Set explicit tick label strings and optional typography overrides on the x-axis.
 
@@ -134,7 +134,7 @@ class _AxesFormatTicksMixin(_MixinBase):
         fs_pt = _coerce_fontsize_pt(fs_raw) if fs_raw is not None else None
         col = kwargs.get("color")
         fw = kwargs.get("fontweight", kwargs.get("weight"))
-        fmt_kw: dict[str, Any] = {
+        fmt_kw = {
             "xticklabels": str_labels,
             "tick_rotation_x": rot_val,
         }
@@ -162,7 +162,7 @@ class _AxesFormatTicksMixin(_MixinBase):
         return proxies
 
     def set_yticklabels(
-        self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
+        self, labels: Sequence[object], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
         """Set explicit tick label strings and optional typography overrides on the y-axis.
 
@@ -196,7 +196,7 @@ class _AxesFormatTicksMixin(_MixinBase):
         fs_pt = _coerce_fontsize_pt(fs_raw) if fs_raw is not None else None
         col = kwargs.get("color")
         fw = kwargs.get("fontweight", kwargs.get("weight"))
-        fmt_kw: dict[str, Any] = {
+        fmt_kw = {
             "yticklabels": str_labels,
             "tick_rotation_y": rot_val,
         }
@@ -345,7 +345,7 @@ class _AxesFormatTicksMixin(_MixinBase):
             )
 
         self._tick_params_meta[(ax_norm, which_norm)] = dict(kwargs)
-        fmt_kw: dict[str, Any] = {}
+        fmt_kw = {}
 
         tlen = kwargs.get("length")
         tlen_f = float(tlen) if tlen is not None else None
@@ -397,7 +397,7 @@ class _AxesFormatTicksMixin(_MixinBase):
             else:
                 fmt_kw["ytickdir"] = str(direction)
 
-        rust_color_kw: dict[str, Any] = {}
+        rust_color_kw = {}
         color = kwargs.get("color", kwargs.get("colors"))
         if color is not None:
             c_str = _coerce_single_color(color) or str(color)
@@ -451,7 +451,7 @@ class _AxesFormatTicksMixin(_MixinBase):
             else:
                 fmt_kw["ytickwidth"] = float(twidth)
 
-        def _sides_from_loc(raw: Any, default_side: str) -> set[str]:
+        def _sides_from_loc(raw: object, default_side: str) -> set[str]:
             if raw is None:
                 return {default_side}
             if raw is False:

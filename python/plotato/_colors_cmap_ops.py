@@ -423,7 +423,7 @@ class _ColormapOpsMixin:
 
     def append(
         self: Any,
-        *others: Any,
+        *others: object,
         ratios: Sequence[float] | None = None,
         name: str | None = None,
     ) -> Colormap:

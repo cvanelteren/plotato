@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from ._typing import (
     ArrayLike,
     ColorLike,
@@ -36,7 +36,7 @@ class _Axes2DTricontourfMixin(_MixinBase):
 
     def tricontourf(
         self,
-        *args: Any,
+        *args: object,
         z: DataKeyOrArray | None = None,
         levels: LevelsLike | None = None,
         triangles: DataKeyOrArray | None = None,
@@ -44,7 +44,7 @@ class _Axes2DTricontourfMixin(_MixinBase):
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
         colors: ColorLike | ColorSequence | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
@@ -53,7 +53,7 @@ class _Axes2DTricontourfMixin(_MixinBase):
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
@@ -63,7 +63,7 @@ class _Axes2DTricontourfMixin(_MixinBase):
         nozero: bool = False,
         extend: str | None = None,
         labels: bool = False,
-        labels_kw: dict[str, Any] | None = None,
+        labels_kw: dict[str, object] | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
         transform: TransformLike | None = None,
@@ -71,10 +71,10 @@ class _Axes2DTricontourfMixin(_MixinBase):
         label: str | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Draw filled contour bands on an unstructured 2D triangular mesh.
 
@@ -257,8 +257,8 @@ class _Axes2DTricontourfMixin(_MixinBase):
         alpha: float = 1.0,
         label: str | None = None,
         facecolors: ColorLike | ColorSequence | None = None,
-        shade: Any = None,
-        lightsource: Any = None,
+        shade: object = None,
+        lightsource: object = None,
         azdeg: float = 315.0,
         altdeg: float = 45.0,
         multidirectional: bool = True,
@@ -266,7 +266,7 @@ class _Axes2DTricontourfMixin(_MixinBase):
         blend_mode: str = "soft",
         fraction: float = 1.0,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
     ) -> Mappable:
         r"""Plot a 3D surface mesh on ``(X, Y, Z)`` with optional hillshading or ``facecolors``.
 
@@ -436,10 +436,12 @@ class _Axes2DTricontourfMixin(_MixinBase):
 
         if norm is not None:
             self._handle.format_axes(self._id, color_norm=_unwrap_plotato_spec(norm))
-            if vmin is None and getattr(norm, "vmin", None) is not None:
-                vmin = float(getattr(norm, "vmin", None))
-            if vmax is None and getattr(norm, "vmax", None) is not None:
-                vmax = float(getattr(norm, "vmax", None))
+            norm_vmin = getattr(norm, "vmin", None)
+            if vmin is None and norm_vmin is not None:
+                vmin = float(norm_vmin)
+            norm_vmax = getattr(norm, "vmax", None)
+            if vmax is None and norm_vmax is not None:
+                vmax = float(norm_vmax)
 
         resolved_cmap = self._register_cmap(raw_cmap) if raw_cmap is not None else None
         mappable = self._record_mappable(z_arr, resolved_cmap, vmin, vmax)

@@ -86,7 +86,7 @@ class CardHandle:
     zorder: int = 20
 
 
-def _find_axes_layout(layout: dict[str, Any], axes_id: int) -> dict[str, Any] | None:
+def _find_axes_layout(layout: dict[str, object], axes_id: int) -> dict[str, Any] | None:
     """Recursively locate the layout entry for ``axes_id`` in ``layout_json()``."""
     from ._spec_tree import find_axes_layout
 
@@ -109,7 +109,7 @@ _LAYOUT_ERRORS = (
 )
 
 
-def _decode_layout(ax: Axes | _AxesMixinHost) -> dict[str, Any] | None:
+def _decode_layout(ax: Axes | _AxesMixinHost) -> dict[str, object] | None:
     """Decode the solved axes layout dictionary once, returning ``None`` on failure."""
     with contextlib.suppress(*_LAYOUT_ERRORS):
         parsed = axes_bridge(ax).layout()
@@ -166,7 +166,7 @@ def _get_axes_geometry(
     if layout is None:
         layout = _decode_layout(ax)
 
-    ax_lay: dict[str, Any] | None = None
+    ax_lay = None
     if layout is not None:
         with contextlib.suppress(*_LAYOUT_ERRORS):
             ax_lay = _find_axes_layout(layout, int(ax._id))

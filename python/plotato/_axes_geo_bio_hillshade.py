@@ -30,7 +30,7 @@ class _AxesGeoBioHillshadeMixin(_MixinBase):
         altdeg: float = 45.0,
         multidirectional: bool = True,
         lights: Sequence[Sequence[float]] | None = None,
-        lightsource: Any = None,
+        lightsource: object = None,
         vert_exag: float = 1.0,
         dx: float = 1.0,
         dy: float = 1.0,
@@ -50,7 +50,7 @@ class _AxesGeoBioHillshadeMixin(_MixinBase):
         out_shape: tuple[int, int] = (256, 512),
         alpha: float = 1.0,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
     ) -> Mappable:
@@ -248,10 +248,12 @@ class _AxesGeoBioHillshadeMixin(_MixinBase):
         eff_vmin = vmin
         eff_vmax = vmax
         if eff_norm is not None:
-            if eff_vmin is None and getattr(eff_norm, "vmin", None) is not None:
-                eff_vmin = float(getattr(eff_norm, "vmin", None))
-            if eff_vmax is None and getattr(eff_norm, "vmax", None) is not None:
-                eff_vmax = float(getattr(eff_norm, "vmax", None))
+            norm_vmin = getattr(eff_norm, "vmin", None)
+            if eff_vmin is None and norm_vmin is not None:
+                eff_vmin = float(norm_vmin)
+            norm_vmax = getattr(eff_norm, "vmax", None)
+            if eff_vmax is None and norm_vmax is not None:
+                eff_vmax = float(norm_vmax)
 
         eff_nodata = float(nodata) if nodata is not None else detected_nodata
         out_rows, out_cols = int(out_shape[0]), int(out_shape[1])

@@ -164,8 +164,8 @@ class PerceptualColormap(Colormap):
     @classmethod
     def from_list(
         cls,
-        name: str | Sequence[Any],
-        colors: Sequence[Any] | None = None,
+        name: str | Sequence[object],
+        colors: Sequence[object] | None = None,
         N: int = 256,
         space: str = "hcl",
         gamma: float = 1.0,
@@ -303,7 +303,7 @@ class PerceptualColormap(Colormap):
         return cls(colors, name=name, N=int(N), space=space)
 
 
-def resolve_cmap_name(cmap: str | Colormap | None) -> str | None:
+def resolve_cmap_name(cmap: Any) -> str | None:
     """Convert a ``Colormap`` helper, Matplotlib colormap, or string into a canonical Plotato name.
 
     Parameters

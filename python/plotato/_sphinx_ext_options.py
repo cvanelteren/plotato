@@ -133,7 +133,7 @@ def _sanitize_docname(docname: str) -> str:
     return cleaned.strip("_") or "doc"
 
 
-def parse_formats(raw_formats: str | Sequence[Any] | None) -> tuple[str, ...]:
+def parse_formats(raw_formats: str | Sequence[object] | None) -> tuple[str, ...]:
     """Normalize ``plotato_formats`` or ``:format:`` into an ordered tuple of formats.
 
     Parameters
@@ -345,7 +345,7 @@ def _restore_plotato_state(snapshot: dict[str, Any]) -> None:
             quarto_mod._QUARTO_STATE.update(copy.deepcopy(saved_q))
 
 
-def _unwrap_figure(obj: Any) -> Any:
+def _unwrap_figure(obj: object) -> Any:
     from .figure import Figure
 
     if isinstance(obj, Figure):
@@ -356,7 +356,7 @@ def _unwrap_figure(obj: Any) -> Any:
     return None
 
 
-def _collect_namespace_figure_ids(ns: Mapping[str, Any]) -> set[int]:
+def _collect_namespace_figure_ids(ns: Mapping[str, object]) -> set[int]:
     """Collect IDs of all Plotato Figure objects reachable from a context namespace."""
     from .axes import Axes
     from .figure import AxesGrid, Figure
@@ -381,7 +381,7 @@ def execute_plotato_snippet(
     *,
     pre_code: str = DEFAULT_PRE_CODE,
     namespace: dict[str, Any] | None = None,
-    rcparams: Mapping[str, Any] | None = None,
+    rcparams: Mapping[str, object] | None = None,
     filename: str = "<plotato>",
     close_previous_figs: bool = False,
 ) -> tuple[list[Any], dict[str, Any]]:
@@ -415,7 +415,7 @@ def execute_plotato_snippet(
     from .figure import Figure
     from .rc import rc
 
-    ns: dict[str, Any] = {} if namespace is None else namespace
+    ns = {} if namespace is None else namespace
     ns.setdefault("__builtins__", _builtins)
     ns.setdefault("__name__", "__plotato_sphinx__")
     prior_closed_ids: set[int] = ns.setdefault("__plotato_closed_figs__", set())

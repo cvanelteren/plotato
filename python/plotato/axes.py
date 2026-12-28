@@ -170,8 +170,8 @@ class Axes(
         _id: int
         _is_3d: bool
         _is_ternary: bool
-        _ternary_cfg: dict[str, Any]
-        _skewt_cfg: dict[str, Any]
+        _ternary_cfg: dict[str, object]
+        _skewt_cfg: dict[str, object]
         _last_mappable: Mappable | None
         _invert_x: bool
         _invert_y: bool
@@ -186,10 +186,10 @@ class Axes(
         _user_aspect: bool
         _is_datetime_x: bool
         _is_datetime_y: bool
-        _x_unit: Any
-        _y_unit: Any
+        _x_unit: object
+        _y_unit: object
         _data_insets: list[tuple[Axes, tuple[float, float, float, float]]]
-        _datashade_layers: list[dict[str, Any]]
+        _datashade_layers: list[dict[str, object]]
         _custom_arrows: list[dict[str, Any]]
         _fancy_arrows: list[dict[str, Any]]
         _blended_annotations: list[dict[str, Any]]
@@ -202,18 +202,18 @@ class Axes(
         _twins: list[Axes]
         _color_norm_kind: str | None
         _is_inset: bool
-        _call_cycle_state: tuple[Any, int] | None
+        _call_cycle_state: tuple[object, int] | None
         _wcs_frame: str | None
         _coords_proxy: WcsCoordsProxy | None
         _yrotation: float | None
         _format_meta: dict[str, Any]
-        _tick_params_meta: dict[str, Any]
-        _spine_offsets: dict[str, Any]
+        _tick_params_meta: dict[str, object]
+        _spine_offsets: dict[str, object]
         _is_twin_x: bool
         _is_twin_y: bool
-        _last_contour_data: tuple[Any, Any, Any, Any] | None
-        _last_tricontour_data: tuple[Any, ...] | None
-        _last_pie_data: dict[str, Any] | None
+        _last_contour_data: tuple[object, object, object, object] | None
+        _last_tricontour_data: tuple[object, ...] | None
+        _last_pie_data: dict[str, object] | None
         _last_legend_entries: list[dict[str, Any]] | None
         _last_legend_ref: Any
         _cmap_counter: int
@@ -223,16 +223,16 @@ class Axes(
         _xaxis_proxy: _AxisProxy | None
         _yaxis_proxy: _AxisProxy | None
         _external: bool
-        _minorlocator: Any
+        _minorlocator: object
         _xticklen_pt: float
         _yticklen_pt: float
         _xtickwidth_pt: float
         _ytickwidth_pt: float
         texts: list[_TextProxy]
-        containers: list[Any]
-        collections: list[Any]
-        patches: list[Any]
-        lines: list[Any]
+        containers: list[object]
+        collections: list[object]
+        patches: list[object]
+        lines: list[object]
         _labeled_handles: list[_ArtistHandle]
         _panel_dict: dict[str, list[Axes]]
         _panel_side: str | None
@@ -247,9 +247,9 @@ class Axes(
         _frame_on: bool
         _deleted: bool
         _bounds_in_figure: bool
-        _pre_axis_off_state: dict[str, Any] | None
-        _pre_frame_off_state: dict[str, Any] | None
-        _subplotspec: Any
+        _pre_axis_off_state: dict[str, object] | None
+        _pre_frame_off_state: dict[str, object] | None
+        _subplotspec: object
         _is_internal_backing_canvas: bool
         _is_figure_overlay: bool
         _lollipop_cycle_idx: int
@@ -327,13 +327,13 @@ class Axes(
                     return idx + 1
         return self._id + 1
 
-    def __getitem__(self, key: Any) -> Axes:
+    def __getitem__(self, key: object) -> Axes:
         if key in (0, -1, (0, 0)):
             return self
         raise IndexError(f"Axes index out of range: {key!r}")
 
     @property
-    def legend_handles(self) -> list[Any]:
+    def legend_handles(self) -> list[object]:
         """Shallow list copy of labeled artist handles registered on this axes."""
         return list(self._labeled_handles)
 
@@ -524,7 +524,7 @@ class Axes(
         return self._minorlocator
 
     @minorlocator.setter
-    def minorlocator(self, value: Any) -> None:
+    def minorlocator(self, value: object) -> None:
         self._minorlocator = value
 
     @property
@@ -546,7 +546,7 @@ class Axes(
         return f"Axes(id={self._id}, projection={kind!r})"
 
     @staticmethod
-    def _resolve_scale_arg(sc: Any) -> Any:
+    def _resolve_scale_arg(sc: object) -> object:
         if isinstance(sc, str):
             from .plugins import _resolve_custom_scale_spec
 

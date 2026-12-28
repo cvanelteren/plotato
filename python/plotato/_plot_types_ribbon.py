@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 from ._typing import ColorLike, ColorSequence
 
 if TYPE_CHECKING:
@@ -48,9 +48,9 @@ def _sum_tree_node(val: Any) -> float:
 
 def _resolve_topic_colors(
     topics: Sequence[str],
-    colors: ColorLike | ColorSequence,
-    group_map: Mapping[Any, Any] | None,
-    group_colors: Mapping[Any, str] | None,
+    colors: ColorLike | ColorSequence | None,
+    group_map: Mapping[object, object] | None,
+    group_colors: Mapping[object, str] | None,
 ) -> list[str]:
     if group_map is not None and group_colors is not None:
         fallback = _pick_colors(len(topics), colors=colors)
@@ -72,7 +72,7 @@ def _extract_long_form_rows(
     topic_col: str,
     value_col: str | None,
 ) -> list[tuple[Any, Any, Any, float]]:
-    rows: list[tuple[Any, Any, Any, float]] = []
+    rows = []
     if hasattr(table_obj, "iterrows") and hasattr(table_obj, "__getitem__"):
         p_vals = list(table_obj[period_col])
         t_vals = list(table_obj[topic_col])
@@ -131,7 +131,7 @@ def _ribbon_long_form(
     group_map: Mapping[Any, Any] | None,
     group_colors: Mapping[Any, str] | None,
     flow_curvature: float,
-    colors: ColorLike | ColorSequence,
+    colors: ColorLike | ColorSequence | None,
     alpha: float,
     gap: float,
     smooth_steps: int,
@@ -177,7 +177,7 @@ def _ribbon_long_form(
         from .extra_plots import ribbon as _ribbon
 
         return _ribbon(
-            ax,
+            cast("Axes", ax),
             mat,
             x=np.arange(n_periods, dtype=np.float64),
             labels=[str(t) for t in topics],
@@ -193,7 +193,7 @@ def _ribbon_long_form(
 
     # Alluvial entity-period-topic transition diagram
     node_totals = np.zeros((n_topics, n_periods), dtype=np.float64)
-    entity_period_topic: dict[tuple[Any, int], list[tuple[int, float]]] = {}
+    entity_period_topic = {}
     for ei, pi, ti, vi in rows:
         if pi not in p_idx_map or ti not in t_idx_map:
             continue

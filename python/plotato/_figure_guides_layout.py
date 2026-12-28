@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ._figure_helpers import (
     _ABC_START_TEMPLATES,
@@ -505,9 +505,7 @@ class _FigureGuidesLayoutMixin(_MixinBase):
                         break
 
                 if needs_rowspan_y_preserve:
-                    by_row_span: dict[
-                        tuple[int, int], list[tuple[int, dict[str, Any]]]
-                    ] = {}
+                    by_row_span = {}
                     for ax_spec in axes_specs:
                         if ax_spec.get("projection") != "Cartesian2D":
                             continue

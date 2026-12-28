@@ -27,7 +27,7 @@ def _inspect_from_docs(
     *,
     check_overlaps: bool = True,
     render_dpi: float | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     fig_w = float(layout_doc.get("figure_width_pt", 0.0))
     fig_h = float(layout_doc.get("figure_height_pt", 0.0))
     spec_dpi = float(layout_doc.get("dpi", spec_doc.get("dpi", 150.0)))
@@ -61,8 +61,8 @@ def _inspect_from_docs(
     legends = layout_doc.get("legends") or []
     colorbars = layout_doc.get("colorbars") or []
 
-    warnings: list[dict[str, Any]] = []
-    axes_summaries: list[dict[str, Any]] = []
+    warnings = []
+    axes_summaries = []
 
     if not layout_axes:
         warnings.append(
@@ -357,7 +357,7 @@ def _inspect_from_docs(
                     )
 
         # Guide canvas overflow and pairwise legend/colorbar overlaps
-        guide_rects: list[tuple[str, dict[str, Any]]] = []
+        guide_rects = []
         for idx, leg in enumerate(legends):
             rect = leg.get("box_rect")
             if isinstance(rect, dict):
@@ -448,7 +448,7 @@ def _inspect_from_docs(
         f"Layout check: {status} ({error_count} errors, {warn_count} warnings)."
     )
 
-    figure_info: dict[str, Any] = {
+    figure_info = {
         "schema_version": int(spec_doc.get("schema_version", 1)),
         "size_in": size_in,
         "size_pt": [round(fig_w, 2), round(fig_h, 2)],
@@ -475,7 +475,7 @@ def _inspect_from_docs(
 
 
 def plotato_inspect(
-    target: Figure | str | dict[str, Any],
+    target: Figure | str | dict[str, object],
     *,
     check_overlaps: bool = True,
     cvd: bool = False,

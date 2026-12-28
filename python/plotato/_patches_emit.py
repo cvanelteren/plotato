@@ -39,12 +39,14 @@ def _coerce_zorder(raw_z: Any) -> int | None:
         z = float(raw_z)
         if math.isfinite(z):
             return round(z)
-    except (TypeError, ValueError):
-        pass
+    except (TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_patches_emit._coerce_zorder: suppressed %s: %s", type(_exc).__name__, _exc
+        )
     return None
 
 
-def _extract_artist_transform(artist: Any) -> Any:
+def _extract_artist_transform(artist: object) -> Any:
     """Extract a user-configured coordinate transform from a Plotato or Matplotlib artist.
 
     Matplotlib ``Patch`` subclasses return an unset internal transform (e.g.
@@ -87,7 +89,7 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
 
     get_lw = getattr(patch, "get_linewidth", None)
     raw_lw = get_lw() if callable(get_lw) else getattr(patch, "linewidth", None)
-    lw = None if raw_lw is None else float(raw_lw)
+    lw = None if raw_lw is None else float(np.asarray(raw_lw, dtype=np.float64))
 
     get_ls = getattr(patch, "get_linestyle", None)
     raw_ls = get_ls() if callable(get_ls) else getattr(patch, "linestyle", None)
@@ -95,7 +97,11 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
 
     get_alpha = getattr(patch, "get_alpha", None)
     raw_alpha = get_alpha() if callable(get_alpha) else getattr(patch, "alpha", None)
-    alpha = 1.0 if raw_alpha is None else float(np.clip(raw_alpha, 0.0, 1.0))
+    alpha = (
+        1.0
+        if raw_alpha is None
+        else float(np.clip(float(np.asarray(raw_alpha, dtype=np.float64)), 0.0, 1.0))
+    )
 
     # Matplotlib `Patch.get_facecolor()` and `Patch.get_edgecolor()` already fold the
     # artist's scalar `alpha` into channel 3 of their RGBA 4-tuple return values.
@@ -188,7 +194,7 @@ def _next_series_idx(ax: Axes | _AxesMixinHost) -> int | None:
 
 
 def _register_transformed_patch_record(
-    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+    ax: Axes | _AxesMixinHost, record: dict[str, object]
 ) -> None:
     """Attach a live non-data-transform patch/line record on ``ax`` for post-layout sync."""
     if not hasattr(ax, "_transformed_patches"):
@@ -318,7 +324,7 @@ def _record_label(ax: Axes | _AxesMixinHost, artist: Any) -> None:
 
 
 def _record_collection(
-    ax: Axes | _AxesMixinHost, artist: Any, *, is_line: bool = False
+    ax: Axes | _AxesMixinHost, artist: object, *, is_line: bool = False
 ) -> None:
     attr = "lines" if is_line else "patches"
     container = getattr(ax, attr, None)
@@ -328,7 +334,7 @@ def _record_collection(
         container.append(artist)
 
 
-def _is_visible(artist: Any) -> bool:
+def _is_visible(artist: object) -> bool:
     get_vis = getattr(artist, "get_visible", None)
     if callable(get_vis):
         return bool(get_vis())

@@ -91,14 +91,14 @@ class _Axes1DPlotMixin(_MixinBase):
         shadepctiles: bool | float | Sequence[float] | None = None,
         fadepctiles: bool | float | Sequence[float] | None = None,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         inbounds: bool | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
         rasterize: bool = False,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> _ArtistList | Mappable:
         r"""Plot 2D lines and/or markers with cycling, ``data``/``hue`` grouping, and uncertainty bands.
 
@@ -360,7 +360,8 @@ class _Axes1DPlotMixin(_MixinBase):
                     cycle=cycle,
                     cycle_kw=cycle_kw,
                 )
-                multi_handles.extend(sub_res)
+                if isinstance(sub_res, list):
+                    multi_handles.extend(sub_res)
             self._maybe_add_guides(
                 None,
                 colorbar=colorbar,

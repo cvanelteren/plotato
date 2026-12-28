@@ -19,7 +19,9 @@ else:
 class _AxesGeoBioBioMixin(_MixinBase):
     """Bioinformatics, clinical cohort, structural biology, and cytometry methods for Plotato Axes."""
 
-    def dotplot(self, pct_expressed: Any, mean_expr: Any, **kwargs: Any) -> Mappable:
+    def dotplot(
+        self, pct_expressed: object, mean_expr: object, **kwargs: Any
+    ) -> Mappable:
         r"""Plot a single-cell gene expression dot plot.
 
         Delegates to :func:`plotato.bio.dotplot` targeting this axes, mapping
@@ -68,7 +70,7 @@ class _AxesGeoBioBioMixin(_MixinBase):
             self = cast("Axes", self)
         return _genomics.dotplot(self, pct_expressed, mean_expr, **kwargs)
 
-    def gene_track(self, exons: Any, **kwargs: Any) -> Axes:
+    def gene_track(self, exons: object, **kwargs: Any) -> Axes:
         """Plot a genomic exon/intron gene model with optional splice junctions and coverage.
 
         Delegates to :func:`plotato.bio.gene_track` targeting this axes, drawing
@@ -202,7 +204,7 @@ class _AxesGeoBioBioMixin(_MixinBase):
             self = cast("Axes", self)
         return _phylogeny.phylo_tree(self, newick, **kwargs)
 
-    def waterfall(self, changes: Any, **kwargs: Any) -> Any:
+    def waterfall(self, changes: object, **kwargs: Any) -> object:
         r"""Plot an oncology RECIST tumor-response waterfall chart.
 
         Delegates to :func:`plotato.bio.waterfall` targeting this axes, sorting
@@ -247,7 +249,7 @@ class _AxesGeoBioBioMixin(_MixinBase):
             self = cast("Axes", self)
         return _clinical.waterfall(self, changes, **kwargs)
 
-    def swimmer(self, durations: Any, **kwargs: Any) -> Any:
+    def swimmer(self, durations: object, **kwargs: Any) -> object:
         """Plot a clinical patient-trajectory swimmer plot.
 
         Delegates to :func:`plotato.bio.swimmer` targeting this axes, drawing
@@ -289,7 +291,7 @@ class _AxesGeoBioBioMixin(_MixinBase):
             self = cast("Axes", self)
         return _clinical.swimmer(self, durations, **kwargs)
 
-    def oncoprint(self, alterations: Any, **kwargs: Any) -> Any:
+    def oncoprint(self, alterations: object, **kwargs: Any) -> object:
         """Plot a multi-layer genomic alteration OncoPrint matrix.
 
         Delegates to :func:`plotato.bio.oncoprint` targeting this axes, plotting
@@ -331,7 +333,7 @@ class _AxesGeoBioBioMixin(_MixinBase):
             self = cast("Axes", self)
         return _clinical.oncoprint(self, alterations, **kwargs)
 
-    def ramachandran(self, phi: ArrayLike, psi: Any = None, **kwargs: Any) -> Any:
+    def ramachandran(self, phi: ArrayLike, psi: object = None, **kwargs: Any) -> object:
         r"""Plot protein backbone torsion angles on a Ramachandran plot.
 
         Delegates to :func:`plotato.bio.ramachandran` targeting this axes,
@@ -382,8 +384,8 @@ class _AxesGeoBioBioMixin(_MixinBase):
         return _clinical.ramachandran(self, phi, psi=psi, **kwargs)
 
     def cytometry_gate(
-        self, x: ArrayLike, y: ArrayLike, polygon: Any, **kwargs: Any
-    ) -> Any:
+        self, x: ArrayLike, y: ArrayLike, polygon: object, **kwargs: Any
+    ) -> object:
         """Plot flow cytometry events with a polygon gate and inside/outside statistics.
 
         Delegates to :func:`plotato.bio.cytometry_gate` targeting this axes,

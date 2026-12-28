@@ -14,10 +14,12 @@ if TYPE_CHECKING:
 class _RcContext:
     """Context manager returned by `rc.context(...)` that restores prior `rc` state on exit."""
 
-    def __init__(self, configurator: RcConfigurator, updates: dict[str, Any]) -> None:
+    def __init__(
+        self, configurator: RcConfigurator, updates: dict[str, object]
+    ) -> None:
         self._rc = configurator
         self._updates = updates
-        self._saved_values: dict[str, Any] = {}
+        self._saved_values: dict[str, object] = {}
         self._saved_explicit: set[str] = set()
         self._ctx_dict: dict[str, Any] = {}
 
@@ -43,7 +45,7 @@ class _RcContext:
             raise
         return self._rc
 
-    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         self._restore()
 
 
@@ -65,7 +67,7 @@ class _StyleContext(str):
         cls,
         theme_name: str,
         configurator: RcConfigurator,
-        saved_values: dict[str, Any],
+        saved_values: dict[str, object],
         saved_explicit: set[str],
     ) -> _StyleContext:
         obj = super().__new__(cls, theme_name)
@@ -87,11 +89,11 @@ class _StyleContext(str):
     def __enter__(self) -> _StyleContext:
         return self
 
-    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         self._restore()
 
 
-class _RcSubView(MutableMapping[str, Any]):
+class _RcSubView(MutableMapping[str, object]):
     """Live synchronized dict-like sub-view (`rc_ultraplot` / `rc_matplotlib`) over `RcConfigurator`."""
 
     def __init__(
@@ -138,7 +140,7 @@ class _RcSubView(MutableMapping[str, Any]):
         resolved = self._resolve_key(key)
         return self._rc[resolved]
 
-    def __setitem__(self, key: str, value: Any) -> None:
+    def __setitem__(self, key: str, value: object) -> None:
         resolved = self._resolve_key(key)
         self._rc[resolved] = value
 
@@ -146,17 +148,19 @@ class _RcSubView(MutableMapping[str, Any]):
         self._resolve_key(key)
         raise RuntimeError(f"{self._name} keys cannot be deleted; use rc.reset()")
 
-    def find(self, key: str, context: bool = False) -> Any:
+    def find(self, key: str, context: bool = False) -> object:
         """Return the setting for `key` if it belongs to this view, else `None`."""
         if key not in self:
             return None
         return self._rc.find(self._resolve_key(key), context=context)
 
-    def fill(self, props: Mapping[str, Any], context: bool = False) -> dict[str, Any]:
+    def fill(
+        self, props: Mapping[str, object], context: bool = False
+    ) -> dict[str, Any]:
         """Resolve `{target_kwarg: rc_key}` mappings for keys in this view."""
         if not isinstance(props, Mapping):
             raise TypeError(f"fill expects a mapping, got {type(props).__name__}")
-        out: dict[str, Any] = {}
+        out: dict[str, object] = {}
         for target_key, rc_key in props.items():
             if isinstance(rc_key, str) and rc_key in self:
                 val = self._rc.find(self._resolve_key(rc_key), context=context)
@@ -166,11 +170,11 @@ class _RcSubView(MutableMapping[str, Any]):
 
     def category(
         self, prefix: str, *, trimcat: bool = True, context: bool = False
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Return view settings beginning with `prefix + '.'`."""
         cat = str(prefix).strip().rstrip(".")
         head = f"{cat}."
-        out: dict[str, Any] = {}
+        out: dict[str, object] = {}
         for k in self._keys:
             if not k.startswith(head):
                 continue
@@ -180,11 +184,11 @@ class _RcSubView(MutableMapping[str, Any]):
             out[k[len(head) :] if trimcat else k] = val
         return out
 
-    def context(self, *args: Any, **kwargs: Any) -> _RcContext:
+    def context(self, *args: object, **kwargs: object) -> _RcContext:
         """Delegate to `rc.context(...)`."""
         return self._rc.context(*args, **kwargs)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Return a plain `dict` snapshot of this view."""
         return {k: self._rc[k] for k in self._keys}
 

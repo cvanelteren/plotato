@@ -29,7 +29,7 @@ class _WarningsProxy:
     if TYPE_CHECKING:
         PlotatoDeprecationWarning = _PlotatoDeprecationWarning
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         if name == "PlotatoDeprecationWarning":
             from .deprecations import PlotatoDeprecationWarning
 
@@ -73,7 +73,7 @@ class _ColormapsProxy:
             return name
         return Colormap(name)
 
-    def get(self, name: str, default: Any = None) -> Colormap | Any:
+    def get(self, name: str, default: object = None) -> Colormap | Any:
         try:
             return self[name]
         except KeyError:
@@ -120,7 +120,7 @@ def transform_vectors(
     *,
     center_lon: float | None = None,
     center_lat: float | None = None,
-) -> tuple[Any, Any]:
+) -> tuple[object, object]:
     """Rotate zonal/meridional ``(u, v)`` vectors into a geographic map projection's tangent frame.
 
     Uses Plotato's pure-Rust 3D unit-sphere finite-difference Jacobian pushforward to preserve
@@ -189,7 +189,7 @@ _SHADOWED_SUBMODULES: dict[str, tuple[str, str]] = {
 class _PlotatoModule(types.ModuleType):
     """Package module protecting top-level exports shadowed by submodule names."""
 
-    def __setattr__(self, name: str, value: Any) -> None:
+    def __setattr__(self, name: str, value: object) -> None:
         shadow = _SHADOWED_SUBMODULES.get(name)
         if shadow is not None and isinstance(value, types.ModuleType):
             mod_name, attr_name = shadow

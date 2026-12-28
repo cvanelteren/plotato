@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -91,7 +91,7 @@ def _axes_record_mappable(
     vmin: float | None,
     vmax: float | None,
     *,
-    cmap_kw: dict[str, Any] | None = None,
+    cmap_kw: dict[str, object] | None = None,
     levels: list[float] | None = None,
     norm: NormLike | None = None,
 ) -> Mappable:
@@ -104,7 +104,9 @@ def _axes_record_mappable(
     return mappable
 
 
-def _axes_record_color_norm_kind(self: Axes | _AxesMixinHost, norm_spec: Any) -> None:
+def _axes_record_color_norm_kind(
+    self: Axes | _AxesMixinHost, norm_spec: object
+) -> None:
     if isinstance(norm_spec, Mapping):
         raw_kind = norm_spec.get("kind")
         if isinstance(raw_kind, str) and raw_kind:
@@ -145,7 +147,7 @@ def _axes_apply_auto_axis_types(
     x_dt: bool,
     y_dt: bool,
 ) -> None:
-    kwargs: dict[str, Any] = {}
+    kwargs = {}
     if x_labels:
         kwargs["xticks"] = list(range(len(x_labels)))
         kwargs["xticklabels"] = x_labels
@@ -263,7 +265,7 @@ def _axes_apply_temporal_x_ticks(
 def _axes_matplotlib_axes(
     self: Axes | _AxesMixinHost,
     *,
-    projection: Any = None,
+    projection: object = None,
     dpi: float | None = None,
     apply_theme: bool = True,
     rect: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
@@ -271,8 +273,8 @@ def _axes_matplotlib_axes(
     transparent: bool = True,
     keep_frame: bool = False,
     alpha: float = 1.0,
-    **mpl_axes_kwargs: Any,
-) -> Any:
+    **mpl_axes_kwargs: object,
+) -> object:
     """Context manager yielding a Matplotlib, Cartopy, or WCS ``Axes`` embedded into this slot.
 
     Parameters
@@ -290,7 +292,7 @@ def _axes_matplotlib_axes(
     from .external import matplotlib_axes_context
 
     return matplotlib_axes_context(
-        self,
+        cast("Axes", self),
         projection=projection,
         dpi=dpi,
         apply_theme=apply_theme,
@@ -335,7 +337,11 @@ def _axes_add_display_list(
     from .recipes import _axes_add_display_list
 
     return _axes_add_display_list(
-        self, display_list, label=label, legend_color=legend_color, zorder=zorder
+        cast("Axes", self),
+        display_list,
+        label=label,
+        legend_color=legend_color,
+        zorder=zorder,
     )
 
 
@@ -371,7 +377,11 @@ def _axes_add_recipe(
     from .recipes import _axes_add_recipe
 
     return _axes_add_recipe(
-        self, recipe, label=label, legend_color=legend_color, zorder=zorder
+        cast("Axes", self),
+        recipe,
+        label=label,
+        legend_color=legend_color,
+        zorder=zorder,
     )
 
 
@@ -402,7 +412,7 @@ def _axes_plot_recipe(
     """
     from .recipes import _axes_plot_recipe
 
-    return _axes_plot_recipe(self, name, *args, **kwargs)
+    return _axes_plot_recipe(cast("Axes", self), name, *args, **kwargs)
 
 
 def _axes_embed_matplotlib(
@@ -433,7 +443,7 @@ def _axes_embed_matplotlib(
     from .external import embed_matplotlib
 
     return embed_matplotlib(
-        self,
+        cast("Axes", self),
         source,
         dpi=dpi,
         box=box,

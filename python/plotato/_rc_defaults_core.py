@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
 
-_DEFAULT_RC_CORE: dict[str, Any] = {
+_DEFAULT_RC_CORE: dict[str, object] = {
     # Core theme, figure & layout (exact Plotato shipped defaults preserved)
     "theme": "ultraplot",
     "dpi": 150.0,

@@ -66,7 +66,7 @@ def _extract_dotplot_matrix(
 
 def dotplot(
     ax: Axes,
-    pct_expressed: Any,
+    pct_expressed: object,
     mean_expr: Any,
     *,
     genes: Sequence[str] | None = None,

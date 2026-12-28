@@ -169,6 +169,12 @@ def hawkeye(
     )
 
     if len(arg_vals) == 4:
+        lon0, lon1, lat0, lat1 = (
+            float(arg_vals[0]),
+            float(arg_vals[1]),
+            float(arg_vals[2]),
+            float(arg_vals[3]),
+        )
         if str(target).strip().lower() == "circle":
             cx, cy = 0.5 * (lon0 + lon1), 0.5 * (lat0 + lat1)
             rx, ry = 0.5 * abs(lon1 - lon0), 0.5 * abs(lat1 - lat0)
@@ -320,7 +326,7 @@ def _emit_curved_text_item(
         supports_border = False
 
     if supports_rot:
-        kw: dict[str, Any] = {
+        kw = {
             "fontsize": fontsize,
             "color": color,
             "ha": "center",

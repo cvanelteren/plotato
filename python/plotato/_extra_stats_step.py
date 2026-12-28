@@ -169,7 +169,7 @@ def fill_betweenx(
     negcolor: str | None = None,
     poscolor: str | None = None,
     **kwargs: Any,
-) -> Any:
+) -> object:
     r"""Fill the horizontal region between curves ``(x1, y)`` and ``(x2, y)``, skipping NaNs.
 
     Splits around non-finite gaps and optional boolean ``where`` masks, with
@@ -371,7 +371,7 @@ def hlines(
     alpha: float = 1.0,
     label: str | None = None,
     *,
-    where: Any = None,
+    where: object = None,
     negpos: bool = False,
     negcolor: str | None = None,
     poscolor: str | None = None,
@@ -380,7 +380,7 @@ def hlines(
     ls: str | Sequence[str] | None = None,
     zorder: float | None = None,
     clip_on: bool | None = None,
-    **extra_kwargs: Any,
+    **extra_kwargs: object,
 ) -> Any:
     r"""Plot horizontal line segments at each ``y`` from ``xmin`` to ``xmax``.
 
@@ -504,7 +504,7 @@ def hlines(
         yi, x0, x1 = float(y_arr[i]), float(x0_arr[i]), float(x1_arr[i])
         if not (math.isfinite(yi) and math.isfinite(x0) and math.isfinite(x1)):
             continue
-        plot_kw: dict[str, Any] = {
+        plot_kw = {
             "color": col_list[i],
             "linestyle": ls_list[i],
             "linewidth": eff_lw,

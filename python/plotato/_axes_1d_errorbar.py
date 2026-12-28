@@ -73,7 +73,7 @@ class _Axes1DErrorbarMixin(_MixinBase):
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         r"""Plot data points with symmetric or asymmetric horizontal and/or vertical error bars.
 
@@ -180,7 +180,7 @@ class _Axes1DErrorbarMixin(_MixinBase):
         self._apply_auto_axis_types(x_cats, y_cats, x_dt, y_dt)
 
         def _split_err(
-            err: Any, n_pts: int
+            err: object, n_pts: int
         ) -> tuple[np.ndarray | None, np.ndarray | None]:
             """Return ``(err_high, err_low)`` preserving exact data coordinates."""
             if err is None:

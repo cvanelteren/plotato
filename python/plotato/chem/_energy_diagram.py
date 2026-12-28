@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 from .._typing import ColorLike, ColorSequence, GuidePlacement
 
 import numpy as np
@@ -241,15 +241,19 @@ def _normalize_brackets(
                 "a bracket dict, or an EnergyBracket instance"
             )
 
-        pw_idx = _resolve_index(raw_pw, pathways)
+        pw_idx = _resolve_index(cast("int | str", raw_pw), pathways)
         br: dict[str, Any] = {
-            "from_state": _resolve_index(raw_from, pathways, pw_idx),
-            "to_state": _resolve_index(raw_to, pathways, pw_idx),
+            "from_state": _resolve_index(cast("int | str", raw_from), pathways, pw_idx),
+            "to_state": _resolve_index(cast("int | str", raw_to), pathways, pw_idx),
             "pathway": pw_idx,
         }
         if raw_lbl is not None:
             br["label"] = str(raw_lbl)
-        off_val = float(raw_off) if (include_off and raw_off is not None) else None
+        off_val = (
+            float(np.asarray(raw_off, dtype=np.float64))
+            if (include_off and raw_off is not None)
+            else None
+        )
         if off_val is not None:
             br["x_offset"] = off_val
         out.append(br)
@@ -281,7 +285,7 @@ def _format_default_ylabel(
 
 def energy_diagram(
     ax: Axes,
-    states_or_pathways: Any,
+    states_or_pathways: object,
     *,
     connectors: ConnectorStyle = "dashed",
     brackets: Sequence[BracketInput] | None = None,
@@ -313,7 +317,7 @@ def energy_diagram(
     clean_axes: bool = True,
     zorder: int | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> Axes:
     r"""Plot a reaction coordinate or potential energy surface (PES) diagram on ``ax``.
 
@@ -472,9 +476,14 @@ def energy_diagram(
             for pw in pathways:
                 pw.setdefault("color", coerced)
         else:
-            for pw, col in zip(pathways, list(color)):
+            col_list = (
+                list(color)
+                if isinstance(color, Sequence)
+                else np.asarray(color, dtype=object).ravel().tolist()
+            )
+            for pw, col in zip(pathways, col_list):
                 if col is not None:
-                    pw.setdefault("color", _coerce_single_color(col))
+                    pw.setdefault("color", _coerce_single_color(cast("ColorLike", col)))
 
     norm_brackets = _normalize_brackets(
         brackets,

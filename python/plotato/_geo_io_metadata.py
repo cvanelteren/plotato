@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+
 import math
 import struct
 from collections.abc import Mapping, Sequence
 from typing import Any
-from ._typing import ArrayLike
+from ._typing import ArrayLike, DataContainer
 from ._typing import TransformLike
 
 import numpy as np
@@ -22,9 +24,11 @@ from ._geo_io_crs import (
     parse_builtin_crs,
 )
 
+_LOGGER = logging.getLogger("plotato")
+
 
 def detect_xarray_geo_metadata(
-    da: ArrayLike,
+    da: ArrayLike | DataContainer,
     *,
     orient: bool = True,
     orient_lon: bool | None = None,
@@ -162,8 +166,19 @@ def detect_xarray_geo_metadata(
                         float(tf.e),
                     ]
                     is_rotated = True
-        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     lon_vals = _coord_1d_values(coords[lon_name]) if lon_name in coords else None
     lat_vals = _coord_1d_values(coords[lat_name]) if lat_name in coords else None
@@ -201,8 +216,19 @@ def detect_xarray_geo_metadata(
                     min(float(bottom), float(top)),
                     max(float(bottom), float(top)),
                 )
-        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     if extent is None and lon_vals is not None and lat_vals is not None:
         lon_min, lon_max = _centers_to_extent_1d(lon_vals)
@@ -218,8 +244,19 @@ def detect_xarray_geo_metadata(
             rio_nd = rio.nodata
             if rio_nd is not None and math.isfinite(float(rio_nd)):
                 nodata = float(rio_nd)
-        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
     if nodata is None:
         for src_map in (attrs, encoding):
             for key in ("_FillValue", "missing_value", "nodata", "NODATA"):
@@ -229,8 +266,12 @@ def detect_xarray_geo_metadata(
                         if math.isfinite(val):
                             nodata = val
                             break
-                    except (OverflowError, TypeError, ValueError):
-                        pass
+                    except (OverflowError, TypeError, ValueError) as _exc:
+                        _LOGGER.debug(
+                            "_geo_io_metadata.detect_xarray_geo_metadata: suppressed %s: %s",
+                            type(_exc).__name__,
+                            _exc,
+                        )
             if nodata is not None:
                 break
 
@@ -268,7 +309,7 @@ _TIFF_TYPE_SIZES: dict[int, tuple[str, int]] = {
 }
 
 
-def _read_tiff_ifd_tags(raw: bytes) -> dict[int, Any]:
+def _read_tiff_ifd_tags(raw: bytes) -> dict[int | str, Any]:
     """Parse the first IFD of a standard classic TIFF file in pure Python with strict validation."""
     if len(raw) < 8:
         raise ValueError("File too short to be a valid TIFF/GeoTIFF")
@@ -296,7 +337,7 @@ def _read_tiff_ifd_tags(raw: bytes) -> dict[int, Any]:
             f"Truncated TIFF IFD table: {n_entries} entries exceed file length {len(raw)}"
         )
 
-    tags: dict[int, Any] = {"_endian": endian}
+    tags: dict[int | str, Any] = {"_endian": endian}
     pos = ifd_offset + 2
     for _ in range(n_entries):
         tag, ttype, count = struct.unpack_from(f"{endian}HHI", raw, pos)
@@ -334,7 +375,7 @@ def _read_tiff_ifd_tags(raw: bytes) -> dict[int, Any]:
     return tags
 
 
-def _as_list(val: Any) -> list[Any]:
+def _as_list(val: object) -> list[Any]:
     if val is None:
         return []
     if isinstance(val, list):
@@ -362,7 +403,7 @@ def _affine_corners_extent(
 
 
 def _extract_geotiff_meta_from_tags(
-    tags: Mapping[int, Any], width: int, height: int
+    tags: Mapping[int | str, Any], width: int, height: int
 ) -> tuple[
     tuple[float, float, float, float],
     str | None,
@@ -572,7 +613,11 @@ def _extract_geotiff_meta_from_tags(
             nd_val = float(str(raw_nd).strip())
             if math.isfinite(nd_val):
                 nodata = nd_val
-        except (OverflowError, TypeError, ValueError):
-            pass
+        except (OverflowError, TypeError, ValueError) as _exc:
+            _LOGGER.debug(
+                "_geo_io_metadata._extract_geotiff_meta_from_tags: suppressed %s: %s",
+                type(_exc).__name__,
+                _exc,
+            )
 
     return extent, crs, nodata, is_geographic, flip_x, flip_y, affine, is_rotated

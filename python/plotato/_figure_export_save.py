@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import io
 import os
 from pathlib import Path
@@ -19,6 +21,8 @@ if TYPE_CHECKING:
 else:
     _MixinBase = object
 
+_LOGGER = logging.getLogger("plotato")
+
 
 class _FigureExportSaveMixin(_MixinBase):
     """File save, guide snapshot/restore, and payload methods for Plotato Figure."""
@@ -33,12 +37,12 @@ class _FigureExportSaveMixin(_MixinBase):
         facecolor: ColorLike | ColorSequence | None = None,
         edgecolor: ColorLike | ColorSequence | None = None,
         transparent: bool | None = None,
-        bbox_inches: Any = None,
+        bbox_inches: object = None,
         pad_inches: float | None = None,
         compress: bool = True,
         compression: str = "lzw",
         alpha: bool | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Path | None:
         """Save the figure to a file path or writable buffer (``BytesIO`` / ``StringIO``).
 
@@ -92,10 +96,8 @@ class _FigureExportSaveMixin(_MixinBase):
         >>> fig.save(buf, format="png", dpi=96, backend="cpu")
         >>> assert buf.getvalue()[1:4] == b"PNG"
         """
-        is_file_like = (
-            hasattr(path, "write")
-            and callable(path.write)
-            and not isinstance(path, (str, bytes, os.PathLike))
+        is_file_like = callable(getattr(path, "write", None)) and not isinstance(
+            path, (str, bytes, os.PathLike)
         )
         fmt = format.strip().lower().lstrip(".") if format is not None else None
 
@@ -110,7 +112,11 @@ class _FigureExportSaveMixin(_MixinBase):
                 fmt = "svg" if isinstance(path, io.TextIOBase) else "png"
             out: Path | None = None
         else:
-            out = Path(path)
+            out = (
+                Path(os.fspath(path))
+                if not isinstance(path, bytes)
+                else Path(path.decode())
+            )
             if fmt is None:
                 fmt = out.suffix.lower().lstrip(".")
 
@@ -130,7 +136,7 @@ class _FigureExportSaveMixin(_MixinBase):
             label = (
                 f"format {format!r}"
                 if format is not None
-                else f"extension {Path(path).suffix!r}"
+                else f"extension {out.suffix if out is not None else ''!r}"
             )
             raise ValueError(
                 f"Unsupported export {label}; expected .svg, .pdf, .png, .tif, .tiff, .html, .typ, or .json"
@@ -163,7 +169,7 @@ class _FigureExportSaveMixin(_MixinBase):
                 errno.ENOENT, "No such file or directory", str(out.parent)
             )
         # Roll back a live deferred-guide flush if the export or the write fails.
-        rollback: tuple[Any, ...] | None = None
+        rollback: tuple[object, ...] | None = None
         if (self._guide_queue or self._pending_1d_colorbars) and not (
             is_tight_bbox or has_fc_override
         ):
@@ -191,7 +197,7 @@ class _FigureExportSaveMixin(_MixinBase):
 
     savefig = save
 
-    def _capture_live_guide_state(self) -> tuple[Any, ...]:
+    def _capture_live_guide_state(self) -> tuple[object, ...]:
         """Capture everything a live deferred-guide flush mutates, for `save()` rollback:
         the native spec, both queues (same slot objects), colorbar proxy bindings, legend
         ref bindings, and per-owner cached legend state."""
@@ -216,7 +222,7 @@ class _FigureExportSaveMixin(_MixinBase):
             for o in owners
         ]
 
-        def _snap(obj: Any, depth: int = 0) -> Any:
+        def _snap(obj: object, depth: int = 0) -> object:
             # In-place restorable snapshot of nested slot containers (same objects).
             if depth > 6:
                 return None
@@ -287,12 +293,16 @@ class _FigureExportSaveMixin(_MixinBase):
             try:
                 o._last_legend_entries = ents
                 o._last_legend_ref = ref
-            except (AttributeError, TypeError):
-                pass
+            except (AttributeError, TypeError) as _exc:
+                _LOGGER.debug(
+                    "_figure_export_save._restore_live_guide_state: suppressed %s: %s",
+                    type(_exc).__name__,
+                    _exc,
+                )
         self.stale = stale
 
-    def _iter_all_axes_for_guides(self) -> list[Any]:
-        out: list[Any] = []
+    def _iter_all_axes_for_guides(self) -> list[object]:
+        out: list[object] = []
         seen: set[int] = set()
         stack = list(self._axes)
         while stack:
