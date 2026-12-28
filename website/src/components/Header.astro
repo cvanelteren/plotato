@@ -9,10 +9,12 @@ interface Props {
 const { showSidebarToggle = false } = Astro.props;
 const currentPath = Astro.url.pathname;
 const cleanPath = stripBase(currentPath);
-const guideActive = isGuidePath(cleanPath) || cleanPath === "/why-plotato";
+const guideActive =
+  isGuidePath(cleanPath) || cleanPath === "/why-plotato" || cleanPath === "/anatomy";
 const [firstNav, ...restNav] = TOP_NAV;
 const dropdownItems = [
   { label: "Why Plotato", href: "/why-plotato" },
+  { label: "Anatomy of a figure", href: "/anatomy" },
   ...GUIDE_NAV,
 ];
 ---

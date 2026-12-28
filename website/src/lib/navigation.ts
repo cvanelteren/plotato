@@ -49,6 +49,8 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     tone: "start",
     items: [
       { label: "Overview", href: "/" },
+      { label: "Why Plotato", href: "/why-plotato" },
+      { label: "Anatomy of a figure", href: "/anatomy" },
       { label: "Getting started", href: "/getting-started" },
       { label: "Showcase", href: "/showcase" },
     ],
@@ -88,6 +90,8 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
 ];
 
 export const PAGE_ORDER: NavItem[] = [
+  { label: "Why Plotato", href: "/why-plotato" },
+  { label: "Anatomy of a figure", href: "/anatomy" },
   { label: "Getting started", href: "/getting-started" },
   { label: "Cookbook", href: "/cookbook" },
   { label: "Grammar, composition & QA", href: "/grammar" },
@@ -106,7 +110,13 @@ export const PAGE_ORDER: NavItem[] = [
 ];
 
 export function getSectionTone(currentPath: string): SectionTone {
-  if (currentPath.startsWith("/showcase")) return "start";
+  if (
+    currentPath.startsWith("/showcase") ||
+    currentPath.startsWith("/anatomy") ||
+    currentPath.startsWith("/why-plotato")
+  ) {
+    return "start";
+  }
   if (
     currentPath.startsWith("/cookbook") ||
     currentPath.startsWith("/grammar") ||

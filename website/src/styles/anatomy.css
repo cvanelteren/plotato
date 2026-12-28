@@ -1,0 +1,382 @@
+/* Plotato Roasted Espresso seamless editorial canvas for /anatomy — unboxed, pure scroll */
+.plt-an {
+  --an-bg: #14100d;
+  --an-ink: #faf4ec;
+  --an-ink2: #d8c8b8;
+  --an-muted: #9e8a78;
+  --an-hair: #2d221b;
+  --an-amber: #ebb04d;
+  --an-teal: #28b7b4;
+  --an-sage: #9ec165;
+  --an-terra: #d95840;
+
+  background: linear-gradient(180deg, #14100d 0%, #17120e 45%, #14100d 100%);
+  color: var(--an-ink);
+}
+
+.plt-an button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Quiet single-line bar with unboxed underline mode switch */
+.plt-an-bar-wrap {
+  border-bottom: 1px solid var(--an-hair);
+}
+
+.plt-an-bar {
+  max-width: var(--wrap-max);
+  margin: 0 auto;
+  padding: 18px 36px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.plt-an-crumb {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: var(--an-muted);
+  text-decoration: none;
+}
+
+.plt-an-crumb:hover {
+  color: var(--an-ink);
+}
+
+.plt-an-switch {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 24px;
+}
+
+.plt-an-switch button {
+  padding: 2px 0 5px;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--an-muted);
+  box-shadow: inset 0 -1px 0 transparent;
+  transition: color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.plt-an-switch button:hover {
+  color: var(--an-ink);
+}
+
+.plt-an-switch button.is-active {
+  color: var(--an-ink);
+  box-shadow: inset 0 -1.5px 0 var(--an-amber);
+}
+
+.plt-an-view {
+  display: none;
+}
+
+.plt-an-view.is-active {
+  display: block;
+}
+
+/* VIEW 1: FIRST-TIME GUIDE */
+.plt-an-open {
+  max-width: var(--wrap-max);
+  margin: 0 auto;
+  padding: 46px 36px 42px;
+}
+
+.plt-an-open-head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 44px;
+  align-items: end;
+  margin-bottom: 30px;
+}
+
+.plt-an-h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  color: var(--an-ink);
+}
+
+.plt-an-h1 em {
+  position: relative;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.plt-an-h1 em::after {
+  content: "";
+  position: absolute;
+  left: 0.02em;
+  right: 0.06em;
+  bottom: -0.05em;
+  height: 3px;
+  background: linear-gradient(var(--an-amber) 0 50%, var(--an-teal) 50% 100%);
+}
+
+.plt-an-lead {
+  margin: 0;
+  max-width: 34ch;
+  font-family: var(--font-serif);
+  font-size: 18.5px;
+  line-height: 1.48;
+  color: var(--an-ink2);
+}
+
+.plt-an-cap {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--an-hair);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 15.5px;
+  color: var(--an-muted);
+}
+
+/* Continuous scrolling anatomy beats — subtle brown band alternation, zero boxes */
+.plt-an-beat-band {
+  border-top: 1px solid var(--an-hair);
+}
+
+.plt-an-beat-band.is-alt {
+  background: rgba(36, 28, 23, 0.42);
+}
+
+.plt-an-beat {
+  max-width: var(--wrap-max);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.38fr);
+  gap: 24px 40px;
+  align-items: center;
+  padding: 44px 36px;
+}
+
+.plt-an-beat-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plt-an-beat h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(24px, 2.5vw, 31px);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  color: var(--an-ink);
+}
+
+.plt-an-beat p {
+  margin: 0;
+  max-width: 30ch;
+  font-family: var(--font-serif);
+  font-size: 17.5px;
+  line-height: 1.5;
+  color: var(--an-ink2);
+}
+
+/* Scrolling build section at the bottom — how this exact plot is written */
+.plt-an-code-wrap {
+  border-top: 1px solid var(--an-hair);
+}
+
+.plt-an-code-sec {
+  max-width: var(--wrap-max);
+  margin: 0 auto;
+  padding: 48px 36px 44px;
+}
+
+.plt-an-code-sec > * {
+  max-width: 820px;
+}
+
+.plt-an-code-sec h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: clamp(28px, 3.4vw, 38px);
+  letter-spacing: -0.02em;
+  color: var(--an-ink);
+}
+
+.plt-an-code-intro {
+  margin: 0 0 32px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--an-ink2);
+  max-width: 48ch;
+}
+
+.plt-an-step {
+  margin-bottom: 30px;
+}
+
+.plt-an-step:last-child {
+  margin-bottom: 0;
+}
+
+.plt-an-step p,
+.plt-an-mpl-sec p {
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.52;
+  color: var(--an-ink2);
+  max-width: 58ch;
+}
+
+.plt-an-step p code,
+.plt-an-mpl-doc p code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  color: var(--an-amber);
+}
+
+/* VIEW 2: FROM MATPLOTLIB */
+.plt-an-mpl-wrap {
+  max-width: var(--wrap-max);
+  margin: 0 auto;
+}
+
+.plt-an-mpl-doc {
+  max-width: 860px;
+  padding: 44px 36px 40px;
+}
+
+.plt-an-mpl-doc h1 {
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: clamp(32px, 4.2vw, 44px);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  color: var(--an-ink);
+}
+
+.plt-an-mpl-doc .plt-an-lead {
+  max-width: 52ch;
+  margin-bottom: 28px;
+}
+
+.plt-an-mpl-fig {
+  margin: 0 0 36px;
+}
+
+.plt-an-mpl-sec {
+  margin-bottom: 30px;
+}
+
+.plt-an-mpl-sec-last {
+  margin-bottom: 0;
+}
+
+.plt-an-mpl-sec h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 24px;
+  color: var(--an-ink);
+}
+
+.plt-an-mpl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  border-top: 1px solid var(--an-hair);
+  border-bottom: 1px solid var(--an-hair);
+}
+
+.plt-an-mpl-table th,
+.plt-an-mpl-table td {
+  padding: 10px 14px 10px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--an-hair);
+  vertical-align: top;
+}
+
+.plt-an-mpl-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.plt-an-mpl-table th {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-style: italic;
+  font-size: 15.5px;
+  color: var(--an-muted);
+}
+
+.plt-an-mpl-table td {
+  color: var(--an-ink2);
+}
+
+.plt-an-mpl-table code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--an-ink);
+}
+
+/* Quiet page pager above site footer */
+.plt-an-foot-wrap {
+  border-top: 1px solid var(--an-hair);
+}
+
+.plt-an-foot {
+  max-width: var(--wrap-max);
+  margin: 0 auto;
+  padding: 22px 36px 26px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.plt-an-foot a {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  color: var(--an-muted);
+  text-decoration: none;
+}
+
+.plt-an-foot a:hover {
+  color: var(--an-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--an-amber);
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 820px) {
+  .plt-an-beat {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .plt-an-open-head {
+    grid-template-columns: 1fr;
+  }
+
+  .plt-an-bar,
+  .plt-an-open,
+  .plt-an-beat,
+  .plt-an-code-sec,
+  .plt-an-mpl-doc,
+  .plt-an-foot {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}
