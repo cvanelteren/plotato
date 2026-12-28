@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -101,7 +101,7 @@ class _FigureGuidesSyncMixin(_MixinBase):
                         continue
                     cfg = ax_spec.get("config") or {}
                     meta = a._format_meta
-                    fmt_kw: dict[str, Any] = {}
+                    fmt_kw = {}
                     xtl = meta.get("xticklabelloc")
                     if xtl is not None and cfg.get("xtick_label_loc") is None:
                         xtl_s = (

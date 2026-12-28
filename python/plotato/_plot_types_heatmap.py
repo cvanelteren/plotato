@@ -48,7 +48,7 @@ def heatmap(
     yticklabels: Sequence[str] | None = None,
     labels: bool | None = None,
     colorbar: GuidePlacement | None = None,
-    aspect: Any = 1.0,
+    aspect: object = 1.0,
     extend: str | None = None,
     norm: NormLike | None = None,
     levels: LevelsLike | None = None,
@@ -368,7 +368,7 @@ def _unpack_area_series(
     return s_list, lbls
 
 
-def _is_multi_area_data(vals: Any) -> bool:
+def _is_multi_area_data(vals: object) -> bool:
     if hasattr(vals, "columns") and hasattr(vals, "to_numpy"):
         return True
     if isinstance(vals, np.ndarray) and vals.ndim == 2:
@@ -399,7 +399,7 @@ def _apply_area_guides(
     legend: GuidePlacement | None = None,
     legend_kw: Mapping[str, Any] | None = None,
     colorbar: GuidePlacement | None = None,
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
 ) -> None:
     if hasattr(ax, "_maybe_add_guides"):
         ax._maybe_add_guides(

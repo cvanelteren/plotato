@@ -215,7 +215,7 @@ def subplots(
     order: str | None = None,
     text_mode: str | None = None,
     typst_preamble: str | None = None,
-    **kwargs: Any,
+    **kwargs: object,
 ) -> tuple[Figure, Axes | SubplotGrid]:
     """Create a figure and a grid (or mosaic array) of subplots with UltraPlot defaults.
 

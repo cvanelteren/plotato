@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
 
 from ._rc_defaults_core import _DEFAULT_RC_CORE
 
-_DEFAULT_RC_MPL: dict[str, Any] = {
+_DEFAULT_RC_MPL: dict[str, object] = {
     # Extended Matplotlib parameters
     "agg.path.chunksize": 0,
     "animation.bitrate": -1,
@@ -288,4 +287,4 @@ _DEFAULT_RC_MPL: dict[str, Any] = {
     "ytick.minor.right": True,
 }
 
-_DEFAULT_RC: dict[str, Any] = {**_DEFAULT_RC_CORE, **_DEFAULT_RC_MPL}
+_DEFAULT_RC: dict[str, object] = {**_DEFAULT_RC_CORE, **_DEFAULT_RC_MPL}

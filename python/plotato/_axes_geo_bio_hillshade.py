@@ -30,7 +30,7 @@ class _AxesGeoBioHillshadeMixin(_MixinBase):
         altdeg: float = 45.0,
         multidirectional: bool = True,
         lights: Sequence[Sequence[float]] | None = None,
-        lightsource: Any = None,
+        lightsource: object = None,
         vert_exag: float = 1.0,
         dx: float = 1.0,
         dy: float = 1.0,
@@ -50,7 +50,7 @@ class _AxesGeoBioHillshadeMixin(_MixinBase):
         out_shape: tuple[int, int] = (256, 512),
         alpha: float = 1.0,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
     ) -> Mappable:

@@ -85,7 +85,7 @@ def _parse_newick(text: str) -> _TreeNode:
     return _parse_node()
 
 
-def _parse_dict_tree(obj: Mapping[str, Any]) -> _TreeNode:
+def _parse_dict_tree(obj: Mapping[str, object]) -> _TreeNode:
     def _build(name: str, val: Any) -> _TreeNode:
         if isinstance(val, Mapping):
             children = [_build(str(k), v) for k, v in val.items()]
@@ -121,7 +121,7 @@ def _parse_linkage_tree(z: np.ndarray) -> _TreeNode:
 
 def phylogeny(
     ax: Axes,
-    tree: Any,
+    tree: object,
     orientation: str = "right",
     branch_color: str = "#22252A",
     linewidth: float = 1.2,

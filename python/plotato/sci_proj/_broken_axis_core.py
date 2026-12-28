@@ -30,7 +30,7 @@ class _BrokenAxesCore:
         ylims: Sequence[AxisSegment] | None = None,
         diagonal_slash_size: float = 0.015,
         tilt: float | None = None,
-        owned_slashes: Mapping[int, Sequence[dict[str, Any]]] | None = None,
+        owned_slashes: Mapping[int, Sequence[dict[str, object]]] | None = None,
         host_ax: Axes | None = None,
         x_ratios: Sequence[float] | None = None,
         y_ratios: Sequence[float] | None = None,
@@ -48,7 +48,7 @@ class _BrokenAxesCore:
         )
         self._diagonal_slash_size = float(diagonal_slash_size)
         self._tilt: float | None = float(tilt) if tilt is not None else None
-        self._owned_slashes: dict[int, list[dict[str, Any]]] = (
+        self._owned_slashes: dict[int, list[dict[str, object]]] = (
             {int(aid): list(anns) for aid, anns in owned_slashes.items()}
             if owned_slashes is not None
             else {ax._id: [] for ax in axs.flat}
@@ -241,7 +241,7 @@ class _BrokenAxesCore:
     def _resolve_call_cycle(
         self,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         *,
         n_items: int = 1,
     ) -> list[dict[str, Any]] | None:

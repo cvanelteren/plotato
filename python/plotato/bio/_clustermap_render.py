@@ -79,8 +79,8 @@ def _prepare_clustermap_inputs(
     method: str,
     row_cluster: bool,
     col_cluster: bool,
-    row_colors: Any,
-    col_colors: Any,
+    row_colors: object,
+    col_colors: object,
     z_score: _AxisSpec | None,
     standard_scale: _AxisSpec | None,
     center: float | None,
@@ -89,8 +89,8 @@ def _prepare_clustermap_inputs(
     annot: bool | Any,
     row_color_labels: Sequence[str] | None,
     col_color_labels: Sequence[str] | None,
-    mask: Any,
-    heatmap_kwargs: Mapping[str, Any],
+    mask: object,
+    heatmap_kwargs: Mapping[str, object],
 ) -> _PreparedClustermap:
     if z_score is not None and standard_scale is not None:
         raise ValueError("Cannot specify both 'z_score' and 'standard_scale'")
@@ -101,7 +101,7 @@ def _prepare_clustermap_inputs(
     eff_vmax = validate_finite_scalar(vmax, "vmax")
     eff_center = validate_finite_scalar(center, "center")
 
-    hm_kw: dict[str, Any] = dict(heatmap_kwargs)
+    hm_kw = dict(heatmap_kwargs)
     if "aspect" in hm_kw:
         aspect_val = hm_kw["aspect"]
         if aspect_val is None:
@@ -174,7 +174,7 @@ def _prepare_clustermap_inputs(
         col_colors, ncols, extracted.col_index_keys, col_color_labels, "col_colors"
     )
 
-    row_linkage: dict[str, Any] | None = None
+    row_linkage = None
     if row_cluster:
         row_linkage = dict(
             _plotato.hierarchical_cluster_py(
@@ -185,7 +185,7 @@ def _prepare_clustermap_inputs(
     else:
         row_order = list(range(nrows))
 
-    col_linkage: dict[str, Any] | None = None
+    col_linkage = None
     if col_cluster:
         col_linkage = dict(
             _plotato.hierarchical_cluster_py(
@@ -293,7 +293,7 @@ def _build_clustermap_figure(
             float(np.clip(4.4 + 0.22 * prep.nrows + extra_h, 5.2, 12.0)),
         )
 
-    fig_kw: dict[str, Any] = {"figsize": eff_figsize, "share": False}
+    fig_kw = {"figsize": eff_figsize, "share": False}
     if theme is not None:
         fig_kw["theme"] = theme
     if dpi is not None:
@@ -519,7 +519,7 @@ def _draw_clustermap_heatmap(
     else:
         eff_xrot = None
 
-    hm_fmt: dict[str, Any] = {
+    hm_fmt = {
         "xlim": (-0.5, float(ncols) - 0.5),
         "ylim": (-0.5, float(nrows) - 0.5),
         "invert_y": True,
@@ -612,7 +612,7 @@ def _draw_clustermap_heatmap(
                 if z_score is not None
                 else ("Scaled value" if standard_scale is not None else None)
             )
-        cb_options: dict[str, Any] = dict(cbar_kw) if cbar_kw is not None else {}
+        cb_options = dict(cbar_kw) if cbar_kw is not None else {}
         eff_loc = str(cb_options.pop("loc", cbar_loc)).strip().lower()
         if eff_cbar_label is not None:
             cb_options.setdefault("label", eff_cbar_label)

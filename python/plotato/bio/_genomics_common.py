@@ -197,18 +197,18 @@ class UpSetResult(FigureResultMixin):
         )
 
 
-def _is_df(obj: Any) -> bool:
+def _is_df(obj: object) -> bool:
     return _is_pandas_dataframe(obj) or _is_polars_dataframe(obj)
 
 
-def _to_float_1d(val: Any, name: str = "values") -> np.ndarray:
+def _to_float_1d(val: object, name: str = "values") -> np.ndarray:
     return _common_to_float_1d(val, name=name, allow_none_empty=True)
 
 
-def _to_str_list(val: Any) -> list[str]:
+def _to_str_list(val: object) -> list[str]:
     obj = unwrap_container(val, unwrap_pint=True)
     if isinstance(obj, (str, bytes)):
-        items: list[Any] = [obj]
+        items = [obj]
     else:
         try:
             items = column_to_list(obj)
@@ -260,7 +260,7 @@ def _to_float_2d_or_1d(val: Any, name: str = "matrix") -> np.ndarray:
 
 
 def _resolve_cmap(
-    ax: Axes, cmap: ColormapLike, cmap_kw: Mapping[str, Any] | None = None
+    ax: Axes, cmap: ColormapLike, cmap_kw: Mapping[str, object] | None = None
 ) -> str:
     reg_fn = getattr(ax, "_register_cmap", None)
     if callable(reg_fn):
@@ -275,6 +275,6 @@ def _normalize_strand(strand: str | int) -> str:
     return str(strand)
 
 
-def _is_polars_string_dtype(dtype: Any) -> bool:
+def _is_polars_string_dtype(dtype: object) -> bool:
     s = str(dtype).lower()
     return any(tok in s for tok in ("str", "utf8", "categorical", "enum"))

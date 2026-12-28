@@ -48,10 +48,10 @@ class _AxesGeoBioVectorsMixin(_MixinBase):
         vmax: float | None = None,
         missing_color: Any = None,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: Mapping[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Mappable | Axes:
         """Plot geographic vector overlays (GeoJSON, TopoJSON, Shapefile, GeoPackage, GeoParquet, or ``__geo_interface__``).
 
@@ -129,7 +129,7 @@ class _AxesGeoBioVectorsMixin(_MixinBase):
         fc = _geo_io.load_geo_vector(source, crs=crs, layer=layer)
         raw_features = fc.get("features", [])
 
-        def _coerce_hex(col_val: Any) -> str | None:
+        def _coerce_hex(col_val: object) -> str | None:
             if col_val is None:
                 return None
             if isinstance(col_val, str):
@@ -149,18 +149,18 @@ class _AxesGeoBioVectorsMixin(_MixinBase):
             except (TypeError, ValueError):
                 return float("nan")
 
-        def _iter_atomic_geoms(geom: Any) -> list[dict[str, Any]]:
+        def _iter_atomic_geoms(geom: object) -> list[dict[str, Any]]:
             if not isinstance(geom, Mapping):
                 return []
             gt = geom.get("type")
             if gt == "GeometryCollection":
-                out_g: list[dict[str, Any]] = []
+                out_g: list[dict[str, object]] = []
                 for sub in geom.get("geometries", []):
                     out_g.extend(_iter_atomic_geoms(sub))
                 return out_g
             return [dict(geom)]
 
-        poly_features: list[dict[str, Any]] = []
+        poly_features = []
         line_entries: list[tuple[list[list[float]], float]] = []
         point_xs: list[float] = []
         point_ys: list[float] = []
@@ -388,7 +388,7 @@ class _AxesGeoBioVectorsMixin(_MixinBase):
 
     def geojson(
         self,
-        source: Any,
+        source: object,
         *,
         layer: str | None = None,
         crs: TransformLike | None = None,
@@ -403,12 +403,12 @@ class _AxesGeoBioVectorsMixin(_MixinBase):
         cmap: ColormapLike = "Viridis",
         vmin: float | None = None,
         vmax: float | None = None,
-        missing_color: Any = None,
+        missing_color: object = None,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Mappable | Axes:
         """Plot a GeoJSON, TopoJSON, Shapefile (``.shp``), GeoPackage (``.gpkg``), or GeoParquet vector layer.
 

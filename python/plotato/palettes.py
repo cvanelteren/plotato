@@ -155,7 +155,7 @@ class PaletteInfo:
         """
         return Cycle(self.name)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize palette metadata to a plain JSON-friendly dictionary.
 
         Returns

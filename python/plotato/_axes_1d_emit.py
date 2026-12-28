@@ -234,7 +234,7 @@ class _Axes1DEmitMixin(_MixinBase):
                 cur_xlabel, cur_ylabel = self._handle.axes_labels(self._id)
             except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
                 _LOGGER.debug("Failed to query axes_labels for autoformat: %s", exc)
-        fmt_kw: dict[str, Any] = {}
+        fmt_kw = {}
         if auto_xlabel is not None and not cur_xlabel:
             fmt_kw["xlabel"] = auto_xlabel
         if auto_ylabel is not None and not cur_ylabel:
@@ -254,7 +254,7 @@ class _Axes1DEmitMixin(_MixinBase):
         vmax: float | None = None,
         norm: NormLike | None = None,
         pop_cmap_and_norm: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Extract and validate shared ``datashade`` options for ``plot/scatter(..., rasterize=True)``."""
         if pop_cmap_and_norm:
             ds_cmap = extra_kwargs.pop("cmap", extra_kwargs.pop("colormap", "viridis"))
@@ -270,7 +270,7 @@ class _Axes1DEmitMixin(_MixinBase):
             ds_vmin = vmin
             ds_vmax = vmax
             ds_norm = norm
-        ds_kw: dict[str, Any] = {
+        ds_kw: dict[str, object] = {
             "agg": extra_kwargs.pop("agg", "mean" if has_values else "count"),
             "how": extra_kwargs.pop("how", None),
             "cmap": ds_cmap,
@@ -296,7 +296,7 @@ class _Axes1DEmitMixin(_MixinBase):
 
     def _plot_rasterize(
         self,
-        args: tuple[Any, ...],
+        args: tuple[object, ...],
         *,
         data: DataContainer,
         x: DataKeyOrArray,
@@ -308,10 +308,10 @@ class _Axes1DEmitMixin(_MixinBase):
         alpha: float,
         zorder: int | None,
         colorbar: GuidePlacement,
-        colorbar_kw: dict[str, Any] | None,
+        colorbar_kw: dict[str, object] | None,
         legend: GuidePlacement,
-        legend_kw: dict[str, Any] | None,
-        extra_kwargs: dict[str, Any],
+        legend_kw: dict[str, object] | None,
+        extra_kwargs: dict[str, object],
     ) -> Mappable:
         """Delegate ``plot(..., rasterize=True)`` to ``datashade(kind='lines')``."""
         ds_values = extra_kwargs.pop("values", None)
@@ -323,7 +323,7 @@ class _Axes1DEmitMixin(_MixinBase):
         )
 
         raw_ds_values = ds_values
-        groups_xy: list[tuple[Any, Any]] = []
+        groups_xy: list[tuple[object, object]] = []
         groups_v: list[np.ndarray] | None = None
 
         if hue is not None or by is not None:
@@ -471,15 +471,15 @@ class _Axes1DEmitMixin(_MixinBase):
                 groups_xy = [(rx, ry)]  # preserve zero-copy single-series ndarray
 
         if len(groups_xy) == 0:
-            rx_final: Any = np.empty(0, dtype=np.float64)
-            ry_final: Any = np.empty(0, dtype=np.float64)
+            rx_final: object = np.empty(0, dtype=np.float64)
+            ry_final: object = np.empty(0, dtype=np.float64)
             if ds_values is not None:
                 v_empty_chk = np.asarray(ds_values, dtype=np.float64).ravel()
                 if v_empty_chk.shape[0] != 0:
                     raise ValueError(
                         f"values length ({v_empty_chk.shape[0]}) does not match data length (0)"
                     )
-                rv_final: Any = np.empty(0, dtype=np.float64)
+                rv_final: object = np.empty(0, dtype=np.float64)
             else:
                 rv_final = None
         elif len(groups_xy) == 1:

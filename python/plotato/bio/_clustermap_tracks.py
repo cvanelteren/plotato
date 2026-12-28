@@ -37,7 +37,7 @@ def _render_color_tracks(
     is_row: bool,
 ) -> dict[str, dict[Any, str]]:
     """Render aligned row or column color tracks and return categorical palettes."""
-    palettes: dict[str, dict[Any, str]] = {}
+    palettes: dict[str, dict[object, str]] = {}
     n_tracks = len(tracks)
     lw = 0.35 if str(edgecolor).strip().lower() not in ("none", "") else 0.0
     for t_idx, track in enumerate(tracks):
@@ -63,7 +63,7 @@ def _render_color_tracks(
     has_labels = any(t.name is not None for t in tracks)
     track_ticks = [float(i) + 0.5 for i in range(n_tracks)] if has_labels else []
     track_lbls = [t.name or "" for t in tracks] if has_labels else []
-    fmt_kw: dict[str, Any] = {
+    fmt_kw = {
         "xlim": (0.0, float(n_tracks)) if is_row else (-0.5, float(n_items) - 0.5),
         "ylim": (-0.5, float(n_items) - 0.5) if is_row else (0.0, float(n_tracks)),
         "invert_y": True,
@@ -87,7 +87,7 @@ def _render_color_tracks(
     return palettes
 
 
-def _coerce_rgb_tuple_to_hex(val: Any) -> str | None:
+def _coerce_rgb_tuple_to_hex(val: object) -> str | None:
     if isinstance(val, (str, bytes)) or not isinstance(val, (tuple, list, np.ndarray)):
         return None
     try:
@@ -110,7 +110,7 @@ def _coerce_rgb_tuple_to_hex(val: Any) -> str | None:
     return to_hex(rgba, keep_alpha=arr.size == 4 and rgba[3] < 1.0)
 
 
-def _try_parse_color(val: Any) -> str | None:
+def _try_parse_color(val: object) -> str | None:
     if is_missing(val):
         return _MISSING_TRACK_COLOR
     rgb_hex = _coerce_rgb_tuple_to_hex(val)
@@ -126,7 +126,7 @@ def _try_parse_color(val: Any) -> str | None:
 
 
 def _coerce_single_color_track(
-    raw_values: Sequence[Any],
+    raw_values: Sequence[object],
     expected_len: int,
     name: str | None,
     axis_label: str,
@@ -147,7 +147,7 @@ def _coerce_single_color_track(
     else:
         return _ColorTrack(name=name, colors=parsed, palette=None)
 
-    palette: dict[Any, str] = {}
+    palette: dict[object, str] = {}
     colors_out: list[str] = []
     for v in vals:
         if is_missing(v):
@@ -163,7 +163,7 @@ def _coerce_single_color_track(
 
 
 def _align_pandas_by_index(
-    obj: Any, index_keys: list[Any] | None, expected_len: int
+    obj: Any, index_keys: Sequence[object] | None, expected_len: int
 ) -> Any:
     if index_keys is None or not hasattr(obj, "reindex"):
         return obj
@@ -185,7 +185,7 @@ def _align_pandas_by_index(
 def _series_to_track(
     item: Any,
     expected_len: int,
-    index_keys: list[Any] | None,
+    index_keys: Sequence[object] | None,
     axis_label: str,
     explicit_name: str | None = None,
 ) -> _ColorTrack:
@@ -209,7 +209,7 @@ def _series_to_track(
 def _parse_color_tracks(
     spec: Any,
     expected_len: int,
-    index_keys: list[Any] | None,
+    index_keys: Sequence[object] | None,
     explicit_labels: Sequence[str] | None,
     axis_label: str,
 ) -> list[_ColorTrack]:
@@ -394,7 +394,7 @@ def _normalize_signed_zero_text(txt: str) -> str:
     return txt
 
 
-def _make_annot_formatter(eff_fmt: Any) -> Callable[[float], str]:
+def _make_annot_formatter(eff_fmt: object) -> Callable[[float], str]:
     """Build a cell-value formatter that prevents signed-zero outputs like '-0.0'."""
     from ..tickers import SimpleFormatter
 

@@ -176,7 +176,7 @@ def _normalize_junctions(
 
 
 def _normalize_coverage(
-    coverage: Any, coverage_positions: Any, coverage_depth: Any
+    coverage: Any, coverage_positions: object, coverage_depth: object
 ) -> tuple[np.ndarray | None, np.ndarray | None]:
     if coverage_positions is not None or coverage_depth is not None:
         if coverage_positions is None or coverage_depth is None:
@@ -260,7 +260,7 @@ def _normalize_coverage(
 
 def gene_track(
     ax: Axes,
-    exons: Any,
+    exons: object,
     *,
     strand: str | int = "+",
     junctions: Any = None,
@@ -290,7 +290,7 @@ def gene_track(
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
     legend: bool | str | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> Axes:
     """Plot an exon-intron transcript track with optional coverage and splice junctions.
 

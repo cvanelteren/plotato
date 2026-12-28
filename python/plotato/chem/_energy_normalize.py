@@ -132,7 +132,7 @@ class EnergyPathway:
         Connector line style for this pathway (e.g. ``'solid'``, ``'dashed'``).
     """
 
-    states: Sequence[Any]
+    states: Sequence[object]
     name: str | None = None
     color: Any = None
     linestyle: str = "solid"
@@ -170,29 +170,29 @@ class EnergyBracket:
 
 StateInput: TypeAlias = (
     EnergyState
-    | Mapping[str, Any]
+    | Mapping[str, object]
     | tuple[str, float]
     | tuple[str, float, bool]
     | tuple[str, float, float]
     | tuple[str, float, bool, float]
 )
-PathwayInput: TypeAlias = EnergyPathway | Mapping[str, Any] | Sequence[StateInput]
+PathwayInput: TypeAlias = EnergyPathway | Mapping[str, object] | Sequence[StateInput]
 BracketInput: TypeAlias = (
     EnergyBracket
-    | Mapping[str, Any]
+    | Mapping[str, object]
     | tuple[int | str, int | str]
     | tuple[int | str, int | str, str | None]
     | tuple[int | str, int | str, str | None, float]
 )
 
 
-def _is_scalar_number(val: Any) -> bool:
+def _is_scalar_number(val: object) -> bool:
     return isinstance(val, (int, float, np.number)) and not isinstance(
         val, (bool, np.bool_)
     )
 
 
-def _is_scalar_or_missing(val: Any) -> bool:
+def _is_scalar_or_missing(val: object) -> bool:
     return _is_missing(val) or _is_scalar_number(val)
 
 
@@ -204,7 +204,7 @@ def _coerce_float(val: Any) -> float:
     return float(val)
 
 
-def _is_single_color_spec(val: Any) -> bool:
+def _is_single_color_spec(val: object) -> bool:
     if val is None or isinstance(val, str):
         return True
     if isinstance(val, np.ndarray):
@@ -237,7 +237,7 @@ def _sequence_values(obj: Any) -> list[Any]:
     return list(obj)
 
 
-def _is_1d_iterable(val: Any) -> bool:
+def _is_1d_iterable(val: object) -> bool:
     if isinstance(val, (str, bytes, Mapping)):
         return False
     if _is_polars_series(val) or isinstance(val, np.ndarray):
@@ -249,7 +249,7 @@ def _is_1d_iterable(val: Any) -> bool:
 
 def _normalize_state(item: Any) -> dict[str, Any]:
     if isinstance(item, EnergyState):
-        out: dict[str, Any] = {
+        out = {
             "label": "" if _is_missing(item.label) else str(item.label),
             "energy": _coerce_float(item.energy),
             "is_transition_state": bool(item.is_transition_state),
@@ -313,7 +313,7 @@ def _normalize_state(item: Any) -> dict[str, Any]:
     )
 
 
-def _is_state_tuple(item: Any) -> bool:
+def _is_state_tuple(item: object) -> bool:
     if isinstance(item, np.ndarray) and item.ndim == 1:
         item = item.tolist()
     return (
@@ -333,7 +333,7 @@ def _find_col(col_names: Sequence[str], candidates: Sequence[str]) -> str | None
     )
 
 
-def _is_table_like(obj: Any) -> bool:
+def _is_table_like(obj: object) -> bool:
     return (
         _is_pandas_dataframe(obj)
         or _is_polars_dataframe(obj)
@@ -347,7 +347,7 @@ def _is_table_like(obj: Any) -> bool:
     )
 
 
-def _is_columnar_mapping(obj: Mapping[str, Any]) -> bool:
+def _is_columnar_mapping(obj: Mapping[str, object]) -> bool:
     energy_col = _find_col([str(k) for k in obj], _ENERGY_COLS)
     if energy_col is None or not _is_1d_iterable(obj[energy_col]):
         return False
@@ -380,7 +380,7 @@ def _normalize_table(
     else:
         col_names = [str(c) for c in obj.columns]
 
-    obj_any: Any = obj
+    obj_any = obj
 
     def _col(name: str) -> list[Any]:
         if _is_pyarrow_table(obj_any):
@@ -417,9 +417,9 @@ def _normalize_table(
         _opt(_PATHWAY_COLS),
     )
 
-    grouped: dict[str, list[dict[str, Any]]] = {}
+    grouped = {}
     for i, eng in enumerate(energies):
-        st: dict[str, Any] = {
+        st = {
             "label": ""
             if (labels is None or _is_missing(labels[i]))
             else str(labels[i]),
@@ -442,7 +442,7 @@ def _normalize_table(
         )
         grouped.setdefault(pw_name, []).append(st)
 
-    pws: list[dict[str, Any]] = (
+    pws = (
         [{"states": grouped[""]}]
         if pathways is None
         else [
@@ -456,7 +456,7 @@ def _normalize_table(
 
 def _normalize_pathway_dict(
     raw: Mapping[str, Any], default_name: str | None
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     inner = _normalize_pathways(raw["states"], allow_multi=False)
     pw: dict[str, Any] = {"states": inner[0]["states"] if inner else []}
     eff_name = raw.get("name", default_name)

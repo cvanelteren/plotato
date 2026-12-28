@@ -67,9 +67,9 @@ def quaternary_scatter(
     depth_size_scale: float = 0.0,
     zorder: int | None = None,
     colorbar: GuidePlacement | None = None,
-    colorbar_kw: dict[str, Any] | None = None,
+    colorbar_kw: dict[str, object] | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> Mappable | _ArtistHandle:
     r"""Plot 4-component quaternary compositions ``(a, b, c, d)`` as depth-sorted scatter points.
 
@@ -322,7 +322,7 @@ def quaternary_line(
     label: str | None = None,
     zorder: int | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> _ArtistHandle:
     """Plot a 4-component quaternary composition path ``(a, b, c, d)`` inside the tetrahedron.
 

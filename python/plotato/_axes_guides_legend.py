@@ -72,7 +72,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
         bbox_to_anchor: tuple[float, float]
         | tuple[float, float, float, float]
         | None = None,
-        handler_map: Mapping[Any, Any] | None = None,
+        handler_map: Mapping[object, object] | None = None,
         labelcolor: ColorLike | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
@@ -231,7 +231,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
             ext_handles = [
                 h for h in self._labeled_handles if not isinstance(h, _ArtistHandle)
             ]
-            dedup_h: list[Any] = []
+            dedup_h = []
             dedup_l: list[str] = []
             seen_lbls: set[str] = set()
             for h in ext_handles:
@@ -260,7 +260,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
                 spec_doc = json.loads(self._handle.spec_meta_json())
                 ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
                 if ax_d is not None:
-                    mat_entries: list[dict[str, Any]] = []
+                    mat_entries: list[dict[str, object]] = []
                     for ser in ax_d.get("series") or []:
                         if isinstance(ser, dict) and ser:
                             var_name, inner = next(iter(ser.items()))
@@ -271,7 +271,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
                                     and lbl
                                     and not lbl.startswith("_")
                                 ):
-                                    ent_d: dict[str, Any] = {
+                                    ent_d: dict[str, object] = {
                                         "label": lbl,
                                         "kind": "line"
                                         if var_name == "Line"
@@ -370,7 +370,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
                     f"bbox_to_anchor must be a 2-tuple or 4-tuple, got {type(bbox_to_anchor).__name__}"
                 )
 
-        leg_kw: dict[str, Any] = {
+        leg_kw = {
             "loc": eff_loc,
             "title": title,
             "ncols": cols,
@@ -411,7 +411,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
             except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
                 _LOGGER.debug("Failed to query existing axes legend IDs: %s", exc)
                 replaced_ids = []
-        queued_slot: dict[str, Any] | None = None
+        queued_slot: dict[str, object] | None = None
         try:
             before_id = self._handle.last_legend_id()
         except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
@@ -461,7 +461,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
 
     add_legend = legend
 
-    def entrylegend(self, entries: Any, **kwargs: Any) -> Axes:
+    def entrylegend(self, entries: object, **kwargs: object) -> Axes:
         """Add an axes-level legend constructed from explicit :class:`LegendEntry` items.
 
         Parameters
@@ -524,7 +524,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
         self,
         labels: LabelLike,
         colors: ColorLike | ColorSequence | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         """Add an axes-level categorical swatch legend.
 
@@ -568,7 +568,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
 
         return _legends.catlegend(self, labels, colors=colors, **kwargs)  # type: ignore[return-value]
 
-    def numlegend(self, values: ArrayLike | None = None, **kwargs: Any) -> Axes:
+    def numlegend(self, values: ArrayLike | None = None, **kwargs: object) -> Axes:
         """Add an axes-level numeric-level legend sampled from a colormap.
 
         Parameters
@@ -613,7 +613,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
-    def sizelegend(self, sizes: SizeLike | None = None, **kwargs: Any) -> Axes:
+    def sizelegend(self, sizes: SizeLike | None = None, **kwargs: object) -> Axes:
         """Add an axes-level marker-size legend.
 
         Parameters
@@ -670,9 +670,9 @@ class _AxesGuidesLegendMixin(_MixinBase):
 
     def geolegend(
         self,
-        entries_or_labels: Any,
+        entries_or_labels: object,
         colors: ColorLike | ColorSequence | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         """Add a geographic or choropleth patch legend with optional hatches.
 

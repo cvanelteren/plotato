@@ -53,7 +53,7 @@ class LinearNorm:
         self.vmax = float(vmax) if vmax is not None else None
         self.clip = bool(clip)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
         lo = self.vmin if self.vmin is not None else float(np.nanmin(arr))
@@ -203,7 +203,7 @@ class DiscreteNorm:
             self._bins = np.asarray(self.levels, dtype=np.float64)
             self._dest = np.array([], dtype=np.float64)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: Any) -> object:
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
         if self.norm is not None:
@@ -239,7 +239,7 @@ class DiscreteNorm:
                 if hasattr(self.norm, "to_plotato_spec")
                 else getattr(self.norm, "kind", "linear")
             )
-            spec: dict[str, Any] = {
+            spec: dict[str, object] = {
                 "kind": "discrete",
                 "boundaries": list(self.boundaries),
                 "inner": inner_spec,
@@ -303,7 +303,7 @@ class DivergingNorm:
         self.fair = bool(fair)
         self.clip = bool(clip)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
         lo = self.vmin if self.vmin is not None else float(np.nanmin(arr))
@@ -337,7 +337,7 @@ class DivergingNorm:
             Dictionary containing ``kind="diverging"``, ``vcenter``, ``fair``,
             and optional ``vmin``, ``vmax``, and ``clip`` keys.
         """
-        spec: dict[str, Any] = {
+        spec: dict[str, object] = {
             "kind": "diverging",
             "vcenter": self.vcenter,
             "fair": self.fair,
@@ -449,7 +449,7 @@ class SegmentedNorm:
             self._xp = xp_arr
             self._fp = np.linspace(0.0, 1.0, n)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
         res = np.interp(arr, self._xp, self._fp)
@@ -457,7 +457,7 @@ class SegmentedNorm:
             res = np.clip(res, 0.0, 1.0)
         return float(res.item()) if is_scalar else res
 
-    def inverse(self, value: Any) -> Any:
+    def inverse(self, value: object) -> Any:
         """Invert normalized ``[0, 1]`` value(s) back into piecewise data coordinates.
 
         Parameters
@@ -492,7 +492,7 @@ class SegmentedNorm:
         )
 
 
-def _coerce_mpl_norm(norm: NormLike) -> Any | None:
+def _coerce_mpl_norm(norm: NormLike) -> object:
     """Convert a `matplotlib.colors.Normalize` instance to a Plotato norm when applicable."""
     try:
         import matplotlib.colors as mcolors
@@ -612,7 +612,7 @@ def Norm(norm: NormLike, *args: Any, **kwargs: Any) -> Any:
             return CenteredNorm(*args, **kwargs)
         raise ValueError(f"Unknown norm name: {norm!r}")
     if isinstance(norm, (Sequence, np.ndarray)):
-        levels_arg: Any = norm
+        levels_arg: object = norm
         return DiscreteNorm(levels_arg, *args, **kwargs)
     raise TypeError(
         f"Norm expects a string, tuple, sequence of levels, or norm instance, got {type(norm).__name__}"

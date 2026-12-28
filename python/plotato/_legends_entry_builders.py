@@ -114,7 +114,7 @@ def entrylegend(
         Legend proxy handle when ``add=True``, or ``(entries, labels)`` when
         ``add=False``.
     """
-    span_kwargs: dict[str, Any] = {}
+    span_kwargs = {}
     extra_frame = kwargs.pop("frame", None)
     extra_frame_alpha = kwargs.pop("framealpha", None)
     labelcolor = kwargs.pop("labelcolor", None)
@@ -144,7 +144,7 @@ def entrylegend(
     handle, target_kind, axes_id, r0, r1, c0, c1 = _resolve_target(target, span_kwargs)
     lc_spec = _effective_labelcolor(labelcolor)
 
-    extra_legend_kw: dict[str, Any] = {}
+    extra_legend_kw = {}
     try:
         add_leg_params = inspect.signature(handle.add_legend).parameters
     except (TypeError, ValueError):

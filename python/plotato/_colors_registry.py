@@ -7,7 +7,6 @@ import logging
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
 from ._colors_cmap import Colormap
 from ._colors_convert import rgba_to_hex, to_rgba
@@ -22,7 +21,9 @@ from ._colors_data import (
 _LOGGER = logging.getLogger("plotato")
 
 
-def register_cmaps(cmaps_dict_or_list: Mapping[str, Any] | Sequence[Colormap]) -> None:
+def register_cmaps(
+    cmaps_dict_or_list: Mapping[str, object] | Sequence[Colormap],
+) -> None:
     """Register custom colormaps in the global ``_CUSTOM_CMAPS`` registry.
 
     Parameters
@@ -58,7 +59,9 @@ def register_cmaps(cmaps_dict_or_list: Mapping[str, Any] | Sequence[Colormap]) -
         _CUSTOM_CMAPS[str(name)] = cm
 
 
-def register_cycles(cycles_dict_or_list: Mapping[str, Any] | Sequence[Cycle]) -> None:
+def register_cycles(
+    cycles_dict_or_list: Mapping[str, object] | Sequence[Cycle],
+) -> None:
     """Register custom color cycles in the global ``_CUSTOM_CYCLES`` registry.
 
     Parameters
@@ -88,7 +91,7 @@ def register_cycles(cycles_dict_or_list: Mapping[str, Any] | Sequence[Cycle]) ->
         _CUSTOM_CYCLES[str(name)] = cyc
 
 
-def register_colors(colors_dict: Mapping[str, Any]) -> None:
+def register_colors(colors_dict: Mapping[str, object]) -> None:
     """Register custom named colors in the global ``_CUSTOM_COLORS`` registry.
 
     Parameters

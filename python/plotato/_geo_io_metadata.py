@@ -375,7 +375,7 @@ def _read_tiff_ifd_tags(raw: bytes) -> dict[int, Any]:
     return tags
 
 
-def _as_list(val: Any) -> list[Any]:
+def _as_list(val: object) -> list[Any]:
     if val is None:
         return []
     if isinstance(val, list):

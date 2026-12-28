@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast
 import numpy as np
 
 if TYPE_CHECKING:
@@ -193,7 +193,7 @@ class _AxesGuidesShapesMixin(_MixinBase):
 
     def add_polygon(
         self,
-        points: Any,
+        points: object,
         *,
         facecolor: str | None = None,
         color: str | None = None,

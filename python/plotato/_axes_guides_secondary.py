@@ -142,7 +142,8 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
         self,
         location: str = "top",
         *,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -185,7 +186,8 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
         self,
         location: str = "right",
         *,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -227,10 +229,11 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
 
     def dualx(
         self,
-        funcscale: Any = "top",
+        funcscale: object = "top",
         *,
         location: str | None = None,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -291,10 +294,11 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
 
     def dualy(
         self,
-        funcscale: Any = "right",
+        funcscale: object = "right",
         *,
         location: str | None = None,
-        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        functions: tuple[Callable[[Any], object], Callable[[Any], object]]
+        | None = None,
         ticks: Sequence[float] | None = None,
         labels: Sequence[str] | None = None,
         label: str | None = None,
@@ -453,7 +457,7 @@ class _AxesGuidesSecondaryMixin(_MixinBase):
             self = cast("Axes", self)
         return _extra_plots.align_text(self, texts_or_points, **kwargs)
 
-    def indicate_inset_zoom(self, inset_ax: Any = None, **kwargs: Any) -> Axes:
+    def indicate_inset_zoom(self, inset_ax: object = None, **kwargs: object) -> Axes:
         """Return ``self`` (zoom indicators are rendered natively by ``inset(..., zoom=True)``).
 
         Parameters

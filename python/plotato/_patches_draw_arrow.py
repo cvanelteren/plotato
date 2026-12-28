@@ -230,7 +230,7 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
         return
 
     # Inspect live Cartesian transform state (falls back cleanly for non-Cartesian axes)
-    state: dict[str, Any] | None = None
+    state = None
     is_live_cartesian = False
     patch_count_before: int | None = None
     handle = getattr(ax, "_handle", None)

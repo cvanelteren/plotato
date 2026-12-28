@@ -44,12 +44,12 @@ class _Axes2DHexbinMixin(_MixinBase):
         gridsize: int = 20,
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         levels: LevelsLike | None = None,
         values: LevelsLike | None = None,
         discrete: bool | None = None,
@@ -63,12 +63,12 @@ class _Axes2DHexbinMixin(_MixinBase):
         label: str | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
         locator: LocatorLike | None = None,
-        locator_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        locator_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Draw a 2D hexagonal binning density plot and return a ``Mappable``.
 
@@ -182,7 +182,7 @@ class _Axes2DHexbinMixin(_MixinBase):
 
         raw_cmap = cmap if cmap is not None else colormap
         resolved_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
-        eff_norm: Any = norm
+        eff_norm: object = norm
         if eff_norm is not None and norm_kw:
             eff_norm = _resolve_norm(eff_norm, **norm_kw)
         elif isinstance(eff_norm, str):
@@ -244,12 +244,12 @@ class _Axes2DHexbinMixin(_MixinBase):
         c: str | None = None,
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         levels: LevelsLike | None = None,
         values: LevelsLike | None = None,
         discrete: bool | None = None,
@@ -265,9 +265,9 @@ class _Axes2DHexbinMixin(_MixinBase):
         label: str | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Mappable | Axes:
         r"""Draw continuous streamlines of a 2D vector field ``(u, v)``.
 

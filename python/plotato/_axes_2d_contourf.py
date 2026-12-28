@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -50,7 +50,7 @@ class _Axes2DContourfMixin(_MixinBase):
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
         colors: ColorSequence | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
@@ -59,7 +59,7 @@ class _Axes2DContourfMixin(_MixinBase):
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
         positive: bool = False,
@@ -72,7 +72,7 @@ class _Axes2DContourfMixin(_MixinBase):
         linewidth: float | None = None,
         lw: float | None = None,
         labels: bool = False,
-        labels_kw: dict[str, Any] | None = None,
+        labels_kw: dict[str, object] | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
         slices: Sequence[str | int] | None = None,
@@ -81,10 +81,10 @@ class _Axes2DContourfMixin(_MixinBase):
         label: str | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Draw filled contour bands for a 2D scalar field ``Z(X, Y)``.
 
@@ -259,7 +259,7 @@ class _Axes2DContourfMixin(_MixinBase):
         ]
         if autoformat and (auto_xlabel_f is not None or auto_ylabel_f is not None):
             self._apply_autoformat_labels(auto_xlabel_f, auto_ylabel_f)
-        eff_args: tuple[Any, ...] = tuple(raw_args)
+        eff_args: tuple[object, ...] = tuple(raw_args)
         if globe and len(eff_args) == 3:
             gx, gy, gz = _wrap_globe_grid(
                 np.asarray(eff_args[0], dtype=np.float64),

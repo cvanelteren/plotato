@@ -437,7 +437,7 @@ class _FigureCoreAxesMixin(_MixinBase):
             self._attach_live_sync()
         return overlay
 
-    def add_patch(self, patch: Any) -> Any:
+    def add_patch(self, patch: object) -> object:
         """Render a Plotato or Matplotlib ``Patch`` in figure-fraction coordinates across the figure.
 
         Parameters
@@ -471,7 +471,7 @@ class _FigureCoreAxesMixin(_MixinBase):
         _draw_patch(overlay, patch)
         return patch
 
-    def add_artist(self, artist: Any) -> Any:
+    def add_artist(self, artist: Any) -> object:
         """Render a figure-level ``Patch``, ``Line2D``, or ``Text`` artist onto this figure.
 
         Parameters
@@ -636,7 +636,7 @@ class _FigureCoreAxesMixin(_MixinBase):
             self._attach_live_sync()
         return ax
 
-    def tight_layout(self, *args: Any, **kwargs: Any) -> Figure:
+    def tight_layout(self, *args: object, **kwargs: object) -> Figure:
         """No-op compatibility method (Plotato's layout solver is already deterministic and overlap-free).
 
         Parameters

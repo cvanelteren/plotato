@@ -96,7 +96,7 @@ _SUPPORTED_HATCH_CHARS = frozenset({"/", "\\", "x", "+", "-", "|", ".", "o"})
 # ---------------------------------------------------------------------------
 
 
-def _coerce_color(value: Any) -> str | None:
+def _coerce_color(value: object) -> str | None:
     """Normalize a color spec (str, RGB/RGBA sequence, or None) to a Plotato color string."""
     if value is None:
         return None
@@ -269,7 +269,7 @@ def _transform_points_with_state(
     transform: TransformLike,
     *,
     state: dict[str, Any] | None = None,
-    layout_doc: dict[str, Any] | None = None,
+    layout_doc: dict[str, object] | None = None,
 ) -> list[tuple[float, float]]:
     if not _needs_point_transform(ax, transform):
         return [(float(px), float(py)) for px, py in points]

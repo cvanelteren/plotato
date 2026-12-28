@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import ast
-from typing import Any
 
 _LOGGER = logging.getLogger("plotato")
 
@@ -502,7 +501,7 @@ def _strip_inline_comment(text: str) -> str:
     return text
 
 
-def _parse_rc_scalar(raw: str) -> Any:
+def _parse_rc_scalar(raw: str) -> object:
     """Safely parse a YAML-like scalar or inline list value from an `ultraplotrc` file."""
     text = _strip_inline_comment(raw.strip())
     if text == "" or text.lower() in ("null", "none", "~"):
@@ -526,7 +525,7 @@ def _parse_rc_scalar(raw: str) -> Any:
     return text
 
 
-def _format_rc_value(val: Any) -> str:
+def _format_rc_value(val: object) -> str:
     if val is None:
         return "null"
     if isinstance(val, bool):

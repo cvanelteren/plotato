@@ -164,8 +164,8 @@ class PerceptualColormap(Colormap):
     @classmethod
     def from_list(
         cls,
-        name: str | Sequence[Any],
-        colors: Sequence[Any] | None = None,
+        name: str | Sequence[object],
+        colors: Sequence[object] | None = None,
         N: int = 256,
         space: str = "hcl",
         gamma: float = 1.0,

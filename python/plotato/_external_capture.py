@@ -91,7 +91,7 @@ def _extract_svg_body_and_viewbox(svg_text: str) -> tuple[str, str | None, str]:
 
 def _render_mpl_rgba(mpl_fig: Any) -> np.ndarray:
     _, _, FigureCanvasAgg = _import_matplotlib()
-    canvas: Any = mpl_fig.canvas
+    canvas = mpl_fig.canvas
     if canvas is None or not hasattr(canvas, "buffer_rgba"):
         canvas = FigureCanvasAgg(mpl_fig)
     canvas.draw()
@@ -179,7 +179,7 @@ class ExternalSlotPayload:
     alpha: float = 1.0
     lazy_renderer: Callable[[float, float, float], np.ndarray] | None = None
     lazy_svg_renderer: Callable[[], str] | None = None
-    _owned_mpl_fig: Any = field(default=None, repr=False, compare=False)
+    _owned_mpl_fig: object = field(default=None, repr=False, compare=False)
     _cached_pil_size: tuple[int, int] | None = field(
         default=None, repr=False, compare=False
     )
@@ -337,7 +337,7 @@ def matplotlib_axes_context(
     transparent: bool = True,
     keep_frame: bool = False,
     alpha: float = 1.0,
-    **mpl_axes_kwargs: Any,
+    **mpl_axes_kwargs: object,
 ) -> Iterator[Any]:
     """Context manager yielding an external Matplotlib ``Axes`` sized to Plotato's solved box.
 
@@ -563,7 +563,7 @@ def embed_matplotlib(
     return ax
 
 
-def from_matplotlib(mpl_fig: Any, *, dpi: float | None = None) -> Any:
+def from_matplotlib(mpl_fig: Any, *, dpi: float | None = None) -> object:
     """Wrap an existing Matplotlib ``Figure`` inside a matching 1x1 Plotato :class:`Figure`.
 
     Parameters

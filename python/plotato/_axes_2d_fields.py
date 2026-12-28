@@ -110,7 +110,7 @@ class _Axes2DFieldsMixin(_MixinBase):
 
     def curved_quiver(
         self, x: ArrayLike, y: ArrayLike, u: ArrayLike, v: ArrayLike, **kwargs: Any
-    ) -> Any:
+    ) -> object:
         r"""Draw curved streamline-following vector arrows for a 2D flow field.
 
         Convenience method delegating to :func:`plotato.extra_plots.curved_quiver`
@@ -279,9 +279,9 @@ class _Axes2DFieldsMixin(_MixinBase):
                 data[a] if (isinstance(a, str) and a in data) else a for a in eff_args
             ]
 
-        x: Any = None
-        y: Any = None
-        triangles: Any = kwargs.pop("triangles", None)
+        x = None
+        y = None
+        triangles = kwargs.pop("triangles", None)
         fmt: str | None = None
 
         if (
@@ -435,14 +435,14 @@ class _Axes2DFieldsMixin(_MixinBase):
 
     def barbs(
         self,
-        *args: Any,
+        *args: object,
         color: str | None = None,
         c: ColorLike | ColorSequence | None = None,
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         levels: LevelsLike | None = None,
         values: LevelsLike | None = None,
         discrete: bool | None = None,
@@ -466,9 +466,9 @@ class _Axes2DFieldsMixin(_MixinBase):
         label: str | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Mappable | Axes:
         r"""Plot WMO meteorological wind barbs with optional color-mapping and hemisphere auto-flip.
 
@@ -575,7 +575,7 @@ class _Axes2DFieldsMixin(_MixinBase):
         >>> ax.format(xlabel="East ($x$, km)", ylabel="North ($y$, km)")
         >>> fig.save("barbs_wind_field.svg")
         """
-        c_arr: Any = None
+        c_arr: object = None
         if len(args) in (2, 3):
             u = np.asarray(args[0], dtype=np.float64)
             v = np.asarray(args[1], dtype=np.float64)
@@ -629,7 +629,7 @@ class _Axes2DFieldsMixin(_MixinBase):
                     )
                 resolved_inc = (inc_seq[0], inc_seq[1], inc_seq[2])
 
-        resolved_flip: Any = None
+        resolved_flip: object = None
         if flip_barb is not None:
             if isinstance(flip_barb, (bool, np.bool_)):
                 resolved_flip = bool(flip_barb)

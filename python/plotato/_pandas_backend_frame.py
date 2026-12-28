@@ -51,7 +51,7 @@ _VALID_KINDS = frozenset(
 )
 
 
-def _is_dataframe(obj: Any) -> bool:
+def _is_dataframe(obj: object) -> bool:
     return hasattr(obj, "columns") and hasattr(obj, "iloc")
 
 
@@ -81,10 +81,10 @@ def _resolve_layout(
 
 
 def _resolve_color_for_col(
-    color: Any,
-    col_name: Any,
+    color: object,
+    col_name: object,
     idx: int,
-) -> Any:
+) -> object:
     if color is None:
         return None
     if isinstance(color, str):
@@ -104,9 +104,9 @@ def _resolve_color_for_col(
 
 def _select_df_columns(
     data: Any,
-    x: Any = None,
+    x: object = None,
     y: Any = None,
-) -> list[Any]:
+) -> list[object]:
     cols = list(data.columns)
     if y is not None:
         try:
@@ -121,7 +121,7 @@ def _select_df_columns(
         if isinstance(y, (int, np.integer)) and not isinstance(y, bool):
             return [cols[int(y)]]
         if isinstance(y, (Sequence, np.ndarray)) and not isinstance(y, (str, bytes)):
-            resolved: list[Any] = []
+            resolved = []
             for item in y:
                 try:
                     in_cols = item in data.columns
@@ -206,7 +206,7 @@ def _apply_common_formatting(
     yticks: Sequence[Any] | None = None,
     rot: float | None = None,
 ) -> None:
-    fmt_kw: dict[str, Any] = {}
+    fmt_kw = {}
     if title is not None:
         fmt_kw["title"] = str(title)
     if xlabel is not None:
@@ -253,11 +253,11 @@ def _plot_single_axes(
     color: Any = None,
     alpha: float | None = None,
     stacked: bool = False,
-    cmap: Any = None,
+    cmap: object = None,
     bins: Any = 10,
     gridsize: int = 20,
-    s: Any = None,
-    c: Any = None,
+    s: object = None,
+    c: object = None,
     extra: dict[str, Any],
 ) -> bool:
     """Plot `series_items` onto `ax` and return whether default legend should be shown."""

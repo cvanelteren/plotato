@@ -36,11 +36,11 @@ class _AxesGuidesInsetsMixin(_MixinBase):
 
     def adjust_text(
         self,
-        x: Any,
-        y: Any,
+        x: object,
+        y: object,
         labels: Sequence[str],
         *,
-        obstacles: Any = None,
+        obstacles: object = None,
         pad_pt: float = 2.5,
         point_pad_pt: float = 4.0,
         max_iter: int = 150,
@@ -55,7 +55,7 @@ class _AxesGuidesInsetsMixin(_MixinBase):
         bold: bool = False,
         clamp_to_box: bool = True,
         **kwargs: Any,
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         """Place non-overlapping point labels with deterministic collision avoidance.
 
         Uses Plotato's pure-Rust iterative AABB separation and force-directed
@@ -201,7 +201,7 @@ class _AxesGuidesInsetsMixin(_MixinBase):
             )
         )
 
-        placed: list[dict[str, Any]] = self._handle.add_adjusted_labels(
+        placed: list[dict[str, object]] = self._handle.add_adjusted_labels(
             self._id,
             xs,
             ys,
@@ -225,7 +225,7 @@ class _AxesGuidesInsetsMixin(_MixinBase):
             self._figure._notify_live_viewer()
         return placed
 
-    def twiny(self, **kwargs: Any) -> Axes:
+    def twiny(self, **kwargs: object) -> Axes:
         """Create a twin axes sharing the Y-axis with an independent top X-axis.
 
         Parameters
@@ -354,7 +354,7 @@ class _AxesGuidesInsetsMixin(_MixinBase):
         indicator_facecolor: str | None = None,
         indicator_dashed: bool = False,
         zoom_kw: Mapping[str, Any] | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         """Create a zoomed or floating inset axes inside this axes (alias: ``ax.inset``).
 

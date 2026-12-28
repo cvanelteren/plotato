@@ -333,9 +333,9 @@ def quiver3d(
     X: ArrayLike,
     Y: ArrayLike,
     Z: ArrayLike,
-    U: Any,
-    V: Any,
-    W: Any,
+    U: object,
+    V: object,
+    W: object,
     *,
     length: float = 1.0,
     normalize: bool = False,
@@ -344,7 +344,7 @@ def quiver3d(
     linewidth: float = 1.2,
     alpha: float = 1.0,
     label: str | None = None,
-) -> Any:
+) -> object:
     """Draw 3D vector shafts and symmetric arrowhead barbs via ``ax.plot3d``.
 
     Broadcasts tail positions ``(X, Y, Z)`` and vector components ``(U, V, W)``,

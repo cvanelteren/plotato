@@ -311,6 +311,6 @@ class _FigureExportTextMixin(_MixinBase):
                 rotation_deg if rotation_deg is not None else rotation
             )
         if not hasattr(self, "texts"):
-            self.texts: list[Any] = []
+            self.texts: list[object] = []
         self.texts.append(txt_proxy)
         return txt_proxy

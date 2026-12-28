@@ -97,7 +97,7 @@ _CF_GRID_MAPPING_TO_PLOTATO: dict[str, str] = {
 }
 
 
-def _clean_cf_units(units: Any) -> str | None:
+def _clean_cf_units(units: object) -> str | None:
     """Sanitize a CF `units` string (replacing Unicode dots with ASCII spaces)."""
     if units is None:
         return None
@@ -111,7 +111,9 @@ def _clean_cf_units(units: Any) -> str | None:
     return text
 
 
-def _humanize_cf_name(raw_name: Any, *, from_standard_name: bool = False) -> str | None:
+def _humanize_cf_name(
+    raw_name: object, *, from_standard_name: bool = False
+) -> str | None:
     if raw_name is None:
         return None
     text = str(raw_name).strip()
@@ -128,7 +130,7 @@ def _humanize_cf_name(raw_name: Any, *, from_standard_name: bool = False) -> str
     return text or None
 
 
-def format_cf_label(obj: Any, *, fallback: str | None = None) -> str | None:
+def format_cf_label(obj: object, *, fallback: str | None = None) -> str | None:
     """Format a publication-ready CF label `'Long name (units)'` with zero Unicode dots.
 
     Parameters
@@ -175,7 +177,7 @@ def format_cf_label(obj: Any, *, fallback: str | None = None) -> str | None:
     return None
 
 
-def _is_cftime_scalar(obj: Any) -> bool:
+def _is_cftime_scalar(obj: object) -> bool:
     """Return True if `obj` is a `cftime.datetime` or duck-typed CF calendar object."""
     if obj is None or isinstance(
         obj, (int, float, str, bytes, np.number, np.datetime64)
@@ -241,7 +243,7 @@ def _format_cftime_label(val: Any, *, show_day: bool = True) -> str:
     return f"{year:04d}-{month:02d}"
 
 
-def _detect_coord_role(name: str, coord: Any) -> str | None:
+def _detect_coord_role(name: str, coord: object) -> str | None:
     attrs = getattr(coord, "attrs", None)
     if not isinstance(attrs, Mapping):
         attrs = {}
@@ -385,7 +387,7 @@ def _extract_grid_mapping(
     if isinstance(gm_ref, str) and gm_ref.strip():
         gm_key = gm_ref.strip().split()[0]
 
-    gm_attrs: dict[str, Any] = {}
+    gm_attrs = {}
     # 1. Look up grid_mapping variable in da.coords or optional dataset
     if gm_key is not None:
         gm_var = None
@@ -428,7 +430,7 @@ def _extract_grid_mapping(
     epsg = _extract_epsg_from_crs(crs, gm_attrs)
 
     proj_hint: str | None = None
-    proj_kw: dict[str, Any] = {}
+    proj_kw = {}
     if gm_name:
         if gm_name == "polar_stereographic":
             lat0 = _geo_io._finite_float_attr(

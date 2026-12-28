@@ -188,7 +188,7 @@ def _validate_embedded_host(host_ax: Axes) -> str:
 
 
 def _prevalidate_embedded_init_fmt(
-    init_fmt: Mapping[str, Any],
+    init_fmt: Mapping[str, object],
     x_segs: Sequence[AxisSegment] | None,
     y_segs: Sequence[AxisSegment] | None,
 ) -> None:
@@ -244,7 +244,7 @@ def broken_axes_in_axes(
     xscale: ScaleLike | None = None,
     yscale: ScaleLike | None = None,
     apply_ratios: bool = True,
-    **format_kw: Any,
+    **format_kw: object,
 ) -> BrokenAxes:
     r"""Embed a slot-local :class:`BrokenAxes` inside an empty ``host_ax``.
 

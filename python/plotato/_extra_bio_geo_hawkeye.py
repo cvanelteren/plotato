@@ -320,7 +320,7 @@ def _emit_curved_text_item(
         supports_border = False
 
     if supports_rot:
-        kw: dict[str, Any] = {
+        kw = {
             "fontsize": fontsize,
             "color": color,
             "ha": "center",

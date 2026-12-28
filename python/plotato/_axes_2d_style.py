@@ -50,7 +50,7 @@ class _Axes2DStyleMixin(_MixinBase):
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
         colors: ColorLike | ColorSequence | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
@@ -87,7 +87,7 @@ class _Axes2DStyleMixin(_MixinBase):
             elif isinstance(colors, (list, tuple, np.ndarray)):
                 raw_cmap = Colormap(list(colors))
 
-        eff_norm: Any = norm
+        eff_norm = norm
         if eff_norm is not None and norm_kw:
             eff_norm = _resolve_norm(eff_norm, **norm_kw)
         elif eff_norm is not None and (

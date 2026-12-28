@@ -39,27 +39,27 @@ ColorSpec: TypeAlias = (
 NmrIntegralInput: TypeAlias = (
     tuple[float, float]
     | tuple[float, float, str | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 NmrMultipletInput: TypeAlias = (
     tuple[float, Sequence[float]]
     | tuple[float, Sequence[float], float]
     | tuple[float, Sequence[float], float, str | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 IrBandInput: TypeAlias = (
     tuple[float, float, str]
     | tuple[float, float, str, ColorSpec | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 MsNeutralLossInput: TypeAlias = (
     tuple[float, float]
     | tuple[float, float, str | None]
-    | Sequence[Any]
-    | Mapping[str, Any]
+    | Sequence[object]
+    | Mapping[str, object]
 )
 IrSplitScaleInput: TypeAlias = bool | float | tuple[float, float] | None
 
@@ -381,7 +381,7 @@ def _normalize_ms_losses(losses: Any) -> list[dict[str, Any]] | None:
             raise ValueError(
                 f"MS neutral loss mapping at index {idx} must include 'from_mz' and 'to_mz'"
             )
-        entry: dict[str, Any] = {"from_mz": float(fmz), "to_mz": float(tmz)}
+        entry = {"from_mz": float(fmz), "to_mz": float(tmz)}
         if (lbl := _mapping_get(item, "label", "name")) is not None:
             entry["label"] = str(lbl)
         if item.get("on_query") is not None:
@@ -393,7 +393,7 @@ def _normalize_ms_losses(losses: Any) -> list[dict[str, Any]] | None:
             raise ValueError(
                 f"MS neutral loss sequence at index {idx} must have 2 or 3 elements, got {len(seq)}"
             )
-        entry: dict[str, Any] = {"from_mz": float(seq[0]), "to_mz": float(seq[1])}
+        entry = {"from_mz": float(seq[0]), "to_mz": float(seq[1])}
         if len(seq) == 3 and seq[2] is not None:
             entry["label"] = str(seq[2])
         return entry

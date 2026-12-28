@@ -34,7 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from typing import Any, TextIO
+from typing import TextIO
 
 import plotato as plt
 
@@ -122,7 +122,7 @@ def serve_mcp(
         try:
             req = json.loads(stripped)
         except json.JSONDecodeError as exc:
-            resp: dict[str, Any] | list[dict[str, Any]] | None = {
+            resp: dict[str, object] | list[dict[str, object]] | None = {
                 "jsonrpc": "2.0",
                 "id": None,
                 "error": {"code": -32700, "message": f"Parse error: {exc}"},

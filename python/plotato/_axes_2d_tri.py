@@ -40,7 +40,7 @@ class _Axes2DTriMixin(_MixinBase):
         self,
         args: tuple[Any, ...],
         *,
-        z: Any = None,
+        z: object = None,
         triangles: DataKeyOrArray | None = None,
         data: DataContainer | None = None,
         facecolors: ColorLike | ColorSequence | None = None,
@@ -53,7 +53,7 @@ class _Axes2DTriMixin(_MixinBase):
         if z is not None and isinstance(z, str) and data is not None and z in data:
             z = data[z]
 
-        pos_levels: Any = None
+        pos_levels = None
         if (
             len(eff) >= 1
             and hasattr(eff[0], "x")
@@ -109,7 +109,7 @@ class _Axes2DTriMixin(_MixinBase):
 
     def tripcolor(
         self,
-        *args: Any,
+        *args: object,
         z: DataKeyOrArray | None = None,
         triangles: DataKeyOrArray | None = None,
         data: DataContainer | None = None,
@@ -151,7 +151,7 @@ class _Axes2DTriMixin(_MixinBase):
         colorbar_kw: dict[str, Any] | None = None,
         legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Plot a pseudocolor shading of an unstructured 2D triangular mesh.
 
@@ -334,7 +334,7 @@ class _Axes2DTriMixin(_MixinBase):
 
     def tricontour(
         self,
-        *args: Any,
+        *args: object,
         z: DataKeyOrArray | None = None,
         levels: LevelsLike | None = None,
         triangles: DataKeyOrArray | None = None,
@@ -377,7 +377,7 @@ class _Axes2DTriMixin(_MixinBase):
         colorbar_kw: dict[str, Any] | None = None,
         legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Draw isoline contours on an unstructured 2D triangular mesh.
 

@@ -64,10 +64,10 @@ PValueFormatName: TypeAlias = Literal[
 CorrectionMethod: TypeAlias = Literal["bonferroni", "holm", "fdr_bh", "bh", "fdr"]
 
 PairSpec: TypeAlias = (
-    tuple[Any, Any]
-    | tuple[Any, Any, float | str | None]
-    | tuple[Any, Any, float | str | None, float | None]
-    | Mapping[str, Any]
+    tuple[object, object]
+    | tuple[object, object, float | str | None]
+    | tuple[object, object, float | str | None, float | None]
+    | Mapping[str, object]
 )
 
 _WELCH_ALIASES = frozenset(
@@ -149,8 +149,8 @@ class StatBracketResult:
 
     x1: float
     x2: float
-    group1: Any
-    group2: Any
+    group1: object
+    group2: object
     pvalue: float | None
     label: str | None
     y: float | None = None
@@ -485,8 +485,8 @@ def _extract_group_samples(
     x: DataKeyOrArray,
     y: DataKeyOrArray,
     hue: DataKeyOrArray,
-    order: Sequence[Any] | None,
-    hue_order: Sequence[Any] | None,
+    order: Sequence[object] | None,
+    hue_order: Sequence[object] | None,
 ) -> tuple[dict[Any, np.ndarray], list[Any], list[Any], bool]:
     source = groups if groups is not None else data
     if source is None and x is None and y is None:
@@ -508,11 +508,11 @@ def _extract_group_samples(
 
         x_list = x_arr.tolist()
         if hue is None:
-            buckets: dict[Any, list[int]] = {}
+            buckets: dict[object, list[int]] = {}
             for idx, xv in enumerate(x_list):
                 buckets.setdefault(xv, []).append(idx)
             ordered_cats = list(order) if order is not None else list(buckets.keys())
-            samples: dict[Any, np.ndarray] = {}
+            samples: dict[object, np.ndarray] = {}
             for key, idxs in buckets.items():
                 arr = np.ascontiguousarray(y_arr[idxs], dtype=np.float64)
                 samples[key] = arr
@@ -531,7 +531,7 @@ def _extract_group_samples(
         hue_list = hue_arr.tolist()
         cat_order_seen = list(dict.fromkeys(x_list))
         hue_order_seen = list(dict.fromkeys(hue_list))
-        pair_buckets: dict[tuple[Any, Any], list[int]] = {}
+        pair_buckets: dict[tuple[object, object], list[int]] = {}
         for idx, pair_k in enumerate(zip(x_list, hue_list)):
             pair_buckets.setdefault(pair_k, []).append(idx)
 

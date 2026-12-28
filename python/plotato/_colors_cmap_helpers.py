@@ -251,11 +251,11 @@ def _make_colormap_from_stops(
     return cm
 
 
-def _is_scalar_num(val: Any) -> bool:
+def _is_scalar_num(val: object) -> bool:
     return isinstance(val, (int, float, np.number)) and not isinstance(val, bool)
 
 
-def _scalar_cmap_opt(val: Any, default: Any) -> Any:
+def _scalar_cmap_opt(val: object, default: object) -> Any:
     if isinstance(val, Sequence) and not isinstance(val, (str, bytes)):
         if len(val) == 1:
             return val[0]

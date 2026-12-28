@@ -48,8 +48,8 @@ def _find_native_viewer_binary() -> str | None:
 
 
 def _invoke_control_callback(
-    callback: Callable[..., Any], value: Any, event: dict[str, Any]
-) -> Any:
+    callback: Callable[..., object], value: object, event: dict[str, object]
+) -> object:
     """Invoke a user `on_change` callback with `(value)` or `(value, event)`."""
     try:
         sig = inspect.signature(callback)
@@ -86,9 +86,10 @@ class LiveViewerSession:
         title: str | None = None,
         *,
         ipc: bool = False,
-        control_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-        selection_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-        on_event: Callable[[dict[str, Any]], Any] | None = None,
+        control_callbacks: Mapping[str, Sequence[Callable[..., object]]] | None = None,
+        selection_callbacks: Mapping[str, Sequence[Callable[..., object]]]
+        | None = None,
+        on_event: Callable[[dict[str, object]], object] | None = None,
     ) -> None:
         self.proc: subprocess.Popen[bytes] = proc
         self.spec_path: Path = Path(spec_path)
@@ -99,13 +100,13 @@ class LiveViewerSession:
         self._lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._stop_event = threading.Event()
-        self._control_callbacks: dict[str, list[Callable[..., Any]]] = {
+        self._control_callbacks: dict[str, list[Callable[..., object]]] = {
             str(k): list(v) for k, v in (control_callbacks or {}).items()
         }
-        self._selection_callbacks: dict[str, list[Callable[..., Any]]] = {
+        self._selection_callbacks: dict[str, list[Callable[..., object]]] = {
             str(k): list(v) for k, v in (selection_callbacks or {}).items()
         }
-        self._event_callbacks: list[Callable[[dict[str, Any]], Any]] = (
+        self._event_callbacks: list[Callable[[dict[str, object]], object]] = (
             [on_event] if on_event is not None else []
         )
         self._reader_thread: threading.Thread | None = None
@@ -119,7 +120,7 @@ class LiveViewerSession:
             self._reader_thread.start()
 
     def on_control_change(
-        self, control_id: str, callback: Callable[..., Any]
+        self, control_id: str, callback: Callable[..., object]
     ) -> LiveViewerSession:
         """Register a callback invoked when `control_id` emits a `control_change` IPC event.
 
@@ -153,7 +154,7 @@ class LiveViewerSession:
         return self
 
     def on_selection(
-        self, callback: Callable[..., Any], *, brush_id: str = "brush_0"
+        self, callback: Callable[..., object], *, brush_id: str = "brush_0"
     ) -> LiveViewerSession:
         """Register a callback invoked when `brush_id` emits a `selection` IPC event.
 
@@ -183,7 +184,9 @@ class LiveViewerSession:
             self._selection_callbacks.setdefault(str(brush_id), []).append(callback)
         return self
 
-    def on_event(self, callback: Callable[[dict[str, Any]], Any]) -> LiveViewerSession:
+    def on_event(
+        self, callback: Callable[[dict[str, object]], object]
+    ) -> LiveViewerSession:
         """Register a listener invoked for every incoming `--stdio-ipc` JSON event.
 
         Parameters
@@ -220,7 +223,7 @@ class LiveViewerSession:
         """
         return self.proc.poll() is None
 
-    def send_command(self, command: Mapping[str, Any]) -> bool:
+    def send_command(self, command: Mapping[str, object]) -> bool:
         """Write a single JSONL command to the viewer's `stdin` when `--stdio-ipc` is active.
 
         Parameters
@@ -256,7 +259,7 @@ class LiveViewerSession:
 
     def send_patch(
         self,
-        ops: Sequence[Mapping[str, Any]],
+        ops: Sequence[Mapping[str, object]],
         *,
         layout_invariant: bool = False,
     ) -> bool:
@@ -286,7 +289,7 @@ class LiveViewerSession:
             }
         )
 
-    def send_stream_delta(self, batch: Mapping[str, Any]) -> bool:
+    def send_stream_delta(self, batch: Mapping[str, object]) -> bool:
         """Push a `StreamDeltaBatch` payload directly over `--stdio-ipc`.
 
         Parameters
@@ -304,7 +307,7 @@ class LiveViewerSession:
         """
         return self.send_command({"type": "stream_delta", "batch": dict(batch)})
 
-    def set_control(self, control_id: str, value: Any) -> bool:
+    def set_control(self, control_id: str, value: object) -> bool:
         """Programmatically set a reactive control value in the live viewer over `--stdio-ipc`.
 
         Parameters
@@ -368,12 +371,12 @@ class LiveViewerSession:
             return False
         return True
 
-    def _dispatch_event(self, event: dict[str, Any]) -> None:
+    def _dispatch_event(self, event: dict[str, object]) -> None:
         with self._lock:
             generic = list(self._event_callbacks)
             kind = event.get("type")
-            ctrl_cbs: list[Callable[..., Any]] = []
-            sel_cbs: list[Callable[..., Any]] = []
+            ctrl_cbs: list[Callable[..., object]] = []
+            sel_cbs: list[Callable[..., object]] = []
             if kind == "control_change":
                 cid = str(event.get("id", ""))
                 ctrl_cbs = list(self._control_callbacks.get(cid, ())) + list(
@@ -517,9 +520,9 @@ def launch_live_window(
     *,
     detached: bool = True,
     ipc: bool = False,
-    control_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-    selection_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
-    on_event: Callable[[dict[str, Any]], Any] | None = None,
+    control_callbacks: Mapping[str, Sequence[Callable[..., object]]] | None = None,
+    selection_callbacks: Mapping[str, Sequence[Callable[..., object]]] | None = None,
+    on_event: Callable[[dict[str, object]], object] | None = None,
 ) -> LiveViewerSession:
     """Serialize `spec_json` to a watched temp file and spawn a live-updating GPUI viewer.
 

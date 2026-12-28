@@ -29,8 +29,8 @@ def _parse_graph_input(
 
     def _collect_edges(
         raw_iter: Any,
-        node_list: list[Any],
-        idx_map: dict[Any, int],
+        node_list: list[object],
+        idx_map: dict[object, int],
         restrict: bool,
     ) -> list[tuple[int, int, float]]:
         out: list[tuple[int, int, float]] = []
@@ -171,11 +171,11 @@ def _rescale_graph_coords(
 def _compute_graph_layout(
     n: int,
     edges: list[tuple[int, int, float]],
-    layout: Any,
+    layout: object,
     seed: int,
     *,
-    node_list: Sequence[Any] | None = None,
-    nx_graph: Any = None,
+    node_list: Sequence[object] | None = None,
+    nx_graph: object = None,
     layout_kw: Mapping[str, Any] | None = None,
 ) -> np.ndarray:
     if n == 0:

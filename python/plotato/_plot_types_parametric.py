@@ -189,7 +189,7 @@ def _eval_norm_array(
 
 
 def _build_colorbar_kw(
-    colorbar_kw: Mapping[str, Any] | None,
+    colorbar_kw: Mapping[str, object] | None,
     *,
     label: str | None = None,
     extend: str | None = None,
@@ -197,7 +197,7 @@ def _build_colorbar_kw(
     discrete: bool | None = None,
     norm: NormLike | None = None,
 ) -> dict[str, Any]:
-    cb_kw: dict[str, Any] = dict(colorbar_kw) if colorbar_kw is not None else {}
+    cb_kw: dict[str, object] = dict(colorbar_kw) if colorbar_kw is not None else {}
     if label is not None:
         cb_kw.setdefault("label", label)
     if extend is not None:
@@ -368,7 +368,7 @@ def parametric(
                 f"c length ({c_arr.size}) must match x/y length ({x_arr.size})"
             )
 
-    eff_cmap: Any = cmap
+    eff_cmap = cmap
     if cmap_kw:
         base_cm = cmap if cmap is not None else rc["cmap"]
         eff_cmap = Colormap(base_cm, **dict(cmap_kw))

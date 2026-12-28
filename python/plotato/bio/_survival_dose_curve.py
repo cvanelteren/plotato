@@ -31,7 +31,7 @@ def _make_dose_curve_dict(
     r_arr: np.ndarray,
     col_val: Any,
     mrk_val: Any,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     return {
         "label": lbl,
         "doses": np.ascontiguousarray(d_arr, dtype=np.float64),
@@ -42,13 +42,13 @@ def _make_dose_curve_dict(
 
 
 def _parse_dose_curves_container(
-    curves: Any,
+    curves: object,
     *,
-    labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
-    markers: str | Sequence[str] | Mapping[Any, str] | None = None,
-) -> list[dict[str, Any]]:
-    items: list[tuple[Any, str, Any, Any, Any, Any]] = []
+    labels: str | Sequence[str] | Mapping[object, str] | None = None,
+    colors: str | Sequence[object] | Mapping[object, object] | None = None,
+    markers: str | Sequence[str] | Mapping[object, str] | None = None,
+) -> list[dict[str, object]]:
+    items: list[tuple[object, str, object, object, object, object]] = []
     if isinstance(curves, Mapping):
         for k, v in curves.items():
             if isinstance(v, Mapping):
@@ -110,7 +110,7 @@ def _parse_dose_curves_container(
         raise ValueError("dose_response() requires at least one dose-response curve")
 
     n_curves = len(items)
-    parsed: list[dict[str, Any]] = []
+    parsed: list[dict[str, object]] = []
     for idx, (raw_key, base_lbl, d_raw, r_raw, e_col, e_mrk) in enumerate(items):
         lbl = _resolve_label_override(labels, idx, raw_key, base_lbl)
         d_arr = _coerce_float_1d(d_raw, "doses")
@@ -136,7 +136,7 @@ def _parse_dose_curves_container(
     return parsed
 
 
-def _is_dose_curve_sequence(obj: Any) -> bool:
+def _is_dose_curve_sequence(obj: object) -> bool:
     if isinstance(obj, (str, bytes, Mapping)) or _is_tabular(obj):
         return False
     if not isinstance(obj, Sequence) or not obj:
@@ -155,17 +155,17 @@ def _is_dose_curve_sequence(obj: Any) -> bool:
 
 
 def _assemble_multi_dose_curves(
-    d_list: Sequence[Any],
-    r_list: Sequence[Any],
+    d_list: Sequence[object],
+    r_list: Sequence[object],
     *,
-    labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
-    markers: str | Sequence[str] | Mapping[Any, str] | None = None,
-) -> list[dict[str, Any]]:
+    labels: str | Sequence[str] | Mapping[object, str] | None = None,
+    colors: str | Sequence[object] | Mapping[object, object] | None = None,
+    markers: str | Sequence[str] | Mapping[object, str] | None = None,
+) -> list[dict[str, object]]:
     n_curves = len(d_list)
     if n_curves == 0:
         raise ValueError("dose_response() requires at least one dose-response curve")
-    parsed: list[dict[str, Any]] = []
+    parsed: list[dict[str, object]] = []
     for idx, (d_item, r_item) in enumerate(zip(d_list, r_list)):
         lbl = _resolve_label_override(
             labels, idx, idx, f"Compound {idx + 1}" if n_curves > 1 else ""
@@ -190,14 +190,14 @@ def _assemble_multi_dose_curves(
 
 
 def _build_dose_curves_from_vectors(
-    d_raw: Any,
-    r_raw: Any,
-    g_raw: Any = None,
+    d_raw: object,
+    r_raw: object,
+    g_raw: object = None,
     *,
-    labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
-    markers: str | Sequence[str] | Mapping[Any, str] | None = None,
-) -> list[dict[str, Any]]:
+    labels: str | Sequence[str] | Mapping[object, str] | None = None,
+    colors: str | Sequence[object] | Mapping[object, object] | None = None,
+    markers: str | Sequence[str] | Mapping[object, str] | None = None,
+) -> list[dict[str, object]]:
     d_arr = _coerce_float_1d(d_raw, "doses")
     r_arr = _coerce_float_1d(r_raw, "responses")
     if d_arr.size != r_arr.size:
@@ -246,11 +246,11 @@ def _extract_dose_curves(
     responses: DataKeyOrArray,
     *,
     data: DataContainer | None = None,
-    group: Any = None,
-    curves: Any = None,
-    labels: str | Sequence[str] | Mapping[Any, str] | None = None,
-    colors: str | Sequence[Any] | Mapping[Any, Any] | None = None,
-    markers: str | Sequence[str] | Mapping[Any, str] | None = None,
+    group: object = None,
+    curves: object = None,
+    labels: str | Sequence[str] | Mapping[object, str] | None = None,
+    colors: str | Sequence[object] | Mapping[object, object] | None = None,
+    markers: str | Sequence[str] | Mapping[object, str] | None = None,
 ) -> list[dict[str, Any]]:
     if curves is not None:
         return _parse_dose_curves_container(

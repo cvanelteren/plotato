@@ -96,7 +96,7 @@ class _AxesGeoBioContourMixin(_MixinBase):
         color: ColorLike | ColorSequence | None = None,
         linewidth: float = 0.55,
         download: bool = False,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Axes:
         """Draw geographic coastlines using bundled 110m or cached 50m/10m Natural Earth data.
 
@@ -209,8 +209,8 @@ class _AxesGeoBioContourMixin(_MixinBase):
 
     def geo_streamplot(
         self,
-        *args: Any,
-        **kwargs: Any,
+        *args: object,
+        **kwargs: object,
     ) -> Mappable | Axes:
         """Draw pole-safe spherical RK4 streamlines on a geographic map projection.
 
@@ -263,14 +263,14 @@ class _AxesGeoBioContourMixin(_MixinBase):
         autoformat: bool = True,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: Mapping[str, Any] | None = None,
-        kwargs: dict[str, Any],
+        kwargs: Mapping[str, object],
     ) -> Mappable:
         """Shared CF-Conventions auto-mapping path for `geo_contourf`, `geo_pcolormesh`, and `geo_contour`."""
         from ._axes_helpers import _is_duck_xarray_dataarray
         from .xarray_cf import _prepare_geo_field, extract_cf_metadata
 
         call_kw = dict(kwargs)
-        eff_cb_kw: dict[str, Any] = dict(colorbar_kw) if colorbar_kw is not None else {}
+        eff_cb_kw = dict(colorbar_kw) if colorbar_kw is not None else {}
 
         if len(args) >= 1 and _is_duck_xarray_dataarray(args[0]):
             da = args[0]
@@ -280,7 +280,7 @@ class _AxesGeoBioContourMixin(_MixinBase):
                 proj_name = meta.projection_hint or (
                     "robin" if meta.is_cyclic_lon else "plate_carree"
                 )
-                proj_call_kw: dict[str, Any] = {}
+                proj_call_kw = {}
                 if "lon_0" in meta.projection_kw:
                     proj_call_kw["center_lon"] = float(meta.projection_kw["lon_0"])
                 if "lat_0" in meta.projection_kw:
@@ -301,7 +301,7 @@ class _AxesGeoBioContourMixin(_MixinBase):
                 )
 
             lon, lat, z_arr = _prepare_geo_field(da, meta, cyclic_wrap=cyclic_wrap)
-            eff_args: tuple[Any, ...] = (lon, lat, z_arr) + tuple(args[1:])
+            eff_args = (lon, lat, z_arr) + tuple(args[1:])
 
             if autoformat:
                 if meta.is_diverging:
@@ -407,15 +407,15 @@ class _AxesGeoBioContourMixin(_MixinBase):
 
     def geo_contourf(
         self,
-        *args: Any,
+        *args: object,
         dataset: ArrayLike | DataContainer | None = None,
         cyclic_wrap: bool | None = None,
         coast: bool | None = None,
         title: str | None = None,
         autoformat: bool = True,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: Mapping[str, Any] | None = None,
-        **kwargs: Any,
+        colorbar_kw: Mapping[str, object] | None = None,
+        **kwargs: object,
     ) -> Mappable:
         """Draw filled geographic contours with automatic xarray CF-Conventions mapping.
 
@@ -476,15 +476,15 @@ class _AxesGeoBioContourMixin(_MixinBase):
 
     def geo_pcolormesh(
         self,
-        *args: Any,
+        *args: object,
         dataset: ArrayLike | DataContainer | None = None,
         cyclic_wrap: bool | None = None,
         coast: bool | None = None,
         title: str | None = None,
         autoformat: bool = True,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: Mapping[str, Any] | None = None,
-        **kwargs: Any,
+        colorbar_kw: Mapping[str, object] | None = None,
+        **kwargs: object,
     ) -> Mappable:
         """Draw a geographic pseudocolor mesh with automatic xarray CF-Conventions mapping.
 
@@ -544,15 +544,15 @@ class _AxesGeoBioContourMixin(_MixinBase):
 
     def geo_contour(
         self,
-        *args: Any,
+        *args: object,
         dataset: ArrayLike | DataContainer | None = None,
         cyclic_wrap: bool | None = None,
         coast: bool | None = None,
         title: str | None = None,
         autoformat: bool = True,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: Mapping[str, Any] | None = None,
-        **kwargs: Any,
+        colorbar_kw: Mapping[str, object] | None = None,
+        **kwargs: object,
     ) -> Mappable:
         """Draw geographic isoline contours with automatic xarray CF-Conventions mapping.
 

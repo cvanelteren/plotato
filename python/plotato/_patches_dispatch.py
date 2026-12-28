@@ -184,7 +184,7 @@ def draw_patch(ax: Axes, patch: Any) -> Any:
     return patch
 
 
-def draw_artist(ax: Axes, artist: Any) -> Any:
+def draw_artist(ax: Axes, artist: object) -> object:
     """Render a Plotato or duck-typed Matplotlib ``Line2D`` or ``Patch`` onto ``ax``.
 
     Parameters

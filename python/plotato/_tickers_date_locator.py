@@ -341,7 +341,7 @@ class CFDatetimeLocator(MaxNLocator):
 AutoCFDatetimeLocator = CFDatetimeLocator
 
 
-def Locator(spec: Any, *args: Any, **kwargs: Any) -> BaseLocator:
+def Locator(spec: object, *args: Any, **kwargs: Any) -> BaseLocator:
     """Factory returning a Plotato ``BaseLocator`` from a name, number, tuple, sequence, or instance.
 
     Parameters

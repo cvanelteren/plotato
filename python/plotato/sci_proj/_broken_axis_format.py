@@ -73,8 +73,8 @@ class _BrokenAxesFormatMixin(_BrokenAxesGuidesMixin):
         )
 
     def _apply_axis_format_guards(
-        self, kw: dict[str, Any], axis: str, per_panel_kw: list[list[dict[str, Any]]]
-    ) -> dict[str, Any]:
+        self, kw: dict[str, Any], axis: str, per_panel_kw: list[list[dict[str, object]]]
+    ) -> dict[str, object]:
         is_x = axis == "x"
         segs = self.xlims if is_x else self.ylims
         if segs is None:
@@ -111,11 +111,11 @@ class _BrokenAxesFormatMixin(_BrokenAxesGuidesMixin):
                     )
 
         tk_key, tkl_key = f"{axis}ticks", f"{axis}ticklabels"
-        raw_t: Any = kw.get(tk_key)
+        raw_t = kw.get(tk_key)
         if raw_t is not None and not isinstance(raw_t, (dict, int, float, np.number)):
             t_vals = [coerce_coord_scalar(v) for v in raw_t]
             kw.pop(tk_key)
-            tl_seq: list[Any] | None = None
+            tl_seq: list[object] | None = None
             raw_tl = kw.get(tkl_key)
             if isinstance(raw_tl, Sequence) and not isinstance(raw_tl, (str, bytes)):
                 tl_seq = list(raw_tl)

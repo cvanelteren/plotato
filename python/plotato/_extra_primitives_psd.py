@@ -13,7 +13,7 @@ import numpy as np
 from .axes import Mappable
 
 
-def _build_window(nfft: int, window: Any = None) -> np.ndarray:
+def _build_window(nfft: int, window: object = None) -> np.ndarray:
     if window is None:
         if nfft <= 1:
             return np.ones(nfft, dtype=np.float64)
@@ -36,7 +36,7 @@ def _welch_csd(
     NFFT: int = 256,
     Fs: float = 2.0,
     noverlap: int = 0,
-    window: Any = None,
+    window: object = None,
     scale_by_freq: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     xa = np.asarray(x, dtype=np.float64).ravel()
@@ -92,7 +92,7 @@ def specgram(
     NFFT: int = 256,
     Fs: float = 2.0,
     noverlap: int = 128,
-    window: Any = None,
+    window: object = None,
     cmap: ColormapLike = "Viridis",
     mode: str = "psd",
     scale: str = "dB",
@@ -243,13 +243,13 @@ def psd(
     NFFT: int = 256,
     Fs: float = 2.0,
     noverlap: int = 0,
-    window: Any = None,
+    window: object = None,
     scale_by_freq: bool = True,
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> Any:
+) -> object:
     r"""Plot the Welch power spectral density (dB) of a 1D signal ``x``.
 
     Estimates one-sided power spectral density using averaged overlapping
@@ -324,13 +324,13 @@ def csd(
     NFFT: int = 256,
     Fs: float = 2.0,
     noverlap: int = 0,
-    window: Any = None,
+    window: object = None,
     scale_by_freq: bool = True,
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> Any:
+) -> object:
     r"""Plot the Welch cross-spectral density magnitude (dB) between ``x`` and ``y``.
 
     Computes the one-sided cross-power spectral density ``Pxy(f)`` via Welch's
@@ -408,12 +408,12 @@ def cohere(
     NFFT: int = 256,
     Fs: float = 2.0,
     noverlap: int = 0,
-    window: Any = None,
+    window: object = None,
     color: str | None = None,
     linewidth: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> Any:
+) -> object:
     r"""Plot the magnitude-squared coherence between two 1D signals ``x`` and ``y``.
 
     Estimates ``C_xy(f) = |P_xy(f)|^2 / (P_xx(f) * P_yy(f))`` in ``[0, 1]``

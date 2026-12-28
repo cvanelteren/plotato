@@ -363,11 +363,11 @@ def _import_cftime() -> Any:
 
 
 def _pick_best_tick_candidates(
-    candidates: Sequence[list[Any]],
+    candidates: Sequence[list[object]],
     target_ticks: int,
 ) -> list[Any]:
     """Pick the candidate tick list whose length best matches `target_ticks`."""
-    best: list[Any] = []
+    best: list[object] = []
     best_score: tuple[int, int, int] | None = None
     max_preferred = max(2, target_ticks + 1)
     for ticks in candidates:
@@ -419,7 +419,7 @@ def _make_calendar_dt(
     calendar: str | None,
     cftime_cls: Any,
     cftime_mod: Any,
-) -> Any:
+) -> object:
     """Safely construct a calendar-aware datetime object, returning None if invalid (e.g. year 0)."""
     try:
         if is_cftime:

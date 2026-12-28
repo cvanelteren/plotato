@@ -59,11 +59,11 @@ _TERNARY_KEYS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def _cfloat(val: Any, name: str) -> float:
+def _cfloat(val: object, name: str) -> float:
     return _coerce_float(val, name, unwrap=True)
 
 
-def _is_scalar(obj: Any) -> bool:
+def _is_scalar(obj: object) -> bool:
     obj = _unwrap(obj)
     if isinstance(obj, bool):
         return False
@@ -72,13 +72,13 @@ def _is_scalar(obj: Any) -> bool:
     )
 
 
-def _is_nan(val: Any) -> bool:
+def _is_nan(val: object) -> bool:
     return isinstance(val, (float, np.floating)) and math.isnan(float(val))
 
 
 def _match_keys(
-    mapping: Mapping[str, Any], candidates: tuple[tuple[str, ...], ...]
-) -> list[Any] | None:
+    mapping: Mapping[str, object], candidates: tuple[tuple[str, ...], ...]
+) -> list[object] | None:
     lmap = {str(k).strip().lower(): v for k, v in mapping.items()}
     return next(
         ([lmap[k] for k in g] for g in candidates if all(k in lmap for k in g)), None
@@ -92,7 +92,7 @@ def _extract_point(
     if obj is None or isinstance(obj, (str, bytes, bool)):
         raise ValueError(f"{name} must be a {dims}-element coordinate, got {obj!r}")
 
-    raw_vals: list[Any] | None = None
+    raw_vals = None
     if isinstance(obj, Mapping):
         if (matched := _match_keys(obj, candidates)) is not None:
             raw_vals = matched
@@ -131,7 +131,7 @@ def _extract_point(
         arr = _to_numpy_1d(obj)
         if arr.size != dims:
             raise ValueError(f"{name} must have length {dims}, got {arr.size}")
-        vals: list[Any] = list(arr.tolist())
+        vals: list[object] = list(arr.tolist())
     else:
         vals = raw_vals
 
@@ -154,11 +154,11 @@ def _looks_like_len3(obj: Any) -> bool:
         return False
 
 
-def _extract_binary_x0(x0: Any, expected_temp: float) -> float:
+def _extract_binary_x0(x0: object, expected_temp: float) -> float:
     if _is_scalar(x0):
         return _cfloat(x0, "x0")
     x0_u = _unwrap(x0)
-    pair: list[Any] | None = None
+    pair: list[object] | None = None
     if isinstance(x0_u, Mapping):
         if (matched := _match_keys(x0_u, _BINARY_KEYS)) is not None:
             pair = matched
@@ -214,7 +214,7 @@ def tie_line(
     lw: float | None = None,
     ls: str | None = None,
     fontsize: float | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     r"""Draw a binary isothermal or ternary phase-diagram tie-line and compute lever-rule fractions.
 
     Draws a phase-equilibrium tie-line between two coexisting phase boundary
@@ -366,7 +366,7 @@ def tie_line(
 
     has_x0 = x0 is not None
     raw_brackets = lever_labels if show_brackets is None else show_brackets
-    shared_kw: dict[str, Any] = {
+    shared_kw = {
         "color": _normalize_color(color),
         "linewidth": _coerce_nonneg(
             lw if lw is not None else linewidth, "linewidth", unwrap=True
@@ -402,9 +402,7 @@ def tie_line(
             if has_x0
             else tuple(0.5 * (a + b) for a, b in zip(a_comp, b_comp))
         )
-        res: dict[str, Any] = handle.add_ternary_tie_line(
-            axes_id, a_comp, b_comp, o_comp, **shared_kw
-        )
+        res = handle.add_ternary_tie_line(axes_id, a_comp, b_comp, o_comp, **shared_kw)
     else:
         if _is_scalar(p1) and _is_scalar(p2):
             if temperature is None:

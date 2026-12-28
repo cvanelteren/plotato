@@ -154,7 +154,7 @@ class Colormap(_ColormapOpsMixin):
             # Multi-argument merging: expand per-arg options when sequences match len(args)
             n_args = len(args)
 
-            def _per_arg(opt: Any, default: Any) -> list[Any]:
+            def _per_arg(opt: object, default: object) -> list[object]:
                 if (
                     isinstance(opt, Sequence)
                     and not isinstance(opt, (str, bytes))

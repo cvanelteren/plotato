@@ -133,7 +133,7 @@ def _coerce_label_list(value: Any) -> list[str] | None:
     return [str(v) for v in value]
 
 
-def _opt_bool(val: Any) -> bool | None:
+def _opt_bool(val: object) -> bool | None:
     if val is None:
         return None
     return bool(val)
@@ -165,7 +165,7 @@ def _format_figure_facecolor_rgba(r: float, g: float, b: float, a: float) -> str
 def _normalize_figure_facecolor(color: ColorLike | ColorSequence) -> str | None:
     """Validate and normalize a figure facecolor specification to hex, ``'none'``, or ``None``."""
 
-    def _coerce_unit_float(val: Any, context: Any) -> float:
+    def _coerce_unit_float(val: object, context: object) -> float:
         if isinstance(val, (bool, np.bool_)) or not isinstance(
             val, (int, float, np.integer, np.floating)
         ):
@@ -185,7 +185,7 @@ def _normalize_figure_facecolor(color: ColorLike | ColorSequence) -> str | None:
         return fv
 
     def _parse_rgba(
-        spec: Any, *, allow_pair: bool = True
+        spec: object, *, allow_pair: bool = True
     ) -> tuple[float, float, float, float] | str | None:
         if spec is None:
             return None
@@ -245,7 +245,7 @@ def _normalize_figure_facecolor(color: ColorLike | ColorSequence) -> str | None:
     return _format_figure_facecolor_rgba(r, g, b, a)
 
 
-def _parse_share_arg(val: Any) -> tuple[Any, int | None]:
+def _parse_share_arg(val: object) -> tuple[object, int | None]:
     """Return `(share_mode_for_rust, share_level_u8_or_None)` from bool, int 0..4, or str."""
     if val is None:
         return None, None
@@ -288,7 +288,7 @@ def _parse_share_arg(val: Any) -> tuple[Any, int | None]:
     raise TypeError(f"share must be bool, int (0..4), or str, got {type(val).__name__}")
 
 
-def _is_ax_index_key(key: Any) -> bool:
+def _is_ax_index_key(key: object) -> bool:
     if isinstance(key, (int, np.integer)) and not isinstance(key, bool):
         return True
     if isinstance(key, tuple) and len(key) > 0:
@@ -298,7 +298,7 @@ def _is_ax_index_key(key: Any) -> bool:
     return False
 
 
-def _is_per_axes_dict(val: Any) -> bool:
+def _is_per_axes_dict(val: object) -> bool:
     return (
         isinstance(val, dict) and len(val) > 0 and all(_is_ax_index_key(k) for k in val)
     )
@@ -425,8 +425,8 @@ def _parse_geo_side_flags(
 def _format_axes_list(axes_list: Sequence[Axes], kwargs: dict[str, Any]) -> None:
     if not axes_list or not kwargs:
         return
-    shared_kw: dict[str, Any] = {}
-    per_axes_kw: list[dict[str, Any]] = [{} for _ in axes_list]
+    shared_kw = {}
+    per_axes_kw = [{} for _ in axes_list]
     n_axes = len(axes_list)
 
     for k, v in kwargs.items():
@@ -498,7 +498,7 @@ def _norm_index(idx: int, length: int) -> int:
     return i
 
 
-def _slice_indices(spec: Any, length: int) -> list[int]:
+def _slice_indices(spec: object, length: int) -> list[int]:
     if isinstance(spec, (int, np.integer)) and not isinstance(spec, bool):
         return [_norm_index(int(spec), length)]
     if isinstance(spec, slice):
@@ -519,7 +519,7 @@ def _slice_indices(spec: Any, length: int) -> list[int]:
     raise TypeError(f"invalid grid index type: {type(spec).__name__}")
 
 
-def _parse_span_range(spec: Any, length: int) -> tuple[int, int]:
+def _parse_span_range(spec: object, length: int) -> tuple[int, int]:
     if spec is None:
         return 0, length - 1
     if isinstance(spec, (int, np.integer)):
@@ -552,7 +552,7 @@ def _norm_1based_index(idx: int, length: int) -> int:
     return zero_based
 
 
-def _parse_1based_span_range(spec: Any, length: int) -> tuple[int, int]:
+def _parse_1based_span_range(spec: object, length: int) -> tuple[int, int]:
     """Parse an UltraPlot 1-based `row=`/`rows=`/`col=`/`cols=` span into 0-based inclusive `(lo, hi)`."""
     if spec is None:
         return 0, length - 1

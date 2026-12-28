@@ -37,7 +37,7 @@ class _Axes1DScatterEmitMixin(_MixinBase):
         scatter_mappable: Any,
         raw_cmap: Any,
         cmap_kw: dict[str, Any] | None,
-        norm: Any,
+        norm: object,
         vmin: float | None,
         vmax: float | None,
         resolved_color: Any,
@@ -49,10 +49,10 @@ class _Axes1DScatterEmitMixin(_MixinBase):
         eff_alpha: float,
         eff_label: Any,
         zorder: int | None,
-        colorbar: Any,
-        colorbar_kw: dict[str, Any] | None,
-        legend: Any,
-        legend_kw: dict[str, Any] | None,
+        colorbar: object,
+        colorbar_kw: dict[str, object] | None,
+        legend: object,
+        legend_kw: dict[str, object] | None,
     ) -> Mappable | _ArtistHandle | None:
         """Emit WCS/SkyCoord or non-data transformed scatter series when applicable."""
         if _is_wcs_transform(transform) or _is_skycoord(x):
@@ -253,7 +253,7 @@ class _Axes1DScatterEmitMixin(_MixinBase):
         call_colors: list[str] | None,
         raw_cmap: Any,
         cmap_kw: dict[str, Any] | None,
-        norm: Any,
+        norm: object,
         vmin: float | None,
         vmax: float | None,
         marker: str | None,
@@ -262,10 +262,10 @@ class _Axes1DScatterEmitMixin(_MixinBase):
         eff_alpha: float,
         eff_label: Any,
         zorder: int | None,
-        colorbar: Any,
-        colorbar_kw: dict[str, Any] | None,
-        legend: Any,
-        legend_kw: dict[str, Any] | None,
+        colorbar: object,
+        colorbar_kw: dict[str, object] | None,
+        legend: object,
+        legend_kw: dict[str, object] | None,
     ) -> Mappable | _ArtistHandle:
         """Emit 2D ``y`` scatter via statistical reduction or column iteration."""
         x_probe = np.asarray(x) if x is not None else None

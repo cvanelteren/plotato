@@ -156,9 +156,9 @@ class CheckFinding:
     message: str
     axes_index: int | None = None
     element: str | None = None
-    metric: Any = None
+    metric: object = None
     suggestion: str | None = None
-    details: dict[str, Any] = field(default_factory=dict)
+    details: dict[str, object] = field(default_factory=dict)
 
     @property
     def fix_hint(self) -> str | None:
@@ -200,7 +200,7 @@ class CheckFinding:
             details=details,
         )
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize this finding to a plain JSON-compatible dictionary.
 
         Returns
@@ -277,7 +277,7 @@ class CheckReport:
     info_count: int
     journal: str | None
     findings: list[CheckFinding]
-    summary: dict[str, Any]
+    summary: dict[str, object]
     strict: bool = False
 
     @property
@@ -345,7 +345,7 @@ class CheckReport:
         """
         return cls.from_dict(json.loads(payload))
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize this report and all findings to a JSON-compatible dictionary.
 
         Returns
@@ -452,7 +452,7 @@ QaIssue = CheckFinding
 QaReport = CheckReport
 
 
-def figure_spec_schema() -> dict[str, Any]:
+def figure_spec_schema() -> dict[str, object]:
     """Return the formal JSON Schema (Draft 2020-12) document for ``FigureSpec`` 1.0.
 
     Returns
@@ -470,7 +470,7 @@ def figure_spec_schema() -> dict[str, Any]:
     return dict(json.loads(_figure_spec_json_schema_py()))
 
 
-def validate_figure_spec(spec: str | Mapping[str, Any] | Any) -> dict[str, Any]:
+def validate_figure_spec(spec: str | Mapping[str, object] | Any) -> dict[str, object]:
     """Validate a ``FigureSpec`` 1.0 JSON string, dict, or ``Figure`` with round-trip checks.
 
     Parameters
@@ -509,7 +509,7 @@ def validate_figure_spec(spec: str | Mapping[str, Any] | Any) -> dict[str, Any]:
     return dict(json.loads(_validate_figure_spec_json_py(raw)))
 
 
-def journal_qa_presets() -> list[dict[str, Any]]:
+def journal_qa_presets() -> list[dict[str, object]]:
     """Return all built-in publication journal and page/column QA dimension presets.
 
     Includes ``nature``, ``science``, ``pnas``, ``cell``, ``ieee``, ``aps``,
@@ -533,7 +533,7 @@ def journal_qa_presets() -> list[dict[str, Any]]:
 
 
 def simulate_cvd(
-    color_or_image: Any,
+    color_or_image: object,
     kind: str = "deuteranopia",
     severity: float = 1.0,
     *,
@@ -708,7 +708,7 @@ def check_palette(
     severity: float = 1.0,
     min_delta_e: float = 12.0,
     kinds: Sequence[str] = ("protanopia", "deuteranopia", "tritanopia"),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Audit a categorical color palette for pairwise CVD perceptual collapse.
 
     Parameters
@@ -748,7 +748,7 @@ def check_palette(
     if isinstance(colors, str):
         from .colors import get_colors
 
-        color_list: list[Any] = list(get_colors(colors))
+        color_list = list(get_colors(colors))
     else:
         color_list = list(colors)
 
@@ -768,11 +768,11 @@ def check_palette(
             seen_kinds.add(canon)
             unique_kinds.append(canon)
 
-    conflicts_by_kind: dict[str, list[dict[str, Any]]] = {}
+    conflicts_by_kind: dict[str, list[dict[str, object]]] = {}
     total = 0
     for kind in unique_kinds:
         raw = check_palette_cvd_py(rgbs, kind, sev, float(min_delta_e))
-        enriched: list[dict[str, Any]] = []
+        enriched: list[dict[str, object]] = []
         for item in raw:
             i = int(item["i"])
             j = int(item["j"])

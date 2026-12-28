@@ -281,7 +281,7 @@ def _format_default_ylabel(
 
 def energy_diagram(
     ax: Axes,
-    states_or_pathways: Any,
+    states_or_pathways: object,
     *,
     connectors: ConnectorStyle = "dashed",
     brackets: Sequence[BracketInput] | None = None,
@@ -313,7 +313,7 @@ def energy_diagram(
     clean_axes: bool = True,
     zorder: int | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> Axes:
     r"""Plot a reaction coordinate or potential energy surface (PES) diagram on ``ax``.
 

@@ -67,7 +67,7 @@ if HAS_DOCUTILS:
         required_arguments = 0
         optional_arguments = 1
         final_argument_whitespace = True
-        option_spec: ClassVar[dict[str, Any]] = {
+        option_spec: ClassVar[dict[str, object]] = {
             "include-source": _parse_bool_flag,
             "format": directives.unchanged,
             "dpi": _validate_dpi,
@@ -150,7 +150,7 @@ if HAS_DOCUTILS:
             if result.script_path is not None:
                 env.note_dependency(str(result.script_path))
 
-            out_nodes: list[Any] = []
+            out_nodes = []
 
             if result.include_source and result.source_code:
                 lit = nodes.literal_block(result.source_code, result.source_code)
@@ -255,12 +255,12 @@ if HAS_DOCUTILS:
             classes: Sequence[str],
             caption: str | None,
         ) -> list[Any]:
-            built: list[Any] = []
+            built: list[object] = []
             for artifact in artifacts:
                 if not artifact.files:
                     continue
                 uri = _sphinx_image_uri(artifact, srcdir)
-                img_kwargs: dict[str, Any] = {"uri": uri}
+                img_kwargs = {"uri": uri}
                 if alt is not None:
                     img_kwargs["alt"] = alt
                 if width is not None:
@@ -289,13 +289,13 @@ else:  # pragma: no cover - optional dependency
     class PlotatoDirective:  # type: ignore[no-redef]
         """Placeholder when ``docutils`` / ``sphinx`` are not installed."""
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
+        def __init__(self, *args: object, **kwargs: object) -> None:
             raise ImportError(
                 "PlotatoDirective requires 'sphinx' and 'docutils' to be installed."
             )
 
 
-def _write_runtime_js_asset(app: Any) -> Path | None:
+def _write_runtime_js_asset(app: object) -> Path | None:
     """Write ``_static/plotato-embed-runtime.js`` once into the HTML build directory."""
     outdir = getattr(app, "outdir", None)
     if not outdir:
@@ -321,20 +321,22 @@ def _write_runtime_js_asset(app: Any) -> Path | None:
     return dest
 
 
-def _on_builder_inited(app: Any) -> None:
+def _on_builder_inited(app: object) -> None:
     env = getattr(app, "env", None)
     if env is not None:
         env.plotato_resolved_output_dir = str(_resolve_sphinx_output_dir(app))
 
 
-def _on_env_purge_doc(app: Any, env: Any, docname: str) -> None:
+def _on_env_purge_doc(app: object, env: object, docname: str) -> None:
     del app
     docs = getattr(env, "plotato_interactive_docs", None)
     if isinstance(docs, set):
         docs.discard(docname)
 
 
-def _on_env_merge_info(app: Any, env: Any, docnames: Sequence[str], other: Any) -> None:
+def _on_env_merge_info(
+    app: object, env: Any, docnames: Sequence[str], other: Any
+) -> None:
     del app, docnames
     other_docs = getattr(other, "plotato_interactive_docs", None)
     if isinstance(other_docs, set) and other_docs:
@@ -347,8 +349,8 @@ def _on_html_page_context(
     app: Any,
     pagename: str,
     templatename: str,
-    context: dict[str, Any],
-    doctree: Any,
+    context: dict[str, object],
+    doctree: object,
 ) -> None:
     del templatename, context, doctree
     env = getattr(app, "env", None)
@@ -364,7 +366,7 @@ def _on_html_page_context(
         app.add_js_file(RUNTIME_JS_FILENAME)
 
 
-def _on_build_finished(app: Any, exception: Exception | None) -> None:
+def _on_build_finished(app: object, exception: Exception | None) -> None:
     if exception is not None:
         return
     builder = getattr(app, "builder", None)
@@ -375,7 +377,7 @@ def _on_build_finished(app: Any, exception: Exception | None) -> None:
         _write_runtime_js_asset(app)
 
 
-def setup(app: Any) -> dict[str, Any]:
+def setup(app: Any) -> dict[str, object]:
     """Sphinx extension entry point registering ``.. plotato::`` and config values.
 
     Parameters

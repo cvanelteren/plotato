@@ -42,15 +42,15 @@ _REEXPORTS = (
 )
 
 
-def is_seq_like(obj: Any) -> bool:
+def is_seq_like(obj: object) -> bool:
     return isinstance(obj, (Sequence, np.ndarray)) and not isinstance(obj, (str, bytes))
 
 
-def lower_key_map(mapping: Mapping[str, Any]) -> dict[str, Any]:
+def lower_key_map(mapping: Mapping[str, object]) -> dict[str, object]:
     return {str(k).strip().lower(): k for k in mapping}
 
 
-def mapping_get(mapping: Mapping[str, Any], *keys: str) -> Any:
+def mapping_get(mapping: Mapping[str, object], *keys: str) -> object:
     for key in keys:
         if key in mapping:
             return mapping[key]
@@ -81,11 +81,11 @@ def parse_structured(
     from_mapping: Callable[[Mapping[str, Any], int], Any],
     from_seq: Callable[[list[Any], int], Any],
     kind: str,
-) -> list[Any] | None:
+) -> list[object] | None:
     """Normalize a sequence, single Mapping, or DataFrame of structured specs."""
     if items is None:
         return None
-    out: list[Any] = []
+    out = []
     for idx, item in enumerate(iter_records(items)):
         if isinstance(item, Mapping):
             out.append(from_mapping(item, idx))
@@ -132,15 +132,15 @@ def coerce_float(
     return out
 
 
-def coerce_pos(val: Any, name: str, *, unwrap: bool = False) -> float:
+def coerce_pos(val: object, name: str, *, unwrap: bool = False) -> float:
     return coerce_float(val, name, min_val=0.0, strict_min=True, unwrap=unwrap)
 
 
-def coerce_nonneg(val: Any, name: str, *, unwrap: bool = False) -> float:
+def coerce_nonneg(val: object, name: str, *, unwrap: bool = False) -> float:
     return coerce_float(val, name, min_val=0.0, unwrap=unwrap)
 
 
-def coerce_alpha(val: Any, name: str = "alpha", *, unwrap: bool = False) -> float:
+def coerce_alpha(val: object, name: str = "alpha", *, unwrap: bool = False) -> float:
     return coerce_float(val, name, min_val=0.0, max_val=1.0, unwrap=unwrap)
 
 
@@ -181,7 +181,7 @@ def maybe_add_legend(
 def finish_axes_plot(
     ax: Axes,
     legend: GuidePlacement | None = None,
-    legend_kw: Mapping[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> None:
     maybe_add_legend(ax, legend, legend_kw)
     fig = getattr(ax, "_figure", None)
@@ -194,7 +194,7 @@ from .._spec_tree import find_axes_spec
 
 
 def mutate_axes_spec(
-    ax: Axes, axes_id: int, mutator: Callable[[dict[str, Any]], bool]
+    ax: Axes, axes_id: int, mutator: Callable[[dict[str, object]], bool]
 ) -> bool:
     """Apply an in-place JSON spec mutation to ``ax`` and rebind ``FigureHandle`` if modified."""
     fig, handle = getattr(ax, "_figure", None), getattr(ax, "_handle", None)

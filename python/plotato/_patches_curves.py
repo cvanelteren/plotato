@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import math
-from typing import Any
 
 _LOGGER = logging.getLogger("plotato")
 
@@ -248,7 +247,7 @@ def _parse_style_spec(spec: str) -> tuple[str, dict[str, float]]:
 
 
 def _parse_boxstyle(
-    boxstyle: Any,
+    boxstyle: object,
     mutation_scale: float = 1.0,
 ) -> tuple[str, float, float | None]:
     scale = float(mutation_scale) if mutation_scale is not None else 1.0
@@ -272,7 +271,7 @@ def _fancy_bbox_vertices(
     y: float,
     width: float,
     height: float,
-    boxstyle: Any,
+    boxstyle: object,
     *,
     mutation_scale: float = 1.0,
     mutation_aspect: float = 1.0,
@@ -357,7 +356,7 @@ def _fancy_bbox_vertices(
 
 
 def _parse_arrowstyle(
-    arrowstyle: Any,
+    arrowstyle: object,
 ) -> tuple[bool, bool, bool, float, float]:
     """Return ``(head_start, head_end, filled, head_length_scale, head_half_width_scale)``."""
     if isinstance(arrowstyle, str):
@@ -410,7 +409,7 @@ def _parse_arrowstyle(
     return (begin, end, filled, hl, hw)
 
 
-def _parse_connectionstyle(connectionstyle: Any) -> tuple[str, float]:
+def _parse_connectionstyle(connectionstyle: object) -> tuple[str, float]:
     """Return ``(kind, rad)`` for a connection style string or duck-typed object."""
     if connectionstyle is None:
         return ("arc3", 0.0)

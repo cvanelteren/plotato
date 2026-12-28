@@ -118,7 +118,7 @@ def _render_bipartite_ribbon(
     edgewidth: float,
     flow_curvature: float,
     bar_width: float,
-) -> Any:
+) -> object:
     from .plot_types import _cubic_bezier
 
     if not flows:

@@ -201,7 +201,7 @@ class _AxesGuidesTextMixin(_MixinBase):
             )
             else self
         )
-        blended_record: dict[str, Any] | None = None
+        blended_record = None
         is_figure_tf = (in_axes_fraction is None or not in_axes_fraction) and (
             tf_kind == "figure"
         )
@@ -409,7 +409,7 @@ class _AxesGuidesTextMixin(_MixinBase):
         coords: str = "data",
         wrap_chars: int | None = None,
         zorder: int = 20,
-    ) -> Any:
+    ) -> object:
         """Draw a rounded-rectangle callout card with title, optional divider, and wrapped body text.
 
         Parameters

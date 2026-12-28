@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from typing import Any, TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast
 
 
 from ._figure_helpers import (
@@ -251,7 +251,7 @@ class _FigureCoreLayoutMixin(_MixinBase):
         params = self._subplots_adjust_params
         if not params:
             return
-        layout_doc: dict[str, Any] = {}
+        layout_doc = {}
         try:
             layout_doc = json.loads(self._handle.layout_json())
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
@@ -382,7 +382,7 @@ class _FigureCoreLayoutMixin(_MixinBase):
         return self._handle
 
     @property
-    def gridspec(self) -> Any:
+    def gridspec(self) -> object:
         """Return a `GridSpec` representing this figure's grid geometry and spacing."""
         from .gridspec import GridSpec
 

@@ -261,7 +261,7 @@ class _AxesStatsRaincloudMixin(_MixinBase):
         )
         return cast("Axes", self)
 
-    def sankey(self, flows: Any = None, **kwargs: Any) -> Any:
+    def sankey(self, flows: object = None, **kwargs: Any) -> object:
         r"""Draw a classic or layered multi-stage Sankey flow diagram on this axes.
 
         Delegates to :func:`plotato.extra_plots.sankey`, supporting both

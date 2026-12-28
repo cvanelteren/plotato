@@ -81,7 +81,7 @@ class _BaseAnimationCoreMixin(_MixinBase):
         self._on_render_start()
         eff_dpi = float(dpi)
         eff_fast = bool(fast)
-        handles: list[Any] | None = []
+        handles = []
         rgba_frames: list[np.ndarray] = []
 
         for idx in range(total):
@@ -153,7 +153,7 @@ class _BaseAnimationCoreMixin(_MixinBase):
         self,
         dpi: float,
         fast: bool,
-        progress_callback: Callable[[int, int], Any] | None = None,
+        progress_callback: Callable[[int, int], object] | None = None,
         backend: str | None = None,
     ) -> Iterator[np.ndarray]:
         total = self._frame_count()
@@ -170,7 +170,7 @@ class _BaseAnimationCoreMixin(_MixinBase):
         self,
         dpi: float,
         fast: bool,
-        progress_callback: Callable[[int, int], Any] | None = None,
+        progress_callback: Callable[[int, int], object] | None = None,
         backend: str | None = None,
     ) -> list[np.ndarray]:
         return list(

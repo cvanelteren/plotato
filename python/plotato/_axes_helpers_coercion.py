@@ -58,7 +58,7 @@ _DIVERGING_CMAP_NAMES = frozenset(
 )
 
 
-def _is_diverging_cmap(raw_cmap: Any, resolved_cmap: str) -> bool:
+def _is_diverging_cmap(raw_cmap: object, resolved_cmap: str) -> bool:
     candidates: list[str] = []
     if isinstance(resolved_cmap, str) and resolved_cmap:
         candidates.append(resolved_cmap)
@@ -154,7 +154,7 @@ def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
     return "/"
 
 
-def _coerce_fontsize_pt(value: Any) -> float | None:
+def _coerce_fontsize_pt(value: object) -> float | None:
     if value is None:
         return None
     if isinstance(value, str):
@@ -184,7 +184,7 @@ def _unwrap_plotato_spec(obj: Any) -> Any:
     return obj
 
 
-def _color_obj_to_hex(obj: Any) -> str | None:
+def _color_obj_to_hex(obj: object) -> str | None:
     if obj is None:
         return None
     if isinstance(obj, str):
@@ -203,7 +203,7 @@ def _color_obj_to_hex(obj: Any) -> str | None:
 
 
 def _resolve_geo_color_arg(
-    flag_or_color: Any,
+    flag_or_color: object,
     explicit_color: str | None,
     default_hex: str,
 ) -> str | None:
@@ -253,7 +253,7 @@ def _coerce_single_color(c: ColorLike | ColorSequence | None) -> Any:
     return c
 
 
-def _normalize_spine_loc_for_rust(loc: Any) -> str | None:
+def _normalize_spine_loc_for_rust(loc: object) -> str | None:
     """Normalize UltraPlot spine/axis location (string or tuple) to a Rust-compatible string."""
     if loc is None:
         return None
@@ -278,7 +278,7 @@ def _normalize_spine_loc_for_rust(loc: Any) -> str | None:
     return aliases.get(s, s)
 
 
-def _normalize_tick_side_for_rust(loc: Any, axis: str) -> str | None:
+def _normalize_tick_side_for_rust(loc: object, axis: str) -> str | None:
     """Return a valid Rust `Side` string for `x_tick_loc` / `y_tick_loc`, or None if unsupported by Rust Side."""
     if loc is None or isinstance(loc, (bool, tuple)):
         return None
@@ -297,7 +297,7 @@ def _normalize_tick_side_for_rust(loc: Any, axis: str) -> str | None:
         return None
 
 
-def _normalize_tick_loc_for_rust(loc: Any, axis: str) -> str | None:
+def _normalize_tick_loc_for_rust(loc: object, axis: str) -> str | None:
     """Return a valid Rust `TickLoc` string (`bottom`/`top`/`left`/`right`/`both`/`neither`)."""
     if loc is None or isinstance(loc, tuple):
         return None

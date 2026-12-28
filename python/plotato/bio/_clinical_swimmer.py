@@ -43,7 +43,7 @@ from ._common import (
 )
 
 
-def _normalize_single_event(ev: Any) -> dict[str, Any] | None:
+def _normalize_single_event(ev: object) -> dict[str, object] | None:
     if ev is None:
         return None
     if isinstance(ev, Mapping):
@@ -68,7 +68,7 @@ def _normalize_single_event(ev: Any) -> dict[str, Any] | None:
     else:
         raise TypeError(f"Unsupported swimmer event specification: {type(ev).__name__}")
 
-    out: dict[str, Any] = {"time": float(t_raw), "kind": str(kind_raw)}
+    out: dict[str, object] = {"time": float(t_raw), "kind": str(kind_raw)}
     if not is_missing(lbl):
         lbl_s = str(lbl).strip()
         if lbl_s:
@@ -76,7 +76,7 @@ def _normalize_single_event(ev: Any) -> dict[str, Any] | None:
     return out
 
 
-def _normalize_event_list(raw_events: Any) -> list[dict[str, Any]]:
+def _normalize_event_list(raw_events: Any) -> list[dict[str, object]]:
     if raw_events is None:
         return []
     return [
@@ -115,11 +115,11 @@ def _group_events_by_patient(
             if lbl_col is not None
             else [None] * len(pids)
         )
-        by_pid: dict[str, list[dict[str, Any]]] = {}
+        by_pid = {}
         for p_raw, t_raw, k_raw, l_raw in zip(pids, times, kinds, labels):
             if is_missing(p_raw) or is_missing(t_raw) or is_missing(k_raw):
                 continue
-            ev_dict: dict[str, Any] = {"time": float(t_raw), "kind": str(k_raw)}
+            ev_dict = {"time": float(t_raw), "kind": str(k_raw)}
             if not is_missing(l_raw) and (ls := str(l_raw).strip()):
                 ev_dict["label"] = ls
             by_pid.setdefault(str(p_raw).strip(), []).append(ev_dict)
@@ -139,7 +139,7 @@ def _group_events_by_patient(
     if all(isinstance(item, Mapping) for item in seq) and any(
         any(k in item for k in _PATIENT_ID_COLS) for item in seq
     ):
-        by_pid_seq: dict[str, list[dict[str, Any]]] = {}
+        by_pid_seq = {}
         for item in seq:
             p_raw = next((item[k] for k in _PATIENT_ID_COLS if k in item), None)
             if is_missing(p_raw):
@@ -192,7 +192,7 @@ def swimmer(
     ylabel: str | None = None,
     title: str | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: Mapping[str, object] | None = None,
 ) -> SwimmerResult:
     """Plot a horizontal clinical swimmer timeline with milestones and ongoing arrows.
 
@@ -311,7 +311,7 @@ def swimmer(
     handle, axes_id = unwrap_axes(ax, required_method="add_swimmer")
 
     unwrapped = unwrap_container(durations, unwrap_pint=False)
-    patient_records: list[dict[str, Any]] = []
+    patient_records = []
 
     if (
         data is None

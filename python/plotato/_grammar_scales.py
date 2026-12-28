@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ._grammar_data import _build_axis_scale
 
@@ -27,8 +27,8 @@ class _GrammarScalesMixin(_MixinBase):
         *,
         share_x: bool = True,
         share_y: bool = True,
-        row_order: Sequence[Any] | None = None,
-        col_order: Sequence[Any] | None = None,
+        row_order: Sequence[object] | None = None,
+        col_order: Sequence[object] | None = None,
         margin_titles: bool | None = None,
     ) -> Grammar:
         """Facet into a 2D matrix of panels conditioned on ``rows`` and/or ``cols``.
@@ -62,7 +62,7 @@ class _GrammarScalesMixin(_MixinBase):
             if margin_titles is None
             else bool(margin_titles)
         )
-        facet: dict[str, Any] = {
+        facet: dict[str, object] = {
             "kind": "grid",
             "share_x": bool(share_x),
             "share_y": bool(share_y),
@@ -85,7 +85,7 @@ class _GrammarScalesMixin(_MixinBase):
         *,
         ncol: int | None = None,
         scales: str = "fixed",
-        order: Sequence[Any] | None = None,
+        order: Sequence[object] | None = None,
     ) -> Grammar:
         """Facet into a 1D ribbon wrapped across ``ncol`` columns.
 
@@ -106,7 +106,7 @@ class _GrammarScalesMixin(_MixinBase):
             New immutable ``Grammar`` with wrapped faceting configured.
         """
         out = self._clone()
-        facet: dict[str, Any] = {
+        facet: dict[str, object] = {
             "kind": "wrap",
             "by": str(by),
             "scales": str(scales).strip().lower(),
@@ -211,7 +211,7 @@ class _GrammarScalesMixin(_MixinBase):
         *,
         palette: str | None = None,
         colors: Sequence[str] | None = None,
-        order: Sequence[Any] | None = None,
+        order: Sequence[object] | None = None,
         limits: tuple[float, float] | None = None,
         discrete: bool | None = None,
     ) -> Grammar:
@@ -236,7 +236,7 @@ class _GrammarScalesMixin(_MixinBase):
             New immutable ``Grammar`` with updated color scale specification.
         """
         out = self._clone()
-        cs: dict[str, Any] = {}
+        cs: dict[str, object] = {}
         if palette is not None:
             cs["palette"] = str(palette)
         if colors is not None:

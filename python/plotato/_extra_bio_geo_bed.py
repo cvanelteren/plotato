@@ -22,7 +22,7 @@ from .colors import Colormap
 
 def bed(
     ax: Axes,
-    bed_records: Sequence[Any],
+    bed_records: Sequence[object],
     *,
     color: str | None = None,
     colors: ColorLike | ColorSequence | None = None,
@@ -198,7 +198,7 @@ def choropleth(
     layer: str | None = None,
     crs: TransformLike | None = None,
     missing_kw: Mapping[str, Any] | None = None,
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     zorder: int | None = None,
     linewidth: float | None = None,
 ) -> Mappable:

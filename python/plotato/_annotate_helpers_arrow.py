@@ -107,7 +107,7 @@ def draw_styled_arrow(
     ValueError
         If ``arrowprops["arrowstyle"]`` specifies an unsupported arrow style.
     """
-    props: dict[str, Any] = dict(arrowprops) if arrowprops is not None else {}
+    props = dict(arrowprops) if arrowprops is not None else {}
 
     tx_end, ty_end = coerce_coord_scalar(xy[0]), coerce_coord_scalar(xy[1])
     tx_start, ty_start = (
@@ -316,7 +316,7 @@ def draw_styled_arrow(
         else 0.0
     )
 
-    geom_args: dict[str, Any] = {
+    geom_args = {
         "tx_start": tx_start,
         "ty_start": ty_start,
         "tx_end": tx_end,

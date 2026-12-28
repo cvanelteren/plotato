@@ -30,9 +30,9 @@ from ._common import (
 if TYPE_CHECKING:
     from ..axes import Axes
 
-ArrayLike1D: TypeAlias = Sequence[float | int | None] | npt.NDArray[Any] | Any
+ArrayLike1D: TypeAlias = Sequence[float | int | None] | np.ndarray | Any
 ArrayOrColumn: TypeAlias = ArrayLike1D | str
-ColorLike: TypeAlias = str | Sequence[float] | npt.NDArray[Any]
+ColorLike: TypeAlias = str | Sequence[float] | np.ndarray
 
 _SKEW_LN_SCALE_C: float = 38.0
 _MAX_SKEW_DEG: float = 80.0
@@ -74,8 +74,8 @@ class SkewTSoundingSummary(TypedDict):
 
 
 def _skew_transform(
-    val: Any,
-    pressure: Any,
+    val: object,
+    pressure: object,
     *,
     p_ref: float,
     skew_deg: float,
@@ -99,8 +99,8 @@ def _skew_transform(
 
 
 def skew_x(
-    temperature: Any,
-    pressure: Any,
+    temperature: object,
+    pressure: object,
     *,
     p_ref: float = 1000.0,
     skew_deg: float = 45.0,
@@ -153,7 +153,7 @@ def skew_x(
 
 def inv_skew_x(
     x: ArrayLike,
-    pressure: Any,
+    pressure: object,
     *,
     p_ref: float = 1000.0,
     skew_deg: float = 45.0,
@@ -513,7 +513,7 @@ def skewt_sounding(
     parcel_label: str | None = None,
     zorder: int = 10,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> SkewTSoundingSummary:
     """Plot an atmospheric sounding profile on a Skew-T log-P ``Axes``.
 

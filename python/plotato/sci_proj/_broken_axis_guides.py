@@ -142,7 +142,7 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
         )
 
     def colorbar(
-        self, mappable: Any = None, *, loc: LegendLoc | str = "r", **kwargs: Any
+        self, mappable: object = None, *, loc: LegendLoc | str = "r", **kwargs: Any
     ) -> Any:
         """Attach a shared colorbar to the broken-axis layout.
 
@@ -182,7 +182,7 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
             first_not_none(mappable, self._last_mappable), loc=loc, **kwargs
         )
 
-    def save(self, path: Any, **kwargs: Any) -> BrokenAxes:
+    def save(self, path: object, **kwargs: Any) -> BrokenAxes:
         """Save the parent broken-axis figure to disk (SVG, PNG, PDF, TIFF, HTML, or Typst).
 
         Parameters

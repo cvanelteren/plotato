@@ -69,12 +69,12 @@ class _AxesStatsHistMixin(_MixinBase):
         linewidth: float | None = None,
         lw: float | None = None,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> Axes:
         r"""Draw a 1D histogram with optional density normalization, stacking, and grouping.
 
@@ -190,7 +190,7 @@ class _AxesStatsHistMixin(_MixinBase):
         eff_alpha = 0.85 if alpha is None else float(alpha)
         rust_bins: int | None = None
         if isinstance(bins, (int, np.integer)):
-            bins_arg: Any = int(bins)
+            bins_arg: object = int(bins)
             rust_bins = int(bins)
         elif bins is None:
             bins_arg = 10
@@ -493,7 +493,7 @@ class _AxesStatsHistMixin(_MixinBase):
         return cast("Axes", self)
 
     def histh(
-        self, x: ArrayLike | None = None, bins: Any = None, **kwargs: Any
+        self, x: ArrayLike | None = None, bins: object = None, **kwargs: Any
     ) -> Axes:
         r"""Draw a horizontal 1D histogram (convenience wrapper for ``hist(..., orientation='horizontal')``).
 

@@ -42,7 +42,7 @@ class _Axes2D3DMixin(_MixinBase):
         altdeg: float = 45.0,
         multidirectional: bool = True,
         lights: Sequence[Sequence[float]] | None = None,
-        lightsource: Any = None,
+        lightsource: object = None,
         vert_exag: float = 1.0,
         dx: float | None = None,
         dy: float | None = None,
@@ -54,7 +54,7 @@ class _Axes2D3DMixin(_MixinBase):
         wireframe: bool = False,
         alpha: float = 1.0,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
     ) -> Mappable:
         r"""Render a 3D elevation surface mesh draped with pure-Rust hillshaded hypsometric relief.
@@ -504,11 +504,11 @@ class _Axes2D3DMixin(_MixinBase):
         x: ArrayLike,
         y: ArrayLike,
         z: ArrayLike,
-        dx: Any,
-        dy: Any,
-        dz: Any,
+        dx: object,
+        dy: object,
+        dz: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render 3D rectangular prism bars using the native 3D mesh Z-buffer.
 
         Convenience method delegating to :func:`plotato.plot3d.bar3d`.
@@ -560,11 +560,11 @@ class _Axes2D3DMixin(_MixinBase):
         X: ArrayLike,
         Y: ArrayLike,
         Z: ArrayLike,
-        U: Any,
-        V: Any,
-        W: Any,
+        U: object,
+        V: object,
+        W: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render 3D vector arrows with shafts and arrowheads in ``(X, Y, Z)`` space.
 
         Convenience method delegating to :func:`plotato.plot3d.quiver3d`.
@@ -617,7 +617,7 @@ class _Axes2D3DMixin(_MixinBase):
         Y: ArrayLike,
         Z: ArrayLike,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render 3D contour isolines with optional wall projection via ``zdir``/``offset``.
 
         Convenience method delegating to :func:`plotato.plot3d.contour3d`.
@@ -661,9 +661,9 @@ class _Axes2D3DMixin(_MixinBase):
 
     def voxels(
         self,
-        filled: Any,
+        filled: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Render exposed exterior faces of a 3D boolean voxel occupancy grid.
 
         Convenience method delegating to :func:`plotato.plot3d.voxels`.

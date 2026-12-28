@@ -52,9 +52,7 @@ StereonetKind: TypeAlias = Literal[
     "stereographic",
     "stereo",
 ]
-ColorLike: TypeAlias = (
-    str | tuple[float, ...] | Sequence[float] | NDArray[np.floating[Any]]
-)
+ColorLike: TypeAlias = str | tuple[float, ...] | Sequence[float] | NDArray[np.floating]
 
 _WULFF_ALIASES = frozenset(
     {"wulff", "equal-angle", "equal_angle", "equalangle", "stereographic", "stereo"}
@@ -226,7 +224,7 @@ def _extract_directions_3d(orientations: Any) -> NDArray[np.float64] | None:
     return np.ascontiguousarray(f_arr, dtype=np.float64)
 
 
-def _is_single_color_value(val: Any) -> bool:
+def _is_single_color_value(val: object) -> bool:
     if isinstance(val, str):
         return True
     return (
@@ -242,7 +240,7 @@ def _is_single_color_value(val: Any) -> bool:
 
 
 def _normalize_point_labels(
-    labels: Sequence[Any] | Any | None,
+    labels: Sequence[object] | Any | None,
     expected_len: int,
     *,
     data: ArrayLike | DataContainer | None = None,
@@ -390,8 +388,8 @@ def stereonet_grid(
 
 def stereonet_planes(
     ax: Axes,
-    strikes: Any,
-    dips: Any = None,
+    strikes: object,
+    dips: object = None,
     *,
     kind: StereonetKind | str | None = None,
     n_pts: int = 121,

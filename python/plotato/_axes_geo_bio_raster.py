@@ -45,7 +45,7 @@ class _AxesGeoBioRasterMixin(_MixinBase):
         out_shape: tuple[int, int] = (256, 512),
         alpha: float = 1.0,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
         **kwargs: Any,
@@ -128,7 +128,7 @@ class _AxesGeoBioRasterMixin(_MixinBase):
         auto_cbar_label: str | None = None
         detected_extent: tuple[float, float, float, float] | None = None
         detected_nodata: float | None = None
-        detected_crs: Any = None
+        detected_crs = None
         detected_source_crs: str | None = None
         detected_affine: list[float] | None = None
         detected_rotated = False
@@ -270,7 +270,7 @@ class _AxesGeoBioRasterMixin(_MixinBase):
         if eff_crs is not None and not eff_is_geo and eff_source_crs is None:
             eff_nd_warp = nodata if nodata is not None else detected_nodata
             if arr.ndim == 3:
-                warp_nd: Any = eff_nd_warp
+                warp_nd = eff_nd_warp
             else:
                 warp_nd = (
                     float(eff_nd_warp)
@@ -464,10 +464,10 @@ class _AxesGeoBioRasterMixin(_MixinBase):
         out_shape: tuple[int, int] = (256, 512),
         alpha: float = 1.0,
         colorbar: GuidePlacement = False,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> Mappable:
         """Fast pure-Rust inverse-projection raster warping onto any geographic projection.
 

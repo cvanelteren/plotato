@@ -41,9 +41,9 @@ if TYPE_CHECKING:
     from ..figure import AxesGrid, Figure
 
 
-ArrayLike1D: TypeAlias = Sequence[Any] | npt.NDArray[Any] | Any
+ArrayLike1D: TypeAlias = Sequence[object] | np.ndarray | Any
 ArrayOrColumn: TypeAlias = ArrayLike1D | str
-ColorLike: TypeAlias = str | Sequence[float] | npt.NDArray[Any]
+ColorLike: TypeAlias = str | Sequence[float] | np.ndarray
 CvConvention: TypeAlias = Literal["iupac", "us"]
 ArrheniusMode: TypeAlias = Literal[
     "arrhenius_ln", "arrhenius_log10", "eyring", "ln", "log10"
@@ -484,7 +484,7 @@ def _polish_nyquist_frequency_labels(
     warburg_x = _detect_warburg_split_x(xc, yc, res["randles_fit"])
     n_pts = xc.size
 
-    def _mutate(ax_spec: dict[str, Any]) -> bool:
+    def _mutate(ax_spec: dict[str, object]) -> bool:
         anns = ax_spec.get("annotations")
         if not isinstance(anns, list) or not anns:
             return False

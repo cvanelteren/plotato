@@ -24,7 +24,7 @@ from ._cytometry_circos_types import CircosLayout, _norm_color, _norm_float_1d
 
 def _normalize_bands(
     bands: Any,
-) -> list[dict[str, Any] | tuple[float, float, str | None]]:
+) -> list[dict[str, object] | tuple[float, float, str | None]]:
     if bands is None:
         return []
     records = dataframe_to_records(bands)
@@ -66,9 +66,9 @@ def _chrom_entry(
     name: str,
     length: float,
     color: ColorLike | ColorSequence | None = None,
-    bands: Any = None,
+    bands: object = None,
 ) -> dict[str, Any]:
-    entry: dict[str, Any] = {"name": name, "length": length}
+    entry: dict[str, object] = {"name": name, "length": length}
     if (col := _norm_color(color)) is not None:
         entry["color"] = col
     if bands is not None:
@@ -82,7 +82,7 @@ def _normalize_chromosomes(
     if chromosomes is None:
         return [], {}, {}
 
-    parsed: list[dict[str, Any]] = []
+    parsed = []
     if isinstance(chromosomes, Mapping):
         for name, spec in chromosomes.items():
             if isinstance(spec, Mapping):
@@ -150,7 +150,7 @@ def _normalize_chromosomes(
     return parsed, name_to_idx, len_by_idx
 
 
-def _resolve_chrom_ref(ref: Any, name_to_idx: Mapping[str, int]) -> int | None:
+def _resolve_chrom_ref(ref: object, name_to_idx: Mapping[str, int]) -> int | None:
     if isinstance(ref, bool):
         return None
     if isinstance(ref, (int, np.integer)):
@@ -166,7 +166,7 @@ def _resolve_chrom_ref(ref: Any, name_to_idx: Mapping[str, int]) -> int | None:
     return name_to_idx.get(str(ref))
 
 
-def _is_single_color(obj: Any) -> bool:
+def _is_single_color(obj: object) -> bool:
     if obj is None or isinstance(obj, str):
         return True
     if isinstance(obj, (tuple, list, np.ndarray)) and len(obj) in (3, 4):
@@ -290,12 +290,12 @@ def _normalize_tracks(
     name_to_idx: Mapping[str, int],
     len_by_idx: Mapping[int, float],
     ideogram_r_inner: float,
-) -> list[dict[str, Any]] | None:
+) -> list[dict[str, object]] | None:
     if tracks is None:
         return None
 
     r_cursor = float(ideogram_r_inner) - 0.03
-    out: list[dict[str, Any]] = []
+    out: list[dict[str, object]] = []
     for trk in tracks:
         if not isinstance(trk, Mapping):
             raise TypeError(
@@ -317,7 +317,7 @@ def _normalize_tracks(
             r_inner = max(0.05, r_outer - height)
         r_cursor = r_inner - 0.025
 
-        norm_trk: dict[str, Any] = {
+        norm_trk = {
             "kind": str(trk.get("kind", trk.get("type", "scatter"))).strip().lower(),
             "r_inner": r_inner,
             "r_outer": r_outer,
@@ -348,7 +348,7 @@ def _normalize_ribbons(
         return None
     records = dataframe_to_records(ribbons)
     items = records if records is not None else ribbons
-    out: list[dict[str, Any]] = []
+    out = []
 
     for idx, item in enumerate(items):
         if isinstance(item, Mapping):
@@ -389,7 +389,7 @@ def _normalize_ribbons(
                 f"unsupported synteny ribbon at index {idx}: {type(item).__name__}"
             )
 
-        rib: dict[str, Any] = {
+        rib = {
             "src_chrom": sc,
             "src_start": float(ss),
             "src_end": float(se),

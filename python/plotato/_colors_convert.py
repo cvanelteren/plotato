@@ -7,7 +7,6 @@ import logging
 import colorsys
 import math
 from collections.abc import Sequence
-from typing import Any
 
 import numpy as np
 
@@ -173,7 +172,9 @@ def _lookup_rust_named_color(name: str) -> tuple[float, float, float, float] | N
         return None
 
 
-def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, float]:
+def _resolve_color_pair(
+    first: object, second: object
+) -> tuple[float, float, float, float]:
     """Resolve a 2-tuple `('cmap', pos)`, `('cycle', idx)`, or `(color, alpha)` into RGBA."""
     from ._colors_cmap import Colormap
     from ._colors_cmap_helpers import (
@@ -258,7 +259,7 @@ def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, f
         ) from exc
 
 
-def parse_color_rgba(color: Any) -> tuple[float, float, float, float]:
+def parse_color_rgba(color: object) -> tuple[float, float, float, float]:
     """Parse any Plotato color specification into an sRGB ``(r, g, b, a)`` tuple in ``[0, 1]``.
 
     Accepts hex strings (``"#rgb"``, ``"#rrggbb"``, ``"#rrggbbaa"``), CSS4/XKCD/
@@ -379,10 +380,10 @@ def _space_tuple_to_rgba(
 
 
 def to_rgba(
-    color: Any,
+    color: object,
     alpha: float | None = None,
     space: str = "rgb",
-    cycle: Any = None,
+    cycle: object = None,
 ) -> tuple[float, float, float, float]:
     """Translate any color specification into an sRGB ``(r, g, b, a)`` tuple in ``[0, 1]``.
 
@@ -427,9 +428,9 @@ def to_rgba(
 
 
 def to_rgb(
-    color: Any,
+    color: object,
     space: str = "rgb",
-    cycle: Any = None,
+    cycle: object = None,
 ) -> tuple[float, float, float]:
     """Translate any color specification into an sRGB ``(r, g, b)`` tuple in ``[0, 1]``.
 
@@ -452,9 +453,9 @@ def to_rgb(
 
 
 def to_hex(
-    color: Any,
+    color: object,
     space: str = "rgb",
-    cycle: Any = None,
+    cycle: object = None,
     keep_alpha: bool = False,
 ) -> str:
     """Format a color specification as ``'#rrggbb'`` (or ``'#rrggbbaa'`` when ``keep_alpha=True``).
@@ -489,7 +490,7 @@ def to_hex(
     return f"#{ri:02x}{gi:02x}{bi:02x}"
 
 
-def _normalize_color_string(color: Any) -> str:
+def _normalize_color_string(color: object) -> str:
     """Validate any color specification and return `'#rrggbb'` (or `'#rrggbbaa'` if translucent).
 
     Raises `ValueError` for unparseable colors (including unsupported types, 0-D arrays,

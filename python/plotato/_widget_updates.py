@@ -107,8 +107,8 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
 
     def patch_spec(
         self,
-        patch: str | Sequence[Mapping[str, Any]],
-    ) -> Any:
+        patch: str | Sequence[Mapping[str, object]],
+    ) -> object:
         """Atomically apply an RFC 6902 JSON Patch to the widget's figure and refresh
         the rendered output incrementally without tearing down the DOM container or
         losing zoom/selection listeners.
@@ -178,7 +178,7 @@ class _PlotatoWidgetMixinUpdates(_MixinBase):
         x: ArrayLike | None = None,
         y: ArrayLike | None = None,
         z: ArrayLike | None = None,
-    ) -> Any:
+    ) -> object:
         """Fast in-place series update for 60 FPS Jupyter slider callbacks without
         full JSON round-trips or tearing down the widget container.
 

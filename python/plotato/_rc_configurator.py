@@ -35,7 +35,7 @@ _LOGGER = logging.getLogger("plotato")
 class _RcConfiguratorMappingMixin(_MixinBase):
     """Mixin providing methods for ``RcConfigurator``."""
 
-    def __init__(self, defaults: Mapping[str, Any] | None = None) -> None:
+    def __init__(self, defaults: Mapping[str, object] | None = None) -> None:
         initial = dict(_DEFAULT_RC) if defaults is None else dict(defaults)
         super().__init__(initial)
         object.__setattr__(self, "_explicit", set())
@@ -43,7 +43,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
         object.__setattr__(self, "_theme_override_cache", None)
 
     @property
-    def defaults(self) -> dict[str, Any]:
+    def defaults(self) -> dict[str, object]:
         """Return a shallow copy of the built-in UltraPlot default `rc` values."""
         return dict(_DEFAULT_RC)
 
@@ -58,9 +58,9 @@ class _RcConfiguratorMappingMixin(_MixinBase):
         return sys.modules["plotato.rc"].rc_matplotlib
 
     @property
-    def changed(self) -> dict[str, Any]:
+    def changed(self) -> dict[str, object]:
         """Return a dict of settings whose values currently differ from built-in defaults."""
-        diff: dict[str, Any] = {}
+        diff: dict[str, object] = {}
         for k, v in self.items():
             if k not in _DEFAULT_RC or v != _DEFAULT_RC[k]:
                 diff[k] = v
@@ -144,7 +144,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             return super().__contains__(_canonical_key(key))
         return super().__contains__(key)
 
-    def __getattr__(self, attr: str) -> Any:
+    def __getattr__(self, attr: str) -> object:
         if attr.startswith("_"):
             raise AttributeError(attr)
         canon = _canonical_key(attr)
@@ -154,13 +154,13 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             f"{type(self).__name__!r} object has no attribute or rc key {attr!r}"
         )
 
-    def __setattr__(self, attr: str, value: Any) -> None:
+    def __setattr__(self, attr: str, value: object) -> None:
         if attr.startswith("_") or attr in type(self).__dict__:
             object.__setattr__(self, attr, value)
         else:
             self[attr] = value
 
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(self, key: str, default: object = None) -> Any:
         """Return the value for ``key`` (resolving aliases) or ``default`` if absent.
 
         Parameters
@@ -178,7 +178,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
         canon = _canonical_key(key)
         return super().get(canon, default)
 
-    def pop(self, key: str, default: Any = _MISSING) -> Any:
+    def pop(self, key: str, default: object = _MISSING) -> Any:
         """Remove ``key`` (resolving aliases) and return its value.
 
         Parameters
@@ -201,7 +201,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             return super().pop(canon)
         return super().pop(canon, default)
 
-    def setdefault(self, key: str, default: Any = None) -> Any:
+    def setdefault(self, key: str, default: object = None) -> Any:
         """Insert ``key`` with ``default`` if absent and return its value.
 
         Parameters
@@ -272,7 +272,9 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             return None
         return super().get(canon, None)
 
-    def fill(self, props: Mapping[str, Any], context: bool = False) -> dict[str, Any]:
+    def fill(
+        self, props: Mapping[str, object], context: bool = False
+    ) -> dict[str, Any]:
         """Resolve ``{target_kwarg: rc_key}`` mappings into a new dict of current rc values.
 
         Parameters
@@ -296,7 +298,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             raise TypeError(
                 f"fill expects a mapping of target keys to rc keys, got {type(props).__name__}"
             )
-        out: dict[str, Any] = {}
+        out: dict[str, object] = {}
         for target_key, rc_key in props.items():
             if isinstance(rc_key, str):
                 val = self.find(rc_key, context=context)
@@ -310,7 +312,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
         *,
         trimcat: bool = True,
         context: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Return settings beginning with ``prefix + '.'`` (with ``prefix.`` trimmed by default).
 
         Parameters
@@ -330,7 +332,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
         """
         cat = str(prefix).strip().rstrip(".")
         head = f"{cat}."
-        out: dict[str, Any] = {}
+        out: dict[str, object] = {}
         for k in self:
             if not isinstance(k, str) or not k.startswith(head):
                 continue
@@ -495,7 +497,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             raise TypeError(
                 f"context expected at most 1 positional argument, got {len(args)}"
             )
-        updates: dict[str, Any] = {}
+        updates = {}
         if args:
             other = args[0]
             items = other.items() if isinstance(other, Mapping) else other
@@ -505,7 +507,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             updates[_canonical_key(key)] = value
         return _RcContext(cast("RcConfigurator", self), updates)
 
-    def _is_modified(self, *keys: str) -> tuple[bool, Any]:
+    def _is_modified(self, *keys: str) -> tuple[bool, object]:
         for k in keys:
             canon = _canonical_key(k)
             if self.is_explicit(canon) or (

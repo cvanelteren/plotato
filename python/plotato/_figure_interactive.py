@@ -25,7 +25,7 @@ def _resolve_axes_id(ax: Any) -> int:
     raise TypeError(f"Expected Axes or int axes ID, got {type(ax).__name__}")
 
 
-def _normalize_scale_spec(scale: Any) -> dict[str, Any] | str:
+def _normalize_scale_spec(scale: object) -> dict[str, object] | str:
     """Normalize a Python scale name into the serde representation of `ScaleKind`."""
     if isinstance(scale, dict):
         return dict(scale)
@@ -33,7 +33,7 @@ def _normalize_scale_spec(scale: Any) -> dict[str, Any] | str:
         raise TypeError(f"Scale must be a str or dict, got {type(scale).__name__}")
     import math
 
-    mapping: dict[str, dict[str, Any] | str] = {
+    mapping = {
         "linear": "Linear",
         "log": {"Log": {"base": 10.0}},
         "log10": {"Log": {"base": 10.0}},
@@ -49,7 +49,7 @@ def _normalize_scale_spec(scale: Any) -> dict[str, Any] | str:
     raise ValueError(f"Unsupported scale {scale!r}")
 
 
-def _normalize_camera_dict(cam: Mapping[str, Any]) -> dict[str, Any]:
+def _normalize_camera_dict(cam: Mapping[str, Any]) -> dict[str, object]:
     """Normalize a camera preset dictionary into a complete `Camera3D` payload."""
     return {
         "elev_deg": float(cam.get("elev_deg", cam.get("elev", 28.0))),
@@ -111,7 +111,7 @@ def _normalize_keyframe_stop(frame: Mapping[str, Any], idx: int) -> dict[str, An
 class _FigureInteractiveMixin(_MixinBase):
     """Declarative interactive controls, links, selection brushes, and keyframes on `Figure`."""
 
-    def __init_subclass__(cls, **kwargs: Any) -> None:
+    def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
         from .plugins import _wrap_figure_html_exports
 
@@ -123,11 +123,11 @@ class _FigureInteractiveMixin(_MixinBase):
         plugin_kind: str,
         *,
         label: str | None = None,
-        value: Any = None,
-        config: Mapping[str, Any] | None = None,
-        bindings: Sequence[Mapping[str, Any]] | None = None,
-        on_change: Callable[..., Any] | None = None,
-    ) -> Any:
+        value: object = None,
+        config: Mapping[str, object] | None = None,
+        bindings: Sequence[Mapping[str, object]] | None = None,
+        on_change: Callable[..., object] | None = None,
+    ) -> object:
         """Add a custom plugin control backed by ``ControlSpec::Custom`` and JS registry.
 
         Parameters
@@ -205,11 +205,11 @@ class _FigureInteractiveMixin(_MixinBase):
         fps: float = 24.0,
         loop_mode: str = "loop",
         autoplay: bool = False,
-        bindings: Sequence[Mapping[str, Any]] | None = None,
+        bindings: Sequence[Mapping[str, object]] | None = None,
         bind_track: str | None = None,
         interpolate: bool = True,
         throttle_ms: int = 33,
-        on_change: Callable[..., Any] | None = None,
+        on_change: Callable[..., object] | None = None,
     ) -> Any:
         """Add a declarative slider control with optional playback transport and callback.
 
@@ -266,7 +266,7 @@ class _FigureInteractiveMixin(_MixinBase):
         val_f = float(value) if value is not None else vmin_f
         lbl = str(label) if label is not None else str(id)
 
-        all_bindings: list[dict[str, Any]] = [dict(b) for b in (bindings or ())]
+        all_bindings: list[dict[str, object]] = [dict(b) for b in (bindings or ())]
         if bind_track is not None:
             all_bindings.append(
                 {
@@ -305,13 +305,15 @@ class _FigureInteractiveMixin(_MixinBase):
         label: str | None = None,
         *,
         value: bool = False,
-        bindings: Sequence[Mapping[str, Any]] | None = None,
-        bind_series: tuple[Any, int | Sequence[int]] | None = None,
-        bind_scale: tuple[Any, str, Any] | tuple[Any, str, Any, Any] | None = None,
-        bind_grid: Any = None,
+        bindings: Sequence[Mapping[str, object]] | None = None,
+        bind_series: tuple[object, int | Sequence[int]] | None = None,
+        bind_scale: tuple[object, str, object]
+        | tuple[object, str, object, object]
+        | None = None,
+        bind_grid: object = None,
         invert: bool = False,
-        on_change: Callable[..., Any] | None = None,
-    ) -> Any:
+        on_change: Callable[..., object] | None = None,
+    ) -> object:
         """Add a declarative boolean toggle control with optional scale, visibility, or grid bindings.
 
         Parameters
@@ -358,7 +360,7 @@ class _FigureInteractiveMixin(_MixinBase):
         >>> assert fig.interactive_spec() is not None
         """
         lbl = str(label) if label is not None else str(id)
-        all_bindings: list[dict[str, Any]] = [dict(b) for b in (bindings or ())]
+        all_bindings: list[dict[str, object]] = [dict(b) for b in (bindings or ())]
 
         if bind_series is not None:
             ax_ref, indices = bind_series
@@ -382,7 +384,7 @@ class _FigureInteractiveMixin(_MixinBase):
                     "bind_scale must be (ax, axis, when_true) or (ax, axis, when_true, when_false)"
                 )
             ax_ref, axis_ch, when_true = bind_scale[:3]
-            when_false: Any = bind_scale[3] if len(bind_scale) == 4 else "linear"
+            when_false: object = bind_scale[3] if len(bind_scale) == 4 else "linear"
             all_bindings.append(
                 {
                     "kind": "axis_scale",
@@ -416,15 +418,15 @@ class _FigureInteractiveMixin(_MixinBase):
     def add_dropdown(
         self,
         id: str,
-        options: Sequence[Any],
+        options: Sequence[object],
         *,
         selected: str | None = None,
         label: str | None = None,
-        bindings: Sequence[Mapping[str, Any]] | None = None,
-        bind_camera: tuple[Any, Mapping[str, Mapping[str, Any]]] | None = None,
+        bindings: Sequence[Mapping[str, object]] | None = None,
+        bind_camera: tuple[object, Mapping[str, Mapping[str, object]]] | None = None,
         bind_track: str | None = None,
-        on_change: Callable[..., Any] | None = None,
-    ) -> Any:
+        on_change: Callable[..., object] | None = None,
+    ) -> object:
         """Add a declarative dropdown selector control with optional camera or keyframe bindings.
 
         Parameters
@@ -475,7 +477,7 @@ class _FigureInteractiveMixin(_MixinBase):
                     "Dropdown options must be strings, (value, label) tuples, or dicts"
                 )
 
-        all_bindings: list[dict[str, Any]] = [dict(b) for b in (bindings or ())]
+        all_bindings: list[dict[str, object]] = [dict(b) for b in (bindings or ())]
         if bind_camera is not None:
             ax_ref, presets = bind_camera
             all_bindings.append(
@@ -602,12 +604,12 @@ class _FigureInteractiveMixin(_MixinBase):
 
     def link_axes(
         self,
-        axes: Iterable[Any],
+        axes: Iterable[object],
         *,
         x: bool = True,
         y: bool = True,
         id: str | None = None,
-    ) -> Any:
+    ) -> object:
         """Link interactive 2D pan and zoom across subplots on the X and/or Y channels.
 
         Parameters
@@ -641,12 +643,12 @@ class _FigureInteractiveMixin(_MixinBase):
 
     def link_cameras(
         self,
-        axes: Iterable[Any],
+        axes: Iterable[object],
         *,
         sync_distance: bool = True,
         sync_fov: bool = False,
         id: str | None = None,
-    ) -> Any:
+    ) -> object:
         """Link interactive 3D or Globe3D camera orbits across 3D subplots.
 
         Parameters
@@ -675,15 +677,15 @@ class _FigureInteractiveMixin(_MixinBase):
     def enable_brush(
         self,
         *,
-        axes: Iterable[Any] | None = None,
+        axes: Iterable[object] | None = None,
         mode: str = "box",
         modes: Sequence[str] | None = None,
         linked: bool = True,
         unselected_alpha: float = 0.20,
         highlight_color: str | None = None,
-        on_select: Callable[..., Any] | None = None,
+        on_select: Callable[..., object] | None = None,
         id: str | None = None,
-    ) -> Any:
+    ) -> object:
         """Enable a declarative box or lasso data-space selection brush on the figure.
 
         Parameters
@@ -729,7 +731,7 @@ class _FigureInteractiveMixin(_MixinBase):
             self.on_selection(on_select, brush_id=id or "brush_0")
         return self
 
-    def set_control_dock(self, dock: str) -> Any:
+    def set_control_dock(self, dock: str) -> object:
         """Set the preferred UI dock placement for declarative interactive controls.
 
         Parameters
@@ -755,7 +757,9 @@ class _FigureInteractiveMixin(_MixinBase):
         """
         return json.loads(self._handle.get_interactive_json())
 
-    def on_control_change(self, control_id: str, callback: Callable[..., Any]) -> Any:
+    def on_control_change(
+        self, control_id: str, callback: Callable[..., object]
+    ) -> object:
         """Register a host callback invoked when ``control_id`` changes.
 
         Parameters
@@ -774,8 +778,8 @@ class _FigureInteractiveMixin(_MixinBase):
         return self
 
     def on_selection(
-        self, callback: Callable[..., Any], *, brush_id: str = "brush_0"
-    ) -> Any:
+        self, callback: Callable[..., object], *, brush_id: str = "brush_0"
+    ) -> object:
         """Register a host callback invoked when a brush selection changes.
 
         Parameters

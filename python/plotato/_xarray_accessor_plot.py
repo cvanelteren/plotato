@@ -11,7 +11,7 @@ from .axes import _format_xarray_label, _is_duck_xarray_dataarray
 from .figure import subplots
 
 
-def _is_duck_dataset(obj: Any) -> bool:
+def _is_duck_dataset(obj: object) -> bool:
     return (
         hasattr(obj, "data_vars")
         and hasattr(obj, "coords")
@@ -19,7 +19,7 @@ def _is_duck_dataset(obj: Any) -> bool:
     )
 
 
-def _coord_values(obj: Any, dim: str) -> list[Any]:
+def _coord_values(obj: object, dim: str) -> list[object]:
     coords = getattr(obj, "coords", {})
     if dim in coords:
         raw = getattr(coords[dim], "values", coords[dim])
@@ -63,11 +63,11 @@ class _SimpleDataArray:
 
     def __init__(
         self,
-        values: Any,
+        values: object,
         *,
         dims: tuple[str, ...],
         coords: dict[str, Any],
-        attrs: dict[str, Any],
+        attrs: dict[str, object],
         name: str | None = None,
     ) -> None:
         self.values = np.asarray(values)
@@ -85,7 +85,7 @@ class _SimpleDataArray:
         return self.values.shape
 
 
-def _fmt_facet_val(val: Any) -> str:
+def _fmt_facet_val(val: object) -> str:
     if isinstance(val, (float, np.floating)):
         return f"{float(val):g}"
     if isinstance(val, np.datetime64):
@@ -100,7 +100,7 @@ def _plot_dataarray_single(
     kind: str | None = None,
     hue: str | None = None,
     colorbar: Any = None,
-    colorbar_kw: dict[str, Any] | None = None,
+    colorbar_kw: dict[str, object] | None = None,
     autoformat: bool = True,
     **kwargs: Any,
 ) -> Any:
@@ -233,7 +233,7 @@ def _facet_dataarray(
                     parts.append(f"{col} = {_fmt_facet_val(cv)}")
                 panel_specs.append((r, c, sel, ", ".join(parts)))
 
-    sub_kw: dict[str, Any] = {"nrows": nrows, "ncols": ncols, "share": share}
+    sub_kw = {"nrows": nrows, "ncols": ncols, "share": share}
     if figsize is not None:
         sub_kw["figsize"] = figsize
     if proj is not None:
@@ -317,11 +317,11 @@ def xarray_plot(
     figsize: tuple[float, float] | None = None,
     proj: Any = None,
     share: bool | int = True,
-    colorbar: Any = None,
-    colorbar_kw: dict[str, Any] | None = None,
+    colorbar: object = None,
+    colorbar_kw: dict[str, object] | None = None,
     autoformat: bool = True,
     **kwargs: Any,
-) -> Any:
+) -> object:
     """Plot an xarray ``DataArray`` or ``Dataset`` with Plotato (including FacetGrids).
 
     Single-panel plots return the rendered artist or :class:`Mappable` (creating a new
@@ -424,7 +424,7 @@ def xarray_plot(
                 **kwargs,
             )
         if ax is None:
-            sub_kw: dict[str, Any] = {}
+            sub_kw = {}
             if figsize is not None:
                 sub_kw["figsize"] = figsize
             if proj is not None:

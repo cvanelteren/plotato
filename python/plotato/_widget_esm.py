@@ -7,7 +7,7 @@ import html as _html
 import logging
 import math
 import re
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost
@@ -443,7 +443,7 @@ def render_widget_html(
 
 def _extract_initial_control_values(
     fig: Figure | _FigureMixinHost | None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     if fig is None or not callable(getattr(fig, "interactive_spec", None)):
         return {}
     try:
@@ -452,7 +452,7 @@ def _extract_initial_control_values(
         return {}
     if not isinstance(inter, dict):
         return {}
-    out: dict[str, Any] = {}
+    out = {}
     for ctrl in inter.get("controls", ()):
         if not isinstance(ctrl, dict):
             continue

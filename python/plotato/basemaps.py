@@ -310,7 +310,7 @@ def add_basemap(
     alpha: float = 1.0,
     zorder: int | None = 0,
     attribution: bool | str = True,
-    attribution_kw: Mapping[str, Any] | None = None,
+    attribution_kw: Mapping[str, object] | None = None,
 ) -> Any:
     """Fetch, cache, stitch, and warp a slippy web-tile basemap onto a `GeoAxes`.
 
@@ -495,7 +495,7 @@ def add_basemap(
         )
     )
     if attr_text:
-        text_kw: dict[str, Any] = {
+        text_kw = {
             "transform": "axes",
             "ha": "right",
             "va": "bottom",

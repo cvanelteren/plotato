@@ -278,7 +278,7 @@ def _hpluv_to_rgb_scalar(
     return _lch_to_rgb_scalar(_hpluv_to_lch_scalar(hpluv))
 
 
-def _apply_triplet_fn(fn: Any, val: Any, b: Any = None, c: Any = None) -> Any:
+def _apply_triplet_fn(fn: Any, val: Any, b: Any = None, c: Any = None) -> object:
     if b is not None and c is not None:
         return fn((float(val), float(b), float(c)))
     arr = np.asarray(val, dtype=np.float64)
@@ -303,7 +303,7 @@ def rgb_to_lch(rgb: tuple[float, float, float]) -> tuple[float, float, float]: .
 def rgb_to_lch(rgb: np.ndarray) -> np.ndarray: ...
 
 
-def rgb_to_lch(rgb: Any, g: float | None = None, b: float | None = None) -> Any:
+def rgb_to_lch(rgb: object, g: float | None = None, b: float | None = None) -> Any:
     """Convert sRGB ``[0, 1]^3`` to CIE LCHuv ``(L in [0, 100], C, H in [0, 360))``.
 
     Parameters
@@ -326,7 +326,7 @@ def rgb_to_lch(rgb: Any, g: float | None = None, b: float | None = None) -> Any:
     return _apply_triplet_fn(_rgb_to_lch_scalar, rgb, g, b)
 
 
-def lch_to_rgb(lch: Any, c: float | None = None, h: float | None = None) -> Any:
+def lch_to_rgb(lch: object, c: float | None = None, h: float | None = None) -> Any:
     """Convert CIE LCHuv ``(L, C, H)`` to sRGB ``[0, 1]^3``.
 
     Parameters
@@ -348,7 +348,7 @@ def lch_to_rgb(lch: Any, c: float | None = None, h: float | None = None) -> Any:
     return _apply_triplet_fn(_lch_to_rgb_scalar, lch, c, h)
 
 
-def rgb_to_hsluv(rgb: Any, g: float | None = None, b: float | None = None) -> Any:
+def rgb_to_hsluv(rgb: object, g: float | None = None, b: float | None = None) -> Any:
     """Convert sRGB ``[0, 1]^3`` to perceptual HSLuv ``(H, S, L)``.
 
     Parameters
@@ -370,7 +370,7 @@ def rgb_to_hsluv(rgb: Any, g: float | None = None, b: float | None = None) -> An
     return _apply_triplet_fn(_rgb_to_hsluv_scalar, rgb, g, b)
 
 
-def hsluv_to_rgb(hsluv: Any, s: float | None = None, l: float | None = None) -> Any:
+def hsluv_to_rgb(hsluv: object, s: float | None = None, l: float | None = None) -> Any:
     """Convert perceptual HSLuv ``(H, S, L)`` to sRGB ``[0, 1]^3``.
 
     Parameters
@@ -392,7 +392,7 @@ def hsluv_to_rgb(hsluv: Any, s: float | None = None, l: float | None = None) -> 
     return _apply_triplet_fn(_hsluv_to_rgb_scalar, hsluv, s, l)
 
 
-def rgb_to_hpluv(rgb: Any, g: float | None = None, b: float | None = None) -> Any:
+def rgb_to_hpluv(rgb: object, g: float | None = None, b: float | None = None) -> Any:
     """Convert sRGB ``[0, 1]^3`` to pastel HPLuv ``(H, S, L)``.
 
     Parameters
@@ -415,7 +415,7 @@ def rgb_to_hpluv(rgb: Any, g: float | None = None, b: float | None = None) -> An
     return _apply_triplet_fn(_rgb_to_hpluv_scalar, rgb, g, b)
 
 
-def hpluv_to_rgb(hpluv: Any, s: float | None = None, l: float | None = None) -> Any:
+def hpluv_to_rgb(hpluv: object, s: float | None = None, l: float | None = None) -> Any:
     """Convert pastel HPLuv ``(H, S, L)`` to sRGB ``[0, 1]^3``.
 
     Parameters
@@ -438,7 +438,7 @@ def hpluv_to_rgb(hpluv: Any, s: float | None = None, l: float | None = None) -> 
     return _apply_triplet_fn(_hpluv_to_rgb_scalar, hpluv, s, l)
 
 
-def hsluv_to_hex(hsluv: Any) -> str:
+def hsluv_to_hex(hsluv: object) -> str:
     """Convert perceptual HSLuv ``(H, S, L)`` to a lowercase ``"#rrggbb"`` hex string.
 
     Parameters
@@ -460,7 +460,7 @@ def hsluv_to_hex(hsluv: Any) -> str:
     )
 
 
-def hpluv_to_hex(hpluv: Any) -> str:
+def hpluv_to_hex(hpluv: object) -> str:
     """Convert pastel HPLuv ``(H, S, L)`` to a lowercase ``"#rrggbb"`` hex string.
 
     Parameters

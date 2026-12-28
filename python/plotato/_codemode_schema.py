@@ -22,13 +22,13 @@ _LOGGER = logging.getLogger("plotato")
 # ---------------------------------------------------------------------------
 
 
-def _require_bool(val: Any, name: str) -> bool:
+def _require_bool(val: object, name: str) -> bool:
     if not isinstance(val, bool):
         raise TypeError(f"{name} must be a boolean, got {type(val).__name__}")
     return val
 
 
-def _require_str_or_none(val: Any, name: str) -> str | None:
+def _require_str_or_none(val: object, name: str) -> str | None:
     if val is None:
         return None
     if not isinstance(val, str):
@@ -36,7 +36,7 @@ def _require_str_or_none(val: Any, name: str) -> str | None:
     return val
 
 
-def _require_dict_or_none(val: Any, name: str) -> dict[str, Any] | None:
+def _require_dict_or_none(val: object, name: str) -> dict[str, object] | None:
     if val is None:
         return None
     if not isinstance(val, dict):
@@ -44,7 +44,7 @@ def _require_dict_or_none(val: Any, name: str) -> dict[str, Any] | None:
     return val
 
 
-def _safe_getattr(owner: Any, attr: str) -> tuple[Any, str | None]:
+def _safe_getattr(owner: object, attr: str) -> tuple[object, str | None]:
     try:
         return getattr(owner, attr), None
     except (AttributeError, ImportError, ModuleNotFoundError) as exc:
@@ -67,8 +67,8 @@ def _resolve_target(ref: str) -> tuple[Any, str | None]:
 
 def _resolve_topic_entries(
     entries: tuple[tuple[str, str], ...],
-) -> tuple[list[tuple[str, str, Any]], list[dict[str, str]]]:
-    resolved: list[tuple[str, str, Any]] = []
+) -> tuple[list[tuple[str, str, object]], list[dict[str, str]]]:
+    resolved: list[tuple[str, str, object]] = []
     unavailable: list[dict[str, str]] = []
     for label, ref in entries:
         obj, err = _resolve_target(ref)
@@ -106,7 +106,7 @@ def _compact_signature(obj: Any, *, drop_self: bool = False, max_len: int = 180)
     return rendered
 
 
-def _first_doc_line(obj: Any) -> str:
+def _first_doc_line(obj: object) -> str:
     doc = inspect.getdoc(obj) or ""
     for line in doc.splitlines():
         clean = line.strip()
@@ -121,7 +121,7 @@ def _describe_symbol(
     *,
     drop_self: bool,
     detail: Literal["compact", "full"],
-) -> dict[str, Any]:
+) -> dict[str, object]:
     max_len = 2000 if detail == "full" else 180
     entry: dict[str, Any] = {
         "symbol": label,
@@ -137,7 +137,7 @@ def _describe_symbol(
             for p in sig.parameters.values():
                 if drop_self and p.name in ("self", "cls"):
                     continue
-                p_info: dict[str, Any] = {
+                p_info: dict[str, object] = {
                     "name": p.name,
                     "kind": p.kind.name.lower(),
                 }
@@ -156,7 +156,7 @@ def _describe_symbol(
     return entry
 
 
-def _build_spec_schema_doc(*, lang: str | None = None) -> dict[str, Any]:
+def _build_spec_schema_doc(*, lang: str | None = None) -> dict[str, object]:
     rust_doc = _query_rust_schema(topic="spec", lang=lang)
     if rust_doc is not None:
         raw_sv = rust_doc.get("schema_version", 1)
@@ -243,13 +243,15 @@ _RUST_SCHEMA_TOPICS: frozenset[str] = frozenset(
 )
 
 
-def _build_rc_schema(detail: Literal["compact", "full"], limit: int) -> dict[str, Any]:
+def _build_rc_schema(
+    detail: Literal["compact", "full"], limit: int
+) -> dict[str, object]:
     all_keys = sorted(plt.rc.keys())
     groups: dict[str, list[str]] = collections.defaultdict(list)
     for key in all_keys:
         prefix = key.split(".", 1)[0]
         groups[prefix].append(key)
-    out: dict[str, Any] = {
+    out: dict[str, object] = {
         "topic": "rc",
         "description": _SPECIAL_TOPICS["rc"],
         "total_keys": len(all_keys),
@@ -291,7 +293,7 @@ def _build_submodule_schema(
     mod_name: str,
     detail: Literal["compact", "full"],
     limit: int,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     mod, mod_err = _safe_getattr(plt, mod_name)
     if mod is None:
         return {
@@ -304,7 +306,7 @@ def _build_submodule_schema(
             "symbols": [],
         }
     names = sorted(n for n in getattr(mod, "__all__", []) if not n.startswith("_"))
-    resolved: list[tuple[str, Any]] = []
+    resolved: list[tuple[str, object]] = []
     unavailable: list[dict[str, str]] = []
     for name in names:
         obj, err = _safe_getattr(mod, name)
@@ -321,7 +323,7 @@ def _build_submodule_schema(
         )
         for name, obj in resolved[:limit]
     ]
-    out: dict[str, Any] = {
+    out: dict[str, object] = {
         "topic": mod_name,
         "description": _SPECIAL_TOPICS[mod_name],
         "total_symbols": len(resolved),
@@ -333,7 +335,7 @@ def _build_submodule_schema(
     return out
 
 
-def _resolve_exact_symbol(name: str) -> tuple[str, Any, bool] | None:
+def _resolve_exact_symbol(name: str) -> tuple[str, object, bool] | None:
     cleaned = name.strip()
     if not cleaned:
         return None
@@ -395,15 +397,15 @@ def _search_symbols(
     *,
     detail: Literal["compact", "full"],
     limit: int,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     needle = query.strip().lower()
     if not needle:
         return plotato_schema(detail=detail, limit=limit)
 
-    candidates: list[tuple[int, str, Any, bool]] = []
+    candidates: list[tuple[int, str, object, bool]] = []
     seen: set[str] = set()
 
-    def _add(label: str, obj: Any, drop_self: bool) -> None:
+    def _add(label: str, obj: object, drop_self: bool) -> None:
         if label in seen or obj is None:
             return
         short = label.split(".")[-1].lower()
@@ -456,7 +458,7 @@ def _search_symbols(
         :10
     ]
 
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "query": query,
         "total_matches": len(candidates),
         "returned": len(matches),
@@ -555,7 +557,7 @@ def plotato_schema(
         return _search_symbols(effective_query, detail=detail, limit=eff_limit)
 
     if topic_str is None:
-        topics_summary: list[dict[str, Any]] = []
+        topics_summary: list[dict[str, object]] = []
         for k, (desc, entries) in _TOPIC_SPECS.items():
             resolved, _ = _resolve_topic_entries(entries)
             topics_summary.append(
@@ -623,7 +625,7 @@ def plotato_schema(
             )
             for label, ref, obj in resolved[:eff_limit]
         ]
-        out: dict[str, Any] = {
+        out: dict[str, object] = {
             "topic": key,
             "description": desc,
             "total_symbols": len(resolved),

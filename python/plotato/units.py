@@ -172,7 +172,7 @@ def units(
         or not isinstance(value, (Sequence, np.ndarray))
     )
     items = (value,) if is_scalar else value
-    out: list[Any] = []
+    out = []
     for item in items:
         if item is None:
             out.append(None)

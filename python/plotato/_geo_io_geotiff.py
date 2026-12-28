@@ -183,7 +183,7 @@ def load_geotiff_rust(
     *,
     band: int | None = None,
     allow_projected: bool = False,
-) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, Any]]:
+) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, object]]:
     """Load an uncompressed or Deflate-compressed GeoTIFF directly in pure Rust.
 
     Parameters

@@ -322,7 +322,7 @@ def parallel_coords(
             raise ValueError(
                 f"groups length ({len(raw_g)}) != number of rows ({n_rows})"
             )
-        seen: dict[Any, int] = {}
+        seen: dict[object, int] = {}
         ordered_lbls: list[str] = []
         gids: list[int] = []
         for g in raw_g:

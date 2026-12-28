@@ -165,7 +165,7 @@ def reproject_geojson_to_wgs84(
     xs_list: list[float] = []
     ys_list: list[float] = []
 
-    def _collect_coords(obj: Any) -> None:
+    def _collect_coords(obj: object) -> None:
         if not isinstance(obj, (list, tuple)) or not obj:
             return
         if isinstance(obj[0], (int, float, np.number)):
@@ -176,7 +176,7 @@ def reproject_geojson_to_wgs84(
         for item in obj:
             _collect_coords(item)
 
-    def _collect_geom(geom: Any) -> None:
+    def _collect_geom(geom: object) -> None:
         if not isinstance(geom, Mapping):
             return
         if geom.get("type") == "GeometryCollection":
@@ -212,7 +212,7 @@ def reproject_geojson_to_wgs84(
 
     cursor = [0]
 
-    def _replace_coords(obj: Any) -> Any:
+    def _replace_coords(obj: object) -> object:
         if not isinstance(obj, (list, tuple)) or not obj:
             return obj
         if isinstance(obj[0], (int, float, np.number)):
@@ -223,7 +223,7 @@ def reproject_geojson_to_wgs84(
             return list(obj)
         return [_replace_coords(item) for item in obj]
 
-    def _replace_geom(geom: Any) -> Any:
+    def _replace_geom(geom: object) -> object:
         if not isinstance(geom, Mapping):
             return geom
         out_g = dict(geom)

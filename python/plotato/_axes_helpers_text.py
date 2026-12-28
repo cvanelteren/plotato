@@ -269,7 +269,7 @@ def _extract_axes_last_series_entry(
     ax: Axes,
     figure_spec_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    spec_doc: dict[str, Any] | None = None
+    spec_doc = None
     if figure_spec_cache is not None and "doc" in figure_spec_cache:
         spec_doc = figure_spec_cache["doc"]
     else:
@@ -288,7 +288,7 @@ def _extract_axes_last_series_entry(
                     last = series_list[-1]
                     if isinstance(last, dict) and len(last) == 1:
                         variant, inner = next(iter(last.items()))
-                        d: dict[str, Any] = {}
+                        d: dict[str, object] = {}
                         vlow = str(variant).lower()
                         if vlow in (
                             "fillbetween",
@@ -359,7 +359,7 @@ def _handle_to_entry_dict(
     if isinstance(h, Axes):
         return _extract_axes_last_series_entry(h, figure_spec_cache=figure_spec_cache)
 
-    d: dict[str, Any] = {}
+    d = {}
     kind_val = getattr(h, "kind", None)
     if isinstance(kind_val, str):
         d["kind"] = kind_val
@@ -450,8 +450,8 @@ def _build_legend_entries(
 ) -> list[dict[str, Any]] | None:
     if handles is None and labels is None:
         return None
-    cache: dict[str, Any] = {}
-    entries: list[dict[str, Any]] = []
+    cache: dict[str, object] = {}
+    entries = []
     if handles is not None and labels is not None:
         for h, lbl in zip(handles, labels):
             d = _handle_to_entry_dict(h, figure_spec_cache=cache)
@@ -481,7 +481,7 @@ def _build_legend_entries(
     return entries
 
 
-def _is_duck_xarray_dataarray(obj: Any) -> bool:
+def _is_duck_xarray_dataarray(obj: object) -> bool:
     return (
         not isinstance(obj, Mapping)
         and hasattr(obj, "dims")
@@ -491,7 +491,7 @@ def _is_duck_xarray_dataarray(obj: Any) -> bool:
     )
 
 
-def _format_xarray_label(obj: Any, fallback: str | None = None) -> str | None:
+def _format_xarray_label(obj: object, fallback: str | None = None) -> str | None:
     attrs = getattr(obj, "attrs", None)
     if not isinstance(attrs, Mapping):
         attrs = {}
@@ -532,7 +532,7 @@ def _to_float_array(obj: Any) -> np.ndarray:
     return np.asarray(obj, dtype=np.float64)
 
 
-def _format_pint_label(obj: Any) -> str | None:
+def _format_pint_label(obj: object) -> str | None:
     u = getattr(obj, "units", None)
     if u is None:
         return None

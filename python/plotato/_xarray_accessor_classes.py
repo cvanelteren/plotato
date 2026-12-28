@@ -12,10 +12,10 @@ _REGISTERED_NAMES: set[str] = set()
 class DataArrayPlotatoAccessor:
     """``da.plotato`` accessor registered on ``xarray.DataArray``."""
 
-    def __init__(self, xarray_obj: Any) -> None:
+    def __init__(self, xarray_obj: object) -> None:
         self._obj = xarray_obj
 
-    def __call__(self, **kwargs: Any) -> Any:
+    def __call__(self, **kwargs: Any) -> object:
         return xarray_plot(self._obj, **kwargs)
 
     def plot(self, **kwargs: Any) -> Any:
@@ -33,7 +33,7 @@ class DataArrayPlotatoAccessor:
         """
         return xarray_plot(self._obj, **kwargs)
 
-    def line(self, **kwargs: Any) -> Any:
+    def line(self, **kwargs: Any) -> object:
         """Draw a 1D line plot from this ``DataArray``.
 
         Parameters
@@ -108,7 +108,7 @@ class DataArrayPlotatoAccessor:
         """
         return xarray_plot(self._obj, kind="pcolormesh", **kwargs)
 
-    def contour(self, **kwargs: Any) -> Any:
+    def contour(self, **kwargs: Any) -> object:
         """Draw contour lines from this 2D ``DataArray``.
 
         Parameters
@@ -161,10 +161,10 @@ class DataArrayPlotatoAccessor:
 class DatasetPlotatoAccessor:
     """``ds.plotato`` accessor registered on ``xarray.Dataset``."""
 
-    def __init__(self, xarray_obj: Any) -> None:
+    def __init__(self, xarray_obj: object) -> None:
         self._obj = xarray_obj
 
-    def __call__(self, **kwargs: Any) -> Any:
+    def __call__(self, **kwargs: Any) -> object:
         return xarray_plot(self._obj, **kwargs)
 
     def plot(self, **kwargs: Any) -> Any:
@@ -182,7 +182,7 @@ class DatasetPlotatoAccessor:
         """
         return xarray_plot(self._obj, **kwargs)
 
-    def line(self, **kwargs: Any) -> Any:
+    def line(self, **kwargs: Any) -> object:
         """Draw a line plot from variables in this ``Dataset``.
 
         Parameters
@@ -227,7 +227,7 @@ class DatasetPlotatoAccessor:
         """
         return xarray_plot(self._obj, kind="pcolormesh", **kwargs)
 
-    def contour(self, **kwargs: Any) -> Any:
+    def contour(self, **kwargs: Any) -> object:
         """Draw contour lines from a 2D variable in this ``Dataset``.
 
         Parameters

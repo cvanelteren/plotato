@@ -43,7 +43,7 @@ from ._common import (
 )
 
 
-def _normalize_oncoprint_cell(cell: Any) -> str | list[str] | None:
+def _normalize_oncoprint_cell(cell: object) -> str | list[str] | None:
     if is_missing(cell):
         return None
     if isinstance(cell, str):
@@ -81,7 +81,7 @@ def oncoprint(
     ylabel: str | None = None,
     title: str | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> OncoPrintResult:
     """Plot a cBioPortal-style OncoPrint / comutation genomic alteration matrix.
 
@@ -254,7 +254,7 @@ def oncoprint(
     else:
         if isinstance(unwrapped, np.ndarray):
             if unwrapped.ndim == 0 or unwrapped.size == 0:
-                rows_raw: list[list[Any]] = []
+                rows_raw = []
             elif unwrapped.ndim == 2:
                 rows_raw = unwrapped.tolist()
             else:
@@ -404,7 +404,7 @@ def ramachandran(
     ylabel: str | None = None,
     title: str | None = None,
     legend: GuidePlacement | None = None,
-    legend_kw: dict[str, Any] | None = None,
+    legend_kw: dict[str, object] | None = None,
 ) -> RamachandranResult:
     r"""Plot protein backbone torsion angles ``($\phi$, $\psi$)`` onto ``ax``.
 

@@ -25,7 +25,7 @@ _LOGGER = logging.getLogger("plotato")
 # ---------------------------------------------------------------------------
 
 
-def _pick_colors(n: int, colors: Any = None, cmap: Any = None) -> list[str]:
+def _pick_colors(n: int, colors: object = None, cmap: object = None) -> list[str]:
     if n <= 0:
         return []
     if colors is not None:
@@ -53,7 +53,7 @@ def _pick_colors(n: int, colors: Any = None, cmap: Any = None) -> list[str]:
     return [cyc.color_at(i) for i in range(n)]
 
 
-def _is_color_sequence(obj: Any) -> bool:
+def _is_color_sequence(obj: object) -> bool:
     if obj is None or isinstance(obj, str):
         return False
     if isinstance(obj, (tuple, list, np.ndarray)):

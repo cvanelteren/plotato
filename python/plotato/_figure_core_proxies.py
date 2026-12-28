@@ -61,13 +61,13 @@ class _LiveSyncHandle:
         self._raw: FigureHandle = raw_handle
         self._fig_ref = weakref.ref(figure)
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         attr = getattr(self._raw, name)
         if not name.startswith(_LIVE_MUTATING_PREFIXES) or not callable(attr):
             return attr
         fig_ref = self._fig_ref
 
-        def _sync_call(*args: Any, **kwargs: Any) -> Any:
+        def _sync_call(*args: object, **kwargs: object) -> object:
             result = attr(*args, **kwargs)
             fig = fig_ref()
             if fig is not None:
@@ -232,12 +232,12 @@ class _FigureTransformProxy:
         """
         return _FigureTransformProxy(self._figure, inverse=not self._inverse)
 
-    def __add__(self, other: Any) -> Any:
+    def __add__(self, other: object) -> Any:
         if hasattr(other, "transform"):
             return _CompositeTransform(self, other)
         return NotImplemented
 
-    def __radd__(self, other: Any) -> Any:
+    def __radd__(self, other: object) -> object:
         if hasattr(other, "transform"):
             return _CompositeTransform(other, self)
         return NotImplemented

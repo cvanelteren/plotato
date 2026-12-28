@@ -64,9 +64,9 @@ class _FigureGuidesQueueMixin(_MixinBase):
     def _resolve_guide_target(
         self,
         span: Any = None,
-        row: Any = None,
+        row: object = None,
         col: Any = None,
-        rows: Any = None,
+        rows: object = None,
         cols: Any = None,
         ax: Axes | int | Sequence[Axes | int] | AxesGrid | None = None,
         *,
@@ -74,7 +74,7 @@ class _FigureGuidesQueueMixin(_MixinBase):
     ) -> tuple[str, int | None, int | None, int | None, int | None, int | None]:
         if ax is not None:
             if isinstance(ax, AxesGrid):
-                ax_items: list[Any] = ax.flat
+                ax_items = ax.flat
             elif isinstance(ax, (Sequence, np.ndarray)) and not isinstance(
                 ax, (str, bytes)
             ):
@@ -283,7 +283,7 @@ class _FigureGuidesQueueMixin(_MixinBase):
         self,
         axes_ids: Sequence[int],
     ) -> list[dict[str, Any]]:
-        collected: list[dict[str, Any]] = []
+        collected: list[dict[str, object]] = []
         id_set = set(int(i) for i in axes_ids)
         try:
             spec_doc = json.loads(self._handle.spec_meta_json())
@@ -496,7 +496,7 @@ class _FigureGuidesQueueMixin(_MixinBase):
         explicit_cmap: bool,
         explicit_vmin: bool,
         explicit_vmax: bool,
-    ) -> tuple[int | None, dict[str, Any] | None]:
+    ) -> tuple[int | None, dict[str, object] | None]:
         # On-the-fly 1D artist colorbars (e.g. `ax.plot(..., colorbar='b')` or `ax.colorbar(hs, ...)`)
         # have no explicit cmap and no 2D mappable on the target axes. Defer & merge repeated calls
         # on the same `(target_key, norm_loc)` so we build a single discrete colorbar from the real

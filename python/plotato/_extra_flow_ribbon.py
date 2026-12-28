@@ -21,7 +21,7 @@ from ._extra_helpers import _pick_colors
 
 def ribbon(
     ax: Axes,
-    matrix_or_dict: Any,
+    matrix_or_dict: object,
     x: Sequence[float] | np.ndarray | None = None,
     labels: Sequence[str] | None = None,
     colors: ColorLike | ColorSequence | None = None,
@@ -38,8 +38,8 @@ def ribbon(
     period_col: str | None = None,
     topic_col: str | None = None,
     value_col: str | None = None,
-    period_order: Sequence[Any] | None = None,
-    topic_order: Sequence[Any] | None = None,
+    period_order: Sequence[object] | None = None,
+    topic_order: Sequence[object] | None = None,
     source_order: Sequence[str] | None = None,
     target_order: Sequence[str] | None = None,
     source_labels: Sequence[str] | None = None,
@@ -47,8 +47,8 @@ def ribbon(
     transition: bool = False,
     node_bars: bool = True,
     bar_width: float = 0.06,
-    group_map: Mapping[Any, Any] | None = None,
-    group_colors: Mapping[Any, str] | None = None,
+    group_map: Mapping[object, object] | None = None,
+    group_colors: Mapping[object, str] | None = None,
     flow_curvature: float = 0.45,
 ) -> Any:
     r"""Draw smooth cubic-Bezier flow ribbons across stages or bipartite transitions.

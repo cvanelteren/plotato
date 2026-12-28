@@ -135,7 +135,7 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
             kw.pop("cycle", None), kw.pop("cycle_kw", None)
         )
 
-        resolved_color: Any = color
+        resolved_color: object = color
         if resolved_color is None:
             eff_fc = _pop_alias(kw, "facecolor", "fc")
             if (
@@ -207,7 +207,7 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
             *,
             band_color: str | None,
             band_label: str | None,
-            where_arr: Any = None,
+            where_arr: object = None,
         ) -> None:
             if not (x_arr.size and y1_arr.size and y2_arr.size):
                 return

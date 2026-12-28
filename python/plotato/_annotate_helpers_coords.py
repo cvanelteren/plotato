@@ -65,7 +65,7 @@ _ARROWSTYLE_HEADS: dict[str, tuple[bool, bool]] = {
 
 
 def _find_axes_layout(
-    layout: Mapping[str, Any], axes_id: int
+    layout: Mapping[str, object], axes_id: int
 ) -> Mapping[str, Any] | None:
     """Recursively locate the layout dictionary for ``axes_id``, inheriting host ``plot_box`` for twins."""
     from ._spec_tree import find_axes_layout
@@ -226,7 +226,7 @@ def _get_axes_metrics_pt(ax: Axes | _AxesMixinHost) -> tuple[float, float, float
     return (width_pt, height_pt, dpi)
 
 
-def _normalize_coord_name(name: Any) -> str:
+def _normalize_coord_name(name: object) -> str:
     return " ".join(str(name).strip().lower().replace("_", " ").split())
 
 
@@ -292,7 +292,7 @@ def _frac_to_data_coord(
     frac: float,
     lo: float,
     hi: float,
-    scale_spec: Any = None,
+    scale_spec: object = None,
     inverted: bool = False,
 ) -> float:
     """Convert axes fraction ``frac`` to data coordinate, respecting log/symlog/power/logit scales."""
@@ -323,7 +323,7 @@ def _resolve_axis_coord(
     *,
     box_origin_pt: float = 0.0,
     fig_span_pt: float | None = None,
-    scale_spec: Any = None,
+    scale_spec: object = None,
     inverted: bool = False,
 ) -> float:
     key = _normalize_coord_name(coord)
@@ -393,7 +393,7 @@ def _data_to_axes_frac(
     val: float,
     lo: float,
     hi: float,
-    scale_spec: Any = None,
+    scale_spec: object = None,
     inverted: bool = False,
 ) -> float:
     """Convert a data coordinate ``val`` on ``[lo, hi]`` to axes fraction ``[0, 1]``."""

@@ -198,7 +198,7 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
 
         c_values: np.ndarray | None = None
         per_point_str_colors: list[str] | None = None
-        resolved_color: Any = _coerce_single_color(
+        resolved_color = _coerce_single_color(
             first_not_none(color, _pop_alias(kw, "fc", "facecolor", "facecolors"))
         )
         if (
@@ -370,7 +370,7 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
                     if not np.any(mask):
                         continue
                     ax = self.axs[r, c_idx]
-                    sub_c: Any = (
+                    sub_c = (
                         c_np[mask]
                         if (c_np is not None and (c_is_rgba or c_is_1d))
                         else (
@@ -379,7 +379,7 @@ class _BrokenAxesScatterMixin(_BrokenAxesBandsMixin):
                             else None
                         )
                     )
-                    kw_sc: dict[str, Any] = {
+                    kw_sc = {
                         "s": s_vec[mask] if s_vec is not None else grp_s,
                         "color": grp_color if sub_c is None else None,
                         "c": sub_c,

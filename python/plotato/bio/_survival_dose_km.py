@@ -22,7 +22,7 @@ from ._survival_dose_types import KaplanMeierResult, _coerce_float_1d
 _LOGGER = logging.getLogger("plotato")
 
 
-def _read_layout_dict(target: Any) -> dict[str, Any] | None:
+def _read_layout_dict(target: object) -> dict[str, object] | None:
     try:
         return axes_bridge(target).layout()
     except (
@@ -48,7 +48,7 @@ def _find_axes_layout_entry(ax: Axes) -> dict[str, Any] | None:
 
 
 def _resolve_risk_eval_times(
-    ax: Axes, xlim: tuple[float, float], risk_table_times: Any = None
+    ax: Axes, xlim: tuple[float, float], risk_table_times: object = None
 ) -> list[float]:
     if risk_table_times is not None:
         et = _coerce_float_1d(risk_table_times, "risk_table_times")
@@ -155,7 +155,7 @@ def _apply_pre_format(
 
 def kaplan_meier(
     ax_or_data: Any = None,
-    *args: Any,
+    *args: object,
     time: Any = None,
     event: Any = None,
     group: Any = None,
@@ -467,7 +467,7 @@ def kaplan_meier(
             at_risk_counts,
             group_colors,
         )
-        risk_fmt: dict[str, Any] = {"xlim": resolved_xlim, "xlabel": resolved_xlabel}
+        risk_fmt = {"xlim": resolved_xlim, "xlabel": resolved_xlabel}
         if risk_table_title is not None:
             risk_fmt["ltitle"] = risk_table_title
         risk_ax.format(**risk_fmt)

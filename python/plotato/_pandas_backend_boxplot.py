@@ -23,7 +23,7 @@ from .figure import subplots as subplots
 
 def boxplot(
     data: ArrayLike | DataContainer,
-    column: Any = None,
+    column: object = None,
     by: DataKeyOrArray | None = None,
     ax: Axes | None = None,
     fontsize: float | str | None = None,
@@ -94,7 +94,7 @@ def boxplot(
 
 def boxplot_frame(
     data: ArrayLike | DataContainer,
-    column: Any = None,
+    column: object = None,
     by: DataKeyOrArray | None = None,
     ax: Axes | None = None,
     fontsize: float | str | None = None,
@@ -103,8 +103,8 @@ def boxplot_frame(
     figsize: tuple[float, float] | None = None,
     layout: tuple[int, int] | None = None,
     return_type: str | None = None,
-    **kwargs: Any,
-) -> Any:
+    **kwargs: object,
+) -> object:
     """Pandas backend ``DataFrame.boxplot`` implementation.
 
     Parameters
@@ -155,7 +155,7 @@ def boxplot_frame(
 def boxplot_frame_groupby(
     grouped: Any,
     subplots: bool = True,
-    column: Any = None,
+    column: object = None,
     fontsize: float | str | None = None,
     rot: float = 0,
     grid: bool = True,
@@ -164,8 +164,8 @@ def boxplot_frame_groupby(
     layout: tuple[int, int] | None = None,
     sharex: bool = False,
     sharey: bool = True,
-    **kwargs: Any,
-) -> Any:
+    **kwargs: object,
+) -> object:
     """Pandas backend ``DataFrameGroupBy.boxplot`` implementation.
 
     Parameters

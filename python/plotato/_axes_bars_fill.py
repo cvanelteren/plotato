@@ -71,13 +71,13 @@ class _AxesBarsFillMixin(_MixinBase):
         label: LabelLike | None = None,
         labels: Sequence[str] | None = None,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         zorder: float | None = None,
         hatch: str | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
     ) -> Axes:
         r"""Fill the shaded vertical region between curves ``(x, y1)`` and ``(x, y2)``.
 

@@ -397,7 +397,7 @@ class StreamPlot:
         """
         return str(self._raw_handle().stream_frame_delta_json(target_points))
 
-    def frame_delta(self, *, target_points: int | None = None) -> dict[str, Any]:
+    def frame_delta(self, *, target_points: int | None = None) -> dict[str, object]:
         """Sync dirty streams and return the parsed ``StreamDeltaBatch`` dict.
 
         Parameters
@@ -573,14 +573,15 @@ class StreamPlot:
 
     def run_loop(
         self,
-        source: Iterable[tuple[Any, Any]] | Callable[[int], tuple[Any, Any] | None],
+        source: Iterable[tuple[object, object]]
+        | Callable[[int], tuple[object, object] | None],
         *,
         max_frames: int | None = None,
         fps: float | None = None,
         render_mode: LoopRenderMode = "rgba",
         dpi: float | None = None,
         target_points: int | None = None,
-        on_frame: Callable[[int, Any], Any] | None = None,
+        on_frame: Callable[[int, Any], object] | None = None,
     ) -> StreamLoopStats:
         """Drive a headless or live-viewer telemetry frame loop over ``source``.
 
@@ -636,7 +637,7 @@ class StreamPlot:
                 self.extend(x_val, y_val)
 
         def _render_tick(frame_idx: int) -> None:
-            out: Any
+            out: object
             if render_mode == "rgba":
                 out = self.render_rgba(dpi=dpi, target_points=target_points)
             elif render_mode == "png":

@@ -6,7 +6,6 @@ import logging
 
 import os
 from pathlib import Path
-from typing import Any
 
 from ._rc_aliases import _FONT_SCALINGS as _FONT_SCALINGS
 from ._rc_aliases import _MATPLOTLIB_RC_KEYS as _MATPLOTLIB_RC_KEYS
@@ -32,7 +31,7 @@ _LOGGER = logging.getLogger("plotato")
 
 
 class RcConfigurator(
-    _RcConfiguratorMappingMixin, _RcConfiguratorThemeMixin, dict[str, Any]
+    _RcConfiguratorMappingMixin, _RcConfiguratorThemeMixin, dict[str, object]
 ):
     r"""Dict-like global configuration store with dot access, ``context(...)``, ``fill(...)``, and ``reset()``.
 

@@ -60,13 +60,13 @@ class ExpScale(BaseScale):
     def _eff_base(self) -> float:
         return math.e if self.a == 1.0 else self.a
 
-    def _fwd_exp(self, x: ArrayLike) -> Any:
+    def _fwd_exp(self, x: ArrayLike) -> object:
         base = self._eff_base()
         return _apply_array_or_scalar(
             x, lambda arr: self.c * np.power(base, self.b * arr)
         )
 
-    def _inv_exp(self, y: ArrayLike) -> Any:
+    def _inv_exp(self, y: ArrayLike) -> object:
         base = self._eff_base()
         log_b = math.log(base)
 
@@ -440,7 +440,7 @@ class FuncScale(BaseScale):
     name = "function"
 
     def __init__(
-        self, functions: tuple[Callable[[Any], Any], Callable[[Any], Any]]
+        self, functions: tuple[Callable[[Any], object], Callable[[Any], object]]
     ) -> None:
         if not isinstance(functions, (tuple, list)) or len(functions) != 2:
             raise ValueError(

@@ -298,7 +298,7 @@ def _to_float_1d(
     return _common_to_float_1d(values, data=data, name=name, blank_str_as_nan=True)
 
 
-def _table_column_values(table: Any, col_name: str) -> list[Any]:
+def _table_column_values(table: object, col_name: str) -> list[Any]:
     return column_to_list(
         _get_column(unwrap_container(table, unwrap_pint=False), col_name)
     )

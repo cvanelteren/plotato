@@ -75,19 +75,19 @@ class _GridlinerProxy:
         self.bottom_labels: bool = False
         self.left_labels: bool = False
         self.right_labels: bool = False
-        self.xformatter: Any = _GeoFormatterProxy("lon", dms=True)
-        self.yformatter: Any = _GeoFormatterProxy("lat", dms=True)
-        self.xlabel_style: dict[str, Any] = {}
-        self.ylabel_style: dict[str, Any] = {}
-        self.xlocator: Any = None
-        self.ylocator: Any = None
+        self.xformatter: object = _GeoFormatterProxy("lon", dms=True)
+        self.yformatter: object = _GeoFormatterProxy("lat", dms=True)
+        self.xlabel_style: dict[str, object] = {}
+        self.ylabel_style: dict[str, object] = {}
+        self.xlocator: object = None
+        self.ylocator: object = None
 
 
 class _GeoModuleProxy:
     """Lightweight proxy exposed as `plotato.axes.geo` for `uplt.axes.geo.ccrs.*` compatibility."""
 
     @property
-    def ccrs(self) -> Any:
+    def ccrs(self) -> object:
         try:
             import cartopy.crs as _ccrs
 
@@ -95,7 +95,7 @@ class _GeoModuleProxy:
         except ImportError:
 
             class _FallbackCCRS:
-                def __getattr__(self, name: str) -> Any:
+                def __getattr__(self, name: str) -> object:
                     return lambda *a, **kw: name.lower()
 
             return _FallbackCCRS()
@@ -113,7 +113,7 @@ class _ExternalContext:
         self._ax._external = True
         return self._ax
 
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+    def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         self._ax._external = self._prev
 
 
@@ -125,13 +125,13 @@ class _AxisProxy:
         self._which = which  # "x" or "y"
         self._ticks_position = "bottom" if which == "x" else "left"
         self._label_position = "bottom" if which == "x" else "left"
-        self._major_locator: Any = None
-        self._minor_locator: Any = None
-        self._major_formatter: Any = None
-        self._minor_formatter: Any = None
-        self._units: Any = None
+        self._major_locator: object = None
+        self._minor_locator: object = None
+        self._major_formatter: object = None
+        self._minor_formatter: object = None
+        self._units: object = None
         self._scale: str = "linear"
-        self.converter: Any = None
+        self.converter: object = None
         self._cat_map: dict[str, int] = {}
         self._label_proxy = _AxisLabelProxy(ax, which)
 
@@ -139,7 +139,7 @@ class _AxisProxy:
         return self._label_proxy
 
     def grid(
-        self, visible: bool | None = None, which: str = "major", **kwargs: Any
+        self, visible: bool | None = None, which: str = "major", **kwargs: object
     ) -> None:
         self._ax.grid(visible=visible, which=which, axis=self._which, **kwargs)
 
@@ -149,8 +149,8 @@ class _AxisProxy:
         labels: LabelLike | None = None,
         *,
         minor: bool = False,
-        **kwargs: Any,
-    ) -> list[Any]:
+        **kwargs: object,
+    ) -> list[object]:
         tick_list = [float(v) for v in ticks] if ticks is not None else []
         str_labels = [str(s) for s in labels] if labels is not None else None
         if not minor:
@@ -169,7 +169,7 @@ class _AxisProxy:
             def set_text(self, s: str) -> None:
                 self._txt = str(s)
 
-            def get_window_extent(self, renderer: Any = None) -> _Bbox:
+            def get_window_extent(self, renderer: object = None) -> _Bbox:
                 return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._txt)), 10.0)
 
             def get_size(self) -> float:
@@ -188,12 +188,12 @@ class _AxisProxy:
                 return True
 
         class _TickProxy:
-            def __init__(self, val: Any, lbl: str) -> None:
+            def __init__(self, val: object, lbl: str) -> None:
                 self._val = val
                 self.label1 = _TickLabelProxy(lbl)
                 self.label2 = _TickLabelProxy(lbl)
 
-            def get_loc(self) -> Any:
+            def get_loc(self) -> object:
                 return self._val
 
         out_labels = (
@@ -207,7 +207,7 @@ class _AxisProxy:
         ]
 
     def set_ticklabels(
-        self, labels: LabelLike, *, minor: bool = False, **kwargs: Any
+        self, labels: LabelLike, *, minor: bool = False, **kwargs: object
     ) -> list[Any]:
         lbl_list = [str(s) for s in labels] if labels is not None else []
         if not minor:
@@ -259,7 +259,7 @@ class _AxisProxy:
             )
         return True
 
-    def convert_units(self, x: Any) -> Any:
+    def convert_units(self, x: object) -> object:
         try:
             if isinstance(x, str):
                 if x not in self._cat_map:
@@ -293,29 +293,29 @@ class _AxisProxy:
     def set_units(self, u: ArrayLike) -> None:
         self._units = u
 
-    def get_units(self) -> Any:
+    def get_units(self) -> object:
         return self._units
 
     def get_scale(self) -> str:
         return self._scale
 
-    def set_scale(self, value: str, **kwargs: Any) -> None:
+    def set_scale(self, value: str, **kwargs: object) -> None:
         self._scale = str(value)
         if self._which == "x":
             self._ax.format(xscale=value)
         else:
             self._ax.format(yscale=value)
 
-    def get_major_locator(self) -> Any:
+    def get_major_locator(self) -> object:
         return self._major_locator
 
-    def get_minor_locator(self) -> Any:
+    def get_minor_locator(self) -> object:
         return self._minor_locator
 
-    def get_major_formatter(self) -> Any:
+    def get_major_formatter(self) -> object:
         return self._major_formatter
 
-    def get_minor_formatter(self) -> Any:
+    def get_minor_formatter(self) -> object:
         return self._minor_formatter
 
     def get_view_interval(self) -> tuple[float, float]:
@@ -336,7 +336,7 @@ class _AxisProxy:
     def get_inverted(self) -> bool:
         return bool(self._ax._invert_x if self._which == "x" else self._ax._invert_y)
 
-    def get_transform(self) -> Any:
+    def get_transform(self) -> object:
         class _IdentityAxisTransform:
             def transform(self, values: ArrayLike) -> Any:
                 try:
@@ -376,7 +376,7 @@ class _AxisProxy:
     def get_label_text(self) -> str:
         return self._ax.get_xlabel() if self._which == "x" else self._ax.get_ylabel()
 
-    def set_label_text(self, label: str, **kwargs: Any) -> None:
+    def set_label_text(self, label: str, **kwargs: object) -> None:
         if self._which == "x":
             self._ax.set_xlabel(label)
         else:

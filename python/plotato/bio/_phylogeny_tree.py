@@ -142,8 +142,8 @@ class CladeHighlightDict(TypedDict, total=False):
 
 CladeHighlightItem: TypeAlias = (
     CladeHighlightDict
-    | tuple[str | Sequence[str], Any]
-    | tuple[str | Sequence[str], Any, str | None]
+    | tuple[str | Sequence[str], object]
+    | tuple[str | Sequence[str], object, str | None]
 )
 
 _HIGHLIGHT_TIP_COL_CANDIDATES = (
@@ -182,7 +182,7 @@ def _finite_float_or_default(
     return num
 
 
-def _normalize_tip_names(raw: Any) -> list[str]:
+def _normalize_tip_names(raw: object) -> list[str]:
     if is_missing(raw):
         return []
     if isinstance(raw, str):
@@ -205,8 +205,8 @@ def _normalize_tip_names(raw: Any) -> list[str]:
 
 
 def _normalize_single_highlight(
-    tips_raw: Any, color_raw: Any = None, label_raw: Any = None
-) -> dict[str, Any] | None:
+    tips_raw: Any, color_raw: Any = None, label_raw: object = None
+) -> dict[str, object] | None:
     tips = _normalize_tip_names(tips_raw)
     if not tips:
         return None
@@ -218,12 +218,12 @@ def _normalize_single_highlight(
     return entry
 
 
-def _normalize_highlights(highlights: Any) -> list[dict[str, Any]] | None:
+def _normalize_highlights(highlights: object) -> list[dict[str, object]] | None:
     """Normalize dict, sequence, DataFrame, or tuple highlight specs for Rust."""
     if highlights is None:
         return None
     highlights = unwrap_container(highlights, unwrap_pint=False)
-    normalized: list[dict[str, Any]] = []
+    normalized: list[dict[str, object]] = []
 
     if is_tabular(highlights):
         cols = table_columns(highlights)

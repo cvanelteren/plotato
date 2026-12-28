@@ -122,8 +122,8 @@ def _axes_register_cmap(
 
 
 def _axes_find_ax_spec_in_doc(
-    spec_doc: dict[str, Any], ax_id: int
-) -> dict[str, Any] | None:
+    spec_doc: dict[str, object], ax_id: int
+) -> dict[str, object] | None:
     from ._spec_tree import find_axes_spec
 
     return find_axes_spec(spec_doc, ax_id)
@@ -138,7 +138,7 @@ def _axes_current_series_count(self: Any) -> int:
 
 
 def _axes_color_to_spec_rgba(
-    c: Any, default_alpha: float = 1.0
+    c: object, default_alpha: float = 1.0
 ) -> dict[str, float] | None:
     if c is None:
         return None
@@ -169,7 +169,7 @@ def _axes_color_to_spec_rgba(
     return None
 
 
-def _axes_sync_artist_color(self: Any, artist: _ArtistHandle, c: Any) -> None:
+def _axes_sync_artist_color(self: Any, artist: _ArtistHandle, c: object) -> None:
     rgba = self._color_to_spec_rgba(
         c, default_alpha=float(artist.alpha) if artist.alpha is not None else 1.0
     )
@@ -193,7 +193,7 @@ def _axes_sync_artist_color(self: Any, artist: _ArtistHandle, c: Any) -> None:
         _LOGGER.debug("Failed to sync artist color to native handle: %s", exc)
 
 
-def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: Any) -> None:
+def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: object) -> None:
     if c is None:
         return
     try:
@@ -273,7 +273,7 @@ def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: Any) -> No
         _LOGGER.debug("Failed to sync scatter facecolors to native handle: %s", exc)
 
 
-def _axes_sync_artist_sizes(self: Any, artist: _ArtistHandle, s: Any) -> None:
+def _axes_sync_artist_sizes(self: Any, artist: _ArtistHandle, s: object) -> None:
     if s is None:
         return
     try:
@@ -338,7 +338,7 @@ def _axes_resolve_call_cycle_entries(
     cycle_kw: dict[str, Any] | None = None,
     *,
     n_items: int = 1,
-) -> tuple[list[dict[str, Any]], int] | None:
+) -> tuple[list[dict[str, object]], int] | None:
     """Resolve full property-cycle dicts (color, linestyle, marker, sizes, edgecolors, etc.)
     and maintain per-axes cursor across repeated 1D calls using the same (cycle, cycle_kw)."""
     if cycle is None and not cycle_kw:
@@ -350,7 +350,7 @@ def _axes_resolve_call_cycle_entries(
     except (TypeError, ValueError):
         kw_key = ()
     if isinstance(cycle, Cycle):
-        cyc_key: Any = ("Cycle", id(cycle), tuple(cycle.to_list()))
+        cyc_key: object = ("Cycle", id(cycle), tuple(cycle.to_list()))
     else:
         cyc_key = ("Spec", repr(cycle))
     sig = (cyc_key, kw_key)
@@ -432,9 +432,9 @@ def _axes_resolve_call_cycle_entries(
     n_cyc = max(lengths) if lengths else 0
     if n_cyc == 0:
         return None
-    entries: list[dict[str, Any]] = []
+    entries: list[dict[str, object]] = []
     for i in range(n_cyc):
-        ent: dict[str, Any] = {}
+        ent: dict[str, object] = {}
         for k, vals in by_key.items():
             if isinstance(vals, (list, tuple)) and len(vals) > 0:
                 ent[k] = vals[i % len(vals)]
@@ -450,8 +450,8 @@ def _axes_resolve_call_cycle_entries(
 
 def _axes_maybe_auto_reverse(
     self: Any,
-    x_arr: Any = None,
-    y_arr: Any = None,
+    x_arr: object = None,
+    y_arr: object = None,
 ) -> None:
     """Auto-invert x and/or y axis only when all plotted series are strictly decreasing and not overridden."""
     if x_arr is not None:
@@ -506,7 +506,7 @@ def _axes_maybe_auto_reverse(
 
 def _axes_convert_pint_axis(
     self: Any, val: Any, axis: str, autoformat: bool
-) -> tuple[Any, str | None]:
+) -> tuple[object, str | None]:
     """Convert a Pint Quantity to this axes' active unit (or record its unit on first use)."""
     if not _is_duck_pint_quantity(val):
         return val, None

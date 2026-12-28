@@ -53,9 +53,9 @@ class _Axes1DParseMixin(_MixinBase):
         y: Any,
         hue: DataKeyOrArray,
         by: DataKeyOrArray,
-        eff_label: Any,
+        eff_label: object,
         autoformat: bool,
-    ) -> tuple[Any, Any, Any, str | None, Any, Any]:
+    ) -> tuple[object, object, object, str | None, object, object]:
         """Parse positional args, xarray/pandas containers, pint units, and temporal X."""
         fmt: str | None = None
         if len(args) == 1:
@@ -172,7 +172,7 @@ class _Axes1DParseMixin(_MixinBase):
                     auto_ylabel = f"{auto_ylabel} {pint_y}"
 
         # Preserve raw temporal X (cftime / datetime64 / datetime) before numeric conversion.
-        raw_x_temporal: Any = None
+        raw_x_temporal: object = None
         if x is not None and not isinstance(x, str):
             raw_x_temporal = x
             x_probe = np.asarray(x)
@@ -210,7 +210,7 @@ class _Axes1DParseMixin(_MixinBase):
         lw: float | None,
         linestyle: LineStyleLike,
         ls: LineStyleLike,
-        dashes: Any,
+        dashes: object,
         solid_capstyle: str | None,
         dash_capstyle: str | None,
         marker: str | None,
@@ -225,7 +225,7 @@ class _Axes1DParseMixin(_MixinBase):
         step: str | None,
         drawstyle: str | None,
         cycle: CycleLike,
-        cycle_kw: dict[str, Any] | None,
+        cycle_kw: dict[str, object] | None,
     ) -> dict[str, Any]:
         """Resolve line/marker style properties and per-call cycle entries for ``plot()``."""
         fmt_col, fmt_mk, fmt_ls = _parse_mpl_fmt(fmt) if fmt else (None, None, None)
@@ -240,7 +240,7 @@ class _Axes1DParseMixin(_MixinBase):
         cycle_info = self._resolve_call_cycle_entries(
             cycle, cycle_kw, n_items=n_cyc_hint
         )
-        call_entries: list[dict[str, Any]] | None = (
+        call_entries: list[dict[str, object]] | None = (
             cycle_info[0] if cycle_info is not None else None
         )
         call_offset: int = cycle_info[1] if cycle_info is not None else 0
@@ -279,7 +279,7 @@ class _Axes1DParseMixin(_MixinBase):
         elif dash_capstyle is not None:
             resolved_capstyle = str(dash_capstyle)
 
-        def _cycle_prop(idx_i: int, key: str, explicit_val: Any) -> Any:
+        def _cycle_prop(idx_i: int, key: str, explicit_val: object) -> object:
             if explicit_val is not None:
                 return explicit_val
             if call_entries is None:
@@ -324,9 +324,9 @@ class _Axes1DParseMixin(_MixinBase):
         alpha: float,
         zorder: int | None,
         colorbar: GuidePlacement,
-        colorbar_kw: dict[str, Any] | None,
+        colorbar_kw: dict[str, object] | None,
         legend: GuidePlacement,
-        legend_kw: dict[str, Any] | None,
+        legend_kw: dict[str, object] | None,
     ) -> _ArtistList | None:
         """Emit WCS/SkyCoord or non-data transformed line series when applicable."""
         use_col = (

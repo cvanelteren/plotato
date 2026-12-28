@@ -169,8 +169,8 @@ class _FigureExportReprMixin(_MixinBase):
         if fmt in ("retina", "png2x"):
             import struct
 
-            bundle: dict[str, Any] = {}
-            metadata: dict[str, Any] = {}
+            bundle: dict[str, object] = {}
+            metadata: dict[str, object] = {}
             if _allowed("image/png"):
                 eff_dpi = self._effective_repr_dpi(dpi)
                 png_bytes = self.to_png(dpi=2.0 * eff_dpi)

@@ -53,7 +53,7 @@ class _AxesGeoBioChoroplethMixin(_MixinBase):
         legend_fontsize: float | None = None,
         legend_bg_color: Any = None,
         zorder: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Draw a 3x3 or 4x4 bivariate choropleth map with an automatic diamond or square 2D legend.
 
         Supports Natural Earth country codes (with `country=True`), GeoJSON, TopoJSON,
@@ -167,7 +167,7 @@ class _AxesGeoBioChoroplethMixin(_MixinBase):
                 f"legend_bounds must have 4 elements [x, y, w, h], got {len(eff_bounds)}"
             )
 
-        common_kw: dict[str, Any] = {
+        common_kw = {
             "n_bins": int(n_bins),
             "palette": str(palette),
             "custom_colors": eff_custom,
@@ -295,10 +295,10 @@ class _AxesGeoBioChoroplethMixin(_MixinBase):
         grid_size: int = 48,
         diffusion_passes: int = 3,
         colorbar: bool | str = False,
-        colorbar_kw: Mapping[str, Any] | None = None,
+        colorbar_kw: Mapping[str, object] | None = None,
         label: str | None = None,
         zorder: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Draw a pure-Rust Dorling (non-overlapping circle) or Contiguous area cartogram.
 
         Parameters
@@ -393,7 +393,7 @@ class _AxesGeoBioChoroplethMixin(_MixinBase):
         cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
         cmap_name = cm.to_plotato_name()
 
-        common_kw: dict[str, Any] = {
+        common_kw = {
             "kind": str(kind),
             "colormap": cmap_name,
             "vmin": float(vmin) if vmin is not None else None,
@@ -503,7 +503,7 @@ class _AxesGeoBioChoroplethMixin(_MixinBase):
         self._last_mappable = mappable
         res["mappable"] = mappable
         if colorbar:
-            cb_kw: dict[str, Any] = dict(colorbar_kw) if colorbar_kw is not None else {}
+            cb_kw = dict(colorbar_kw) if colorbar_kw is not None else {}
             if label is not None and "label" not in cb_kw:
                 cb_kw["label"] = label
             if isinstance(colorbar, str) and "loc" not in cb_kw:

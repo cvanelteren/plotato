@@ -50,7 +50,7 @@ class _AxesBarsSpansMixin(_MixinBase):
         hatch: str | None = None,
         zorder: int | None = None,
         clip_on: bool | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         r"""Add a horizontal shaded reference band across ``[ymin, ymax]``.
 
@@ -156,7 +156,7 @@ class _AxesBarsSpansMixin(_MixinBase):
         hatch: str | None = None,
         zorder: int | None = None,
         clip_on: bool | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: object,
     ) -> Axes:
         r"""Add a vertical shaded reference band across ``[xmin, xmax]``.
 
@@ -320,7 +320,7 @@ class _AxesBarsSpansMixin(_MixinBase):
         x: ArrayLike | None = None,
         x2: NumericScalar | ArrayLike = 0.0,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         r"""Draw a horizontal filled area plot between ``(x, y)`` and baseline ``x2``.
 
         Delegates to :func:`plotato.plot_types.areax` to fill horizontal bands
@@ -393,11 +393,11 @@ class _AxesBarsSpansMixin(_MixinBase):
         stack: bool = False,
         stacked: bool = False,
         cycle: CycleLike | None = None,
-        cycle_kw: dict[str, Any] | None = None,
+        cycle_kw: dict[str, object] | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
+        legend_kw: dict[str, object] | None = None,
         **kwargs: Any,
     ) -> Axes:
         r"""Fill the horizontal region between curves ``(x1, y)`` and ``(x2, y)``.

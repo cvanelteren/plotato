@@ -360,7 +360,7 @@ def contour3d(
 
 def voxels(
     ax: Axes,
-    filled: Any,
+    filled: object,
     *,
     facecolors: ColorLike | ColorSequence | None = None,
     color: ColorLike | ColorSequence | None = None,

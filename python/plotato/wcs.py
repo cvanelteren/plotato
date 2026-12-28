@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from typing import Any, TYPE_CHECKING
 
-from collections.abc import Sequence
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -46,7 +45,7 @@ def _to_deg_array(val: Any) -> np.ndarray:
     return np.ascontiguousarray(arr.ravel(), dtype=np.float64)
 
 
-def _is_skycoord(obj: Any) -> bool:
+def _is_skycoord(obj: object) -> bool:
     return (
         obj is not None
         and hasattr(obj, "spherical")
@@ -151,7 +150,7 @@ class WcsTransform:
         )
         return np.asarray(px, dtype=np.float64), np.asarray(py, dtype=np.float64)
 
-    def pixel_to_world(self, px: Any, py: Any) -> tuple[np.ndarray, np.ndarray]:
+    def pixel_to_world(self, px: object, py: object) -> tuple[np.ndarray, np.ndarray]:
         """Batch-transform pixel ``(px, py)`` coordinates into world ``(lon, lat)`` degrees.
 
         Parameters
@@ -194,14 +193,14 @@ class WcsAxisCoord:
         self._axis_index = int(axis_index)
         self._overlay_idx = overlay_idx
 
-    def _configure(self, **kwargs: Any) -> None:
+    def _configure(self, **kwargs: object) -> None:
         bridge = axes_bridge(self._axes)
         if self._overlay_idx is None:
             bridge.configure_wcs(**kwargs)
         else:
             bridge.configure_wcs_overlay(self._overlay_idx, **kwargs)
 
-    def set_axislabel(self, label: str, **kwargs: Any) -> WcsAxisCoord:
+    def set_axislabel(self, label: str, **kwargs: object) -> WcsAxisCoord:
         """Set the coordinate axis label.
 
         Parameters
@@ -250,7 +249,7 @@ class WcsAxisCoord:
         *,
         values: ArrayLike | None = None,
         number: int | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> WcsAxisCoord:
         """Configure WCS ticks via ``spacing``, ``values``, or approximate count ``number``.
 
@@ -289,7 +288,7 @@ class WcsAxisCoord:
         if values is not None:
             vals = _to_deg_array(values)
             self._tick_values = vals
-            cfg_kw: dict[str, Any] = {}
+            cfg_kw = {}
             if vals.size >= 2:
                 diffs = np.diff(np.sort(vals))
                 diffs = diffs[np.isfinite(diffs) & (diffs > 0.0)]
@@ -577,8 +576,8 @@ class WcsOverlayProxy:
 
 def transform_xy_for_wcs(
     axes: Axes | _AxesMixinHost,
-    x: Any,
-    y: Any,
+    x: ArrayLike,
+    y: ArrayLike,
     transform: TransformLike | None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Transform ``(x, y)`` (or a ``SkyCoord``) from a world WCS frame into pixel coordinates.

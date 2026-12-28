@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = (
     "2025-06-18",
@@ -146,8 +145,8 @@ class _UnknownToolError(Exception):
 
 @dataclass
 class _CachedFigure:
-    spec_doc: dict[str, Any]
-    layout_doc: dict[str, Any]
+    spec_doc: dict[str, object]
+    layout_doc: dict[str, object]
     render_dpi: float | None = None
 
 

@@ -41,9 +41,9 @@ class _FacetGridMapMixin(_MixinBase):
 
     def map(
         self,
-        func: str | Callable[..., Any],
-        *args: Any,
-        **kwargs: Any,
+        func: str | Callable[..., object],
+        *args: object,
+        **kwargs: object,
     ) -> FacetGrid:
         """Apply a plotting function to every `(facet, hue)` subset.
 
@@ -84,7 +84,7 @@ class _FacetGridMapMixin(_MixinBase):
         func_name = func if isinstance(func, str) else getattr(func, "__name__", None)
         self._validate_hue_conflicts(func_name, kwargs)
 
-        xr_snapshot: tuple[Any, ...] | None = None
+        xr_snapshot: tuple[object, ...] | None = None
         if self._xr_dataset is not None and args:
             xr_snapshot = (
                 self._columns,
@@ -106,7 +106,7 @@ class _FacetGridMapMixin(_MixinBase):
 
             self._update_legend_meta(func_name, kwargs)
 
-            hue_iter: Sequence[Any] = (
+            hue_iter: Sequence[object] = (
                 self.hue_names if self.hue_var is not None else [None]
             )
             user_has_color = "color" in kwargs or "c" in kwargs
@@ -197,7 +197,7 @@ class _FacetGridMapMixin(_MixinBase):
 
     def map_dataframe(
         self,
-        func: str | Callable[..., Any],
+        func: str | Callable[..., object],
         *args: Any,
         **kwargs: Any,
     ) -> FacetGrid:
@@ -244,7 +244,7 @@ class _FacetGridMapMixin(_MixinBase):
         # For xarray.Dataset-backed grids, bind participating columns per-call without
         # mutating the grid's baseline columns so chained map_dataframe calls stay independent.
         use_lazy_xr_callback = False
-        xr_snapshot: tuple[Any, ...] | None = None
+        xr_snapshot = None
         if self._xr_dataset is not None:
             xr_snapshot = (
                 self._columns,
@@ -256,7 +256,7 @@ class _FacetGridMapMixin(_MixinBase):
         try:
             if self._xr_dataset is not None:
                 ds = self._xr_dataset
-                xr_candidates: list[Any] = []
+                xr_candidates: list[object] = []
                 for a in args:
                     try:
                         if a in ds.data_vars or a in ds.coords:
@@ -307,9 +307,7 @@ class _FacetGridMapMixin(_MixinBase):
                     # works independently of prior calls without cross-dim broadcasting.
                     use_lazy_xr_callback = True
 
-            hue_iter: Sequence[Any] = (
-                self.hue_names if self.hue_var is not None else [None]
-            )
+            hue_iter = self.hue_names if self.hue_var is not None else [None]
             user_has_color = "color" in kwargs or "c" in kwargs
             user_has_label = "label" in kwargs
 
@@ -367,7 +365,7 @@ class _FacetGridMapMixin(_MixinBase):
             for facet_key, ax in self.axes_map.items():
                 for hue_val in hue_iter:
                     if use_lazy_xr_callback:
-                        subset: Any = _LazyXarraySubset(self._xr_dataset)
+                        subset = _LazyXarraySubset(self._xr_dataset)
                     else:
                         idx = self._subset_indices(facet_key, hue_val)
                         if filter_cols:

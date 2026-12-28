@@ -30,7 +30,7 @@ class _FigureExportQaMixin(_MixinBase):
     """QA check, CVD simulation, and spec reconstruction methods for Plotato Figure."""
 
     def _preview_legend_slot(
-        self, target_key: Any, slot: dict[str, Any] | None
+        self, target_key: object, slot: dict[str, object] | None
     ) -> dict[str, Any] | None:
         """`legend_text_info` of a pending `queue=True` legend slot, as it will export.
 
@@ -46,7 +46,7 @@ class _FigureExportQaMixin(_MixinBase):
 
     def _snapshot_flushed_handle(
         self,
-        _capture_slot: dict[str, Any] | None = None,
+        _capture_slot: Mapping[str, object] | None = None,
         _captured: list[int] | None = None,
     ) -> FigureHandle:
         """Return a detached `FigureHandle` with deferred guides flushed WITHOUT mutating `self`."""
@@ -177,7 +177,7 @@ class _FigureExportQaMixin(_MixinBase):
     def check(
         self,
         *,
-        journal: str | Mapping[str, Any] | None = None,
+        journal: str | Mapping[str, object] | None = None,
         strict: bool = False,
         cvd: bool = True,
         cvd_severity: float = 1.0,
@@ -421,11 +421,11 @@ class _FigureExportQaMixin(_MixinBase):
         axes_specs = parsed.get("axes") or []
         reconstructed: dict[int, Axes] = {}
 
-        def _is_3d_spec(ax_spec: dict[str, Any]) -> bool:
+        def _is_3d_spec(ax_spec: dict[str, object]) -> bool:
             proj = ax_spec.get("projection", "Cartesian2D")
             return isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
 
-        def _is_full_plate_bounds(bounds: Any) -> bool:
+        def _is_full_plate_bounds(bounds: object) -> bool:
             return (
                 isinstance(bounds, (list, tuple))
                 and len(bounds) == 4
@@ -501,7 +501,7 @@ class _FigureExportQaMixin(_MixinBase):
         ncols = int(grid.get("ncols", 1))
         axes_specs = parsed.get("axes", [])
 
-        def _is_3d_spec(ax_spec: dict[str, Any]) -> bool:
+        def _is_3d_spec(ax_spec: dict[str, object]) -> bool:
             proj = ax_spec.get("projection", "Cartesian2D")
             return isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
 

@@ -39,25 +39,23 @@ from ._common import (
     unwrap_container as _unwrap_container,
 )
 
-ArrayLike1D: TypeAlias = Sequence[float | int | None] | npt.NDArray[Any] | Any
-ColorLike: TypeAlias = str | Sequence[float] | npt.NDArray[Any]
+ArrayLike1D: TypeAlias = Sequence[float | int | None] | np.ndarray | Any
+ColorLike: TypeAlias = str | Sequence[float] | np.ndarray
 ColorSequenceLike: TypeAlias = (
-    ColorLike | Colormap | Sequence[ColorLike] | npt.NDArray[Any] | Any
+    ColorLike | Colormap | Sequence[ColorLike] | np.ndarray | Any
 )
-Point2DLike: TypeAlias = (
-    Sequence[float | int] | npt.NDArray[Any] | Mapping[str, Any] | Any
-)
+Point2DLike: TypeAlias = Sequence[float | int] | np.ndarray | Mapping[str, object] | Any
 Points2DLike: TypeAlias = (
-    Sequence[Sequence[float | int | None]] | npt.NDArray[Any] | Mapping[str, Any] | Any
+    Sequence[Sequence[float | int | None]] | np.ndarray | Mapping[str, object] | Any
 )
 EdgeLike: TypeAlias = (
     tuple[Sequence[float | int | None], Sequence[float | int | None]]
     | Sequence[float | int | None]
-    | Mapping[str, Any]
+    | Mapping[str, object]
 )
-EdgesLike: TypeAlias = Sequence[EdgeLike] | npt.NDArray[Any] | Mapping[str, Any] | Any
-HorocycleLike: TypeAlias = tuple[float, float] | Sequence[float] | Mapping[str, Any]
-LabelsLike: TypeAlias = Sequence[Any] | npt.NDArray[Any] | str | Any
+EdgesLike: TypeAlias = Sequence[EdgeLike] | np.ndarray | Mapping[str, object] | Any
+HorocycleLike: TypeAlias = tuple[float, float] | Sequence[float] | Mapping[str, object]
+LabelsLike: TypeAlias = Sequence[object] | np.ndarray | str | Any
 
 
 class HyperbolicTilingSpec(TypedDict, total=False):
@@ -108,7 +106,7 @@ def _coerce_1d_float64(
     return _common_coerce_1d_float64(values, name=name, allow_scalar=True)
 
 
-def _is_numeric_rgb_tuple(obj: Any) -> bool:
+def _is_numeric_rgb_tuple(obj: object) -> bool:
     return (
         isinstance(obj, (tuple, list))
         and len(obj) in (3, 4)
@@ -130,19 +128,19 @@ def _has_column(container: Any, key: str) -> bool:
     return hasattr(native, "column_names") and key in native.column_names
 
 
-def _iter_1d_items(raw: Any, *, type_err: str) -> Iterable[Any]:
+def _iter_1d_items(raw: Any, *, type_err: str) -> Iterable[object]:
     if isinstance(raw, np.ndarray):
-        return cast(Iterable[Any], raw.ravel().tolist())
+        return cast(Iterable[object], raw.ravel().tolist())
     if _is_polars_series(raw) or (hasattr(raw, "to_list") and callable(raw.to_list)):
-        return cast(Iterable[Any], raw.to_list())
+        return cast(Iterable[object], raw.to_list())
     if hasattr(raw, "tolist") and callable(raw.tolist):
-        return cast(Iterable[Any], raw.tolist())
+        return cast(Iterable[object], raw.tolist())
     if isinstance(raw, Iterable):
         return raw
     raise TypeError(type_err)
 
 
-def _is_df(raw: Any) -> bool:
+def _is_df(raw: object) -> bool:
     return _is_pandas_dataframe(raw) or _is_polars_dataframe(raw)
 
 
@@ -301,7 +299,7 @@ def _coerce_tiling(
         return None
     if isinstance(tiling, Mapping):
         tiling_map = cast(Mapping[str, Any], tiling)
-        cfg: dict[str, Any] = {}
+        cfg = {}
         for key in ("p", "q", "depth"):
             val_raw = tiling_map.get(key)
             if val_raw is not None:
@@ -453,7 +451,7 @@ def _coerce_edges(edges: EdgesLike | None) -> npt.NDArray[np.float64]:
             )
             continue
 
-        item_seq: Any = item if isinstance(item, (Sequence, np.ndarray)) else list(item)
+        item_seq = item if isinstance(item, (Sequence, np.ndarray)) else list(item)
         if isinstance(item_seq, np.ndarray) and item_seq.shape in ((4,), (2, 2)):
             vals = _to_float64_ndarray(item_seq).reshape(4)
             rows.append(
@@ -479,7 +477,7 @@ def _coerce_edges(edges: EdgesLike | None) -> npt.NDArray[np.float64]:
 
 
 def _coerce_labels(
-    labels: LabelsLike | None, *, source: Any = None
+    labels: LabelsLike | None, *, source: object = None
 ) -> list[str] | None:
     if labels is None:
         return None

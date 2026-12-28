@@ -29,8 +29,8 @@ SQRT3_OVER_2: float = math.sqrt(3.0) / 2.0
 
 
 def barycentric_to_cartesian(
-    t: Any,
-    l: Any,
+    t: object,
+    l: object,
     r: ArrayLike,
     *,
     scale: float | None = None,
@@ -118,8 +118,8 @@ def barycentric_to_cartesian(
 
 
 def cartesian_to_barycentric(
-    x: Any,
-    y: Any,
+    x: object,
+    y: object,
     *,
     scale: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

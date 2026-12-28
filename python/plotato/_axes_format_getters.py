@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger("plotato")
 
 
-def _coerce_single_color(val: Any) -> str | None:
+def _coerce_single_color(val: object) -> str | None:
     """Resolve ``_coerce_single_color`` via the ``_axes_format`` facade so monkeypatching works."""
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
@@ -163,7 +163,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             _LOGGER.debug("Failed to read yticklabels from layout_json: %s", exc)
         return []
 
-    def set_zlim(self, bottom: Any = None, top: float | None = None) -> Axes:
+    def set_zlim(self, bottom: object = None, top: float | None = None) -> Axes:
         """Set the depth z-axis view limits on a 3D axes.
 
         Parameters
@@ -185,7 +185,7 @@ class _AxesFormatGettersMixin(_MixinBase):
         self._handle.format_axes(self._id, zlim=(lo, hi))
         return cast("Axes", self)
 
-    def set_xscale(self, value: Any, **kwargs: Any) -> Axes:
+    def set_xscale(self, value: object, **kwargs: object) -> Axes:
         """Set the horizontal x-axis scale transform.
 
         Parameters
@@ -202,7 +202,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             ``self`` for method chaining.
         """
         unwrapped = _unwrap_plotato_spec(value)
-        spec: Any = (
+        spec: object = (
             {"kind": unwrapped, **kwargs}
             if (kwargs and isinstance(unwrapped, str))
             else unwrapped
@@ -212,7 +212,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             self._refresh_datashade_layers()
         return cast("Axes", self)
 
-    def set_yscale(self, value: Any, **kwargs: Any) -> Axes:
+    def set_yscale(self, value: object, **kwargs: object) -> Axes:
         """Set the vertical y-axis scale transform.
 
         Parameters
@@ -229,7 +229,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             ``self`` for method chaining.
         """
         unwrapped = _unwrap_plotato_spec(value)
-        spec: Any = (
+        spec: object = (
             {"kind": unwrapped, **kwargs}
             if (kwargs and isinstance(unwrapped, str))
             else unwrapped
@@ -239,7 +239,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             self._refresh_datashade_layers()
         return cast("Axes", self)
 
-    def set_zscale(self, value: Any, **kwargs: Any) -> Axes:
+    def set_zscale(self, value: object, **kwargs: object) -> Axes:
         """Set the depth z-axis scale transform on a 3D axes.
 
         Parameters
@@ -256,7 +256,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             ``self`` for method chaining.
         """
         unwrapped = _unwrap_plotato_spec(value)
-        spec: Any = (
+        spec: object = (
             {"kind": unwrapped, **kwargs}
             if (kwargs and isinstance(unwrapped, str))
             else unwrapped
@@ -449,7 +449,7 @@ class _AxesFormatGettersMixin(_MixinBase):
 
     def set_aspect(
         self,
-        aspect: Any,
+        aspect: object,
         adjustable: str | None = None,
         anchor: str | None = None,
         share: bool = False,
@@ -646,7 +646,7 @@ class _AxesFormatGettersMixin(_MixinBase):
         self._handle.set_axes_visibility(self._id, axis_on=True)
         return cast("Axes", self)
 
-    def axis(self, arg: Any = None, **kwargs: Any) -> Any:
+    def axis(self, arg: object = None, **kwargs: object) -> object:
         """Matplotlib-compatible axis convenience setter and limits query.
 
         Parameters

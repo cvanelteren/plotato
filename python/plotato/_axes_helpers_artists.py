@@ -38,7 +38,7 @@ class _StickyEdges:
 class _ArtistBase:
     """Base class providing a no-op `draw()` so Seaborn's `super(...).draw(renderer)` succeeds."""
 
-    def draw(self, renderer: Any = None) -> None:
+    def draw(self, renderer: object = None) -> None:
         return None
 
 
@@ -65,9 +65,9 @@ class _ArtistHandle(_ArtistBase):
         hatch: str | None = None,
         sizes: SizeLike | None = None,
         edgecolors: ColorLike | ColorSequence | None = None,
-        patches: list[Any] | None = None,
+        patches: list[object] | None = None,
         series_idx: int | None = None,
-        offsets: Any = None,
+        offsets: object = None,
     ) -> None:
         self._ax = ax
         self.axes = ax
@@ -95,9 +95,9 @@ class _ArtistHandle(_ArtistBase):
             if offsets is not None
             else np.empty((0, 2), dtype=np.float64)
         )
-        self._path_effects: list[Any] = []
-        self._paths: list[Any] = [np.zeros((2, 2), dtype=np.float64)]
-        self.patches: list[Any] = list(patches) if patches is not None else []
+        self._path_effects: list[object] = []
+        self._paths: list[object] = [np.zeros((2, 2), dtype=np.float64)]
+        self.patches: list[object] = list(patches) if patches is not None else []
         self.sticky_edges = _StickyEdges()
         if (
             ax is not None
@@ -108,7 +108,7 @@ class _ArtistHandle(_ArtistBase):
         ):
             ax._labeled_handles.append(self)
 
-    def __setattr__(self, name: str, value: Any) -> None:
+    def __setattr__(self, name: str, value: object) -> None:
         object.__setattr__(self, name, value)
         # Seaborn's swarmplot attaches a custom `points.draw` bound method (Beeswarm)
         # expecting `fig.canvas.draw()` to run it. Invoke it immediately once attached.
@@ -135,10 +135,10 @@ class _ArtistHandle(_ArtistBase):
     def get_label(self) -> str:
         return "" if self.label is None else str(self.label)
 
-    def set_label(self, s: Any) -> None:
+    def set_label(self, s: object) -> None:
         self.label = None if s is None else str(s)
 
-    def get_color(self) -> Any:
+    def get_color(self) -> object:
         if self.color is not None:
             return self.color
         return Cycle(rc["cycle"]).color_at(0)
@@ -164,7 +164,7 @@ class _ArtistHandle(_ArtistBase):
             )
         return np.empty((0, 4), dtype=np.float64)
 
-    def get_datalim(self, transData: Any = None) -> _Bbox:
+    def get_datalim(self, transData: object = None) -> _Bbox:
         offs = self._offsets
         if offs.size == 0:
             return _Bbox.null()
@@ -209,7 +209,7 @@ class _ArtistHandle(_ArtistBase):
     def set_linewidth(self, lw: Any) -> None:
         self.linewidth = None if lw is None else float(lw)
 
-    def set_linewidths(self, lw: Any) -> None:
+    def set_linewidths(self, lw: object) -> None:
         self.linewidth = lw
 
     def set_linestyle(self, ls: LineStyleLike) -> None:
@@ -262,7 +262,7 @@ class _ArtistHandle(_ArtistBase):
         if self._ax is not None and self._series_idx is not None:
             self._ax._sync_artist_sizes(self, s)
 
-    def set_zorder(self, z: Any) -> None:
+    def set_zorder(self, z: object) -> None:
         pass
 
     def set_visible(self, b: bool) -> None:
@@ -274,7 +274,7 @@ class _ArtistHandle(_ArtistBase):
     def get_offsets(self) -> np.ndarray:
         return self._offsets.copy()
 
-    def set_offsets(self, offsets: Any) -> None:
+    def set_offsets(self, offsets: object) -> None:
         arr = np.asarray(offsets, dtype=np.float64)
         if arr.ndim == 2 and arr.shape[1] >= 2:
             self._offsets = arr[:, :2].copy()
@@ -296,10 +296,10 @@ class _ArtistHandle(_ArtistBase):
     def get_dash_joinstyle(self) -> str:
         return "round"
 
-    def get_markerfacecolor(self) -> Any:
+    def get_markerfacecolor(self) -> object:
         return self.get_color()
 
-    def get_markeredgecolor(self) -> Any:
+    def get_markeredgecolor(self) -> object:
         return self.edgecolor if self.edgecolor is not None else self.get_color()
 
     def get_markeredgewidth(self) -> float:
@@ -320,10 +320,10 @@ class _ArtistHandle(_ArtistBase):
     def is_dashed(self) -> bool:
         return self.linestyle in ("--", ":", "-.", "dashed", "dotted", "dashdot")
 
-    def get_children(self) -> list[Any]:
+    def get_children(self) -> list[object]:
         return list(self.patches)
 
-    def get_edgecolor(self) -> Any:
+    def get_edgecolor(self) -> object:
         return self.edgecolor
 
     def get_edgecolors(self) -> np.ndarray:
@@ -368,14 +368,14 @@ class _ArtistHandle(_ArtistBase):
     def get_hatch(self) -> str | None:
         return self.hatch
 
-    def get_paths(self) -> list[Any]:
+    def get_paths(self) -> list[object]:
         return list(self._paths)
 
     def set_path_effects(self, path_effects: Any) -> _ArtistHandle:
         self._path_effects = list(path_effects) if path_effects is not None else []
         return self
 
-    def get_path_effects(self) -> list[Any]:
+    def get_path_effects(self) -> list[object]:
         return list(self._path_effects)
 
     def format(self, **kwargs: Any) -> Axes:
@@ -394,7 +394,7 @@ class _ArtistList(list):
     def format(self, **kwargs: Any) -> Axes:
         return self._ax.format(**kwargs)
 
-    def set_path_effects(self, path_effects: Any) -> _ArtistList:
+    def set_path_effects(self, path_effects: object) -> _ArtistList:
         for item in self:
             if hasattr(item, "set_path_effects"):
                 item.set_path_effects(path_effects)
@@ -412,7 +412,7 @@ class _SpineProxy:
         self._visible = bool(visible)
         self._color: str | None = None
         self._linewidth: float | None = None
-        self._position: Any = None
+        self._position: object = None
         self._bounds: tuple[float, float] | None = None
         self._alpha: float | None = None
         self._linestyle: str | None = None
@@ -484,7 +484,7 @@ class _SpineProxy:
     def get_linewidth(self) -> float | None:
         return self._linewidth
 
-    def set_position(self, position: Any) -> None:
+    def set_position(self, position: object) -> None:
         self._position = position
         self._ax._spine_offsets[self._side] = position
         if isinstance(position, (tuple, list)) and len(position) == 2:

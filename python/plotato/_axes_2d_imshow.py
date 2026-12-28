@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -47,7 +47,7 @@ class _Axes2DImshowMixin(_MixinBase):
         cmap: ColormapLike | None = None,
         colormap: ColormapLike | None = None,
         colors: ColorSequence | None = None,
-        cmap_kw: dict[str, Any] | None = None,
+        cmap_kw: dict[str, object] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
@@ -56,7 +56,7 @@ class _Axes2DImshowMixin(_MixinBase):
         vmax: float | None = None,
         vcenter: float | None = None,
         norm: NormLike | None = None,
-        norm_kw: dict[str, Any] | None = None,
+        norm_kw: dict[str, object] | None = None,
         levels: LevelsLike | None = None,
         values: LevelsLike | None = None,
         discrete: bool | None = None,
@@ -77,13 +77,13 @@ class _Axes2DImshowMixin(_MixinBase):
         alpha: float = 1.0,
         label: str | None = None,
         labels: bool | None = None,
-        labels_kw: Mapping[str, Any] | None = None,
+        labels_kw: Mapping[str, object] | None = None,
         zorder: int | None = None,
         colorbar: GuidePlacement | None = None,
-        colorbar_kw: dict[str, Any] | None = None,
+        colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
-        legend_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        legend_kw: dict[str, object] | None = None,
+        **extra_kwargs: object,
     ) -> Mappable:
         r"""Display a 2D raster image (or sliced ND array) with colormap normalization.
 

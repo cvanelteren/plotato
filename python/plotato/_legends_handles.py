@@ -73,7 +73,7 @@ _RUST_MARKER_MAP: dict[str, str] = {
 }
 
 
-def _rgba_dict_to_hex(col: Any) -> str | None:
+def _rgba_dict_to_hex(col: object) -> str | None:
     """Convert a Rust `Color` JSON dict `{r, g, b, a}` or color string to hex."""
     if col is None:
         return None
@@ -115,8 +115,8 @@ def _coerce_handle_color(val: Any) -> str | None:
 
 
 def _extract_mappable_color(
-    cmap_name: Any,
-    custom_cmaps: Mapping[str, Any] | None = None,
+    cmap_name: object,
+    custom_cmaps: Mapping[str, object] | None = None,
 ) -> str:
     """Extract a representative legend swatch hex color for a colormap or monochrome contour cmap."""
     if isinstance(cmap_name, str) and cmap_name:
@@ -161,9 +161,9 @@ _HATCH_NAME_TO_SYMBOL = {
 
 
 def _patch_variant_to_entry(
-    pat: Any,
-    custom_cmaps: Mapping[str, Any] | None = None,
-) -> dict[str, Any] | None:
+    pat: object,
+    custom_cmaps: Mapping[str, object] | None = None,
+) -> dict[str, object] | None:
     """Convert a serialized labeled `PatchSpec` (`HSpan`/`VSpan`/`HLine`/`VLine`) into a
     legend entry dict exactly like the native `PatchSpec::legend_entry`: the swatch uses the
     patch's base color (the artist `alpha` is not folded in) and its hatch symbol."""
@@ -187,9 +187,9 @@ def _patch_variant_to_entry(
 
 
 def _series_variant_to_entry(
-    ser: Any,
-    custom_cmaps: Mapping[str, Any] | None = None,
-) -> dict[str, Any] | None:
+    ser: object,
+    custom_cmaps: Mapping[str, object] | None = None,
+) -> dict[str, object] | None:
     """Convert a serialized Rust `SeriesSpec` dict into a legend entry dict."""
     if not isinstance(ser, Mapping) or len(ser) != 1:
         return None
@@ -197,7 +197,7 @@ def _series_variant_to_entry(
     if not isinstance(inner, Mapping):
         return None
     vlow = str(variant).strip().lower()
-    entry: dict[str, Any] = {}
+    entry: dict[str, object] = {}
 
     if vlow == "contour":
         is_filled = bool(inner.get("filled", False))
@@ -263,7 +263,7 @@ def _series_variant_to_entry(
 def _resolve_artist_handle_from_spec(
     h: Any,
     figure_spec_cache: dict[str, Any],
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Recover resolved Rust cycle color and style for an `_ArtistHandle` whose `color` is `None`."""
     by_handle = figure_spec_cache.setdefault("by_handle", {})
     hid = id(h)
@@ -401,7 +401,7 @@ def _extract_axes_last_series_entry(
     return {"kind": "line"}
 
 
-def _is_artist_handle_obj(obj: Any) -> bool:
+def _is_artist_handle_obj(obj: object) -> bool:
     return type(obj).__name__ == "_ArtistHandle" and hasattr(obj, "_ax")
 
 
@@ -422,24 +422,24 @@ class _LegendEntriesList(list):
         )
 
 
-def _unwrap_single_handle(item: Any) -> Any:
+def _unwrap_single_handle(item: object) -> object:
     while isinstance(item, list) and len(item) == 1:
         item = item[0]
     return item
 
 
 def _flatten_legend_handles(
-    handles: Sequence[Any],
-) -> tuple[list[Any], bool, int | None]:
+    handles: Sequence[object],
+) -> tuple[list[object], bool, int | None]:
     """Flatten nested lists / `_ArtistList`s into handles while preserving composite `tuple`s.
 
     Returns `(flat_handles, had_multi_row_sublists, max_row_len)`.
     """
-    out: list[Any] = []
+    out: list[object] = []
     had_multi_sublist = False
     max_row_len: int | None = None
 
-    def _visit(item: Any) -> None:
+    def _visit(item: object) -> None:
         nonlocal had_multi_sublist
         if item is None or isinstance(item, np.ndarray):
             return

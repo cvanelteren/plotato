@@ -29,7 +29,7 @@ from ._common import (
 if TYPE_CHECKING:
     from ..axes import Axes
 
-ArrayLike1D: TypeAlias = Sequence[float | int | None] | npt.NDArray[Any] | Any
+ArrayLike1D: TypeAlias = Sequence[float | int | None] | np.ndarray | Any
 ArrayOrColumn: TypeAlias = ArrayLike1D | str
 
 _DEFAULT_AZIM_DEG: float = 35.0
@@ -86,7 +86,7 @@ def _coerce_4_coords(
     a: ArrayLike,
     b: ArrayLike,
     c: ColorLike | ColorSequence,
-    d: Any,
+    d: object,
     data: ArrayLike | DataContainer,
 ) -> tuple[
     npt.NDArray[np.float64],
@@ -132,7 +132,7 @@ def barycentric4_to_3d(
     a: ArrayLike,
     b: ArrayLike,
     c: ColorLike | ColorSequence,
-    d: Any,
+    d: object,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """Convert 4-component barycentric coordinates ``(a, b, c, d)`` to 3D tetrahedral ``(x, y, z)``.
 
@@ -215,7 +215,7 @@ def project_quaternary(
     a: ArrayLike,
     b: ArrayLike,
     c: ColorLike | ColorSequence,
-    d: Any,
+    d: object,
     *,
     azim: float = _DEFAULT_AZIM_DEG,
     elev: float = _DEFAULT_ELEV_DEG,

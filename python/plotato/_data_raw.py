@@ -78,7 +78,7 @@ def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarra
 
 
 def coerce_1d(
-    values: Any,
+    values: object,
     *,
     data: ArrayLike | DataContainer | None = None,
     name: str = "values",
@@ -219,7 +219,7 @@ def coerce_1d(
     return np.ascontiguousarray(arr, dtype=np.float64)
 
 
-def is_sequence_of_sequences(obj: Any) -> bool:
+def is_sequence_of_sequences(obj: object) -> bool:
     """Check if ``obj`` is a 2D array or list/tuple of 1D sequences (excluding strings/bytes).
 
     Parameters

@@ -140,7 +140,7 @@ def _pole_safe_thin_grid(
 def _extract_stipple_inputs(
     args: tuple[Any, ...],
     *,
-    mask: Any,
+    mask: object,
     pvalues: ArrayLike,
     alpha_level: float | None,
     alpha: float | None,
@@ -267,8 +267,8 @@ def _extract_stipple_inputs(
 
 def geo_stipple(
     ax: Axes,
-    *args: Any,
-    mask: Any = None,
+    *args: object,
+    mask: object = None,
     pvalues: ArrayLike | None = None,
     alpha_level: float | None = None,
     pole_safe: bool = True,
@@ -281,7 +281,7 @@ def geo_stipple(
     zorder: float | None = None,
     label: str | None = None,
     **kwargs: Any,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Render pole-safe statistical significance stippling on a geographic axes.
 
     Draws stipple markers over statistically significant grid cells or stations

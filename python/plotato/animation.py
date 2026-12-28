@@ -85,7 +85,7 @@ class Animation(_BaseAnimation):
 
     def __init__(
         self,
-        frames: Iterable[Any],
+        frames: Iterable[object],
         *,
         fps: float = 30.0,
         dpi: float = 144.0,
@@ -96,7 +96,7 @@ class Animation(_BaseAnimation):
         if not np.isfinite(fps) or fps <= 0:
             raise ValueError(f"fps must be positive and finite, got {fps}")
         self.fig = None
-        self.frames: list[Any] = list(frames)
+        self.frames: list[object] = list(frames)
         self.interval = 1000.0 / float(fps)
         self.dpi = float(dpi)
         self.backend = str(backend)
@@ -160,13 +160,13 @@ class FuncAnimation(Animation):
     def __init__(
         self,
         fig: Figure,
-        func: Callable[..., Any],
-        frames: int | Iterable[Any],
+        func: Callable[..., object],
+        frames: int | Iterable[object],
         interval: float = 50,
         *,
         fps: float | None = None,
-        init_func: Callable[[], Any] | None = None,
-        fargs: tuple[Any, ...] = (),
+        init_func: Callable[[], object] | None = None,
+        fargs: tuple[object, ...] = (),
         repeat: bool = True,
         dpi: float = 150,
         backend: str = "cpu",
@@ -180,7 +180,7 @@ class FuncAnimation(Animation):
             eff_interval = float(interval)
         self.fig = fig
         self.func = func
-        self.frames: list[Any] = (
+        self.frames: list[object] = (
             list(range(int(frames)))
             if isinstance(frames, (int, np.integer))
             else list(frames)
@@ -252,7 +252,7 @@ class ArtistAnimation(Animation):
     def __init__(
         self,
         fig: Figure,
-        frames_or_figs: Iterable[Any],
+        frames_or_figs: Iterable[object],
         *,
         interval: float = 50,
         fps: float | None = None,
@@ -268,7 +268,7 @@ class ArtistAnimation(Animation):
         else:
             eff_interval = float(interval)
         self.fig = fig
-        self.artists: list[Any] = list(frames_or_figs)
+        self.artists: list[object] = list(frames_or_figs)
         self.frames = self.artists
         self.interval = eff_interval
         self.repeat = bool(repeat)
@@ -294,7 +294,7 @@ class ArtistAnimation(Animation):
 
 
 def save_animation(
-    frames_or_callback: _BaseAnimation | Iterable[Any] | Callable[..., Any],
+    frames_or_callback: _BaseAnimation | Iterable[object] | Callable[..., object],
     path: str | os.PathLike[str],
     *,
     fps: float | None = None,
@@ -302,7 +302,7 @@ def save_animation(
     backend: str | None = None,
     loops: int | None = None,
     fig: Figure | None = None,
-    frames: int | Iterable[Any] | None = None,
+    frames: int | Iterable[object] | None = None,
     **kwargs: Any,
 ) -> Path:
     """Save a sequence of ``Figure`` objects, an ``Animation``/``FuncAnimation``, or a frame callback to disk.

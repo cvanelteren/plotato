@@ -364,7 +364,7 @@ def stratigraphic_column(
         raise ValueError(f"depth_mode must be 'depth' or 'height', got {depth_mode!r}")
 
     cursor = 0.0
-    parsed_beds: list[dict[str, Any]] = []
+    parsed_beds = []
     max_x1 = float(x0) + float(width)
     for idx, bed in enumerate(records):
         if (
@@ -466,7 +466,7 @@ def stratigraphic_column(
     max_y = max(b["y_hi"] for b in parsed_beds)
     x_right = max_x1 + (0.95 * float(width) if has_any_label else 0.15 * float(width))
 
-    fmt_kw: dict[str, Any] = {
+    fmt_kw = {
         "xlim": (float(x0) - 0.05 * float(width), x_right),
         "ylim": (max_y, min_y) if mode == "depth" else (min_y, max_y),
         "xlabel": xlabel if xlabel is not None else r"Grain size ($d$)",

@@ -151,7 +151,7 @@ def _parse_upset_memberships(
             masks_out.append(0)
             continue
         if isinstance(entry, (str, bytes)):
-            entry_items: Iterable[Any] = [entry]
+            entry_items: Iterable[object] = [entry]
         elif isinstance(entry, Iterable):
             entry_items = entry
         else:
@@ -183,7 +183,7 @@ def _parse_upset_memberships(
 
 
 def upset(
-    memberships: Any,
+    memberships: object,
     *,
     set_names: Sequence[str] | None = None,
     sort_by: _UpSetSortInput = "cardinality",
@@ -362,7 +362,7 @@ def upset(
         )
 
     names, masks, sets = _parse_upset_memberships(memberships, set_names)
-    sub_kw: dict[str, Any] = {
+    sub_kw = {
         "figsize": figsize
         if figsize is not None
         else (8.4 if show_set_sizes else 6.8, 4.8),

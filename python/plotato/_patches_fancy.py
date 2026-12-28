@@ -58,7 +58,7 @@ class FancyBboxPatch(Patch):
         self._y0: float = float(xy[1])
         self._width: float = float(width)
         self._height: float = float(height)
-        self._boxstyle: Any = boxstyle
+        self._boxstyle: object = boxstyle
         self._mutation_scale: float = float(mutation_scale)
         self._mutation_aspect: float = float(mutation_aspect)
 
@@ -152,7 +152,7 @@ class FancyBboxPatch(Patch):
         """
         return self._boxstyle
 
-    def set_boxstyle(self, boxstyle: Any) -> None:
+    def set_boxstyle(self, boxstyle: object) -> None:
         """Set the box style specification string or object.
 
         Parameters
@@ -290,8 +290,8 @@ class FancyArrowPatch(Patch):
             self._posA,
             self._posB,
         )
-        self._arrowstyle: Any = arrowstyle
-        self._connectionstyle: Any = connectionstyle
+        self._arrowstyle: object = arrowstyle
+        self._connectionstyle: object = connectionstyle
         self._mutation_scale: float = float(mutation_scale)
         self.shrinkA: float = float(shrinkA)
         self.shrinkB: float = float(shrinkB)
@@ -326,7 +326,7 @@ class FancyArrowPatch(Patch):
         """
         return self._arrowstyle
 
-    def set_arrowstyle(self, arrowstyle: Any) -> None:
+    def set_arrowstyle(self, arrowstyle: object) -> None:
         """Set the arrowhead style specification.
 
         Parameters
@@ -346,7 +346,7 @@ class FancyArrowPatch(Patch):
         """
         return self._connectionstyle
 
-    def set_connectionstyle(self, connectionstyle: Any) -> None:
+    def set_connectionstyle(self, connectionstyle: object) -> None:
         """Set the shaft connection style specification.
 
         Parameters

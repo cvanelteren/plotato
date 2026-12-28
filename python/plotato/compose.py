@@ -55,7 +55,7 @@ class Spacer:
     def __repr__(self) -> str:
         return "Spacer()"
 
-    def __or__(self, other: Any) -> Figure | ComposeGroup:
+    def __or__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, Figure):
             return _compose_pair("h", self, other)
         if isinstance(other, ComposeGroup):
@@ -64,7 +64,7 @@ class Spacer:
             return ComposeGroup("h", [self, other])
         return NotImplemented
 
-    def __ror__(self, other: Any) -> Figure | ComposeGroup:
+    def __ror__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, Figure):
             return _compose_pair("h", other, self)
         if isinstance(other, ComposeGroup):
@@ -73,7 +73,7 @@ class Spacer:
             return ComposeGroup("h", [other, self])
         return NotImplemented
 
-    def __truediv__(self, other: Any) -> Figure | ComposeGroup:
+    def __truediv__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, Figure):
             return _compose_pair("v", self, other)
         if isinstance(other, ComposeGroup):
@@ -82,7 +82,7 @@ class Spacer:
             return ComposeGroup("v", [self, other])
         return NotImplemented
 
-    def __rtruediv__(self, other: Any) -> Figure | ComposeGroup:
+    def __rtruediv__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, Figure):
             return _compose_pair("v", other, self)
         if isinstance(other, ComposeGroup):
@@ -121,7 +121,7 @@ class ComposeGroup:
     def __init__(
         self,
         kind: str,
-        children: Sequence[Any],
+        children: Sequence[object],
         ratios: Sequence[float] | None = None,
     ) -> None:
         k = str(kind).strip().lower()
@@ -186,22 +186,22 @@ class ComposeGroup:
                 return True
         return False
 
-    def __or__(self, other: Any) -> Figure | ComposeGroup:
+    def __or__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
             return _compose_or_group("h", self, other)
         return NotImplemented
 
-    def __ror__(self, other: Any) -> Figure | ComposeGroup:
+    def __ror__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
             return _compose_or_group("h", other, self)
         return NotImplemented
 
-    def __truediv__(self, other: Any) -> Figure | ComposeGroup:
+    def __truediv__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
             return _compose_or_group("v", self, other)
         return NotImplemented
 
-    def __rtruediv__(self, other: Any) -> Figure | ComposeGroup:
+    def __rtruediv__(self, other: object) -> Figure | ComposeGroup:
         if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
             return _compose_or_group("v", other, self)
         return NotImplemented
@@ -343,7 +343,7 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
             a._scatter_pinned_ylim = py
 
 
-def _node_to_rust_tree(node: Any, source_leaves: list[Figure]) -> Any:
+def _node_to_rust_tree(node: object, source_leaves: list[Figure]) -> object:
     if node is None or isinstance(node, Spacer):
         return None
     if isinstance(node, Figure):
@@ -366,7 +366,7 @@ def _node_to_rust_tree(node: Any, source_leaves: list[Figure]) -> Any:
     )
 
 
-def _rebind_composed_transform(tf: Any, src_ax: Axes, dst_ax: Axes) -> Any:
+def _rebind_composed_transform(tf: Any, src_ax: Axes, dst_ax: Axes) -> object:
     """Remap a transform bound to ``src_ax`` / ``src_ax._figure`` onto ``dst_ax`` / ``dst_ax._figure``."""
     if tf is None or isinstance(tf, str):
         return tf
@@ -396,7 +396,7 @@ def _clone_live_arrows(src_ax: Axes, dst_ax: Axes, dst_handle: FigureHandle) -> 
     src_fancy = getattr(src_ax, "_fancy_arrows", None)
     if src_fancy:
         for rec in src_fancy:
-            copied: dict[str, Any] = {}
+            copied: dict[str, object] = {}
             for k, v in rec.items():
                 if k == "owner_handle":
                     copied[k] = dst_handle
@@ -420,7 +420,7 @@ def _clone_live_arrows(src_ax: Axes, dst_ax: Axes, dst_handle: FigureHandle) -> 
     src_tp = getattr(src_ax, "_transformed_patches", None)
     if src_tp:
         for rec in src_tp:
-            copied_tp: dict[str, Any] = {}
+            copied_tp: dict[str, object] = {}
             for k, v in rec.items():
                 if k == "owner_handle":
                     copied_tp[k] = dst_handle
@@ -521,7 +521,7 @@ def _wrap_composed_handle(
     return fig
 
 
-def _compose_pair(kind: str, left: Any, right: Any) -> Figure:
+def _compose_pair(kind: str, left: object, right: object) -> Figure:
     source_leaves: list[Figure] = []
     tree = (
         kind,
@@ -535,7 +535,7 @@ def _compose_pair(kind: str, left: Any, right: Any) -> Figure:
     return _wrap_composed_handle(handle, source_leaves)
 
 
-def _compose_or_group(kind: str, left: Any, right: Any) -> Figure | ComposeGroup:
+def _compose_or_group(kind: str, left: object, right: object) -> Figure | ComposeGroup:
     grp = ComposeGroup(kind, [left, right])
     if grp._has_figure():
         source_leaves: list[Figure] = []
@@ -572,8 +572,8 @@ def compose(
     figsize: Sequence[float] | None = None,
     align_labels: bool | None = None,
     align_row_titles: bool | None = None,
-    share_x: Any = None,
-    share_y: Any = None,
+    share_x: object = None,
+    share_y: object = None,
 ) -> Figure:
     """Compose multiple :class:`~plotato.Figure` objects into a unified publication plate.
 
@@ -674,7 +674,7 @@ def compose(
     wr = _coerce_ratios(width_ratios, "width_ratios")
     hr = _coerce_ratios(height_ratios, "height_ratios")
 
-    def _is_seq_row(item: Any) -> bool:
+    def _is_seq_row(item: object) -> bool:
         return isinstance(item, Sequence) and not isinstance(item, (str, bytes))
 
     source_leaves: list[Figure] = []
@@ -716,7 +716,7 @@ def compose(
 
         has_nested_rows = any(_is_seq_row(item) for item in items)
         if has_nested_rows:
-            rows_raw: list[list[Any]] = [
+            rows_raw: list[list[object]] = [
                 list(item) if _is_seq_row(item) else [item] for item in items
             ]
             if any(len(r) == 0 for r in rows_raw):
@@ -729,7 +729,7 @@ def compose(
                     f"width_ratios length ({len(wr)}) does not match column count ({first_len})"
                 )
 
-            row_nodes: list[Any] = []
+            row_nodes: list[object] = []
             for r_idx, row in enumerate(rows_raw):
                 rust_cells = [_node_to_rust_tree(cell, source_leaves) for cell in row]
                 if wr is not None:

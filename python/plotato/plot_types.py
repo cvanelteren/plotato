@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
 
 from ._plot_types_area import area as area
 from ._plot_types_area import areax as areax
@@ -39,7 +38,7 @@ from ._plot_types_stats import scatter_corr as scatter_corr
 _EXTRA_PLOT_EXPORTS = frozenset({"sankey", "treemap", "ribbon", "curved_quiver"})
 
 
-def __getattr__(name: str) -> Any:
+def __getattr__(name: str) -> object:
     if name in _EXTRA_PLOT_EXPORTS:
         from . import extra_plots as _extra_plots
 

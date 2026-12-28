@@ -375,7 +375,7 @@ def facet(
 
     grid._update_legend_meta(canon_kind, plot_kwargs)
     has_hue = grid.hue_var is not None
-    hue_iter: Sequence[Any] = grid.hue_names if has_hue else [None]
+    hue_iter = grid.hue_names if has_hue else [None]
     default_color = _colors.get_colors(str(rc["cycle"]), 1)[0]
 
     # Dispatch plotting by canonical kind.

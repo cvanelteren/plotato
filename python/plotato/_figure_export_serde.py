@@ -28,7 +28,7 @@ _SERDE_MARKER_TO_SPEC: dict[str, str] = {
 }
 
 
-def _list_has_none(seq: Any) -> bool:
+def _list_has_none(seq: object) -> bool:
     return isinstance(seq, list) and any(item is None for item in seq)
 
 
@@ -38,13 +38,13 @@ def _restore_nan_1d(seq: Sequence[Any]) -> np.ndarray:
     )
 
 
-def _restore_nan_2d(seq: Sequence[Any], nrows: int, ncols: int) -> np.ndarray:
+def _restore_nan_2d(seq: Sequence[object], nrows: int, ncols: int) -> np.ndarray:
     return _restore_nan_1d(seq).reshape((int(nrows), int(ncols)))
 
 
 def _split_finite_runs(
     body: dict[str, Any], keys: tuple[str, ...]
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Split a contiguous curve/band series at `None` (`NaN`) gaps without inventing `0.0`."""
     arrays = [body.get(k) for k in keys]
     if not all(isinstance(a, list) for a in arrays):
@@ -67,7 +67,7 @@ def _split_finite_runs(
         for k in keys:
             empty_body[k] = []
         return [empty_body]
-    out: list[dict[str, Any]] = []
+    out: list[dict[str, object]] = []
     for seg_idx, (s0, s1) in enumerate(runs):
         seg = dict(body)
         for k in keys:
@@ -82,7 +82,7 @@ def _filter_indices(
     body: dict[str, Any],
     required_keys: tuple[str, ...],
     optional_aligned_keys: tuple[str, ...] = (),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Drop entries where any required coordinate is `None`, keeping aligned arrays in lockstep."""
     req_lists = [body.get(k) for k in required_keys]
     if not all(isinstance(a, list) for a in req_lists):
@@ -121,10 +121,10 @@ def _filter_indices(
 
 def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
     """Round-trip a mutated `FigureSpec` dict through `FigureHandle.from_json` preserving `NaN` semantics."""
-    deferred_readds: list[tuple[int, str, dict[str, Any]]] = []
+    deferred_readds = []
 
-    def _sanitize_series_list(axes_id: int, series_list: list[Any]) -> list[Any]:
-        new_series: list[Any] = []
+    def _sanitize_series_list(axes_id: int, series_list: list[object]) -> list[object]:
+        new_series: list[object] = []
         for item in series_list:
             if not (isinstance(item, dict) and len(item) == 1):
                 new_series.append(item)
@@ -264,8 +264,8 @@ def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
                     )
                 )
                 if needs_clean and isinstance(pos, list) and isinstance(grps, list):
-                    keep_p: list[Any] = []
-                    keep_g: list[Any] = []
+                    keep_p: list[object] = []
+                    keep_g: list[object] = []
                     for p_val, g_val in zip(pos, grps):
                         if p_val is None:
                             continue
@@ -390,7 +390,7 @@ def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
                 new_series.append(item)
         return new_series
 
-    def _walk_axes(ax_dict: Any) -> None:
+    def _walk_axes(ax_dict: object) -> None:
         if not isinstance(ax_dict, dict):
             return
         aid = int(ax_dict.get("id", -1))

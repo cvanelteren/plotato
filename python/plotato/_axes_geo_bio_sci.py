@@ -61,7 +61,7 @@ class _AxesGeoBioSciMixin(_MixinBase):
         self,
         z: ArrayLike,
         z0: float = 50.0,
-        freqs: Any = None,
+        freqs: object = None,
         **kwargs: Any,
     ) -> np.ndarray:
         """Plot a complex impedance sweep ``z`` normalized by ``z0`` on a Smith chart.
@@ -141,13 +141,13 @@ class _AxesGeoBioSciMixin(_MixinBase):
 
     def skewt_sounding(
         self,
-        pressure: Any,
-        temperature: Any,
-        dewpoint: Any = None,
+        pressure: object,
+        temperature: object,
+        dewpoint: object = None,
         parcel: bool = False,
         shade_cape: bool = False,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         """Plot an atmospheric sounding profile on a Skew-T log-P diagram.
 
         Parameters
@@ -200,7 +200,7 @@ class _AxesGeoBioSciMixin(_MixinBase):
             **kwargs,
         )
 
-    def poincare(self, distance_rings: Any = None, **kwargs: Any) -> Axes:
+    def poincare(self, distance_rings: object = None, **kwargs: Any) -> Axes:
         """Configure this axes as a Poincare disk and draw its hyperbolic grid.
 
         Parameters
@@ -233,7 +233,7 @@ class _AxesGeoBioSciMixin(_MixinBase):
             self = cast("Axes", self)
         return _poincare.poincare_grid(self, distance_rings=distance_rings, **kwargs)
 
-    def poincare_geodesics(self, edges: Any, **kwargs: Any) -> Axes:
+    def poincare_geodesics(self, edges: object, **kwargs: Any) -> Axes:
         """Plot hyperbolic geodesic arcs between point pairs in the Poincare disk.
 
         Parameters
@@ -266,7 +266,7 @@ class _AxesGeoBioSciMixin(_MixinBase):
         return _poincare.poincare_geodesics(self, edges, **kwargs)
 
     def poincare_nodes(
-        self, points: Any, labels: LabelLike | None = None, **kwargs: Any
+        self, points: object, labels: LabelLike | None = None, **kwargs: Any
     ) -> Axes:
         """Plot hyperbolic nodes and optional annotations in the Poincare disk.
 
@@ -351,9 +351,9 @@ class _AxesGeoBioSciMixin(_MixinBase):
         a: ArrayLike,
         b: ArrayLike,
         c: ColorLike | ColorSequence,
-        d: Any,
+        d: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         """Plot 4-component quaternary compositions as depth-sorted scatter points.
 
         Parameters
@@ -399,9 +399,9 @@ class _AxesGeoBioSciMixin(_MixinBase):
         a: ArrayLike,
         b: ArrayLike,
         c: ColorLike | ColorSequence,
-        d: Any,
+        d: object,
         **kwargs: Any,
-    ) -> Any:
+    ) -> object:
         """Plot a 4-component quaternary composition path inside the tetrahedron.
 
         Parameters
@@ -460,8 +460,8 @@ class _AxesGeoBioSciMixin(_MixinBase):
         xscale: ScaleLike | None = None,
         yscale: ScaleLike | None = None,
         apply_ratios: bool = True,
-        **format_kw: Any,
-    ) -> Any:
+        **format_kw: object,
+    ) -> object:
         """Convert this empty axes slot into an embedded :class:`BrokenAxes`.
 
         Subdivides only this axes' local ``[0..1, 0..1]`` slot into isolated

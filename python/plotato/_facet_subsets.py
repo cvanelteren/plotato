@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from ._typing import ArrayLike
 
@@ -187,7 +187,7 @@ def _plot_reg_subset(
 
         if is_dt_x:
             # Convert unix seconds back to datetime64[us] for datetime axes.
-            x_plot_grid: Any = (x_grid * 1e6).astype("int64").astype("datetime64[us]")
+            x_plot_grid = (x_grid * 1e6).astype("int64").astype("datetime64[us]")
         else:
             x_plot_grid = x_grid
 
@@ -235,7 +235,7 @@ def _plot_categorical_dist(
     rng = np.random.default_rng(seed) if kind == "strip" else None
 
     has_hue = grid.hue_var is not None
-    hue_iter: Sequence[Any] = grid.hue_names if has_hue else [None]
+    hue_iter = grid.hue_names if has_hue else [None]
     n_hues = len(grid.hue_names) if has_hue else 1
     default_color = _colors.get_colors(str(rc["cycle"]), 1)[0]
 
@@ -475,7 +475,7 @@ def _plot_bar_or_barh(
     stacked = bool(kw_base.pop("stacked", False) or kw_base.pop("stack", False))
     total_width = float(kw_base.pop("height" if horizontal else "width", 0.8))
     has_hue = grid.hue_var is not None
-    hue_iter: Sequence[Any] = grid.hue_names if has_hue else [None]
+    hue_iter = grid.hue_names if has_hue else [None]
     n_hues = len(grid.hue_names) if has_hue else 1
     default_color = _colors.get_colors(str(rc["cycle"]), 1)[0]
 
@@ -536,7 +536,7 @@ def _plot_bar_or_barh(
                     dt_step_s if is_dt_pos else 1.0
                 )
                 if is_dt_pos:
-                    draw_pos: Any = (
+                    draw_pos = (
                         (shifted_num * 1e6).astype("int64").astype("datetime64[us]")
                     )
                 else:

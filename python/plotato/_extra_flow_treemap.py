@@ -21,12 +21,12 @@ from .colors import Colormap, contrasting_text_color
 class _CurvedQuiverMappable(Mappable):
     """Mappable subclass exposing `.lines` LineCollection for UltraPlot parity."""
 
-    def __init__(self, *args: Any, lines: Any = None, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, lines: object = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._cq_lines = lines
 
     @property
-    def lines(self) -> Any:
+    def lines(self) -> object:
         return self._cq_lines
 
 
@@ -50,7 +50,7 @@ def _make_curved_quiver_line_collection(
 
         class _CurvedQuiverLineCollection(LineCollection):
             _mp_norm_ready: bool = False
-            _mp_norm: Any = None
+            _mp_norm: object = None
 
             @property
             def norm(self) -> Any:
@@ -59,7 +59,7 @@ def _make_curved_quiver_line_collection(
                 return super().norm
 
             @norm.setter
-            def norm(self, value: Any) -> None:
+            def norm(self, value: object) -> None:
                 if self._mp_norm_ready:
                     self._mp_norm = value
                 else:
@@ -180,9 +180,9 @@ class SankeyDiagram:
     """
 
     nodes: dict[Any, _SankeyNodePatch]
-    flows: list[Any]
-    labels: dict[Any, _SankeyLabelProxy]
-    layout: dict[str, Any]
+    flows: list[object]
+    labels: dict[object, _SankeyLabelProxy]
+    layout: dict[str, object]
 
 
 @dataclass

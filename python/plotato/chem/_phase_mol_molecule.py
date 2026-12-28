@@ -55,8 +55,10 @@ _MOLECULE_PRESETS = frozenset(
 )
 
 
-def _col_map_to_rows(mapping: Mapping[str, Any], name: str) -> list[dict[str, Any]]:
-    cols: dict[str, list[Any]] = {}
+def _col_map_to_rows(
+    mapping: Mapping[str, object], name: str
+) -> list[dict[str, object]]:
+    cols: dict[str, list[object]] = {}
     length: int | None = None
     for k, v in mapping.items():
         arr = _to_numpy_1d(v).tolist()
@@ -121,7 +123,7 @@ def _normalize_atom_dict(raw: Mapping[str, Any], idx: int) -> dict[str, Any]:
     return out
 
 
-def _normalize_bond_order(order: Any, idx: int) -> str | int:
+def _normalize_bond_order(order: object, idx: int) -> str | int:
     order = _unwrap(order)
     if isinstance(order, bool):
         raise TypeError(f"bonds[{idx}].order cannot be a bool")
@@ -183,7 +185,7 @@ def _as_list(obj: Any, name: str) -> list[Any]:
         ) from exc
 
 
-def _normalize_atoms(atoms: Any) -> list[dict[str, Any] | tuple[str, float, float]]:
+def _normalize_atoms(atoms: Any) -> list[dict[str, object] | tuple[str, float, float]]:
     atoms = _unwrap(atoms)
     if atoms is None:
         raise ValueError("atoms cannot be None when not using a molecule preset")
@@ -195,7 +197,7 @@ def _normalize_atoms(atoms: Any) -> list[dict[str, Any] | tuple[str, float, floa
             for i, r in enumerate(_col_map_to_rows(atoms, "atoms"))
         ]
 
-    parsed: list[dict[str, Any] | tuple[str, float, float]] = []
+    parsed: list[dict[str, object] | tuple[str, float, float]] = []
     for i, item in enumerate(_as_list(atoms, "atoms")):
         item = _unwrap(item)
         if isinstance(item, Mapping):
@@ -227,7 +229,7 @@ def _normalize_atoms(atoms: Any) -> list[dict[str, Any] | tuple[str, float, floa
     return parsed
 
 
-def _normalize_bonds(bonds: Any) -> list[Any] | None:
+def _normalize_bonds(bonds: Any) -> list[object] | None:
     bonds = _unwrap(bonds)
     if bonds is None:
         return None
@@ -259,7 +261,7 @@ def _normalize_bonds(bonds: Any) -> list[Any] | None:
             for i, r in enumerate(bonds)
         ]
 
-    parsed: list[Any] = []
+    parsed: list[object] = []
     for i, item in enumerate(_as_list(bonds, "bonds")):
         item = _unwrap(item)
         if isinstance(item, Mapping):
@@ -284,7 +286,7 @@ def _normalize_bonds(bonds: Any) -> list[Any] | None:
 
 def _make_box_placement(
     bx: float, by: float, bw: float, bh: float, coords: BoxCoords, label: str
-) -> Any:
+) -> object:
     if bw <= 0.0 or bh <= 0.0:
         raise ValueError(f"{label} width and height must be > 0, got ({bw}, {bh})")
     if coords == "axes":
@@ -295,8 +297,8 @@ def _make_box_placement(
 
 
 def _resolve_molecule_placement(
-    box: Any, inset: Any, box_coords: BoxCoords, placement: Any
-) -> Any:
+    box: object, inset: object, box_coords: BoxCoords, placement: object
+) -> object:
     if sum(x is not None for x in (box, inset, placement)) > 1:
         raise ValueError("Specify at most one of 'box', 'inset', or 'placement'")
     if inset is not None:
@@ -338,11 +340,11 @@ def molecule2d(
     *,
     box: tuple[float, float, float, float]
     | Sequence[float]
-    | Mapping[str, Any]
+    | Mapping[str, object]
     | None = None,
     inset: tuple[float, float, float, float] | Sequence[float] | None = None,
     box_coords: BoxCoords = "data",
-    placement: Any = None,
+    placement: object = None,
     name: str | None = None,
     formula: str | None = None,
     bond_color: ColorLike | None = None,
@@ -369,7 +371,7 @@ def molecule2d(
     alpha: float = 1.0,
     zorder: int | None = None,
     fontsize: float | None = None,
-) -> Any:
+) -> object:
     r"""Draw a 2D skeletal chemical structure onto ``ax`` using Plotato's pure-Rust renderer.
 
     Renders standalone or inset 2D skeletal molecular diagrams with CPK
@@ -519,8 +521,8 @@ def molecule2d(
         raise ValueError(f"dash_count must be >= 1, got {eff_dash_count}")
 
     preset_name: str | None = None
-    parsed_atoms: list[Any] | None = None
-    parsed_bonds: list[Any] | None = None
+    parsed_atoms = None
+    parsed_bonds = None
     eff_name, eff_formula = name, formula
 
     if isinstance(atoms_or_preset, str):

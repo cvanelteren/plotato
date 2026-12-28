@@ -127,7 +127,7 @@ _DATA_BEARING_KWARGS: frozenset[str] = frozenset(
 )
 
 
-class _LazyXarraySubset(Mapping[Any, np.ndarray]):
+class _LazyXarraySubset(Mapping[object, np.ndarray]):
     """Read-only Mapping view over an ungrouped xarray Dataset without cross-dim broadcasting."""
 
     def __init__(self, ds: Any) -> None:
@@ -135,7 +135,7 @@ class _LazyXarraySubset(Mapping[Any, np.ndarray]):
         self._keys: tuple[Any, ...] = tuple(
             dict.fromkeys([*ds.data_vars.keys(), *ds.coords.keys()])
         )
-        self._cache: dict[Any, np.ndarray] = {}
+        self._cache: dict[object, np.ndarray] = {}
 
     def __getitem__(self, key: Any) -> np.ndarray:
         if key in self._cache:
@@ -146,7 +146,7 @@ class _LazyXarraySubset(Mapping[Any, np.ndarray]):
         self._cache[key] = arr
         return arr
 
-    def __iter__(self) -> Iterator[Any]:
+    def __iter__(self) -> Iterator[object]:
         return iter(self._keys)
 
     def __len__(self) -> int:
@@ -239,7 +239,7 @@ _T_CRIT_95: dict[int, float] = {
 _NA_LABEL = "NaN"
 
 
-def _is_missing_scalar(val: Any) -> bool:
+def _is_missing_scalar(val: object) -> bool:
     """Return True if a scalar represents a missing value (None, NaN, NaT, pd.NA, masked)."""
     if val is None or val is np.ma.masked:
         return True
@@ -253,7 +253,7 @@ def _is_missing_scalar(val: Any) -> bool:
     return cls_name in ("NAType", "NaTType")
 
 
-def _normalize_1d_array(raw_val: Any) -> np.ndarray:
+def _normalize_1d_array(raw_val: object) -> np.ndarray:
     """Convert any 1D column/sequence to a plain NumPy array preserving missing values.
 
     - Preserves mixed string + missing lists (e.g. ``["A", np.nan, "B"]``) as
@@ -317,14 +317,14 @@ def _missing_mask(arr: np.ndarray) -> np.ndarray:
     )
 
 
-def _iter_array_values(arr: np.ndarray) -> list[Any]:
+def _iter_array_values(arr: np.ndarray) -> list[object]:
     """Iterate 1D array elements without converting ``datetime64[ns]`` to raw ints."""
     if arr.dtype.kind in ("M", "m"):
         return [arr[i] for i in range(int(arr.size))]
     return list(arr.tolist())
 
 
-def _to_python_scalar(val: Any) -> Any:
+def _to_python_scalar(val: object) -> object:
     """Normalize NumPy scalar values to hashable scalars preserving datetime identity."""
     if _is_missing_scalar(val):
         return _NA_LABEL
@@ -338,7 +338,7 @@ def _to_python_scalar(val: Any) -> Any:
     return val
 
 
-def _category_key(val: Any) -> str:
+def _category_key(val: object) -> str:
     """Convert a scalar category value to its canonical string label (missing -> 'NaN')."""
     if _is_missing_scalar(val):
         return _NA_LABEL
@@ -387,9 +387,7 @@ def _extract_table(
                 raise KeyError(
                     f"Column {col!r} not found in DuckDB relation (available: {sorted(fetched.keys())})"
                 )
-        cols: dict[Any, np.ndarray] = {
-            k: _normalize_1d_array(v) for k, v in fetched.items()
-        }
+        cols = {k: _normalize_1d_array(v) for k, v in fetched.items()}
         n_rows = _validate_column_lengths(cols)
         return cols, n_rows, raw
 
@@ -480,7 +478,7 @@ def _extract_table(
     )
 
 
-def _is_column_key(val: Any, columns: Mapping[Any, Any]) -> bool:
+def _is_column_key(val: object, columns: Mapping[object, object]) -> bool:
     """Safely check whether `val` is a key in `columns` (handles unhashable args)."""
     try:
         return val in columns
@@ -515,10 +513,10 @@ def _extract_xarray_dataset(
         if exact:
             ordered_keys = list(dict.fromkeys(required_cols))
         else:
-            req_dims: set[Any] = set()
+            req_dims = set()
             for k in required_cols:
                 req_dims.update(getattr(ds[k], "dims", ()))
-            selected: list[Any] = list(dict.fromkeys(required_cols))
+            selected = list(dict.fromkeys(required_cols))
             for k in all_keys:
                 if k in selected:
                     continue
@@ -535,7 +533,7 @@ def _extract_xarray_dataset(
     shapes = {da.shape for da in das}
     dims_set = {getattr(da, "dims", ()) for da in das}
     if len(shapes) == 1 and len(next(iter(shapes))) == 1 and len(dims_set) == 1:
-        cols: dict[Any, np.ndarray] = {
+        cols: dict[object, np.ndarray] = {
             k: _normalize_1d_array(da.values) for k, da in zip(ordered_keys, das)
         }
     else:
@@ -553,10 +551,10 @@ def _extract_xarray_dataset(
 def _extract_xarray_dataarray(
     da: Any,
     required_cols: Sequence[Any],
-) -> tuple[dict[Any, np.ndarray], int, Any]:
+) -> tuple[dict[object, np.ndarray], int, object]:
     """Extract aligned 1D NumPy arrays from an xarray DataArray and its coordinates."""
     raw_name = getattr(da, "name", None)
-    val_name: Any = raw_name if raw_name is not None else "value"
+    val_name = raw_name if raw_name is not None else "value"
     coord_names = [str(c) for c in da.coords]
     available = [val_name, *coord_names]
     for col in required_cols:
@@ -567,7 +565,7 @@ def _extract_xarray_dataarray(
 
     xr_mod = importlib.import_module("xarray")
     da_dims = set(getattr(da, "dims", ()))
-    items: list[tuple[Any, Any]] = [(val_name, da)]
+    items = [(val_name, da)]
     for c_key in da.coords:
         if c_key == val_name:
             continue
@@ -576,7 +574,7 @@ def _extract_xarray_dataarray(
             items.append((c_key, da.coords[c_key]))
 
     broadcasted = xr_mod.broadcast(*(item[1] for item in items))
-    cols: dict[Any, np.ndarray] = {
+    cols: dict[object, np.ndarray] = {
         name: _normalize_1d_array(b_da.values)
         for (name, _), b_da in zip(items, broadcasted)
     }
@@ -584,7 +582,7 @@ def _extract_xarray_dataarray(
     return cols, n_rows, da
 
 
-def _validate_column_lengths(cols: Mapping[Any, np.ndarray]) -> int:
+def _validate_column_lengths(cols: Mapping[object, np.ndarray]) -> int:
     """Validate non-empty table and consistent lengths across all columns."""
     if not cols:
         raise ValueError("Cannot facet empty data (0 columns).")

@@ -50,16 +50,16 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         inbounds: bool | None,
         raw_cmap: Any,
         cmap_kw: dict[str, Any] | None,
-        norm: Any,
+        norm: object,
         vmin: float | None,
         vmax: float | None,
         zorder: int | None,
         sc_cycle_prop: Any,
         scatter_mappable: Any,
-        colorbar: Any,
-        colorbar_kw: dict[str, Any] | None,
-        legend: Any,
-        legend_kw: dict[str, Any] | None,
+        colorbar: object,
+        colorbar_kw: dict[str, object] | None,
+        legend: object,
+        legend_kw: dict[str, object] | None,
     ) -> Mappable | _ArtistHandle:
         """Emit 1D / grouped hue scatter points with RGB(A), string-color, inbounds, and NaN support."""
         groups = extract_grouped_hue(data=data, x=x, y=y, hue=hue, by=by)
@@ -87,7 +87,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         if eff_s is not None and not np.isscalar(eff_s) and hue_masks is not None:
             s_full = _to_float_array(eff_s).ravel()
             if s_full.size == hue_masks[0].size:
-                s_slices: list[Any] = [s_full[m] for m in hue_masks]
+                s_slices = [s_full[m] for m in hue_masks]
             else:
                 s_slices = [eff_s] * len(groups)
         else:

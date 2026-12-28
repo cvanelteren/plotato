@@ -52,7 +52,7 @@ def _as_c_u32(arr: ArrayLike, name: str, *, expected_ndim: int) -> np.ndarray:
     return np.ascontiguousarray(a, dtype=np.dtype("<u4"))
 
 
-def _serialize_color_norm(norm: NormLike) -> Any:
+def _serialize_color_norm(norm: NormLike) -> object:
     """Convert a string, Plotato Norm object, or dict into a Plotato `ColorNorm` JSON value."""
     if norm is None:
         return "Linear"
@@ -89,7 +89,7 @@ def _build_scalar_map(
     vmax: float | None,
 ) -> dict[str, Any]:
     """Construct a serialized `ScalarMap` JSON dictionary."""
-    out: dict[str, Any] = {
+    out: dict[str, object] = {
         "colormap": _resolve_cmap_name(cmap),
         "norm": _serialize_color_norm(norm),
     }
@@ -209,7 +209,7 @@ def _normalize_extent6(
 
 def _normalize_wireframe(
     wireframe: bool | str | Mapping[str, Any] | None,
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     """Convert wireframe shorthand (`True`, color string, or style dict) into `WireStyle` JSON."""
     if wireframe is None or wireframe is False:
         return None
@@ -246,8 +246,8 @@ class _AxesLayers3DMixin(_MixinBase):
 
     def _submit_layer(
         self,
-        meta: dict[str, Any],
-        buffers: dict[str, Any],
+        meta: dict[str, object],
+        buffers: dict[str, object],
         *,
         is_3d: bool,
     ) -> None:
@@ -294,11 +294,11 @@ class _AxesLayers3DMixin(_MixinBase):
         color: str | Sequence[float] | np.ndarray | None = None,
         values: np.ndarray | Sequence[float] | None = None,
         cmap: str | Colormap | None = None,
-        norm: str | Mapping[str, Any] | object | None = None,
+        norm: str | Mapping[str, object] | object | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         shading: str = "smooth",
-        wireframe: bool | str | Mapping[str, Any] | None = None,
+        wireframe: bool | str | Mapping[str, object] | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int = 0,
@@ -374,7 +374,7 @@ class _AxesLayers3DMixin(_MixinBase):
             raise ValueError(
                 f"shading must be one of {sorted(_VALID_SHADING)}, got {shading!r}"
             )
-        buffers: dict[str, Any] = {"positions": pos, "indices": idx}
+        buffers: dict[str, object] = {"positions": pos, "indices": idx}
         if normals is not None:
             nrm = _as_c_f32(normals, "normals", expected_ndim=2)
             if nrm.shape != pos.shape:
@@ -382,7 +382,7 @@ class _AxesLayers3DMixin(_MixinBase):
                     f"normals shape {nrm.shape} must match positions shape {pos.shape}"
                 )
             buffers["normals"] = nrm
-        meta: dict[str, Any] = {
+        meta: dict[str, object] = {
             "kind": "mesh",
             "shading": shading_key,
             "common": {"label": label, "alpha": float(alpha), "zorder": int(zorder)},
@@ -402,7 +402,7 @@ class _AxesLayers3DMixin(_MixinBase):
         color: str | Sequence[float] | np.ndarray | None = None,
         values: np.ndarray | Sequence[float] | None = None,
         cmap: str | Colormap | None = None,
-        norm: str | Mapping[str, Any] | object | None = None,
+        norm: str | Mapping[str, object] | object | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         radius_pt: float = 3.0,
@@ -465,7 +465,7 @@ class _AxesLayers3DMixin(_MixinBase):
             raise ValueError(f"positions must have shape (N, 3), got {pos.shape}")
         if not np.isfinite(radius_pt) or radius_pt <= 0.0:
             raise ValueError(f"radius_pt must be finite and positive, got {radius_pt}")
-        buffers: dict[str, Any] = {"positions": pos}
+        buffers: dict[str, object] = {"positions": pos}
         if radii_pt is not None:
             rad = _as_c_f32(radii_pt, "radii_pt", expected_ndim=1)
             if rad.shape[0] != pos.shape[0]:
@@ -473,7 +473,7 @@ class _AxesLayers3DMixin(_MixinBase):
                     f"radii_pt length ({rad.shape[0]}) must match point count ({pos.shape[0]})"
                 )
             buffers["radii_pt"] = rad
-        meta: dict[str, Any] = {
+        meta: dict[str, object] = {
             "kind": "points",
             "radius_pt": float(radius_pt),
             "common": {"label": label, "alpha": float(alpha), "zorder": int(zorder)},
@@ -563,7 +563,7 @@ class _AxesLayers3DMixin(_MixinBase):
             if opacity is None
             else [[float(pt[0]), float(pt[1])] for pt in opacity]
         )
-        meta: dict[str, Any] = {
+        meta = {
             "kind": "volume",
             "dims": [nx, ny, nz],
             "extent": _normalize_extent6(extent, (nx, ny, nz)),
@@ -760,7 +760,7 @@ class _AxesLayers3DMixin(_MixinBase):
         if index < 0 or time < 0:
             raise ValueError(f"index ({index}) and time ({time}) must be non-negative")
         smap = _build_scalar_map(cmap, norm, vmin, vmax)
-        meta: dict[str, Any] = {
+        meta = {
             "kind": "cube",
             "dims": [int(nt), int(nz), int(ny), int(nx)],
             "extent": _normalize_extent6(extent, (int(nx), int(ny), int(nz))),

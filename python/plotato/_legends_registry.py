@@ -74,7 +74,7 @@ _GEO_SHORTHANDS = frozenset(
 )
 
 
-def _resolve_country_geometry(code: str) -> Any:
+def _resolve_country_geometry(code: str) -> object:
     """Resolve an ISO country code (e.g. `'AU'`) via Cartopy's local Natural Earth cache."""
     norm_code = str(code).strip().upper()
     try:
@@ -104,7 +104,7 @@ def _resolve_country_geometry(code: str) -> Any:
     raise ValueError(f"Unknown country shorthand: {code!r}")
 
 
-def _active_country_resolver() -> Callable[[str], Any]:
+def _active_country_resolver() -> Callable[[str], object]:
     mp_mod = sys.modules.get("plotato")
     leg_obj = getattr(mp_mod, "legend", None) if mp_mod is not None else None
     custom_fn = (
@@ -117,7 +117,7 @@ def _active_country_resolver() -> Callable[[str], Any]:
     return _resolve_country_geometry
 
 
-def _is_geometry_spec(val: Any) -> bool:
+def _is_geometry_spec(val: object) -> bool:
     if isinstance(val, str):
         low = val.strip().lower()
         return low in _GEO_SHORTHANDS or low.startswith("country:")
@@ -140,16 +140,16 @@ class _LegendTextProxy:
         on_color_change: Callable[[str], None] | None = None,
     ) -> None:
         self._text = str(text)
-        self._color: Any = color
+        self._color: object = color
         self._on_color_change = on_color_change
 
     def get_text(self) -> str:
         return self._text
 
-    def set_text(self, s: Any) -> None:
+    def set_text(self, s: object) -> None:
         self._text = str(s)
 
-    def get_color(self) -> Any:
+    def get_color(self) -> object:
         return self._color
 
     def set_color(self, color: ColorLike | ColorSequence) -> None:
@@ -173,7 +173,7 @@ _LABELCOLOR_SWATCH_MODES: dict[str, str] = {
 }
 
 
-def _is_rgb_tuple(obj: Any) -> bool:
+def _is_rgb_tuple(obj: object) -> bool:
     return (
         isinstance(obj, (tuple, list, np.ndarray))
         and len(obj) in (3, 4)
@@ -284,7 +284,7 @@ def _empty_text_colors() -> dict[str, Any]:
     return {"label": None, "title": None, "spec": None, "items": {}}
 
 
-def _copy_text_colors(tc: Any) -> Any:
+def _copy_text_colors(tc: object) -> Any:
     """Detached copy of a queued legend slot's pending text-color state."""
     if not isinstance(tc, Mapping):
         return tc
@@ -400,7 +400,7 @@ def _legend_seq_map(fig: Figure | _FigureMixinHost) -> dict[int, int]:
     return m
 
 
-def _token_axes_id(token: Any) -> int | None:
+def _token_axes_id(token: object) -> int | None:
     if isinstance(token, str) and token[:2] in ("s:", "p:"):
         try:
             return int(token.split(":", 2)[1])
@@ -409,7 +409,7 @@ def _token_axes_id(token: Any) -> int | None:
     return None
 
 
-def _token_generation(fig: Figure | _FigureMixinHost, token: Any) -> int:
+def _token_generation(fig: Figure | _FigureMixinHost, token: object) -> int:
     """Clear generation of the axes a series / patch provenance token belongs to."""
     aid = _token_axes_id(token)
     if aid is None:

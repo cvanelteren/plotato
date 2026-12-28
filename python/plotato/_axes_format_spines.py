@@ -28,17 +28,17 @@ class _AxesFormatSpinesMixin(_MixinBase):
     def _format_resolve_spines_and_tick_locs(
         self,
         *,
-        spines: Any,
-        xloc: Any,
-        yloc: Any,
-        xspineloc: Any,
-        yspineloc: Any,
-        xtickloc: Any,
-        ytickloc: Any,
-        xticklabelloc: Any,
-        yticklabelloc: Any,
-        ticklabelloc: Any,
-    ) -> dict[str, Any]:
+        spines: object,
+        xloc: object,
+        yloc: object,
+        xspineloc: object,
+        yspineloc: object,
+        xtickloc: object,
+        ytickloc: object,
+        xticklabelloc: object,
+        yticklabelloc: object,
+        ticklabelloc: object,
+    ) -> dict[str, object]:
         """Resolve spine visibility, offset spine tuples, and tick/label locations."""
         eff_xspineloc = xspineloc if xspineloc is not None else xloc
         eff_yspineloc = yspineloc if yspineloc is not None else yloc
@@ -179,7 +179,7 @@ class _AxesFormatSpinesMixin(_MixinBase):
     def _format_resolve_tick_and_grid_style(
         self,
         *,
-        spines: Any,
+        spines: object,
         tickdir: str | None,
         xtickdir: str | None,
         ytickdir: str | None,
@@ -217,7 +217,7 @@ class _AxesFormatSpinesMixin(_MixinBase):
         thetagrid: bool | None,
         rgrid: bool | None,
         extra_format_kwargs: dict[str, Any],
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Resolve tick geometry, label sizes, grid flags, and minor tick flags."""
         eff_tickdir = tickdir if tickdir is not None else tickdirection
         eff_xtickdir = (
@@ -373,7 +373,7 @@ class _AxesFormatSpinesMixin(_MixinBase):
         yreverse: bool | None,
         invert_y: bool | None,
         get_ax_layout: Any,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Resolve axis scales, datetime inference, inversion flags, and numeric limits/bounds."""
         ix = invert_x if invert_x is not None else xreverse
         iy = invert_y if invert_y is not None else yreverse

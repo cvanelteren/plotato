@@ -10,12 +10,12 @@ from typing import Any
 import numpy as np
 
 
-def _is_pandas_dataframe(obj: Any) -> bool:
+def _is_pandas_dataframe(obj: object) -> bool:
     mod = getattr(type(obj), "__module__", "")
     return mod.startswith("pandas") and hasattr(obj, "columns") and hasattr(obj, "iloc")
 
 
-def _is_polars_dataframe(obj: Any) -> bool:
+def _is_polars_dataframe(obj: object) -> bool:
     mod = getattr(type(obj), "__module__", "")
     return (
         mod.startswith("polars")
@@ -24,7 +24,7 @@ def _is_polars_dataframe(obj: Any) -> bool:
     )
 
 
-def _is_polars_series(obj: Any) -> bool:
+def _is_polars_series(obj: object) -> bool:
     mod = getattr(type(obj), "__module__", "")
     return (
         mod.startswith("polars")
@@ -34,7 +34,7 @@ def _is_polars_series(obj: Any) -> bool:
     )
 
 
-def _is_polars_temporal_dtype(dtype: Any) -> bool:
+def _is_polars_temporal_dtype(dtype: object) -> bool:
     if dtype is None:
         return False
     cls_name = type(dtype).__name__
@@ -46,12 +46,12 @@ def _is_polars_temporal_dtype(dtype: Any) -> bool:
     return dtype_str == "Date" or dtype_str.startswith("Datetime")
 
 
-def _is_xarray_dataset(obj: Any) -> bool:
+def _is_xarray_dataset(obj: object) -> bool:
     mod = getattr(type(obj), "__module__", "")
     return mod.startswith("xarray") and hasattr(obj, "data_vars")
 
 
-def _is_xarray_dataarray(obj: Any) -> bool:
+def _is_xarray_dataarray(obj: object) -> bool:
     mod = getattr(type(obj), "__module__", "")
     return (
         mod.startswith("xarray")
@@ -61,7 +61,7 @@ def _is_xarray_dataarray(obj: Any) -> bool:
     )
 
 
-def _is_pint_quantity(obj: Any) -> bool:
+def _is_pint_quantity(obj: object) -> bool:
     return (
         not isinstance(obj, Mapping)
         and hasattr(obj, "magnitude")
@@ -183,7 +183,7 @@ def _get_column(data: Any, key: Any) -> Any:
     return data[key]
 
 
-def _is_cftime_scalar(obj: Any) -> bool:
+def _is_cftime_scalar(obj: object) -> bool:
     """Return True if `obj` is a `cftime.datetime`-compatible scalar."""
     if obj is None or isinstance(
         obj, (bool, int, float, str, bytes, _dt.date, _dt.datetime, np.datetime64)
@@ -203,7 +203,7 @@ def _is_cftime_scalar(obj: Any) -> bool:
     )
 
 
-def is_datetime_scalar(obj: Any) -> bool:
+def is_datetime_scalar(obj: object) -> bool:
     """Return ``True`` if ``obj`` is a standard datetime scalar.
 
     Recognizes Python ``datetime.datetime``, ``datetime.date``,
@@ -297,12 +297,12 @@ def coerce_coord_scalar(val: Any) -> float:
     return float(val)
 
 
-def _is_stdlib_datetime_scalar(obj: Any) -> bool:
+def _is_stdlib_datetime_scalar(obj: object) -> bool:
     """Return True if `obj` is a Python `datetime.datetime`, `datetime.date`, `np.datetime64`, or `pd.Timestamp`."""
     return is_datetime_scalar(obj)
 
 
-def _first_non_null_object(arr: np.ndarray) -> Any:
+def _first_non_null_object(arr: np.ndarray) -> object:
     for item in arr.ravel():
         if item is None or item is np.ma.masked:
             continue

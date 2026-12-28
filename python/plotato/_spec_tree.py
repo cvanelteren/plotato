@@ -20,10 +20,10 @@ def iter_axes(
     """
 
     def _walk(
-        entry: Any,
-        host: dict[str, Any] | None = None,
+        entry: object,
+        host: dict[str, object] | None = None,
         twin_kind: str | None = None,
-    ) -> Iterator[tuple[dict[str, Any], dict[str, Any] | None, str | None]]:
+    ) -> Iterator[tuple[dict[str, object], dict[str, object] | None, str | None]]:
         if not isinstance(entry, dict):
             return
         yield entry, host, twin_kind
@@ -63,7 +63,7 @@ def find_axes_spec_with_host(
 
 
 def find_axes_spec(
-    spec_doc: Mapping[str, Any],
+    spec_doc: Mapping[str, object],
     axes_id: int,
 ) -> dict[str, Any] | None:
     """Locate the serialized ``AxesSpec`` dict for ``axes_id`` (including twins, panels, insets)."""
@@ -72,10 +72,10 @@ def find_axes_spec(
 
 
 def _normalize_twin_layout(
-    host: Mapping[str, Any],
-    twin: Mapping[str, Any],
+    host: Mapping[str, object],
+    twin: Mapping[str, object],
     default_kind: str,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Build an ``AxesLayout``-compatible dict for a ``TwinAxisLayout`` entry."""
     if twin.get("x_bounds") is not None and twin.get("y_bounds") is not None:
         out = dict(twin)
@@ -119,13 +119,13 @@ def find_axes_layout_with_host(
 
 
 def find_axes_layout(
-    layout_doc: Mapping[str, Any],
+    layout_doc: Mapping[str, object],
     axes_id: int,
     *,
     inherit_host_plot_box: bool = False,
     normalize_twin_bounds: bool = False,
     require_plot_box: bool = False,
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     """Locate the layout entry for ``axes_id`` across top-level axes, twins, panels, and insets."""
     entry, host, twin_kind = find_axes_layout_with_host(layout_doc, axes_id)
     if entry is None:
@@ -145,9 +145,9 @@ def find_axes_layout(
 
 
 def find_axes_layout_and_bounds(
-    layout_doc: Mapping[str, Any],
+    layout_doc: Mapping[str, object],
     axes_id: int,
-) -> tuple[Mapping[str, Any], Sequence[float], Sequence[float]] | None:
+) -> tuple[Mapping[str, object], Sequence[float], Sequence[float]] | None:
     """Locate ``(plot_box, x_bounds, y_bounds)`` for ``axes_id`` including twins, panels, and insets."""
     entry = find_axes_layout(
         layout_doc,
@@ -194,10 +194,10 @@ def iter_live_axes(
     fig_handle = getattr(fig, "_handle", None)
     if match_handle and fig_handle is None:
         return []
-    out: list[Any] = []
+    out: list[object] = []
     seen: set[int] = set()
 
-    def _visit(ax_obj: Any) -> None:
+    def _visit(ax_obj: object) -> None:
         if ax_obj is None or id(ax_obj) in seen:
             return
         if match_handle and getattr(ax_obj, "_handle", None) is not fig_handle:

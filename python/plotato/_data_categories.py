@@ -20,7 +20,7 @@ from ._data_detect import (
 
 
 def encode_categories_with_order(
-    val: Any,
+    val: object,
     ordered_categories: list[str] | None = None,
 ) -> tuple[np.ndarray, list[str]]:
     """Encode a categorical or discrete 1D array to float positions using a shared category order.
@@ -113,7 +113,7 @@ def extract_grouped_hue(
     by: Any = None,
     include_indices: bool = False,
     values: Any = None,
-) -> list[tuple[Any, dict[str, np.ndarray | None]]]:
+) -> list[tuple[object, dict[str, np.ndarray | None]]]:
     """Split ``(x, y)`` into ordered ``(hue_label, group_data)`` slices grouped by ``hue`` or ``by``.
 
     Preserves order of first appearance of each hue level and collapses all
@@ -155,7 +155,7 @@ def extract_grouped_hue(
 
     # Handle xarray DataArray / Dataset slicing along a dimension named `hue` / `by`
     if data is not None and hue_key is not None and isinstance(hue_key, str):
-        xr_target: Any = None
+        xr_target = None
         if _is_xarray_dataarray(data) and hue_key in getattr(data, "dims", ()):
             xr_target = data
         elif (
@@ -166,7 +166,7 @@ def extract_grouped_hue(
         ):
             xr_target = data[y]
         if xr_target is not None:
-            xr_values: Any = None
+            xr_values = None
             np_values_aligned: np.ndarray | None = None
             hue_axis: int | None = None
             if values is not None:
@@ -205,7 +205,7 @@ def extract_grouped_hue(
                 raise ValueError(
                     f"values has duplicate coordinate labels along dimension {hue_key!r}"
                 )
-            xr_groups: list[tuple[Any, dict[str, np.ndarray | None]]] = []
+            xr_groups = []
             for idx, lvl in enumerate(coord_vals):
                 sub = xr_target.isel({hue_key: idx})
                 sub_y = _to_numpy_1d(sub.values)
@@ -310,7 +310,7 @@ def extract_grouped_hue(
 
     # Preserve order of first appearance in single-pass O(N) while collapsing all NaNs into one group
     nan_key = object()
-    buckets: dict[Any, tuple[Any, list[int]]] = {}
+    buckets = {}
     for idx, val in enumerate(hue_arr.tolist()):
         key = (
             nan_key
@@ -323,7 +323,7 @@ def extract_grouped_hue(
         else:
             entry[1].append(idx)
 
-    groups: list[tuple[Any, dict[str, np.ndarray | None]]] = []
+    groups: list[tuple[object, dict[str, np.ndarray | None]]] = []
     for level, indices in buckets.values():
         idx_arr = np.asarray(indices, dtype=np.intp)
         grp_x = x_arr[idx_arr] if x_arr is not None else None
@@ -362,7 +362,7 @@ def compute_dodged_offsets(
     return [float(v) for v in offsets], float(item_w)
 
 
-def extract_1d_values(data: Any = None, key_or_values: Any = None) -> np.ndarray:
+def extract_1d_values(data: object = None, key_or_values: object = None) -> np.ndarray:
     """Extract a single 1D NumPy array from a column key in ``data`` or direct sequence.
 
     Parameters
@@ -543,7 +543,7 @@ def unwrap_container(obj: Any, *, unwrap_pint: bool = True) -> Any:
     return cur
 
 
-def is_missing_scalar(val: Any, *, nonfinite_is_missing: bool = False) -> bool:
+def is_missing_scalar(val: object, *, nonfinite_is_missing: bool = False) -> bool:
     """Return ``True`` for ``None``, ``NaN``, masked scalars, ``pd.NA``, or ``NaT``.
 
     Parameters
@@ -575,7 +575,7 @@ def is_missing_scalar(val: Any, *, nonfinite_is_missing: bool = False) -> bool:
     return False
 
 
-def unwrap_raw(values: Any, *, data: Any = None, name: str = "values") -> Any:
+def unwrap_raw(values: object, *, data: object = None, name: str = "values") -> object:
     """Resolve optional ``data[values]`` columns and unwrap Narwhals/Pint containers.
 
     Parameters

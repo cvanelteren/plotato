@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger("plotato")
 
 
-def _coerce_single_color(val: Any) -> str | None:
+def _coerce_single_color(val: object) -> str | None:
     """Resolve ``_coerce_single_color`` via the ``_axes_format`` facade so monkeypatching works."""
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
@@ -244,10 +244,10 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         extra_titles: dict[str, str | None],
         xlabel: str | None,
         ylabel: str | None,
-        xticklabelloc: Any,
-        yticklabelloc: Any,
-        xtickloc: Any,
-        ytickloc: Any,
+        xticklabelloc: object,
+        yticklabelloc: object,
+        xtickloc: object,
+        ytickloc: object,
         eff_xlim: tuple[float, float] | None,
         eff_ylim: tuple[float, float] | None,
         ix: bool | None,
@@ -345,7 +345,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         eff_axes_lw_pt: float | None,
         eff_lw_pt: float | None,
         extra_format_kwargs: dict[str, Any],
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Apply theme/text-mode overrides and coerce extra color/pad/width styling kwargs."""
         eff_facecolor = _coerce_single_color(
             facecolor if facecolor is not None else extra_format_kwargs.get("fc")
@@ -398,7 +398,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
             else None
         )
 
-        ax_theme_ov: dict[str, Any] = {}
+        ax_theme_ov: dict[str, object] = {}
         if extra_format_kwargs.get("titlesize") is not None:
             ts_pt = _coerce_fontsize_pt(extra_format_kwargs.get("titlesize"))
             if ts_pt is not None:

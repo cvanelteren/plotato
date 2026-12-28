@@ -11,7 +11,7 @@ import numpy as np
 def _apply_norm_scalar_or_array(
     value: Any,
     fn: Any,
-) -> Any:
+) -> object:
     is_scalar = np.isscalar(value)
     arr = np.asarray(value, dtype=np.float64)
     res = fn(arr)
@@ -63,7 +63,7 @@ class LogNorm:
         self.vmax = float(vmax) if vmax is not None else None
         self.clip = bool(clip)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         def _eval(arr: np.ndarray) -> np.ndarray:
             with np.errstate(divide="ignore", invalid="ignore"):
                 pos = arr[arr > 0.0]
@@ -160,7 +160,7 @@ class TwoSlopeNorm:
         self.vmin = float(vmin) if vmin is not None else None
         self.vmax = float(vmax) if vmax is not None else None
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         def _eval(arr: np.ndarray) -> np.ndarray:
             lo = self.vmin if self.vmin is not None else float(np.nanmin(arr))
             hi = self.vmax if self.vmax is not None else float(np.nanmax(arr))
@@ -182,7 +182,7 @@ class TwoSlopeNorm:
             Specification dictionary with ``kind="twoslope"``, ``vcenter``, and
             optional ``vmin`` and ``vmax`` entries.
         """
-        spec: dict[str, Any] = {"kind": "twoslope", "vcenter": self.vcenter}
+        spec: dict[str, object] = {"kind": "twoslope", "vcenter": self.vcenter}
         if self.vmin is not None:
             spec["vmin"] = self.vmin
         if self.vmax is not None:
@@ -260,7 +260,7 @@ class SeaLevelNorm:
         self.vmax = float(vmax) if vmax is not None else None
         self.clip = bool(clip)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         ocean_top = 127.0 / 255.0
         land_base = 128.0 / 255.0
 
@@ -310,7 +310,7 @@ class SeaLevelNorm:
             Specification dictionary with ``kind="sealevel"``, ``sea_level``,
             and optional ``vmin``, ``vmax``, and ``clip`` entries.
         """
-        spec: dict[str, Any] = {"kind": "sealevel", "sea_level": self.sea_level}
+        spec: dict[str, object] = {"kind": "sealevel", "sea_level": self.sea_level}
         if self.vmin is not None:
             spec["vmin"] = self.vmin
         if self.vmax is not None:
@@ -406,7 +406,7 @@ class CenteredNorm:
         if value is not None:
             self.halfrange = abs(float(value) - self.vcenter)
 
-    def __call__(self, value: Any) -> Any:
+    def __call__(self, value: object) -> object:
         def _eval(arr: np.ndarray) -> np.ndarray:
             hr = (
                 self.halfrange
@@ -431,7 +431,7 @@ class CenteredNorm:
             Specification dictionary with ``kind="centered"``, ``vcenter``, and
             optional ``halfrange`` and ``clip`` entries.
         """
-        spec: dict[str, Any] = {"kind": "centered", "vcenter": self.vcenter}
+        spec: dict[str, object] = {"kind": "centered", "vcenter": self.vcenter}
         if self.halfrange is not None:
             spec["halfrange"] = self.halfrange
         if self.clip:

@@ -223,7 +223,7 @@ class _FigureCoreShowMixin(_MixinBase):
         self._handle.set_suptitle(None if title is None else str(title))
         if title is None:
             return cast("Figure", self)
-        st_ov: dict[str, Any] = {}
+        st_ov = {}
         eff_fs = fontsize if fontsize is not None else size
         if eff_fs is not None:
             fs_pt = _axes_mod._coerce_fontsize_pt(eff_fs)

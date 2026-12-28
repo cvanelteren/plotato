@@ -44,7 +44,7 @@ _STD_PRESSURE_TICKS: tuple[float, ...] = (
 
 def _extract_pressure_section_inputs(
     x: DataKeyOrArray,
-    pressure_hpa: Any,
+    pressure_hpa: object,
     data: ArrayLike | DataContainer,
     *,
     auto_pa_to_hpa: bool,
@@ -361,7 +361,7 @@ def pressure_section(
     if len(p_ticks) < 3:
         p_ticks = sorted({round(v, 2) for v in np.geomspace(p_lo, p_hi, 6).tolist()})
 
-    fmt_kw: dict[str, Any] = {
+    fmt_kw = {
         "yscale": "log",
         "ylim": (p_hi, p_lo),
         "yticks": p_ticks,
@@ -387,7 +387,7 @@ def pressure_section(
             )
             return float(out) if np.ndim(p_val) == 0 else out
 
-        def _z_to_p(z_val: Any) -> Any:
+        def _z_to_p(z_val: Any) -> object:
             out = p0 * np.exp(-np.asarray(z_val, dtype=np.float64) / h_km)
             return float(out) if np.ndim(z_val) == 0 else out
 
@@ -415,7 +415,7 @@ def pressure_section(
 
 
 def _convert_time_coord(
-    time_vals: Any,
+    time_vals: object,
 ) -> tuple[np.ndarray, list[float] | None, list[str] | None]:
     """Convert numeric, datetime64, datetime, cftime, or string time coordinates."""
     raw_list = list(np.asarray(time_vals, dtype=object).ravel())
@@ -498,7 +498,7 @@ def hovmoller(
     vcenter: float | None = None,
     diverging: bool | None = None,
     norm: NormLike | None = None,
-    contours: Any = None,
+    contours: object = None,
     contour_levels: int | Sequence[float] = 6,
     contour_color: str = "#111111",
     contour_linewidth: float = 0.75,
@@ -506,7 +506,7 @@ def hovmoller(
     ylabel: str | None = None,
     title: str | None = None,
     colorbar: GuidePlacement = "r",
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     **kwargs: Any,
 ) -> Any:
     """Plot a longitude-time or latitude-time Hovmoller wave-propagation diagram.
@@ -711,7 +711,7 @@ def hovmoller(
 
     space_lbl = auto_space_label or r"Longitude ($\lambda$, deg)"
     time_lbl = auto_time_label or r"Time ($t$)"
-    fmt_kw: dict[str, Any] = {}
+    fmt_kw = {}
     if orient == "vertical":
         fmt_kw["xlabel"] = xlabel if xlabel is not None else space_lbl
         fmt_kw["ylabel"] = ylabel if ylabel is not None else time_lbl

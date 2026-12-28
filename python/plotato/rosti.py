@@ -5,7 +5,6 @@ from __future__ import annotations
 import difflib
 import warnings
 from collections.abc import Iterable
-from typing import Any
 
 
 def _rosti_enabled() -> bool:
@@ -17,7 +16,7 @@ def _rosti_enabled() -> bool:
         return True
 
 
-def _closest_match(value: Any, candidates: Iterable[str] | None) -> str | None:
+def _closest_match(value: object, candidates: Iterable[str] | None) -> str | None:
     if value is None or candidates is None:
         return None
     pool = [str(c) for c in candidates if c]
@@ -38,7 +37,7 @@ def rosti_error(
     kind: str,
     technical: str,
     *,
-    value: Any = None,
+    value: object = None,
     candidates: Iterable[str] | None = None,
 ) -> str:
     """Format an error message with optional Rösti personality and close-match suggestion.

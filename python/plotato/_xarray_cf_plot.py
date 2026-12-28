@@ -99,7 +99,7 @@ def cf_plot(
     *,
     kind: str | None = None,
     proj: str | None = None,
-    proj_kw: Mapping[str, Any] | None = None,
+    proj_kw: Mapping[str, object] | None = None,
     ax: Axes | None = None,
     dataset: ArrayLike | DataContainer | None = None,
     coast: bool | None = None,
@@ -114,13 +114,13 @@ def cf_plot(
     norm: NormLike | None = None,
     levels: LevelsLike | None = None,
     colorbar: GuidePlacement = True,
-    colorbar_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, object] | None = None,
     title: str | None = None,
     figsize: tuple[float, float] | None = None,
     refwidth: float | None = None,
     autoformat: bool = True,
     **kwargs: Any,
-) -> tuple[Any, Any]:
+) -> tuple[object, object]:
     """1-line CF-Conventions auto-mapping plot helper for `xarray.DataArray`.
 
     Automatically inspects CF metadata via `extract_cf_metadata(da)` to configure:

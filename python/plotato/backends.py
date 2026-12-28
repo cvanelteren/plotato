@@ -39,7 +39,7 @@ class BackendSpec:
     """
 
     name: str
-    renderer: Callable[..., Any]
+    renderer: Callable[..., object]
     mime_type: str = "application/octet-stream"
     file_ext: str | None = None
     interactive: bool = False
@@ -97,19 +97,19 @@ def _render_typst(fig: Figure | _FigureMixinHost, **kwargs: Any) -> str:
     return fig.to_typst(**kwargs)
 
 
-def _render_html(fig: Figure | _FigureMixinHost, **kwargs: Any) -> str:
+def _render_html(fig: Figure | _FigureMixinHost, **kwargs: object) -> str:
     """Render a figure to standalone interactive HTML/WASM."""
     return fig.to_html(**kwargs)
 
 
-def _render_gpui(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
+def _render_gpui(fig: Figure | _FigureMixinHost, **kwargs: Any) -> object:
     """Display a figure in an interactive native Zed GPUI 0.3 window."""
     kw = dict(kwargs)
     kw.setdefault("window", True)
     return fig.show(**kw)
 
 
-def _render_matplotlib(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
+def _render_matplotlib(fig: Figure | _FigureMixinHost, **kwargs: Any) -> object:
     """Render a figure through the Matplotlib Agg/vector escape-hatch bridge."""
     try:
         from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -200,7 +200,7 @@ def _resolve_backend_name(name: str) -> str:
 
 def register_backend(
     name: str,
-    renderer: Callable[..., Any],
+    renderer: Callable[..., object],
     *,
     mime_type: str = "application/octet-stream",
     file_ext: str | None = None,
@@ -434,7 +434,7 @@ def backend_context(name: str) -> Iterator[str]:
             rc._explicit.discard("backend")
 
 
-def render_figure(fig: Figure, backend: str | None = None, **kwargs: Any) -> Any:
+def render_figure(fig: Figure, backend: str | None = None, **kwargs: object) -> Any:
     """Dispatch rendering of ``fig`` to ``backend`` (or the active backend if ``None``).
 
     Parameters

@@ -44,7 +44,7 @@ def graph(
     edge_kw: Mapping[str, Any] | None = None,
     layout_kw: Mapping[str, Any] | None = None,
     rescale: bool = True,
-) -> tuple[_GraphOffsetProxy, _GraphOffsetProxy, dict[Any, Any] | bool]:
+) -> tuple[_GraphOffsetProxy, _GraphOffsetProxy, dict[object, object] | bool]:
     r"""Plot a network graph from an edge list, adjacency matrix, or NetworkX-like graph.
 
     Computes 2D node positions via built-in layout algorithms (or uses explicit
@@ -299,9 +299,9 @@ def graph(
     if labels is False:
         show_lbl = False
 
-    labels_out: dict[Any, Any] | bool = False
+    labels_out: dict[object, object] | bool = False
     if show_lbl:
-        lbl_dict: dict[Any, Any] = {}
+        lbl_dict: dict[object, object] = {}
         lbl_offset = 0.055 * span
         for i, nd in enumerate(node_list):
             if isinstance(labels, Mapping):

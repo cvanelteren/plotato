@@ -15,7 +15,7 @@ from .rc import rc
 
 
 def _make_proj_constructor(canonical_name: str, display_name: str):
-    def _ctor(*args: Any, **kwargs: Any) -> Proj:
+    def _ctor(*args: object, **kwargs: object) -> Proj:
         if args:
             if (
                 len(args) == 1
@@ -149,7 +149,7 @@ def _resolve_style_file(style: str | os.PathLike[str]) -> Path | None:
     return None
 
 
-def _load_style_json(path: Path) -> Mapping[str, Any]:
+def _load_style_json(path: Path) -> Mapping[str, object]:
     """Read a JSON style file, returning its ``rc`` sub-dict if present or the top-level dict."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, Mapping):
@@ -187,7 +187,7 @@ def _apply_style_entry(
 
 
 def use_style(
-    style: str | os.PathLike[str] | Mapping[str, Any] | Sequence[Any],
+    style: str | os.PathLike[str] | Mapping[str, object] | Sequence[object],
 ) -> str:
     """Apply a Plotato theme, rc mapping, JSON style file, or style sequence.
 
@@ -286,11 +286,11 @@ def journal_preset(
 
 def adjust_text(
     ax: Axes,
-    x: Any,
-    y: Any,
+    x: object,
+    y: object,
     labels: Sequence[str],
     **kwargs: Any,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Top-level convenience wrapper for ``ax.adjust_text(x, y, labels, **kwargs)``.
 
     Parameters

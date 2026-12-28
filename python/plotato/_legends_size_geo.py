@@ -57,7 +57,7 @@ def sizelegend(
     fontsize: float | None = None,
     handle_kw: Mapping[str, Any] | None = None,
     add: bool = True,
-    **kwargs: Any,
+    **kwargs: object,
 ) -> Any:
     """Add a marker-size legend showing scaled markers for each size or data value.
 
@@ -249,7 +249,7 @@ def geolegend(
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
-    **kwargs: Any,
+    **kwargs: object,
 ) -> Any:
     """Add a geographic or choropleth patch legend supporting facecolors, hatches, and geometry shorthands.
 
@@ -334,7 +334,7 @@ def geolegend(
             return entry_kwargs.get("hatch")
         return hatch_seq[idx % len(hatch_seq)]
 
-    def _resolve_geo_spec(spec_val: Any) -> None:
+    def _resolve_geo_spec(spec_val: object) -> None:
         if isinstance(spec_val, str) and spec_val.strip().lower().startswith(
             "country:"
         ):

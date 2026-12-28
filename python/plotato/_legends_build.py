@@ -29,7 +29,7 @@ def _handle_to_entry_dict(
     h = _unwrap_single_handle(h)
 
     if isinstance(h, tuple):
-        flat_subs: list[Any] = []
+        flat_subs = []
         for sub in h:
             if sub is None or isinstance(sub, np.ndarray):
                 continue
@@ -63,7 +63,7 @@ def _handle_to_entry_dict(
         hasattr(h, "colormap") and hasattr(h, "vmin") and hasattr(h, "vmax")
     ):
         col = _extract_mappable_color(getattr(h, "colormap", None))
-        d: dict[str, Any] = {"color": col, "kind": "patch"}
+        d = {"color": col, "kind": "patch"}
         lbl = getattr(h, "label", None)
         if lbl is not None and str(lbl) and not str(lbl).startswith("_"):
             d["label"] = str(lbl)
@@ -73,7 +73,7 @@ def _handle_to_entry_dict(
 
     d = {}
     is_mp_artist = _is_artist_handle_obj(h)
-    spec_fallback: dict[str, Any] = {}
+    spec_fallback = {}
     if is_mp_artist:
         spec_fallback = _resolve_artist_handle_from_spec(h, cache)
 
@@ -229,8 +229,8 @@ def _build_legend_entries(
     """Build Rust-compatible legend entry dicts from handles and/or labels without leaking object reprs."""
     if handles is None and labels is None:
         return None
-    cache: dict[str, Any] = {}
-    entries: list[dict[str, Any]] = []
+    cache: dict[str, object] = {}
+    entries = []
     auto_center = False
     multi_row_ncols: int | None = None
 

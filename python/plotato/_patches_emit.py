@@ -46,7 +46,7 @@ def _coerce_zorder(raw_z: Any) -> int | None:
     return None
 
 
-def _extract_artist_transform(artist: Any) -> Any:
+def _extract_artist_transform(artist: object) -> Any:
     """Extract a user-configured coordinate transform from a Plotato or Matplotlib artist.
 
     Matplotlib ``Patch`` subclasses return an unset internal transform (e.g.
@@ -190,7 +190,7 @@ def _next_series_idx(ax: Axes | _AxesMixinHost) -> int | None:
 
 
 def _register_transformed_patch_record(
-    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+    ax: Axes | _AxesMixinHost, record: dict[str, object]
 ) -> None:
     """Attach a live non-data-transform patch/line record on ``ax`` for post-layout sync."""
     if not hasattr(ax, "_transformed_patches"):
@@ -320,7 +320,7 @@ def _record_label(ax: Axes | _AxesMixinHost, artist: Any) -> None:
 
 
 def _record_collection(
-    ax: Axes | _AxesMixinHost, artist: Any, *, is_line: bool = False
+    ax: Axes | _AxesMixinHost, artist: object, *, is_line: bool = False
 ) -> None:
     attr = "lines" if is_line else "patches"
     container = getattr(ax, attr, None)
@@ -330,7 +330,7 @@ def _record_collection(
         container.append(artist)
 
 
-def _is_visible(artist: Any) -> bool:
+def _is_visible(artist: object) -> bool:
     get_vis = getattr(artist, "get_visible", None)
     if callable(get_vis):
         return bool(get_vis())

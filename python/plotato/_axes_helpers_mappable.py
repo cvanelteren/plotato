@@ -52,12 +52,12 @@ class Mappable:
         axes_id: int,
         *,
         levels: list[float] | None = None,
-        norm: Any = None,
+        norm: object = None,
         extend: str | None = None,
         cbar_label: str | None = None,
-        array: Any = None,
-        edgecolors: Any = None,
-        sizes: Any = None,
+        array: object = None,
+        edgecolors: object = None,
+        sizes: object = None,
     ) -> None:
         self.colormap = str(colormap)
         self.vmin = float(vmin)
@@ -70,12 +70,12 @@ class Mappable:
         self._array = None if array is None else np.asarray(array)
         self._edgecolors = edgecolors
         self._sizes = sizes
-        self._path_effects: list[Any] = []
-        self._bound_colorbars: list[tuple[Any, bool, bool, bool, bool]] = []
+        self._path_effects: list[object] = []
+        self._bound_colorbars: list[tuple[object, bool, bool, bool, bool]] = []
 
     def _bind_colorbar(
         self,
-        proxy: Any,
+        proxy: object,
         *,
         explicit_cmap: bool = False,
         explicit_vmin: bool = False,
@@ -88,8 +88,8 @@ class Mappable:
 
     def _sync_bound_colorbars(self) -> None:
         if self.norm is not None:
-            norm_spec: Any = _unwrap_plotato_spec(self.norm)
-            slot_norm: Any = norm_spec
+            norm_spec = _unwrap_plotato_spec(self.norm)
+            slot_norm = norm_spec
         elif self.levels is not None and len(self.levels) >= 2:
             norm_spec = ("boundary", [float(v) for v in self.levels])
             slot_norm = norm_spec
@@ -117,7 +117,7 @@ class Mappable:
                     kw["norm"] = slot_norm
 
     @property
-    def lines(self) -> list[Any]:
+    def lines(self) -> list[object]:
         """Return contour or artist line primitives associated with this mappable.
 
         Returns
@@ -145,7 +145,7 @@ class Mappable:
         self._path_effects = list(path_effects) if path_effects is not None else []
         return self
 
-    def get_path_effects(self) -> list[Any]:
+    def get_path_effects(self) -> list[object]:
         """Return a copy of the path effects attached to this mappable.
 
         Returns
@@ -220,7 +220,7 @@ class Mappable:
         )
 
 
-def _finite_minmax(arr: Any) -> tuple[float, float]:
+def _finite_minmax(arr: object) -> tuple[float, float]:
     np_arr = np.asarray(arr, dtype=np.float64)
     finite = np_arr[np.isfinite(np_arr)]
     if finite.size == 0:
@@ -291,8 +291,8 @@ def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
 
 
 def _normalize_linestyle_and_dashes(
-    linestyle: Any,
-    dashes: Any = None,
+    linestyle: object,
+    dashes: object = None,
 ) -> tuple[str | None, list[float] | None, float | None]:
     """Normalize Matplotlib ``linestyle`` / ``ls`` / ``dashes`` into
     ``(linestyle_str, dash_pattern, dash_offset)``.
