@@ -24,6 +24,7 @@ pub mod geo_vectors;
 pub mod hillshade;
 pub mod isosurface;
 pub mod label_placement;
+pub mod marks;
 pub mod norm;
 pub mod patch;
 pub mod raster3d;

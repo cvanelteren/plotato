@@ -8,6 +8,7 @@ mod guides;
 mod primitives;
 mod series_1d;
 mod series_2d;
+mod sink;
 
 use plotato_core::{AxesProjection, AxesSpec, FigureSpec, RenderOptions};
 use plotato_layout::{AxesLayout, LayoutResult, PositionedText, Rect};
