@@ -2,12 +2,13 @@ use super::paths::{append_closed_ring, append_mapped_polyline, render_geo_featur
 use super::series::render_geo_series;
 use crate::SvgError;
 use crate::markers::push_marker;
-use crate::util::{DataMapper2D, push_opacity_attr, resolve_vmin_vmax};
-use plotato_core::{AxesSpec, Camera3D, FigureSpec, ScaleKind, SeriesSpec};
+use crate::util::{DataMapper2D, push_opacity_attr};
+use plotato_core::scene3d::painter_3d::{OrthoGlobe3dSink, try_lower_ortho_globe_3d_series};
+use plotato_core::{AxesSpec, Camera3D, FigureSpec, ScaleKind};
 pub use plotato_geo::{ClippedOrthoPoly, orthographic_clip_polygon, orthographic_clip_polyline};
 use plotato_geo::{
-    GeoProjection, OrthoBasis, globe_disc_bounds, graticule_lines, map_globe_3d_unit,
-    world_borders, world_coastlines, world_rivers,
+    GeoProjection, OrthoBasis, globe_disc_bounds, graticule_lines, world_borders, world_coastlines,
+    world_rivers,
 };
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{Color, MarkerShape, Theme};
@@ -17,6 +18,67 @@ use std::fmt::Write as _;
 pub(crate) fn globe_disc_rect(plot_box: Rect) -> Rect {
     let (x, y, w, h) = globe_disc_bounds(plot_box.x, plot_box.y, plot_box.width, plot_box.height);
     Rect::new(x, y, w, h)
+}
+
+struct SvgOrthoGlobeSink<'a> {
+    out: &'a mut String,
+    mapper: &'a DataMapper2D<'a>,
+    theme: &'a Theme,
+}
+
+impl OrthoGlobe3dSink for SvgOrthoGlobeSink<'_> {
+    fn map_ortho(&self, px: f64, py: f64) -> Option<[f64; 2]> {
+        self.mapper.map_point(px, py).map(|(x, y)| [x, y])
+    }
+
+    fn emit_polyline_runs(
+        &mut self,
+        runs: &[Vec<[f64; 2]>],
+        color: Color,
+        linewidth: f64,
+        alpha: f32,
+    ) {
+        let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        if linewidth <= 0.0 || eff_alpha <= 0.0 {
+            return;
+        }
+        let mut path_d = String::new();
+        for run in runs {
+            for (i, &[sx, sy]) in run.iter().enumerate() {
+                if i == 0 {
+                    if !path_d.is_empty() {
+                        path_d.push(' ');
+                    }
+                    let _ = write!(path_d, "M {sx:.2} {sy:.2}");
+                } else {
+                    let _ = write!(path_d, " L {sx:.2} {sy:.2}");
+                }
+            }
+        }
+        if !path_d.is_empty() {
+            let _ = write!(
+                self.out,
+                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                color.to_svg_rgb()
+            );
+            push_opacity_attr(self.out, "stroke-opacity", eff_alpha);
+            self.out.push_str("/>\n");
+        }
+    }
+
+    fn emit_scatter_point(&mut self, pos: [f64; 2], radius_pt: f64, color: Color, alpha: f32) {
+        push_marker(
+            self.out,
+            MarkerShape::Circle,
+            pos[0],
+            pos[1],
+            radius_pt * 2.0,
+            color,
+            Some(self.theme.axes_edgecolor),
+            0.35,
+            alpha,
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -192,140 +254,40 @@ pub fn render_axes_globe_3d(
     let mut globe_hatch_seen: HashSet<String> = HashSet::new();
     for &idx in series_order {
         let s = &ax.series[idx];
-        match s {
-            SeriesSpec::Line3D {
-                x,
-                y,
-                z,
-                color,
-                linewidth,
-                alpha,
-                ..
-            } => {
-                if let Some(ref b) = basis {
-                    let n = x.len().min(y.len()).min(z.len());
-                    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-                    if *linewidth > 0.0 && eff_alpha > 0.0 && n >= 2 {
-                        let mut path_d = String::new();
-                        let mut started = false;
-                        for i in 0..n {
-                            if let Some(u) = map_globe_3d_unit(x[i], y[i], z[i])
-                                && OrthoBasis::dot3(u, b.view_dir) >= 0.0
-                            {
-                                let p = b.project(u);
-                                if let Some((sx, sy)) = mapper.map_point(p[0], p[1]) {
-                                    if !started {
-                                        if !path_d.is_empty() {
-                                            path_d.push(' ');
-                                        }
-                                        let _ = write!(path_d, "M {sx:.2} {sy:.2}");
-                                        started = true;
-                                    } else {
-                                        let _ = write!(path_d, " L {sx:.2} {sy:.2}");
-                                    }
-                                    continue;
-                                }
-                            }
-                            started = false;
-                        }
-                        if !path_d.is_empty() {
-                            let _ = write!(
-                                out,
-                                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-                                color.to_svg_rgb()
-                            );
-                            push_opacity_attr(out, "stroke-opacity", eff_alpha);
-                            out.push_str("/>\n");
-                        }
-                    }
-                }
-            }
-            SeriesSpec::Scatter3D {
-                x,
-                y,
-                z,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                if let Some(ref b) = basis {
-                    let n = x.len().min(y.len()).min(z.len());
-                    let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                        let cmap = spec.resolve_colormap(
-                            colormap.as_deref().unwrap_or(&theme.cmap_sequential),
-                        )?;
-                        let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
-                        Some((cv, cmap, lo, hi))
-                    } else {
-                        None
-                    };
-                    let default_area = theme.marker_size * theme.marker_size;
-                    for i in 0..n {
-                        let Some(u) = map_globe_3d_unit(x[i], y[i], z[i]) else {
-                            continue;
-                        };
-                        if OrthoBasis::dot3(u, b.view_dir) < 0.0 {
-                            continue;
-                        }
-                        let p = b.project(u);
-                        let Some((sx, sy)) = mapper.map_point(p[0], p[1]) else {
-                            continue;
-                        };
-                        let area = if sizes.is_empty() {
-                            default_area
-                        } else if sizes.len() == 1 {
-                            sizes[0]
-                        } else {
-                            sizes.get(i).copied().unwrap_or(default_area)
-                        };
-                        if !area.is_finite() || area <= 0.0 {
-                            continue;
-                        }
-                        let pt_col = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
-                            let val = cv.get(i).copied().unwrap_or(f64::NAN);
-                            if !val.is_finite() {
-                                continue;
-                            }
-                            cmap.sample(mapper.color_norm.normalize(val, lo, hi))
-                        } else {
-                            *color
-                        };
-                        push_marker(
-                            out,
-                            MarkerShape::Circle,
-                            sx,
-                            sy,
-                            area.sqrt(),
-                            pt_col,
-                            Some(theme.axes_edgecolor),
-                            0.35,
-                            *alpha,
-                        );
-                    }
-                }
-            }
-            _ => {
-                render_geo_series(
-                    out,
-                    spec,
-                    s,
-                    projection,
-                    0.0,
-                    None,
-                    None,
-                    None,
-                    &mapper,
-                    theme,
-                    ax.config.hatch,
-                    clip_id,
-                    &mut globe_hatch_seen,
-                )?;
-            }
+        let handled = {
+            let mut sink = SvgOrthoGlobeSink {
+                out,
+                mapper: &mapper,
+                theme,
+            };
+            try_lower_ortho_globe_3d_series(
+                spec,
+                s,
+                basis.as_ref(),
+                &ax.config.color_norm,
+                theme,
+                &mut sink,
+            )?
+        };
+        if !handled {
+            let geo = plotato_core::geo_plots::marks::GeoCtx {
+                projection,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                round_boundary: true,
+                extent_clip: false,
+            };
+            render_geo_series(
+                out,
+                spec,
+                s,
+                geo,
+                &mapper,
+                (theme, ax.config.hatch, clip_id),
+                &mut globe_hatch_seen,
+            )?;
         }
     }
 

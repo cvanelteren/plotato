@@ -1,12 +1,8 @@
-use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr};
-use plotato_core::PatchSpec;
-use plotato_geo::{
-    GeoProjection, has_non_meridian_seam, orthographic_clip_polygon, orthographic_clip_polyline,
-    prepare_polygon_for_projection, project_lonlat_shifted, project_polyline_lonlat_shifted,
-    project_seam_safe_polygon_rings,
-};
-use plotato_style::{Color, LineStyle};
-use std::f64::consts::TAU;
+use crate::util::{DataMapper2D, push_opacity_attr};
+use plotato_geo::GeoProjection;
+use plotato_geo::geo_marks::{project_geo_feature_lines, project_geo_polygon};
+use plotato_style::{Color, HatchPattern};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
 pub(super) fn build_closed_path(pts: &[[f64; 2]], mapper: &DataMapper2D<'_>) -> String {
@@ -58,40 +54,9 @@ pub(super) fn append_land_polygon_path(
     center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) {
-    if poly.len() < 3 {
-        return;
-    }
-
-    if let GeoProjection::Orthographic {
-        center_lon: ortho_lon,
-        center_lat: ortho_lat,
-    } = projection
-    {
-        let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
-        for ring in &clipped.fills {
-            append_closed_ring(out, ring, mapper);
-        }
-        return;
-    }
-
-    if has_non_meridian_seam(projection) {
-        for ring in project_seam_safe_polygon_rings(poly, projection, center_lon) {
-            append_closed_ring(out, &ring, mapper);
-        }
-        return;
-    }
-
-    // Pure-Rust antimeridian splitting, polar-cap closure, and polar seam cleanup.
-    for piece in prepare_polygon_for_projection(poly, projection, center_lon) {
-        let mut ring = Vec::with_capacity(piece.len());
-        for &(lon, lat) in &piece {
-            if let Some(p) = project_lonlat_shifted(lon, lat, projection, center_lon) {
-                ring.push(p);
-            }
-        }
-        if ring.len() >= 3 {
-            append_closed_ring(out, &ring, mapper);
-        }
+    let projected = project_geo_polygon(poly, projection, center_lon, None, true);
+    for ring in &projected.fills {
+        append_closed_ring(out, ring, mapper);
     }
 }
 
@@ -120,168 +85,6 @@ pub(super) fn append_closed_ring(out: &mut String, ring: &[[f64; 2]], mapper: &D
     }
 }
 
-pub(super) fn render_geo_patch(
-    out: &mut String,
-    patch: &PatchSpec,
-    projection: GeoProjection,
-    center_lon: f64,
-    mapper: &DataMapper2D<'_>,
-) {
-    match patch {
-        PatchSpec::Polygon {
-            points,
-            facecolor,
-            edgecolor,
-            edgewidth,
-            alpha,
-            ..
-        } => {
-            if points.len() < 3 {
-                return;
-            }
-            let lonlat: Vec<(f64, f64)> = points.iter().map(|&[lon, lat]| (lon, lat)).collect();
-            let mut d = String::new();
-            append_land_polygon_path(&mut d, &lonlat, projection, center_lon, mapper);
-            if d.is_empty() {
-                return;
-            }
-            let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
-            let _ = write!(out, "<path d=\"{d}\"");
-            if fill_alpha > 0.0 {
-                let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
-                push_opacity_attr(out, "fill-opacity", fill_alpha);
-            } else {
-                out.push_str(" fill=\"none\"");
-            }
-            if let Some(ec) = edgecolor
-                && *edgewidth > 0.0
-            {
-                let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                if sa > 0.0 {
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
-                        ec.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", sa);
-                }
-            }
-            out.push_str("/>\n");
-        }
-        PatchSpec::Circle {
-            cx,
-            cy,
-            radius,
-            facecolor,
-            edgecolor,
-            edgewidth,
-            alpha,
-            ..
-        } => {
-            if !cx.is_finite() || !cy.is_finite() || !radius.is_finite() || *radius <= 0.0 {
-                return;
-            }
-            let n_seg = 48usize;
-            let lonlat: Vec<(f64, f64)> = (0..n_seg)
-                .map(|k| {
-                    let a = TAU * k as f64 / n_seg as f64;
-                    (
-                        cx + radius * a.cos(),
-                        (cy + radius * a.sin()).clamp(-89.9, 89.9),
-                    )
-                })
-                .collect();
-            let mut d = String::new();
-            append_land_polygon_path(&mut d, &lonlat, projection, center_lon, mapper);
-            if d.is_empty() {
-                return;
-            }
-            let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
-            let _ = write!(out, "<path d=\"{d}\"");
-            if fill_alpha > 0.0 {
-                let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
-                push_opacity_attr(out, "fill-opacity", fill_alpha);
-            } else {
-                out.push_str(" fill=\"none\"");
-            }
-            if let Some(ec) = edgecolor
-                && *edgewidth > 0.0
-            {
-                let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                if sa > 0.0 {
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
-                        ec.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", sa);
-                }
-            }
-            out.push_str("/>\n");
-        }
-        PatchSpec::HLine {
-            y,
-            color,
-            linewidth,
-            linestyle,
-            alpha,
-            ..
-        } => {
-            let sa = (color.a * alpha).clamp(0.0, 1.0);
-            if *linewidth <= 0.0 || sa <= 0.0 || *linestyle == LineStyle::None {
-                return;
-            }
-            let pts: Vec<(f64, f64)> = (-180..=180)
-                .step_by(4)
-                .map(|lon| (lon as f64, *y))
-                .collect();
-            let mut d = String::new();
-            for seg in project_polyline_lonlat_shifted(&pts, projection, center_lon) {
-                append_mapped_polyline(&mut d, &seg, mapper);
-            }
-            if !d.is_empty() {
-                let _ = write!(
-                    out,
-                    "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
-                    color.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", sa);
-                push_dash_attr(out, *linestyle, *linewidth);
-                out.push_str("/>\n");
-            }
-        }
-        PatchSpec::VLine {
-            x,
-            color,
-            linewidth,
-            linestyle,
-            alpha,
-            ..
-        } => {
-            let sa = (color.a * alpha).clamp(0.0, 1.0);
-            if *linewidth <= 0.0 || sa <= 0.0 || *linestyle == LineStyle::None {
-                return;
-            }
-            let pts: Vec<(f64, f64)> = (-85..=85).step_by(3).map(|lat| (*x, lat as f64)).collect();
-            let mut d = String::new();
-            for seg in project_polyline_lonlat_shifted(&pts, projection, center_lon) {
-                append_mapped_polyline(&mut d, &seg, mapper);
-            }
-            if !d.is_empty() {
-                let _ = write!(
-                    out,
-                    "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
-                    color.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", sa);
-                push_dash_attr(out, *linestyle, *linewidth);
-                out.push_str("/>\n");
-            }
-        }
-        _ => {}
-    }
-}
-
 pub(super) fn render_geo_feature_lines(
     out: &mut String,
     lines: &[&[(f64, f64)]],
@@ -295,24 +98,8 @@ pub(super) fn render_geo_feature_lines(
         return;
     }
     let mut path_d = String::new();
-    if let GeoProjection::Orthographic {
-        center_lon: ortho_lon,
-        center_lat: ortho_lat,
-    } = projection
-    {
-        for line in lines {
-            let segs = orthographic_clip_polyline(line, ortho_lon, ortho_lat);
-            for seg in &segs {
-                append_mapped_polyline(&mut path_d, seg, mapper);
-            }
-        }
-    } else {
-        for line in lines {
-            let segs = project_polyline_lonlat_shifted(line, projection, center_lon);
-            for seg in &segs {
-                append_mapped_polyline(&mut path_d, seg, mapper);
-            }
-        }
+    for seg in project_geo_feature_lines(lines, projection, center_lon, None) {
+        append_mapped_polyline(&mut path_d, &seg, mapper);
     }
     if !path_d.is_empty() {
         let _ = write!(
@@ -323,4 +110,100 @@ pub(super) fn render_geo_feature_lines(
         push_opacity_attr(out, "stroke-opacity", stroke_col.a);
         out.push_str("/>\n");
     }
+}
+
+pub(super) fn ensure_geo_hatch_pattern(
+    out: &mut String,
+    clip_id: &str,
+    seen: &mut HashSet<String>,
+    hatch: HatchPattern,
+    color: Color,
+    alpha: f32,
+) -> Option<String> {
+    if hatch.is_none() {
+        return None;
+    }
+    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return None;
+    }
+    let slug = match hatch {
+        HatchPattern::None => return None,
+        HatchPattern::Slash => "slash",
+        HatchPattern::BackSlash => "backslash",
+        HatchPattern::Cross => "cross",
+        HatchPattern::Plus => "plus",
+        HatchPattern::Horizontal => "horiz",
+        HatchPattern::Vertical => "vert",
+        HatchPattern::Dots => "dots",
+    };
+    let [r8, g8, b8, _] = color.to_rgba8();
+    let a8 = (eff_alpha * 255.0).round() as u8;
+    let id = format!("{clip_id}-gh-{slug}-{r8:02x}{g8:02x}{b8:02x}-{a8:02x}");
+
+    if seen.insert(id.clone()) {
+        let rgb = color.to_svg_rgb();
+        let opacity_attr = if eff_alpha < 0.999 {
+            format!(" stroke-opacity=\"{eff_alpha:.3}\"")
+        } else {
+            String::new()
+        };
+        let fill_opacity_attr = if eff_alpha < 0.999 {
+            format!(" fill-opacity=\"{eff_alpha:.3}\"")
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            "<defs><pattern id=\"{id}\" width=\"6.00\" height=\"6.00\" patternUnits=\"userSpaceOnUse\">"
+        );
+        match hatch {
+            HatchPattern::None => {}
+            HatchPattern::Slash => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::BackSlash => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Cross => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50 M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Horizontal => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M 0.00,3.00 L 6.00,3.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Vertical => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Plus => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M 0.00,3.00 L 6.00,3.00 M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Dots => {
+                let _ = writeln!(
+                    out,
+                    "  <circle cx=\"1.50\" cy=\"1.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/><circle cx=\"4.50\" cy=\"4.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/>"
+                );
+            }
+        }
+        out.push_str("</pattern></defs>\n");
+    }
+
+    Some(id)
 }

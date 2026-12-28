@@ -4,7 +4,6 @@ mod fields;
 mod orthographic;
 mod paths;
 mod series;
-mod vectors;
 
 use crate::SvgError;
 use crate::util::{
@@ -16,17 +15,18 @@ pub use orthographic::{
 };
 use paths::{
     append_land_polygon_path, append_mapped_polyline, build_closed_path, render_geo_feature_lines,
-    render_geo_patch,
 };
-use plotato_core::{AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec};
+use plotato_core::geo_plots::marks::{GeoCtx, is_filled_geo_grid};
+use plotato_core::{AxesSpec, FigureSpec, PatchSpec, ScaleKind};
+use plotato_geo::geo_marks::{project_geo_coastline_strokes, resolve_graticule_steps};
 use plotato_geo::{
     GeoProjection, graticule_lines_with_explicit, minor_graticule_lines_with_explicit,
-    project_polyline_lonlat_shifted, projection_extent_boundary, resolve_geo_graticule_step,
-    world_borders, world_coastlines, world_innerborders, world_lakes, world_rivers,
+    projection_extent_boundary, world_borders, world_coastlines, world_innerborders, world_lakes,
+    world_rivers,
 };
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, Theme};
-use series::render_geo_series;
+use series::{render_geo_patch, render_geo_series};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
@@ -58,6 +58,7 @@ pub struct GeoRenderOptions<'a> {
     pub innerborders_color: Option<Color>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_axes_geo(
     out: &mut String,
     spec: &FigureSpec,
@@ -100,7 +101,7 @@ pub fn render_axes_geo(
         "<defs><clipPath id=\"{geo_clip_id}\"><path d=\"{boundary_d}\"/></clipPath></defs>"
     );
 
-    // 1. Ocean fill inside projection boundary (white / axes facecolor unless explicitly colored)
+    // 1. Ocean fill inside projection boundary
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
     let ocean = opts.ocean_color.unwrap_or(bg);
@@ -114,57 +115,48 @@ pub fn render_axes_geo(
         out.push_str("/>\n");
     }
 
-    let lon_span = opts
-        .lonlim
-        .map(|(a, b)| (b - a).abs())
-        .filter(|s| s.is_finite() && *s > 0.0);
-    let lat_span = opts
-        .latlim
-        .map(|(a, b)| (b - a).abs())
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .or_else(|| {
-            opts.boundinglat
-                .filter(|b| b.is_finite())
-                .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
-        });
-    let lon_step = resolve_geo_graticule_step(opts.lon_step, lon_span, projection);
-    let lat_step = resolve_geo_graticule_step(opts.lat_step, lat_span, projection);
+    let (lon_step, lat_step) = resolve_graticule_steps(
+        projection,
+        opts.lonlim,
+        opts.latlim,
+        opts.boundinglat,
+        opts.lon_step,
+        opts.lat_step,
+    );
 
-    // 2. Clipped map content: gridded ocean overlays, land/lakes, rivers/borders/coastlines, graticules, non-filled overlays
+    // 2. Clipped map content
     let _ = writeln!(out, "<g clip-path=\"url(#{geo_clip_id})\">");
 
-    let is_filled_geo_grid = |s: &SeriesSpec| {
-        matches!(
-            s,
-            SeriesSpec::QuadMesh { .. }
-                | SeriesSpec::GeoMesh { .. }
-                | SeriesSpec::Image { .. }
-                | SeriesSpec::GeoRaster { .. }
-                | SeriesSpec::Contour { filled: true, .. }
-                | SeriesSpec::TriColor { .. }
-                | SeriesSpec::TriContour { filled: true, .. }
-                | SeriesSpec::HexBin { .. }
-        )
+    let mut geo_hatch_seen: HashSet<String> = HashSet::new();
+    let geo = GeoCtx {
+        projection,
+        center_lon,
+        lonlim: opts.lonlim,
+        latlim: opts.latlim,
+        boundinglat: opts.boundinglat,
+        round_boundary: true,
+        extent_clip: false,
+    };
+    let patch_geo = GeoCtx {
+        projection,
+        center_lon,
+        lonlim: None,
+        latlim: None,
+        boundinglat: None,
+        round_boundary: true,
+        extent_clip: false,
     };
 
-    let mut geo_hatch_seen: HashSet<String> = HashSet::new();
-
-    // Filled 2D gridded overlays underneath land polygons & coastlines so continents overlay gridded ocean data
+    // Filled 2D gridded overlays underneath land polygons & coastlines
     for &idx in series_order {
         if is_filled_geo_grid(&ax.series[idx]) {
             render_geo_series(
                 out,
                 spec,
                 &ax.series[idx],
-                projection,
-                center_lon,
-                opts.lonlim,
-                opts.latlim,
-                opts.boundinglat,
+                geo,
                 &mapper,
-                theme,
-                ax.config.hatch,
-                clip_id,
+                (theme, ax.config.hatch, clip_id),
                 &mut geo_hatch_seen,
             )?;
         }
@@ -178,8 +170,6 @@ pub fn render_axes_geo(
                 Color::BLACK
             }
         });
-
-        // Filled land polygons drawn above gridded overlays
         if land.a > 0.0 {
             let mut land_d = String::new();
             for poly in world_coastlines() {
@@ -268,43 +258,11 @@ pub fn render_axes_geo(
         } else {
             (coast_col.a * 0.78).clamp(0.0, 1.0)
         };
-        // Stroked coastlines on top of land & filled 2D fields
         if coast_alpha > 0.0 {
             let mut coast_d = String::new();
-            if let GeoProjection::Orthographic {
-                center_lon: ortho_lon,
-                center_lat: ortho_lat,
-            } = projection
+            for seg in project_geo_coastline_strokes(projection, center_lon, opts.show_lakes, None)
             {
-                for poly in world_coastlines() {
-                    let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
-                    for seg in &clipped.arcs {
-                        append_mapped_polyline(&mut coast_d, seg, &mapper);
-                    }
-                }
-            } else {
-                for poly in world_coastlines() {
-                    let segs = project_polyline_lonlat_shifted(poly, projection, center_lon);
-                    for seg in &segs {
-                        append_mapped_polyline(&mut coast_d, seg, &mapper);
-                    }
-                }
-            }
-            if opts.show_lakes {
-                for lake in world_lakes() {
-                    let segs = if let GeoProjection::Orthographic {
-                        center_lon: ortho_lon,
-                        center_lat: ortho_lat,
-                    } = projection
-                    {
-                        orthographic_clip_polyline(lake, ortho_lon, ortho_lat)
-                    } else {
-                        project_polyline_lonlat_shifted(lake, projection, center_lon)
-                    };
-                    for seg in &segs {
-                        append_mapped_polyline(&mut coast_d, seg, &mapper);
-                    }
-                }
+                append_mapped_polyline(&mut coast_d, &seg, &mapper);
             }
             if !coast_d.is_empty() {
                 let _ = write!(
@@ -371,38 +329,48 @@ pub fn render_axes_geo(
         }
     }
 
-    // Projected polygon patches (e.g. choropleths) drawn above land/graticules and below point/line overlays
+    // Projected polygon patches (e.g. choropleths)
     for patch in &ax.patches {
         if matches!(patch, PatchSpec::Polygon { .. }) {
-            render_geo_patch(out, patch, projection, center_lon, &mapper);
+            render_geo_patch(
+                out,
+                spec,
+                patch,
+                patch_geo,
+                &mapper,
+                (theme, clip_id),
+                &mut geo_hatch_seen,
+            );
         }
     }
 
-    // Line / scatter / quiver / barbs / streamplot / fill-between / line-contour overlays on top of coastlines
+    // Non-filled overlays on top of coastlines
     for &idx in series_order {
         if !is_filled_geo_grid(&ax.series[idx]) {
             render_geo_series(
                 out,
                 spec,
                 &ax.series[idx],
-                projection,
-                center_lon,
-                opts.lonlim,
-                opts.latlim,
-                opts.boundinglat,
+                geo,
                 &mapper,
-                theme,
-                ax.config.hatch,
-                clip_id,
+                (theme, ax.config.hatch, clip_id),
                 &mut geo_hatch_seen,
             )?;
         }
     }
 
-    // Non-polygon lon/lat patches (HLine, VLine, Circle, Arrow, etc.) on top of overlays
+    // Non-polygon lon/lat patches
     for patch in &ax.patches {
         if !matches!(patch, PatchSpec::Polygon { .. }) {
-            render_geo_patch(out, patch, projection, center_lon, &mapper);
+            render_geo_patch(
+                out,
+                spec,
+                patch,
+                patch_geo,
+                &mapper,
+                (theme, clip_id),
+                &mut geo_hatch_seen,
+            );
         }
     }
 
@@ -433,7 +401,7 @@ pub fn render_axes_geo(
         });
     }
 
-    // 4. Pre-solved collision-free meridian & parallel edge labels outside the curved map boundary
+    // 4. Pre-solved collision-free meridian & parallel edge labels
     if !al.geo_labels.is_empty() {
         let tick_len = 2.5;
         let tick_w = theme.tick_major_width;

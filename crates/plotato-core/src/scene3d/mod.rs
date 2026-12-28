@@ -4,8 +4,12 @@ pub(crate) mod codec;
 pub mod content;
 pub mod flatten;
 pub mod frame;
+pub mod frame_draw;
 pub mod lower;
 pub mod material;
+pub mod painter_3d;
+pub mod painter_profile;
+pub mod series_lower;
 #[cfg(test)]
 mod tests;
 pub mod transfer;

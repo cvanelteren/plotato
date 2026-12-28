@@ -7,6 +7,7 @@
 //! SVG, PDF, and WGPU backends project and render them identically.
 
 mod choropleth;
+pub mod marks;
 mod mesh;
 mod raster;
 #[cfg(test)]
