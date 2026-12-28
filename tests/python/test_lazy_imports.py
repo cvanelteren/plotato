@@ -47,6 +47,9 @@ def test_import_plotato_skips_heavy_and_optional_modules() -> None:
         "plotato.tickers",
         "plotato.legends",
         "plotato.magic",
+        "plotato.rc",
+        "plotato.deprecations",
+        "plotato.rosti",
     ]
     code = (
         "import json, sys\n"
@@ -64,6 +67,8 @@ def test_import_plotato_skips_heavy_and_optional_modules() -> None:
 def test_lazy_symbols_load_on_demand_and_cache() -> None:
     """Accessing lazy top-level symbols loads their defining submodule on demand and caches them."""
     cases = [
+        ("rc", "plotato.rc"),
+        ("warn_deprecated", "plotato.deprecations"),
         ("show_cmaps", "plotato.demos"),
         ("FuncAnimation", "plotato.animation"),
         ("from_matplotlib", "plotato.external"),

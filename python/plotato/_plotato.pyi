@@ -893,7 +893,7 @@ class FigureHandle:
         edgecolor: str | None = None,
         edgewidth: float | None = None,
         label: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         hatch: str | None = None,
     ) -> None: ...
     def add_fixed_points(

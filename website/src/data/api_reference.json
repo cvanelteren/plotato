@@ -7,10 +7,10 @@
     "projections": 10,
     "python_total": 1093,
     "rust": 454,
-    "julia": 188,
-    "r": 176,
+    "julia": 189,
+    "r": 177,
     "c_abi": 159,
-    "all": 2070
+    "all": 2072
   },
   "python": {
     "top_level": [
@@ -46263,7 +46263,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -100668,6 +100668,54 @@
       "icon": ""
     },
     {
+      "slug": "julia-add_display_list_json_bang",
+      "symbol": "Plotato.add_display_list_json!",
+      "name": "add_display_list_json!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "add_display_list_json!(ax::Axes, display_list_json::AbstractString; label::Union{Nothing, AbstractString} = nothing, legend_color::Union{Nothing, AbstractString} = nothing, zorder::Union{Nothing, Integer} = nothing)",
+      "full_signature": "add_display_list_json!(ax::Axes, display_list_json::AbstractString; label::Union{Nothing, AbstractString} = nothing, legend_color::Union{Nothing, AbstractString} = nothing, zorder::Union{Nothing, Integer} = nothing)",
+      "desc": "Attach a serialized `DisplayList` custom-recipe JSON payload to `ax` via `plotato_add_display_list_json`, rendering identically across SVG, PDF, Typst, CPU/WGPU raster, and HTML",
+      "full_desc": "Attach a serialized `DisplayList` custom-recipe JSON payload to `ax` via `plotato_add_display_list_json`, rendering identically across SVG, PDF, Typst, CPU/WGPU raster, and HTML backends.",
+      "params": [
+        {
+          "name": "ax",
+          "type": "Axes",
+          "default": "",
+          "desc": "Target [`Axes`](@ref) handle on the figure."
+        },
+        {
+          "name": "display_list_json",
+          "type": "AbstractString",
+          "default": "",
+          "desc": "UTF-8 JSON encoding a `DisplayList` (`{\"commands\":[...]}`)."
+        },
+        {
+          "name": "label",
+          "type": "Union{Nothing, AbstractString}",
+          "default": "nothing",
+          "desc": "Optional legend entry label."
+        },
+        {
+          "name": "legend_color",
+          "type": "Union{Nothing, AbstractString}",
+          "default": "nothing",
+          "desc": "Optional hex or CSS legend swatch color."
+        },
+        {
+          "name": "zorder",
+          "type": "Union{Nothing, Integer}",
+          "default": "nothing",
+          "desc": "Explicit drawing z-order (`nothing` uses automatic insertion order)."
+        }
+      ],
+      "returns": "- `Axes`: The modified [`Axes`](@ref) handle for call chaining.",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1; figsize=(5.5, 3.6), dpi=120.0)\ndl = \"{\\\"commands\\\":[{\\\"Rect\\\":{\\\"rect\\\":{\\\"x\\\":1.0,\\\"y\\\":1.0,\\\"width\\\":3.0,\\\"height\\\":2.0},\\\"fill\\\":{\\\"color\\\":{\\\"r\\\":0.15,\\\"g\\\":0.39,\\\"b\\\":0.92,\\\"a\\\":1.0},\\\"alpha\\\":0.85},\\\"stroke\\\":{\\\"color\\\":{\\\"r\\\":0.1,\\\"g\\\":0.1,\\\"b\\\":0.1,\\\"a\\\":1.0},\\\"width_pt\\\":1.0}}}]}\"\nadd_display_list_json!(ax, dl; label=\"Custom Recipe\", legend_color=\"#2563eb\")\nlegend!(ax; loc=\"upper right\")",
+      "icon": ""
+    },
+    {
       "slug": "julia-add_layer_bang",
       "symbol": "Plotato.add_layer!",
       "name": "add_layer!",
@@ -103469,6 +103517,60 @@
       ],
       "returns": "The modified `plotato_figure`, invisibly (with `\"dendrogram_order\"` attribute set).",
       "example": "profiles <- matrix(c(1.0, 1.2, 0.1, 1.1, 1.0, 0.2, 0.1, 0.2, 2.4, 0.2, 0.1, 2.2), nrow = 4L, byrow = TRUE)\nfig <- plotato_figure(width = 5.6, height = 3.2) |>\nplt_dendrogram(profiles, metric = \"euclidean\", method = \"ward\", orientation = \"top\", color = \"#2b5b84\") |>\nplt_format(title = \"Sample Linkage Tree\", ylabel = \"Ward distance\")",
+      "icon": ""
+    },
+    {
+      "slug": "r-plt_display_list_json",
+      "symbol": "plt_display_list_json",
+      "name": "plt_display_list_json",
+      "lang": "r",
+      "section": "R (plotato)",
+      "group": "Core layers",
+      "kind": "function",
+      "signature": "plt_display_list_json(fig, display_list_json, ax=1L, label=NULL, legend_color=NULL, zorder=NULL)",
+      "full_signature": "plt_display_list_json(fig, display_list_json, ax=1L, label=NULL, legend_color=NULL, zorder=NULL)",
+      "desc": "Add a Custom DisplayList JSON Layer",
+      "full_desc": "Add a Custom DisplayList JSON Layer\n\nAttach a serialized `DisplayList` JSON payload to a subplot so custom recipes render identically across SVG, PDF, Typst, CPU/WGPU raster, and HTML.",
+      "params": [
+        {
+          "name": "fig",
+          "type": "",
+          "default": "",
+          "desc": "A `plotato_figure` object."
+        },
+        {
+          "name": "display_list_json",
+          "type": "",
+          "default": "",
+          "desc": "Length-1 character string containing a JSON `DisplayList` payload (for example `'{\"commands\":[...]}'`)."
+        },
+        {
+          "name": "ax",
+          "type": "",
+          "default": "1L",
+          "desc": "1-based subplot index (default `1L`)."
+        },
+        {
+          "name": "label",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional legend label string."
+        },
+        {
+          "name": "legend_color",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional hex or CSS legend swatch color string."
+        },
+        {
+          "name": "zorder",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric/integer drawing z-order (`NULL` for insertion order)."
+        }
+      ],
+      "returns": "The modified `plotato_figure`, invisibly.",
+      "example": "dl <- paste0(\n'{\"commands\":[{\"Rect\":{\"rect\":{\"x\":1.0,\"y\":1.0,\"width\":3.0,\"height\":2.0},',\n'\"fill\":{\"color\":{\"r\":0.15,\"g\":0.39,\"b\":0.92,\"a\":1.0},\"alpha\":0.85},',\n'\"stroke\":{\"color\":{\"r\":0.1,\"g\":0.1,\"b\":0.1,\"a\":1.0},\"width_pt\":1.0}}}]}'\n)\nfig <- plotato_figure(width = 5.5, height = 3.6) |>\nplt_plot(c(0, 5), c(0, 4), label = \"Baseline\") |>\nplt_display_list_json(dl, label = \"Custom Recipe\", legend_color = \"#2563eb\") |>\nplt_legend(loc = \"upper right\")",
       "icon": ""
     },
     {

@@ -79,14 +79,25 @@ elif [[ -n "$BASE_REF" || -n "$HEAD_REF" ]]; then
 fi
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
+resolve_abs_dir() {
+    local p="$1"
+    if [[ "$p" = /* ]]; then
+        printf '%s\n' "$p"
+    else
+        printf '%s/%s\n' "$(pwd)" "$p"
+    fi
+}
+
 if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
     TARGET_DIR="$REPO_ROOT/target"
-elif [[ "$CARGO_TARGET_DIR" = /* ]]; then
-    TARGET_DIR="$CARGO_TARGET_DIR"
 else
-    TARGET_DIR="$(pwd)/$CARGO_TARGET_DIR"
+    TARGET_DIR="$(resolve_abs_dir "$CARGO_TARGET_DIR")"
 fi
-export CARGO_TARGET_DIR="$TARGET_DIR"
+
+# Isolate base and head Cargo target directories so Cargo mtime fingerprinting
+# across temporary git worktrees can never skip rebuilding crates on HEAD.
+BASE_TARGET_DIR="$(resolve_abs_dir "${BASE_TARGET_DIR:-$TARGET_DIR/hash-diff-base}")"
+HEAD_TARGET_DIR="$(resolve_abs_dir "${HEAD_TARGET_DIR:-$TARGET_DIR/hash-diff-head}")"
 
 TMP_DIR="$(mktemp -d)"
 WORKTREES=()
@@ -106,6 +117,7 @@ run_probe() {
     local dir="$1"
     local out_file="$2"
     local label="$3"
+    local probe_target_dir="$4"
 
     if [[ ! -f "$dir/crates/plotato/examples/backend_hash_probe.rs" ]]; then
         echo "error: $label ($dir) does not contain crates/plotato/examples/backend_hash_probe.rs" >&2
@@ -125,11 +137,11 @@ run_probe() {
         probe_args+=(--filter "$FILTER")
     fi
 
-    echo "==> Running backend_hash_probe for $label..." >&2
+    echo "==> Running backend_hash_probe for $label (CARGO_TARGET_DIR=$probe_target_dir)..." >&2
     if ((${#probe_args[@]} > 0)); then
-        (cd "$dir" && cargo "${cargo_args[@]}" -- "${probe_args[@]}") >"$out_file"
+        (cd "$dir" && CARGO_TARGET_DIR="$probe_target_dir" cargo "${cargo_args[@]}" -- "${probe_args[@]}") >"$out_file"
     else
-        (cd "$dir" && cargo "${cargo_args[@]}") >"$out_file"
+        (cd "$dir" && CARGO_TARGET_DIR="$probe_target_dir" cargo "${cargo_args[@]}") >"$out_file"
     fi
 }
 
@@ -229,8 +241,8 @@ BASE_OUT="$TMP_DIR/base.hashes"
 HEAD_OUT="$TMP_DIR/head.hashes"
 
 if ((SELF_CHECK == 1)); then
-    run_probe "$REPO_ROOT" "$BASE_OUT" "run1"
-    run_probe "$REPO_ROOT" "$HEAD_OUT" "run2"
+    run_probe "$REPO_ROOT" "$BASE_OUT" "run1" "$TARGET_DIR"
+    run_probe "$REPO_ROOT" "$HEAD_OUT" "run2" "$TARGET_DIR"
     compare_hashes "$BASE_OUT" "$HEAD_OUT" "run1" "run2"
 else
     BASE_WT="$TMP_DIR/base_wt"
@@ -246,7 +258,7 @@ else
         HEAD_DIR="$HEAD_WT"
     fi
 
-    run_probe "$BASE_WT" "$BASE_OUT" "$BASE_REF"
-    run_probe "$HEAD_DIR" "$HEAD_OUT" "$HEAD_REF"
+    run_probe "$BASE_WT" "$BASE_OUT" "$BASE_REF" "$BASE_TARGET_DIR"
+    run_probe "$HEAD_DIR" "$HEAD_OUT" "$HEAD_REF" "$HEAD_TARGET_DIR"
     compare_hashes "$BASE_OUT" "$HEAD_OUT" "$BASE_REF" "$HEAD_REF"
 fi

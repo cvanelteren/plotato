@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib
+import os
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ._init_exports import _PUBLIC_ALL as __all__
@@ -27,15 +29,6 @@ from ._plotato import available_journals as available_journals
 from ._plotato import available_palettes as available_palettes
 from ._plotato import available_themes as available_themes
 from ._plotato import version as version
-from .deprecations import PlotatoDeprecationWarning as PlotatoDeprecationWarning
-from .deprecations import deprecated as deprecated
-from .deprecations import warn_deprecated as warn_deprecated
-from .rc import load_plotatorc as load_plotatorc
-from .rc import load_ultraplotrc as load_ultraplotrc
-from .rc import load_user_rc as load_user_rc
-from .rc import rc as rc
-from .rc import rc_matplotlib as rc_matplotlib
-from .rc import rc_ultraplot as rc_ultraplot
 
 if TYPE_CHECKING:
     from . import animation as animation
@@ -51,6 +44,7 @@ if TYPE_CHECKING:
     from . import cvd as cvd
     from . import data as data
     from . import demos as demos
+    from . import deprecations as deprecations
     from . import errors as errors
     from . import external as external
     from . import extra_plots as extra_plots
@@ -163,6 +157,9 @@ if TYPE_CHECKING:
     from .demos import show_colorspaces as show_colorspaces
     from .demos import show_cycles as show_cycles
     from .demos import show_fonts as show_fonts
+    from .deprecations import PlotatoDeprecationWarning as PlotatoDeprecationWarning
+    from .deprecations import deprecated as deprecated
+    from .deprecations import warn_deprecated as warn_deprecated
     from .errors import PlotatoBackendError as PlotatoBackendError
     from .errors import PlotatoDataError as PlotatoDataError
     from .errors import PlotatoDependencyError as PlotatoDependencyError
@@ -327,6 +324,12 @@ if TYPE_CHECKING:
     from .quarto import quarto_embed as quarto_embed
     from .quarto import quarto_figure_options as quarto_figure_options
     from .quarto import reset_quarto_runtime as reset_quarto_runtime
+    from .rc import load_plotatorc as load_plotatorc
+    from .rc import load_ultraplotrc as load_ultraplotrc
+    from .rc import load_user_rc as load_user_rc
+    from .rc import rc as rc
+    from .rc import rc_matplotlib as rc_matplotlib
+    from .rc import rc_ultraplot as rc_ultraplot
     from .recipes import BasePlotRecipe as BasePlotRecipe
     from .recipes import CoordSpace as CoordSpace
     from .recipes import DisplayList as DisplayList
@@ -419,22 +422,53 @@ if TYPE_CHECKING:
     from .xarray_cf import extract_cf_metadata as extract_cf_metadata
     from .xarray_cf import format_cf_label as format_cf_label
 
-# Auto-load user/project plotatorc (and ultraplotrc fallback) unless PLOTATO_NO_RC=1
 if "unregister_colormap" not in _LAZY_IMPORTS:
     _LAZY_IMPORTS["unregister_colormap"] = (".plugins", "unregister_colormap")
 if "unregister_colormap" not in __all__:
     __all__ = [*__all__, "unregister_colormap"]
-load_user_rc()
 
 __version__: str = version()
 
-# Register `%plotato` only when IPython is already loaded in this process.
-if "IPython" in sys.modules:
-    from .magic import try_auto_register_magic as _try_auto_register_magic
-
-    _try_auto_register_magic()
-
 sys.modules[__name__].__class__ = _PlotatoModule
+
+
+def _bootstrap_startup() -> None:
+    """Load user rc files (if present) and register IPython magic without eager imports."""
+    if os.environ.get("PLOTATO_NO_RC", "").strip().lower() not in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    ):
+        home = Path.home()
+        local = Path.cwd()
+        candidates = [
+            home / ".ultraplot" / "ultraplotrc",
+            home / ".ultraplotrc",
+            home / ".config" / "plotato" / "plotatorc",
+            home / ".plotato" / "plotatorc",
+            home / ".plotatorc",
+            local / "ultraplotrc",
+            local / ".ultraplotrc",
+            local / "plotatorc",
+            local / ".plotatorc",
+        ]
+        env_rc = os.environ.get("PLOTATORC", "").strip()
+        if env_rc:
+            candidates.append(Path(os.path.expanduser(env_rc)))
+        if any(c.is_file() for c in candidates):
+            from .rc import load_user_rc as _load_user_rc
+
+            _load_user_rc()
+
+    # Register `%plotato` only when IPython is already loaded in this process.
+    if "IPython" in sys.modules:
+        from .magic import try_auto_register_magic as _try_auto_register_magic
+
+        _try_auto_register_magic()
+
+
+_bootstrap_startup()
 
 
 if not TYPE_CHECKING:

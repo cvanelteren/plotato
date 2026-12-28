@@ -343,3 +343,28 @@ test_that("declarative grammar over R data.frames and streaming ring buffers wor
   plt_stream_clear(sp)
   expect_type(plt_stream_sync(sp), "logical")
 })
+
+test_that("custom DisplayList JSON layers render via plt_display_list_json", {
+  dl_json <- paste0(
+    '{"commands":[{"Rect":{"rect":{"x":1.0,"y":1.0,"width":3.0,"height":2.0},',
+    '"fill":{"color":{"r":0.15,"g":0.39,"b":0.92,"a":1.0},"alpha":0.85},',
+    '"stroke":{"color":{"r":0.1,"g":0.1,"b":0.1,"a":1.0},"width_pt":1.0}}}]}'
+  )
+  fig <- plotato_figure(width = 5.5, height = 3.6, dpi = 120) |>
+    plt_plot(c(0, 5), c(0, 4), label = "Baseline") |>
+    plt_display_list_json(
+      dl_json,
+      ax = 1L,
+      label = "Custom Recipe",
+      legend_color = "#2563eb",
+      zorder = 5L
+    ) |>
+    plt_legend(loc = "upper right")
+
+  svg <- plt_to_svg(fig)
+  expect_true(startsWith(svg, "<svg"))
+  expect_true(grepl("<rect", svg, fixed = TRUE))
+  expect_true(grepl("Custom Recipe", svg, fixed = TRUE))
+
+  expect_error(plt_display_list_json(fig, "{not valid json"))
+})

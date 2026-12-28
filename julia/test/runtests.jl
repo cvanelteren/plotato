@@ -1427,3 +1427,24 @@ end
     @test isempty(Test.detect_ambiguities(Plotato))
     free!(fig)
 end
+
+@testset "Plotato.jl DisplayList custom recipe JSON" begin
+    fig, ax = subplots(1, 1; figsize=(5.5, 3.6), dpi=120.0)
+    plot!(ax, [0.0, 5.0], [0.0, 4.0]; label="Baseline")
+    dl = """{"commands":[{"Rect":{"rect":{"x":1.0,"y":1.0,"width":3.0,"height":2.0},"fill":{"color":{"r":0.15,"g":0.39,"b":0.92,"a":1.0},"alpha":0.85},"stroke":{"color":{"r":0.1,"g":0.1,"b":0.1,"a":1.0},"width_pt":1.0}}}]}"""
+    ret = add_display_list_json!(ax, dl; label="Custom Recipe", legend_color="#2563eb", zorder=5)
+    @test ret === ax
+    legend!(ax; loc="upper right")
+
+    svg = to_svg(fig)
+    @test !isempty(svg)
+    @test startswith(svg, "<svg")
+    @test occursin("<rect", svg)
+    @test occursin("Custom Recipe", svg)
+
+    # Validation error surfaces cleanly on malformed JSON
+    @test_throws ErrorException add_display_list_json!(ax, "{not valid json")
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+    free!(fig)
+end
