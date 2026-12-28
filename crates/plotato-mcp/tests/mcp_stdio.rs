@@ -160,3 +160,5 @@ mod protocol_and_subprocess;
 mod qa_grammar_and_waves;
 #[path = "mcp_stdio/tools_and_render.rs"]
 mod tools_and_render;
+#[path = "mcp_stdio/unified_exec_and_compact.rs"]
+mod unified_exec_and_compact;

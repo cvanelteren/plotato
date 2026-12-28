@@ -1,26 +1,18 @@
 //! Standalone zero-Python native Rust MCP (Model Context Protocol) JSON-RPC 2.0 stdio server
 //! for Plotato.
 //!
-//! Exposes 9 pure-Rust figure authoring, grammar compilation, validation, QA, and rendering
-//! tools over newline-delimited (and `Content-Length`-framed) stdio:
-//! - `plotato_schema`: Live `FigureSpec` 1.0 JSON schema, series/scales, themes, journals,
-//!   colormaps, curated palettes, Next-Gen Geo, declarative Arrow grammar, compose trees,
-//!   datashade, streaming, WASM interactive export, CVD modes, and publication QA rules.
-//! - `plotato_render`: Render a `FigureSpec` JSON or cached `figure_id` to PNG (fast CPU),
-//!   SVG, PDF, HTML, embeddable HTML, Typst, or canonical JSON.
-//! - `plotato_render_grammar`: Compile a declarative `GrammarSpec` JSON + columnar JSON table
-//!   via `plotato-grammar` into a `FigureSpec`, render to PNG/SVG/PDF/HTML/Typst/JSON, cache
-//!   under `figure_id`, and optionally attach a publication QA summary.
-//! - `plotato_compose`: Non-destructively compose cached `figure_id`s, inline `FigureSpec`s,
-//!   and `null` spacers into a unified plate.
-//! - `plotato_inspect`: Solve figure layout, run all publication QA & CVD checks, and
-//!   optionally render a simulated CVD PNG preview.
-//! - `validate_figure_spec`: Validate a `FigureSpec` 1.0 JSON string/object against schema
-//!   and round-trip invariants.
-//! - `check_figure_qa`: Run the pure-Rust Publication QA engine with journal/page presets,
-//!   custom specs, WCAG contrast, overlap/clipping detection, and strict mode.
-//! - `render_figure_svg`: Render a `FigureSpec` 1.0 JSON or cached `figure_id` directly to SVG.
-//! - `list_journal_presets`: List all built-in journal and page/column dimension presets.
+//! Exposes 10 pure-Rust tools in default mode — or 3 token-efficient unified tools
+//! (`plotato_schema`, `plotato_exec`, `plotato_inspect`) under `--compact-tools`:
+//! - `plotato_schema`: Auto-derived `FigureSpec` 1.0 schema, series/layer/control/display_list/scale
+//!   variants, themes, journals, colormaps, curated palettes, 51 geo projections, declarative Arrow
+//!   grammar, compose trees, datashade, streaming, WASM export, CVD modes, and publication QA rules
+//!   with optional multi-language idioms (`lang`).
+//! - `plotato_exec`: Unified token-efficient execution tool accepting `spec`, `grammar` + `data`,
+//!   `display_list`, `compose`, or incremental RFC 6902 `patch` + `figure_id`, outputting `png`,
+//!   `svg`, `pdf`, `html`, `embed`, `typst`, `tiff`, or `json` with optional `include_qa`.
+//! - `plotato_render`, `plotato_render_grammar`, `plotato_compose`, `plotato_inspect`,
+//!   `validate_figure_spec`, `check_figure_qa`, `render_figure_svg`, `list_journal_presets`:
+//!   100% backward-compatible specialized tools.
 
 pub mod cache;
 pub mod cli;
@@ -36,5 +28,11 @@ pub use cli::{
 };
 pub use protocol::{McpServer, SUPPORTED_PROTOCOL_VERSIONS, serve_io, serve_stdio};
 pub use sandbox::write_sandboxed_file;
-pub use schema::{BUILTIN_THEME_NAMES, SCHEMA_TOPICS, query_schema, sample_minimal_spec};
-pub use tools::{ToolError, ToolOutput, call_tool, tool_definitions};
+pub use schema::{
+    BUILTIN_THEME_NAMES, SCHEMA_TOPICS, SUPPORTED_SCHEMA_LANGS, SchemaLang, query_schema,
+    query_schema_with_lang, sample_minimal_spec,
+};
+pub use tools::{
+    ToolError, ToolOutput, apply_patch_to_spec, call_tool, inspect_spec_value, tool_definitions,
+    tool_definitions_compact,
+};

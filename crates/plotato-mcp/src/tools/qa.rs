@@ -119,69 +119,65 @@ pub(super) fn parse_qa_check_options(args: &Map<String, Value>) -> Result<CheckO
     })
 }
 
-pub(super) fn handle_inspect(
-    args: &Map<String, Value>,
-    cache: &mut FigureCache,
-) -> Result<ToolOutput, ToolError> {
-    reject_unknown_keys(
-        args,
-        &[
-            "figure_id",
-            "spec",
-            "strict",
-            "cvd",
-            "cvd_severity",
-            "journal",
-            "custom_journal",
-            "min_font_pt",
-            "min_contrast",
-            "min_series_contrast",
-            "min_cvd_delta_e",
-            "simulate_cvd",
-            "dpi",
-        ],
-        "plotato_inspect",
-    )?;
-
-    let spec_arg = args.get("spec").filter(|v| !v.is_null());
-    let fig_id_arg = require_optional_str(args, "figure_id")?;
-
-    if spec_arg.is_some() == fig_id_arg.is_some() {
-        return Err(ToolError::validation(
-            "Provide exactly one of `figure_id` or `spec`.",
-        ));
-    }
-
-    let check_opts = parse_qa_check_options(args)?;
-    let simulate_cvd = match require_optional_str(args, "simulate_cvd")? {
-        Some(raw) => Some(CvdType::from_str(raw).map_err(|e| {
-            ToolError::validation(format!(
-                "Invalid simulate_cvd {raw:?}: {e} (expected protanopia, deuteranopia, tritanopia, or achromatopsia)"
-            ))
-        })?),
-        None => None,
-    };
-    let dpi = require_dpi(args)?;
-
-    let (spec, fig_id_opt) = if let Some(raw_spec) = spec_arg {
-        (parse_figure_spec_value(raw_spec)?, None)
-    } else {
-        let fid = fig_id_arg.expect("checked mutually exclusive");
-        let cached = cache
-            .peek(fid)
-            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
-            .clone();
-        (cached, Some(fid.to_string()))
-    };
-
-    let t0 = Instant::now();
-    let cvd_severity = check_opts.cvd_severity;
-    let report = check_figure_with(&spec, &check_opts)
+/// Run canonical Rust layout solving and publication/CVD QA on a validated [`FigureSpec`],
+/// returning a structured JSON payload (full or token-efficient `compact` form).
+pub fn inspect_spec_value(
+    spec: &plotato_core::FigureSpec,
+    check_opts: &CheckOptions,
+    compact: bool,
+) -> Result<Value, ToolError> {
+    let report = check_figure_with(spec, check_opts)
         .map_err(|e| ToolError::validation(format!("Inspection failed: {e}")))?;
     let layout =
-        solve_layout(&spec).map_err(|e| ToolError::runtime(format!("Layout solve failed: {e}")))?;
+        solve_layout(spec).map_err(|e| ToolError::runtime(format!("Layout solve failed: {e}")))?;
 
     let total_series: usize = spec.axes.iter().map(count_axes_series_recursive).sum();
+    let width_in = round3(layout.figure_width_pt / 72.0);
+    let height_in = round3(layout.figure_height_pt / 72.0);
+
+    if compact {
+        let axes_compact: Vec<Value> = layout
+            .axes
+            .iter()
+            .map(|ax_l| {
+                let ax_spec = spec.axes_ref(ax_l.axes_id);
+                let mut m = Map::new();
+                m.insert("id".to_string(), json!(ax_l.axes_id));
+                if let Some(title) = ax_spec.and_then(|a| a.config.title.as_deref()) {
+                    m.insert("title".to_string(), json!(title));
+                }
+                m.insert(
+                    "series".to_string(),
+                    json!(ax_spec.map(count_axes_series_recursive).unwrap_or(0)),
+                );
+                m.insert("x".to_string(), json!([ax_l.x_bounds.0, ax_l.x_bounds.1]));
+                m.insert("y".to_string(), json!([ax_l.y_bounds.0, ax_l.y_bounds.1]));
+                Value::Object(m)
+            })
+            .collect();
+
+        let mut payload = json!({
+            "ok": report.ok,
+            "score": report.score,
+            "errors": report.error_count,
+            "warnings": report.warning_count,
+            "info": report.info_count,
+            "size_in": [width_in, height_in],
+            "axes_count": layout.axes.len(),
+            "series_count": total_series,
+            "axes": axes_compact,
+            "summary": report.summary,
+            "summary_text": report.summary_text()
+        });
+        if let Some(ref j) = report.journal {
+            payload["journal"] = json!(j);
+        }
+        if !report.findings.is_empty() {
+            payload["findings"] = json!(report.findings);
+        }
+        return Ok(payload);
+    }
+
     let axes_summary: Vec<Value> = layout
         .axes
         .iter()
@@ -211,7 +207,7 @@ pub(super) fn handle_inspect(
         })
         .collect();
 
-    let mut payload = json!({
+    Ok(json!({
         "ok": report.ok,
         "strict": report.strict,
         "score": report.score,
@@ -224,8 +220,8 @@ pub(super) fn handle_inspect(
         "layout": {
             "figure_width_pt": round3(layout.figure_width_pt),
             "figure_height_pt": round3(layout.figure_height_pt),
-            "width_in": round3(layout.figure_width_pt / 72.0),
-            "height_in": round3(layout.figure_height_pt / 72.0),
+            "width_in": width_in,
+            "height_in": height_in,
             "dpi": layout.dpi,
             "grid": {
                 "nrows": spec.grid.nrows,
@@ -239,8 +235,71 @@ pub(super) fn handle_inspect(
         },
         "findings": report.findings,
         "issues": report.findings,
-        "summary": report.summary
-    });
+        "summary": report.summary,
+        "summary_text": report.summary_text()
+    }))
+}
+
+pub(super) fn handle_inspect(
+    args: &Map<String, Value>,
+    cache: &mut FigureCache,
+) -> Result<ToolOutput, ToolError> {
+    reject_unknown_keys(
+        args,
+        &[
+            "figure_id",
+            "spec",
+            "strict",
+            "cvd",
+            "cvd_severity",
+            "journal",
+            "custom_journal",
+            "min_font_pt",
+            "min_contrast",
+            "min_series_contrast",
+            "min_cvd_delta_e",
+            "simulate_cvd",
+            "dpi",
+            "compact",
+        ],
+        "plotato_inspect",
+    )?;
+
+    let spec_arg = args.get("spec").filter(|v| !v.is_null());
+    let fig_id_arg = require_optional_str(args, "figure_id")?;
+
+    if spec_arg.is_some() == fig_id_arg.is_some() {
+        return Err(ToolError::validation(
+            "Provide exactly one of `figure_id` or `spec`.",
+        ));
+    }
+
+    let check_opts = parse_qa_check_options(args)?;
+    let compact = require_bool_default(args, "compact", false)?;
+    let simulate_cvd = match require_optional_str(args, "simulate_cvd")? {
+        Some(raw) => Some(CvdType::from_str(raw).map_err(|e| {
+            ToolError::validation(format!(
+                "Invalid simulate_cvd {raw:?}: {e} (expected protanopia, deuteranopia, tritanopia, or achromatopsia)"
+            ))
+        })?),
+        None => None,
+    };
+    let dpi = require_dpi(args)?;
+
+    let (spec, fig_id_opt) = if let Some(raw_spec) = spec_arg {
+        (parse_figure_spec_value(raw_spec)?, None)
+    } else {
+        let fid = fig_id_arg.expect("checked mutually exclusive");
+        let cached = cache
+            .peek(fid)
+            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
+            .clone();
+        (cached, Some(fid.to_string()))
+    };
+
+    let t0 = Instant::now();
+    let cvd_severity = check_opts.cvd_severity;
+    let mut payload = inspect_spec_value(&spec, &check_opts, compact)?;
 
     if let Some(ref fid) = fig_id_opt {
         payload["figure_id"] = json!(fid);
