@@ -287,7 +287,7 @@ class _FigureExportSaveMixin(_MixinBase):
             try:
                 o._last_legend_entries = ents
                 o._last_legend_ref = ref
-            except Exception:
+            except (AttributeError, TypeError):
                 pass
         self.stale = stale
 

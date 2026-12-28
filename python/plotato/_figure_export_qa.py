@@ -141,12 +141,12 @@ class _FigureExportQaMixin(_MixinBase):
             for a, le in orig_axes_last_legend:
                 try:
                     a._last_legend_entries = le
-                except Exception:
+                except (AttributeError, TypeError):
                     pass
             for a, r in orig_axes_refs:
                 try:
                     a._last_legend_ref = r
-                except Exception:
+                except (AttributeError, TypeError):
                     pass
             self._last_legend_ref = orig_fig_ref
             self.stale = orig_stale

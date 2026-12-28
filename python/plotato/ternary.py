@@ -22,7 +22,7 @@ from ._bridge import axes_bridge
 
 try:
     from . import _plotato as _native
-except Exception:  # pragma: no cover - fallback when native extension is unavailable
+except ImportError:  # pragma: no cover - fallback when native extension is unavailable
     _native = None
 
 SQRT3_OVER_2: float = math.sqrt(3.0) / 2.0
@@ -204,7 +204,7 @@ def _is_dark_axes(ax: Axes | _AxesMixinHost) -> bool:
         theme = getattr(fig, "_theme", None)
         if isinstance(theme, str) and "dark" in theme.lower():
             return True
-    except Exception:
+    except (AttributeError, TypeError):
         pass
     return False
 

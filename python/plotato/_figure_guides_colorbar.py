@@ -298,7 +298,7 @@ class _FigureGuidesColorbarMixin(_MixinBase):
                 if cmap is None and hasattr(mappable, "get_cmap"):
                     try:
                         cmap = mappable.get_cmap()
-                    except Exception:
+                    except (AttributeError, TypeError, ValueError):
                         pass
                 if (vmin is None or vmax is None) and hasattr(mappable, "get_clim"):
                     try:
@@ -307,7 +307,7 @@ class _FigureGuidesColorbarMixin(_MixinBase):
                             vmin = float(c0_v)
                         if vmax is None and c1_v is not None:
                             vmax = float(c1_v)
-                    except Exception:
+                    except (AttributeError, TypeError, ValueError):
                         pass
                 mappable = None
         if mappable is None and artist_discrete_colors is None:

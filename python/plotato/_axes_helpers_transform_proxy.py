@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+
 from ._typing import ArrayLike
 import numpy as np
 
@@ -13,6 +15,8 @@ if TYPE_CHECKING:
     from .axes import Axes
 from ._spec_tree import find_axes_layout_and_bounds as _find_axes_layout_and_bounds
 from ._axes_helpers_bbox import _Bbox, _CompositeTransform
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesTransformProxy:
@@ -80,8 +84,17 @@ class _AxesTransformProxy:
                         max(1.0, pb_w * scale),
                         max(1.0, pb_h * scale),
                     )
-            except Exception:
-                pass
+            except (
+                AttributeError,
+                IndexError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug(
+                    "Failed to resolve transform metrics from layout_json: %s", exc
+                )
         x0, x1 = self._ax.get_xlim()
         y0, y1 = self._ax.get_ylim()
         return (x0, x1, y0, y1, 0.0, 0.0, 300.0, 200.0)

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import ArrayLike, ColorLike, ColorSequence, DataContainer, GuidePlacement
 import numpy as np
 from ._axes_helpers import Mappable, _coerce_single_color
@@ -18,6 +20,8 @@ if TYPE_CHECKING:
 else:
     _MixinBase = object
 
+_LOGGER = logging.getLogger("plotato")
+
 
 class _AxesGeoBioContourMixin(_MixinBase):
     """Geographic projection helpers and 2D contour/pcolormesh methods for Plotato Axes."""
@@ -28,8 +32,8 @@ class _AxesGeoBioContourMixin(_MixinBase):
             ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
             proj = ax_d.get("projection") if isinstance(ax_d, dict) else None
             return isinstance(proj, dict) and "Geo" in proj
-        except Exception:
-            pass
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read geo projection from spec_meta_json: %s", exc)
         p = self.projection
         return p not in (
             "2d",
@@ -71,8 +75,17 @@ class _AxesGeoBioContourMixin(_MixinBase):
                     else None
                 )
                 return (kind, lonlim, latlim)
-        except Exception:
-            pass
+        except (
+            AttributeError,
+            IndexError,
+            KeyError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            _LOGGER.debug(
+                "Failed to read geo projection bounds from spec_meta_json: %s", exc
+            )
         return ("", None, None)
 
     def coastlines(
@@ -351,8 +364,17 @@ class _AxesGeoBioContourMixin(_MixinBase):
                         has_existing_title = bool(
                             (ax_d.get("config") or {}).get("title")
                         )
-                except Exception:
-                    pass
+                except (
+                    AttributeError,
+                    KeyError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
+                    _LOGGER.debug(
+                        "Failed to inspect existing axes title in spec_meta_json: %s",
+                        exc,
+                    )
                 if title is not None or not has_existing_title:
                     self.format(title=eff_title)
             return mappable

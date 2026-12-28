@@ -317,7 +317,7 @@ def _is_zmq_notebook_kernel() -> bool:
             get_ipython = getattr(ip_mod, "get_ipython", None)
             if callable(get_ipython):
                 ip = get_ipython()
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError):
             ip = None
     if ip is None:
         builtin_get_ip = (
@@ -328,7 +328,7 @@ def _is_zmq_notebook_kernel() -> bool:
         if callable(builtin_get_ip):
             try:
                 ip = builtin_get_ip()
-            except Exception:
+            except (AttributeError, RuntimeError, TypeError):
                 ip = None
     if ip is None:
         return False
@@ -380,7 +380,7 @@ def set_backend(name: BackendName | str) -> str:
         if mapped in _backends_mod._REGISTRY:
             _backends_mod._ACTIVE_BACKEND = mapped
             rc["backend"] = mapped
-    except Exception:
+    except (ImportError, AttributeError, KeyError, TypeError, ValueError):
         pass
     return _CURRENT_BACKEND
 

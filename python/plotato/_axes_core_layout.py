@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, TYPE_CHECKING
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -11,13 +13,16 @@ if TYPE_CHECKING:
 
 from ._axes_helpers import _find_axes_layout_entry
 
+_LOGGER = logging.getLogger("plotato")
+
 
 def _axes_border_flags(self: Axes | _AxesMixinHost) -> dict[str, bool]:
     """Compute whether this axes sits on the top/bottom/left/right outer border of its figure."""
     flags = {"top": True, "bottom": True, "left": True, "right": True}
     try:
         full_layout = json.loads(self._handle.layout_json())
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to read layout_json for border flags: %s", exc)
         return flags
     all_boxes: list[tuple[int, dict[str, float]]] = []
     for ax_lay in full_layout.get("axes", ()):
@@ -66,8 +71,8 @@ def _axes_get_size_inches(self: Axes | _AxesMixinHost) -> tuple[float, float]:
         if ax_lay is not None and "plot_box" in ax_lay:
             pb = ax_lay["plot_box"]
             return (float(pb["width"]) / 72.0, float(pb["height"]) / 72.0)
-    except Exception:
-        pass
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to compute axes plot_box inches from layout: %s", exc)
     return (4.0, 3.0)
 
 
@@ -100,7 +105,8 @@ def _axes_is_ticklabel_on(self: Axes | _AxesMixinHost, side: str) -> bool:
     try:
         full_layout = json.loads(self._handle.layout_json())
         ax_lay = _find_axes_layout_entry(full_layout, self._id)
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to read axes layout entry: %s", exc)
         ax_lay = None
 
     def _parse_loc_sides(raw: Any, default_side: str) -> set[str]:
@@ -164,8 +170,14 @@ def _axes_is_ticklabel_on(self: Axes | _AxesMixinHost, side: str) -> bool:
                 return any(
                     a is self or getattr(a, "_id", -1) == self._id for a in top_border
                 )
-            except Exception:
-                pass
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug("Failed to inspect top border axes: %s", exc)
         return self._border_flags().get("top", True)
     if norm_side in ("left", "right"):
         if norm_side not in y_sides:
@@ -185,8 +197,14 @@ def _axes_is_ticklabel_on(self: Axes | _AxesMixinHost, side: str) -> bool:
                 return any(
                     a is self or getattr(a, "_id", -1) == self._id for a in right_border
                 )
-            except Exception:
-                pass
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug("Failed to inspect right border axes: %s", exc)
         return self._border_flags().get("right", True)
     return False
 
@@ -232,7 +250,10 @@ def _axes_draw(self: Axes | _AxesMixinHost, renderer: Any = None) -> None:
     try:
         full_layout = json.loads(self._handle.layout_json())
         spec_doc = json.loads(self._handle.spec_meta_json())
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug(
+            "Failed to read layout/spec metadata for tick visibility: %s", exc
+        )
         return
     grid_cfg = spec_doc.get("grid", {}) if isinstance(spec_doc, dict) else {}
     share_x_lvl = int(grid_cfg.get("share_x_level", 0) or 0)

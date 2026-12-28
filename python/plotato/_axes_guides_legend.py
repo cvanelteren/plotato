@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import ArrayLike, ColorLike, ColorSequence, LabelLike, SizeLike
 import numpy as np
 from ._axes_helpers import (
@@ -27,6 +29,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesGuidesLegendMixin(_MixinBase):
@@ -281,8 +285,16 @@ class _AxesGuidesLegendMixin(_MixinBase):
                                     mat_entries.append(ent_d)
                     if mat_entries:
                         entries = mat_entries
-            except Exception:
-                pass
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug(
+                    "Failed to materialize legend entries from spec_meta_json: %s", exc
+                )
         if entries is not None and isinstance(handle_kw, Mapping) and handle_kw:
             hk_mk = handle_kw.get("marker", handle_kw.get("m"))
             hk_ms = handle_kw.get("markersize", handle_kw.get("ms"))
@@ -396,12 +408,14 @@ class _AxesGuidesLegendMixin(_MixinBase):
         if not queue:
             try:
                 replaced_ids = list(self._handle.axes_legend_ids_at(self._id, norm_loc))
-            except Exception:
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug("Failed to query existing axes legend IDs: %s", exc)
                 replaced_ids = []
         queued_slot: dict[str, Any] | None = None
         try:
             before_id = self._handle.last_legend_id()
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to query last_legend_id before axes legend: %s", exc)
             before_id = None
         if self._figure is not None and hasattr(self._figure, "_handle_legend_queue"):
             self._figure._handle_legend_queue(
@@ -424,8 +438,10 @@ class _AxesGuidesLegendMixin(_MixinBase):
         for old_id in replaced_ids:
             try:
                 self._handle.remove_legend(int(old_id))
-            except Exception:
-                pass
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug(
+                    "Failed to remove replaced axes legend %s: %s", old_id, exc
+                )
         if hasattr(self._handle, "legend_text_info"):
             if queued_slot is not None:
                 ref = _legends_mod._LegendRef(

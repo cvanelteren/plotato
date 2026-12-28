@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, TYPE_CHECKING
+
 from collections.abc import Sequence
 
 if TYPE_CHECKING:
@@ -13,6 +15,8 @@ from ._typing import ArrayLike, TransformLike
 import numpy as np
 
 from ._bridge import axes_bridge
+
+_LOGGER = logging.getLogger("plotato")
 
 _WORLD_TRANSFORM_FRAMES: frozenset[str] = frozenset(
     {"world", "galactic", "icrs", "fk5", "fk4", "ecliptic", "barycentrictrueecliptic"}
@@ -367,7 +371,15 @@ class WcsAxisCoord:
             else:
                 span = float(np.max(arr) - np.min(arr))
             return span if span > 1e-9 else None
-        except Exception:
+        except (
+            AttributeError,
+            IndexError,
+            KeyError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            _LOGGER.debug("Failed to estimate WCS coordinate span: %s", exc)
             return None
 
     def set_ticklabel_visible(self, visible: bool = True) -> WcsAxisCoord:

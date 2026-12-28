@@ -39,7 +39,7 @@ def _discover_system_fonts() -> list[str]:
                             families.append(name)
                 if families:
                     return sorted(families, key=str.lower)
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError):
             pass
     return list(_FALLBACK_FONTS)
 

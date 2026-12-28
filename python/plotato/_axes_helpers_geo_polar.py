@@ -391,15 +391,15 @@ def _extract_locator_spec(obj: Any) -> tuple[Any, Any]:
     if isinstance(obj, tuple) and len(obj) >= 1 and isinstance(obj[0], str):
         try:
             loc = _resolve_locator(*obj)
-        except Exception:
+        except (AttributeError, KeyError, TypeError, ValueError):
             try:
                 loc = _resolve_locator(obj[0])
-            except Exception:
+            except (AttributeError, KeyError, TypeError, ValueError):
                 return None, None
     else:
         try:
             loc = _resolve_locator(obj)
-        except Exception:
+        except (AttributeError, KeyError, TypeError, ValueError):
             return None, None
     if hasattr(loc, "to_plotato_spec"):
         spec = loc.to_plotato_spec()
@@ -421,15 +421,15 @@ def _extract_formatter_spec(obj: Any) -> tuple[Any, Any]:
     if isinstance(obj, tuple) and len(obj) >= 1 and isinstance(obj[0], str):
         try:
             fmt = _resolve_formatter(*obj)
-        except Exception:
+        except (AttributeError, KeyError, TypeError, ValueError):
             try:
                 fmt = _resolve_formatter(obj[0])
-            except Exception:
+            except (AttributeError, KeyError, TypeError, ValueError):
                 return None, None
     else:
         try:
             fmt = _resolve_formatter(obj)
-        except Exception:
+        except (AttributeError, KeyError, TypeError, ValueError):
             return None, None
     if hasattr(fmt, "to_plotato_spec"):
         spec = fmt.to_plotato_spec()

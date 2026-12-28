@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, TYPE_CHECKING, cast
+
 from collections.abc import Mapping, Sequence
 from ._typing import (
     AbcLoc,
@@ -36,6 +38,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _AxesFormatExecuteMixin(_MixinBase):
@@ -372,7 +376,14 @@ class _AxesFormatExecuteMixin(_MixinBase):
                 try:
                     full_layout = json.loads(self._handle.layout_json())
                     cached_layout = _find_axes_layout_entry(full_layout, self._id)
-                except Exception:
+                except (
+                    AttributeError,
+                    KeyError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
+                    _LOGGER.debug("Failed to read layout_json during format: %s", exc)
                     return None
             return cached_layout
 

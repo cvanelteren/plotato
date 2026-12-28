@@ -116,7 +116,7 @@ def _try_parse_color(val: Any) -> str | None:
         try:
             rgba = parse_color_rgba(s)
             return to_hex(rgba, keep_alpha=rgba[3] < 1.0)
-        except Exception:  # noqa: BLE001
+        except (KeyError, TypeError, ValueError):
             return None
     return None
 
@@ -169,7 +169,7 @@ def _align_pandas_by_index(
             return obj
         if set(index_keys).issubset(set(obj_index)):
             return obj.reindex(index_keys)
-    except Exception:  # noqa: BLE001, S110
+    except (AttributeError, KeyError, TypeError, ValueError):
         pass
     return obj
 

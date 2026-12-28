@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import ArrayLike, ColorLike, ColorSequence, LabelLike, SizeLike
 import numpy as np
 from ._figure_grid import AxesGrid
@@ -33,6 +35,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureGuidesLegendMixin(_MixinBase):
@@ -276,7 +280,10 @@ class _FigureGuidesLegendMixin(_MixinBase):
         norm_loc = _normalize_guide_loc(loc, "b")
         try:
             before_id = self._handle.last_legend_id()
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug(
+                "Failed to query last_legend_id before figure legend: %s", exc
+            )
             before_id = None
         self._handle_legend_queue(
             target_key=target_key,

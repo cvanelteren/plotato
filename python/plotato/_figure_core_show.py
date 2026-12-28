@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from typing import Any, TYPE_CHECKING, cast
 from ._typing import ColorLike, ColorSequence, SizeLike
@@ -136,7 +137,7 @@ class _FigureCoreShowMixin(_MixinBase):
                 proc.terminate()
                 try:
                     proc.wait(timeout=2.0)
-                except Exception:
+                except (subprocess.TimeoutExpired, OSError):
                     proc.kill()
                 raise
         else:

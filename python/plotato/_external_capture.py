@@ -109,8 +109,8 @@ def _close_mpl_fig(mpl_fig: Any) -> None:
         import matplotlib.pyplot as plt
 
         plt.close(mpl_fig)
-    except Exception:  # noqa: BLE001
-        with suppress(Exception):
+    except (ImportError, AttributeError, RuntimeError, TypeError, ValueError):
+        with suppress(AttributeError, RuntimeError, TypeError, ValueError):
             mpl_fig.clear()
 
 
@@ -162,7 +162,7 @@ def _theme_rc_params(spec_or_json: str | dict[str, Any]) -> dict[str, Any]:
             "lines.linewidth": line_lw,
             "text.color": edgecolor,
         }
-    except Exception:  # noqa: BLE001
+    except (AttributeError, KeyError, TypeError, ValueError):
         return {}
 
 

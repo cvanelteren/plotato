@@ -631,7 +631,7 @@ def render_plotato_block(
             runtime_emitted=emitted_now,
             script_path=resolved_script,
         )
-    except Exception as exc:
+    except Exception as exc:  # plotato-broad-except: Sphinx directive boundary
         msg, tb_text = _format_error_message(
             exc,
             source_file=source_file,

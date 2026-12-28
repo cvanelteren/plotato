@@ -186,7 +186,7 @@ class _Axes1DParseMixin(_MixinBase):
                         ],
                         dtype=np.float64,
                     )
-                except Exception:
+                except (AttributeError, OverflowError, TypeError, ValueError):
                     x = np.arange(x_probe.size, dtype=np.float64)
 
         if autoformat:

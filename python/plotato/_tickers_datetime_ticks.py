@@ -103,7 +103,7 @@ def compute_datetime_axis_ticks(
             raw_dts = [
                 item if isinstance(item, _dt.datetime) else None for item in obj_arr
             ]
-        except Exception:
+        except (OverflowError, TypeError, ValueError):
             return [], [], 0.0
     elif raw_arr.dtype == object:
         first_valid = None

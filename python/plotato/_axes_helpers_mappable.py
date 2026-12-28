@@ -251,7 +251,7 @@ def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
         try:
             idx = int(m_cn.group(1))
             color = Cycle(rc["cycle"]).color_at(idx)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             color = f"C{m_cn.group(1)}"
         s = s[: m_cn.start()] + s[m_cn.end() :]
     color_chars = set("rgbcmykw")

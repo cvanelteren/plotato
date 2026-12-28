@@ -57,7 +57,7 @@ def _is_xarray_dataarray(obj: Any) -> bool:
 def _coord_1d_values(coord: Any) -> np.ndarray | None:
     try:
         arr = np.asarray(getattr(coord, "values", coord))
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
         return None
     if arr.ndim != 1 or arr.size < 2 or arr.dtype.kind not in "iuf":
         return None
@@ -333,7 +333,7 @@ def _detect_cf_crs(da: Any) -> Any:
             rio_crs = rio.crs
             if rio_crs is not None:
                 return rio_crs
-        except Exception:
+        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
             pass
 
     attrs = getattr(da, "attrs", {}) or {}
@@ -366,7 +366,7 @@ def _detect_cf_crs(da: Any) -> Any:
                     s = str(raw_val.item()).strip()
                     if s and s.lower() not in ("0", "none", "nan"):
                         return s
-            except Exception:
+            except (AttributeError, TypeError, ValueError):
                 pass
 
     # 4. Direct attributes on the DataArray itself
@@ -397,7 +397,7 @@ def _is_geographic_crs(crs: Any) -> bool:
                 if "derivingconversion" in wkt_low or "pole rotation" in wkt_low:
                     return False
             return bool(crs.is_geographic)
-        except Exception:
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
             pass
 
     # PROJJSON or CF grid_mapping dict
@@ -537,21 +537,21 @@ def _crs_to_parseable_str(crs: Any) -> str | None:
             try:
                 if "derivingconversion" in str(crs.to_wkt()).lower():
                     return None
-            except Exception:
+            except (AttributeError, RuntimeError, TypeError, ValueError):
                 return None
     if hasattr(crs, "to_epsg"):
         try:
             epsg = crs.to_epsg()
             if epsg is not None:
                 return f"EPSG:{int(epsg)}"
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             pass
     if hasattr(crs, "to_wkt"):
         try:
             wkt = crs.to_wkt()
             if wkt:
                 return str(wkt)
-        except Exception:
+        except (AttributeError, RuntimeError, TypeError, ValueError):
             pass
     s = str(crs).strip()
     return s if s else None

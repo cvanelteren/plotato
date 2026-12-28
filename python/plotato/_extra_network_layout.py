@@ -241,13 +241,23 @@ def _compute_graph_layout(
     ):
         try:
             import networkx as nx
-
+        except ImportError:
+            nx = None
+        if nx is not None:
             fn_name = f"{kind}_layout"
             if hasattr(nx, fn_name):
-                g_obj = _build_nx_graph()
-                return _call_nx_layout(getattr(nx, fn_name), g_obj)
-        except Exception:
-            pass
+                try:
+                    g_obj = _build_nx_graph()
+                    return _call_nx_layout(getattr(nx, fn_name), g_obj)
+                except (
+                    nx.NetworkXException,
+                    AttributeError,
+                    ImportError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ):
+                    pass
 
     eff_seed = int(lkw.get("seed", seed))
 

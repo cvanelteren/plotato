@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -26,6 +28,8 @@ if TYPE_CHECKING:
     from ._typing import ColorLike
     from .axes import Axes
     from .recipes import DisplayList, PlotRecipe, RecipeContext
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _axes_update_data_insets(self: Axes | _AxesMixinHost) -> None:
@@ -51,8 +55,8 @@ def _axes_update_data_insets(self: Axes | _AxesMixinHost) -> None:
                 ins_ax._id,
                 [float(bx), float(by), float(bw), float(bh)],
             )
-    except Exception:
-        pass
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to sync data inset bounds: %s", exc)
 
 
 def _axes_maybe_add_guides(
@@ -202,7 +206,14 @@ def _axes_apply_temporal_x_ticks(
         try:
             computed: Any = compute_fn(raw_x, x_num, fmt=explicit_fmt)
             tick_pos, tick_lbls, rec_rot = computed
-        except Exception:
+        except (
+            AttributeError,
+            OverflowError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            _LOGGER.debug("Failed to compute temporal ticks: %s", exc)
             tick_pos, tick_lbls, rec_rot = [], [], 0.0
 
     if not tick_pos or not tick_lbls:

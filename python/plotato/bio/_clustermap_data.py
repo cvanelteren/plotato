@@ -157,7 +157,7 @@ def _is_polars_numeric_dtype(dtype: Any) -> bool:
     if callable(is_num):
         try:
             return bool(is_num())
-        except Exception:  # noqa: BLE001, S110
+        except (AttributeError, TypeError, ValueError):
             pass
     return str(dtype).startswith(("Int", "UInt", "Float", "Decimal"))
 

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import ArrayLike
 from .axes import Axes
 
@@ -16,6 +18,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureExportSpecMixin(_MixinBase):
@@ -191,7 +195,16 @@ class _FigureExportSpecMixin(_MixinBase):
         if parsed is None:
             try:
                 parsed = json.loads(self._handle.spec_meta_json())
-            except Exception:
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug(
+                    "Failed to read spec_meta_json for figure inspection: %s", exc
+                )
                 return
         if not isinstance(parsed, dict):
             return

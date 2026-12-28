@@ -510,7 +510,7 @@ def _parse_rc_scalar(raw: str) -> Any:
         return False
     try:
         return ast.literal_eval(text)
-    except Exception:
+    except (SyntaxError, TypeError, ValueError):
         pass
     if text.startswith("[") and text.endswith("]"):
         inner = text[1:-1].strip()

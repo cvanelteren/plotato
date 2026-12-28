@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+
 
 import numpy as np
 
@@ -22,6 +24,8 @@ from .colors import (
     rgba_to_hex,
 )
 from .rc import rc
+
+_LOGGER = logging.getLogger("plotato")
 
 
 def _axes_default_cmap(self: Any) -> str:
@@ -64,7 +68,7 @@ def _axes_register_cmap(
 
                         base_s, _, _ = _split_cmap_suffixes(s_cmap)
                         is_known = s_cmap.lower() in named or base_s.lower() in named
-                except Exception:
+                except (AttributeError, ImportError, KeyError, TypeError, ValueError):
                     is_known = False
                 if not is_known:
                     try:
@@ -72,7 +76,7 @@ def _axes_register_cmap(
                         cm = Colormap(
                             ["#ffffff", rgba_to_hex(rgba, include_alpha=False)]
                         )
-                    except Exception:
+                    except (ValueError, KeyError, TypeError):
                         return resolved or self._default_cmap()
                 else:
                     return resolved
@@ -128,7 +132,8 @@ def _axes_find_ax_spec_in_doc(
 def _axes_current_series_count(self: Any) -> int:
     try:
         return int(self._handle.axes_series_count(self._id))
-    except Exception:
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to query axes_series_count: %s", exc)
         return 0
 
 
@@ -159,7 +164,7 @@ def _axes_color_to_spec_rgba(
         try:
             r, g, b, a = parse_color_rgba(c)
             return {"r": float(r), "g": float(g), "b": float(b), "a": float(a)}
-        except Exception:
+        except (ValueError, KeyError, TypeError):
             return None
     return None
 
@@ -184,8 +189,8 @@ def _axes_sync_artist_color(self: Any, artist: _ArtistHandle, c: Any) -> None:
             float(rgba["b"]),
             float(rgba["a"]),
         )
-    except Exception:
-        pass
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to sync artist color to native handle: %s", exc)
 
 
 def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: Any) -> None:
@@ -233,7 +238,7 @@ def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: Any) -> No
                                     float(col_d["a"]),
                                 )
                             )
-            except Exception:
+            except (TypeError, ValueError):
                 if isinstance(c, (list, tuple)):
                     for item in c:
                         col_d = self._color_to_spec_rgba(item)
@@ -264,8 +269,8 @@ def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: Any) -> No
         new_indices, split_masks = res
         artist._series_indices = list(new_indices)
         artist._split_masks = split_masks
-    except Exception:
-        pass
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to sync scatter facecolors to native handle: %s", exc)
 
 
 def _axes_sync_artist_sizes(self: Any, artist: _ArtistHandle, s: Any) -> None:
@@ -287,8 +292,8 @@ def _axes_sync_artist_sizes(self: Any, artist: _ArtistHandle, s: Any) -> None:
             sz_arr,
             masks,
         )
-    except Exception:
-        pass
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to sync scatter sizes to native handle: %s", exc)
 
 
 def _axes_sync_artist_offsets(
@@ -307,8 +312,8 @@ def _axes_sync_artist_offsets(
             np.ascontiguousarray(offsets, dtype=np.float64),
             masks,
         )
-    except Exception:
-        pass
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to sync scatter offsets to native handle: %s", exc)
 
 
 def _axes_resolve_call_cycle(
@@ -342,7 +347,7 @@ def _axes_resolve_call_cycle_entries(
     # Build a stable cache key so sequential calls with the same cycle advance the cursor
     try:
         kw_key = tuple(sorted((k, repr(v)) for k, v in kw.items()))
-    except Exception:
+    except (TypeError, ValueError):
         kw_key = ()
     if isinstance(cycle, Cycle):
         cyc_key: Any = ("Cycle", id(cycle), tuple(cycle.to_list()))
@@ -365,7 +370,7 @@ def _axes_resolve_call_cycle_entries(
             mp_palettes = getattr(_colors_mod, "_PALETTES", None)
             if mp_palettes is not None and cycle.strip().lower() not in mp_palettes:
                 build_kw["N"] = int(n_items)
-        except Exception:
+        except (ValueError, KeyError, TypeError, AttributeError):
             pass
 
     # When passing an existing Cycle with left/right/N in cycle_kw (e.g. Cycle('Blues','Reds') + {'N':10,'left':0.3}),
@@ -467,8 +472,8 @@ def _axes_maybe_auto_reverse(
                         self._invert_x = False
                         self._auto_inverted_x = False
                         self._handle.format_axes(self._id, invert_x=False)
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to sync auto-inversion on x-axis: %s", exc)
     if y_arr is not None:
         try:
             yv = _to_float_array(y_arr).ravel()
@@ -491,8 +496,8 @@ def _axes_maybe_auto_reverse(
                         self._invert_y = False
                         self._auto_inverted_y = False
                         self._handle.format_axes(self._id, invert_y=False)
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to sync auto-inversion on y-axis: %s", exc)
 
 
 def _axes_convert_pint_axis(
@@ -512,6 +517,6 @@ def _axes_convert_pint_axis(
     if hasattr(val, "to"):
         try:
             converted = val.to(active_unit)
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             converted = val
     return converted.magnitude, None

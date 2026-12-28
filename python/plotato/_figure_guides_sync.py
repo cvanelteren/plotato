@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, TYPE_CHECKING, cast
+
 
 if TYPE_CHECKING:
     from .figure import Figure
@@ -15,6 +17,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureGuidesSyncMixin(_MixinBase):
@@ -48,7 +52,16 @@ class _FigureGuidesSyncMixin(_MixinBase):
         if tick_label_loc_axes:
             try:
                 meta_doc = json.loads(self._handle.spec_meta_json())
-            except Exception:
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug(
+                    "Failed to read spec_meta_json for tick label sync: %s", exc
+                )
                 meta_doc = None
             if isinstance(meta_doc, dict) and isinstance(meta_doc.get("axes"), list):
                 meta_by_id = {

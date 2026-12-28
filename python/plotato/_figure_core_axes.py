@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
+
 from ._typing import ArrayLike
 
 
@@ -28,6 +30,8 @@ if TYPE_CHECKING:
     from ._typing_protocols import _FigureMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+_LOGGER = logging.getLogger("plotato")
 
 
 class _FigureCoreAxesMixin(_MixinBase):
@@ -159,10 +163,11 @@ class _FigureCoreAxesMixin(_MixinBase):
                 tracked.clear()
         self._external_slots.clear()
         self._guide_queue.clear()
-        try:
-            self._handle.remove_figure_legends()
-        except Exception:
-            pass
+        if hasattr(self._handle, "remove_figure_legends"):
+            try:
+                self._handle.remove_figure_legends()
+            except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                _LOGGER.debug("Failed to remove figure legends during clf: %s", exc)
         self._last_legend_ref = None
         self._last_legend_entries = None
         self._pending_1d_colorbars.clear()
@@ -355,7 +360,7 @@ class _FigureCoreAxesMixin(_MixinBase):
                     ax.format(
                         lonlim=(extent[0], extent[1]), latlim=(extent[2], extent[3])
                     )
-            except Exception:
+            except (AttributeError, IndexError, TypeError, ValueError):
                 pass
         if kwargs:
             ax.format(**kwargs)
