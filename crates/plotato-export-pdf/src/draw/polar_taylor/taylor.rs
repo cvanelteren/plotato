@@ -9,8 +9,8 @@ use super::super::axes_2d::{DataMapper2D, draw_axes_texts, render_annotations_2d
 use super::super::patches::render_interleaved_series_and_patches_2d;
 use super::super::prelude::*;
 use super::super::primitives::{
-    build_polygon_path, fill_stroke_polygon, stroke_line, stroke_polyline, with_path_clip,
-    with_rect_clip,
+    build_polygon_path, fill_stroke_polygon, push_polyline_to_builder, stroke_builder, stroke_line,
+    stroke_polyline, with_path_clip, with_rect_clip,
 };
 
 pub(in super::super) struct TaylorConfig<'a> {
@@ -94,19 +94,29 @@ pub(in super::super) fn render_axes_taylor(
         .with_alpha((theme.grid_color.a * theme.grid_alpha).max(0.12));
 
     with_path_clip(surface, sector_path.as_ref(), |surface| {
+        let mut arc_pb = PathBuilder::new();
+        let mut arc_pts = Vec::with_capacity(arc_steps + 1);
         for t in &std_ticks.major {
             if t.value <= 1e-12 || t.value >= smax - 1e-9 {
                 continue;
             }
             let rad = (t.value / smax) * r_outer;
-            let arc: Vec<[f64; 2]> = (0..=arc_steps)
-                .map(|k| {
-                    let th = max_ang * (k as f64 / arc_steps as f64);
-                    [ox + rad * th.cos(), oy - rad * th.sin()]
-                })
-                .collect();
-            stroke_polyline(surface, &arc, grid_col, theme.grid_linewidth, &[], false);
+            arc_pts.clear();
+            for k in 0..=arc_steps {
+                let th = max_ang * (k as f64 / arc_steps as f64);
+                arc_pts.push([ox + rad * th.cos(), oy - rad * th.sin()]);
+            }
+            push_polyline_to_builder(&mut arc_pb, &arc_pts, false);
         }
+        stroke_builder(
+            surface,
+            arc_pb,
+            grid_col,
+            theme.grid_linewidth,
+            &[],
+            LineCap::Round,
+            LineJoin::Round,
+        );
 
         let draw_spoke = |surface: &mut Surface<'_>, th: f64| {
             stroke_line(
@@ -168,18 +178,18 @@ pub(in super::super) fn render_axes_taylor(
             let rmsd_dash = LineStyle::Dashed.dash_array(rmsd_lw);
             let rmsd_sweep = if q >= 3 { TAU } else { std::f64::consts::PI };
             let rmsd_steps = if q >= 3 { 160usize } else { 96usize };
+            let mut rmsd_arc = Vec::with_capacity(rmsd_steps + 1);
             for t in &rmsd_ticks.major {
                 if t.value <= 1e-12 || !t.value.is_finite() {
                     continue;
                 }
                 let rad = (t.value / smax) * r_outer;
-                let arc: Vec<[f64; 2]> = (0..=rmsd_steps)
-                    .map(|k| {
-                        let th = rmsd_sweep * (k as f64 / rmsd_steps as f64);
-                        [rx + rad * th.cos(), oy - rad * th.sin()]
-                    })
-                    .collect();
-                stroke_polyline(surface, &arc, rmsd_col, rmsd_lw, &rmsd_dash, false);
+                rmsd_arc.clear();
+                for k in 0..=rmsd_steps {
+                    let th = rmsd_sweep * (k as f64 / rmsd_steps as f64);
+                    rmsd_arc.push([rx + rad * th.cos(), oy - rad * th.sin()]);
+                }
+                stroke_polyline(surface, &rmsd_arc, rmsd_col, rmsd_lw, &rmsd_dash, false);
                 if !t.label.is_empty() {
                     for &deg in &[135.0_f64, 115.0, 90.0, 60.0, 45.0] {
                         let a = deg.to_radians();

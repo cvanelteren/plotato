@@ -75,6 +75,73 @@ impl<'a> DataMapper2D<'a> {
     pub(super) fn map_point(&self, x: f64, y: f64) -> Option<[f64; 2]> {
         Some([self.map_x(x)?, self.map_y(y)?])
     }
+
+    /// Precomputed affine transform for linear Cartesian axes (`O(1)` 2-FMA point mapping).
+    #[inline]
+    pub(super) fn try_linear(&self) -> Option<LinearMap2D> {
+        if !matches!(self.xscale, ScaleKind::Linear) || !matches!(self.yscale, ScaleKind::Linear) {
+            return None;
+        }
+        let x_span = self.x_bounds.1 - self.x_bounds.0;
+        let y_span = self.y_bounds.1 - self.y_bounds.0;
+        if !x_span.is_finite()
+            || !y_span.is_finite()
+            || x_span.abs() < 1e-30
+            || y_span.abs() < 1e-30
+        {
+            return None;
+        }
+        let (x_origin, x_mul) = if self.invert_x {
+            (
+                self.plot_box.x + self.plot_box.width,
+                -self.plot_box.width / x_span,
+            )
+        } else {
+            (self.plot_box.x, self.plot_box.width / x_span)
+        };
+        let (y_origin, y_mul) = if self.invert_y {
+            (self.plot_box.y, self.plot_box.height / y_span)
+        } else {
+            (
+                self.plot_box.y + self.plot_box.height,
+                -self.plot_box.height / y_span,
+            )
+        };
+        Some(LinearMap2D {
+            x_lo: self.x_bounds.0,
+            x_origin,
+            x_mul,
+            y_lo: self.y_bounds.0,
+            y_origin,
+            y_mul,
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct LinearMap2D {
+    x_lo: f64,
+    x_origin: f64,
+    x_mul: f64,
+    y_lo: f64,
+    y_origin: f64,
+    y_mul: f64,
+}
+
+impl LinearMap2D {
+    #[inline(always)]
+    pub(super) fn map_point(&self, x: f64, y: f64) -> Option<[f64; 2]> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        let px = self.x_origin + (x - self.x_lo) * self.x_mul;
+        let py = self.y_origin + (y - self.y_lo) * self.y_mul;
+        if px.is_finite() && py.is_finite() {
+            Some([px, py])
+        } else {
+            None
+        }
+    }
 }
 
 pub(super) struct Axes2dCtx<'a> {

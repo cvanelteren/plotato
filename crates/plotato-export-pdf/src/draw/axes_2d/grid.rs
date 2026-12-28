@@ -1,7 +1,7 @@
 //! 2D axes grid resolution and drawing.
 
 use super::super::prelude::*;
-use super::super::primitives::stroke_line;
+use super::super::primitives::{push_line_to_builder, stroke_builder};
 use super::DataMapper2D;
 
 pub(super) struct GridStyle {
@@ -126,22 +126,24 @@ impl GridStyle {
                 .with_alpha(self.grid_color_x.a * self.grid_alpha_x * 0.5);
             let gm_lw = (self.grid_lw_x * 0.65).max(0.25);
             let gm_dash = self.grid_ls_x.dash_array(gm_lw);
+            let mut p = PathBuilder::new();
             for &v in &ax_layout.x_ticks.minor {
                 if let Some(cx) = mapper.map_x(v)
                     && cx >= pb.x - 0.5
                     && cx <= pb.right() + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [cx, pb.y],
-                        [cx, pb.bottom()],
-                        gm_color,
-                        gm_lw,
-                        &gm_dash,
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut p, [cx, pb.y], [cx, pb.bottom()]);
                 }
             }
+            stroke_builder(
+                surface,
+                p,
+                gm_color,
+                gm_lw,
+                &gm_dash,
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
         if self.grid_minor_y && self.grid_ls_y != LineStyle::None && self.grid_lw_y > 0.0 {
             let gm_color = self
@@ -149,66 +151,72 @@ impl GridStyle {
                 .with_alpha(self.grid_color_y.a * self.grid_alpha_y * 0.5);
             let gm_lw = (self.grid_lw_y * 0.65).max(0.25);
             let gm_dash = self.grid_ls_y.dash_array(gm_lw);
+            let mut p = PathBuilder::new();
             for &v in &ax_layout.y_ticks.minor {
                 if let Some(cy) = mapper.map_y(v)
                     && cy >= pb.y - 0.5
                     && cy <= pb.bottom() + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [pb.x, cy],
-                        [pb.right(), cy],
-                        gm_color,
-                        gm_lw,
-                        &gm_dash,
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut p, [pb.x, cy], [pb.right(), cy]);
                 }
             }
+            stroke_builder(
+                surface,
+                p,
+                gm_color,
+                gm_lw,
+                &gm_dash,
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
         if self.grid_x && self.grid_ls_x != LineStyle::None && self.grid_lw_x > 0.0 {
             let gcolor = self
                 .grid_color_x
                 .with_alpha(self.grid_color_x.a * self.grid_alpha_x);
             let gdash = self.grid_ls_x.dash_array(self.grid_lw_x);
+            let mut p = PathBuilder::new();
             for t in &ax_layout.x_ticks.major {
                 if let Some(cx) = mapper.map_x(t.value)
                     && cx >= pb.x - 0.5
                     && cx <= pb.right() + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [cx, pb.y],
-                        [cx, pb.bottom()],
-                        gcolor,
-                        self.grid_lw_x,
-                        &gdash,
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut p, [cx, pb.y], [cx, pb.bottom()]);
                 }
             }
+            stroke_builder(
+                surface,
+                p,
+                gcolor,
+                self.grid_lw_x,
+                &gdash,
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
         if self.grid_y && self.grid_ls_y != LineStyle::None && self.grid_lw_y > 0.0 {
             let gcolor = self
                 .grid_color_y
                 .with_alpha(self.grid_color_y.a * self.grid_alpha_y);
             let gdash = self.grid_ls_y.dash_array(self.grid_lw_y);
+            let mut p = PathBuilder::new();
             for t in &ax_layout.y_ticks.major {
                 if let Some(cy) = mapper.map_y(t.value)
                     && cy >= pb.y - 0.5
                     && cy <= pb.bottom() + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [pb.x, cy],
-                        [pb.right(), cy],
-                        gcolor,
-                        self.grid_lw_y,
-                        &gdash,
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut p, [pb.x, cy], [pb.right(), cy]);
                 }
             }
+            stroke_builder(
+                surface,
+                p,
+                gcolor,
+                self.grid_lw_y,
+                &gdash,
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
     }
 }

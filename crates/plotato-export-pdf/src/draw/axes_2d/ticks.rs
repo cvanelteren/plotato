@@ -1,7 +1,7 @@
 //! 2D axes host ticks and tick labels.
 
 use super::super::prelude::*;
-use super::super::primitives::stroke_line;
+use super::super::primitives::{push_line_to_builder, stroke_builder};
 use super::Axes2dCtx;
 use super::spines::{SpineGeometry, draw_spines};
 use super::twins::{render_twin_x_frame, render_twin_y_frame};
@@ -107,40 +107,44 @@ fn render_host_x_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
             (x_tick_y - minor_in_x, x_tick_y + minor_out_x)
         };
         if major_len_x > 0.0 {
+            let mut pb_maj = PathBuilder::new();
             for tick in &ax_layout.x_ticks.major {
                 if let Some(cx) = ctx.mapper.map_x(tick.value)
                     && cx >= g.sx0 - 0.5
                     && cx <= g.sx1 + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [cx, ty0],
-                        [cx, ty1],
-                        g.x_tick_col,
-                        major_w_x,
-                        &[],
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut pb_maj, [cx, ty0], [cx, ty1]);
                 }
             }
+            stroke_builder(
+                surface,
+                pb_maj,
+                g.x_tick_col,
+                major_w_x,
+                &[],
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
         if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) && minor_len_x > 0.0 {
+            let mut pb_min = PathBuilder::new();
             for &v in &ax_layout.x_ticks.minor {
                 if let Some(cx) = ctx.mapper.map_x(v)
                     && cx >= g.sx0 - 0.5
                     && cx <= g.sx1 + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [cx, my0],
-                        [cx, my1],
-                        g.x_minor_tick_col,
-                        minor_w_x,
-                        &[],
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut pb_min, [cx, my0], [cx, my1]);
                 }
             }
+            stroke_builder(
+                surface,
+                pb_min,
+                g.x_minor_tick_col,
+                minor_w_x,
+                &[],
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
     }
 
@@ -291,40 +295,44 @@ fn render_host_y_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
             (y_tick_x - minor_out_y, y_tick_x + minor_in_y)
         };
         if major_len_y > 0.0 {
+            let mut pb_maj = PathBuilder::new();
             for tick in &ax_layout.y_ticks.major {
                 if let Some(cy) = ctx.mapper.map_y(tick.value)
                     && cy >= g.sy0 - 0.5
                     && cy <= g.sy1 + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [tx0, cy],
-                        [tx1, cy],
-                        g.y_tick_col,
-                        major_w_y,
-                        &[],
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut pb_maj, [tx0, cy], [tx1, cy]);
                 }
             }
+            stroke_builder(
+                surface,
+                pb_maj,
+                g.y_tick_col,
+                major_w_y,
+                &[],
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
         if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) && minor_len_y > 0.0 {
+            let mut pb_min = PathBuilder::new();
             for &v in &ax_layout.y_ticks.minor {
                 if let Some(cy) = ctx.mapper.map_y(v)
                     && cy >= g.sy0 - 0.5
                     && cy <= g.sy1 + 0.5
                 {
-                    stroke_line(
-                        surface,
-                        [mx0, cy],
-                        [mx1, cy],
-                        g.y_minor_tick_col,
-                        minor_w_y,
-                        &[],
-                        LineCap::Butt,
-                    );
+                    push_line_to_builder(&mut pb_min, [mx0, cy], [mx1, cy]);
                 }
             }
+            stroke_builder(
+                surface,
+                pb_min,
+                g.y_minor_tick_col,
+                minor_w_y,
+                &[],
+                LineCap::Butt,
+                LineJoin::Miter,
+            );
         }
     }
 

@@ -1,6 +1,7 @@
 //! Publication PDF exporter for Plotato powered by `krilla`.
 
 mod draw;
+mod fast_pack;
 mod font;
 
 use krilla::page::PageSettings;
@@ -104,22 +105,51 @@ pub fn render_pdf_with_layout_and_compression(
         font::load_fonts_for_family(&family_spec)?
     };
 
-    let serialize_settings = SerializeSettings {
-        compress_content_streams: compress,
-        ..SerializeSettings::default()
-    };
-    let mut document = Document::new_with(serialize_settings);
+    #[cfg(not(target_arch = "wasm32"))]
     {
-        let mut page = document.start_page_with(page_settings);
-        let mut surface = page.surface();
-        draw::render_page(&mut surface, spec, layout, fonts)?;
-        surface.finish();
-        page.finish();
+        let deferred_scope = fast_pack::DeferredImageScope::enter();
+        let serialize_settings = SerializeSettings {
+            compress_content_streams: false,
+            xmp_metadata: false,
+            enable_tagging: false,
+            ..SerializeSettings::default()
+        };
+        let mut document = Document::new_with(serialize_settings);
+        {
+            let mut page = document.start_page_with(page_settings);
+            let mut surface = page.surface();
+            draw::render_page(&mut surface, spec, layout, fonts)?;
+            surface.finish();
+            page.finish();
+        }
+        let deferred_images = deferred_scope.take();
+        let raw_pdf = document
+            .finish()
+            .map_err(|e| PdfError::Generation(format!("krilla finish failed: {e:?}")))?;
+        fast_pack::fast_pack_pdf(raw_pdf, compress, deferred_images)
     }
 
-    document
-        .finish()
-        .map_err(|e| PdfError::Generation(format!("krilla finish failed: {e:?}")))
+    #[cfg(target_arch = "wasm32")]
+    {
+        let serialize_settings = SerializeSettings {
+            compress_content_streams: compress,
+            xmp_metadata: false,
+            enable_tagging: false,
+            ..SerializeSettings::default()
+        };
+        let mut document = Document::new_with(serialize_settings);
+        {
+            let mut page = document.start_page_with(page_settings);
+            let mut surface = page.surface();
+            draw::render_page(&mut surface, spec, layout, fonts)?;
+            surface.finish();
+            page.finish();
+        }
+
+        document
+            .finish()
+            .map_err(|e| PdfError::Generation(format!("krilla finish failed: {e:?}")))
+    }
 }
 
 #[cfg(test)]

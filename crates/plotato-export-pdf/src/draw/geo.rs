@@ -196,10 +196,30 @@ pub(super) fn render_axes_geo(
                 .coast_color
                 .unwrap_or_else(|| theme.axes_edgecolor.with_alpha(0.75));
             let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(256);
-            for seg in project_geo_coastline_strokes(projection, center_lon, false, None) {
-                mapped.clear();
-                mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
-                stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
+            if coast_col.a >= 1.0 {
+                let mut pb_coast = PathBuilder::new();
+                for seg in project_geo_coastline_strokes(projection, center_lon, false, None) {
+                    mapped.clear();
+                    mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
+                    if mapped.len() >= 2 {
+                        push_polyline_to_builder(&mut pb_coast, &mapped, false);
+                    }
+                }
+                stroke_builder(
+                    surface,
+                    pb_coast,
+                    coast_col,
+                    0.65,
+                    &[],
+                    LineCap::Round,
+                    LineJoin::Round,
+                );
+            } else {
+                for seg in project_geo_coastline_strokes(projection, center_lon, false, None) {
+                    mapped.clear();
+                    mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
+                    stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
+                }
             }
         }
 
@@ -378,14 +398,25 @@ pub(super) fn render_geo_land_fill(
     land_color: Color,
     mapper: &DataMapper2D<'_>,
 ) {
+    if land_color.a <= 0.0 {
+        return;
+    }
+    let mut pb = PathBuilder::new();
     let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(256);
     for poly in world_coastlines() {
         let projected = project_geo_polygon(poly, projection, center_lon, None, true);
         for ring in &projected.fills {
             mapped.clear();
             mapped.extend(ring.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
-            fill_stroke_polygon(surface, &mapped, Some(land_color), None);
+            if mapped.len() >= 3 {
+                push_polygon_to_builder(&mut pb, &mapped);
+            }
         }
+    }
+    if let Some(path) = pb.finish() {
+        surface.set_fill(Some(make_fill(land_color)));
+        surface.set_stroke(None);
+        surface.draw_path(&path);
     }
 }
 
@@ -402,25 +433,43 @@ pub(super) fn render_geo_lakes_fill(
     }
     let fill = (fill_color.a > 0.0).then_some(fill_color);
     let is_ortho = matches!(projection, GeoProjection::Orthographic { .. });
+    let mut pb_fill = PathBuilder::new();
+    let mut pb_ortho = (is_ortho && stroke.is_some()).then(PathBuilder::new);
     let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(128);
     for lake in world_lakes() {
         let projected = project_geo_polygon(lake, projection, center_lon, None, true);
         for ring in &projected.fills {
             mapped.clear();
             mapped.extend(ring.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
-            if is_ortho {
-                fill_stroke_polygon(surface, &mapped, fill, None);
-            } else if mapped.len() >= 3 {
-                fill_stroke_polygon(surface, &mapped, fill, stroke);
+            if mapped.len() >= 3 {
+                push_polygon_to_builder(&mut pb_fill, &mapped);
             }
         }
-        if is_ortho && let Some((sc, sw)) = stroke {
+        if let Some(ref mut pbo) = pb_ortho {
             for seg in &projected.ortho_arcs {
                 mapped.clear();
                 mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
-                stroke_polyline(surface, &mapped, sc, sw, &[], false);
+                if mapped.len() >= 2 {
+                    push_polyline_to_builder(pbo, &mapped, false);
+                }
             }
         }
+    }
+    if let Some(path) = pb_fill.finish() {
+        let f = fill.map(make_fill);
+        let s = if is_ortho {
+            None
+        } else {
+            stroke.and_then(|(c, w)| make_stroke(c, w, &[], LineCap::Round, LineJoin::Round))
+        };
+        if f.is_some() || s.is_some() {
+            surface.set_fill(f);
+            surface.set_stroke(s);
+            surface.draw_path(&path);
+        }
+    }
+    if let (Some(pbo), Some((sc, sw))) = (pb_ortho, stroke) {
+        stroke_builder(surface, pbo, sc, sw, &[], LineCap::Round, LineJoin::Round);
     }
 }
 
@@ -433,10 +482,22 @@ pub(super) fn render_geo_polylines(
     color: Color,
     width: f64,
 ) {
+    let mut pb = PathBuilder::new();
     let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(256);
     for seg in project_geo_feature_lines(lines, projection, center_lon, None) {
         mapped.clear();
         mapped.extend(seg.iter().filter_map(|p| mapper.map_point(p[0], p[1])));
-        stroke_polyline(surface, &mapped, color, width, &[], false);
+        if mapped.len() >= 2 {
+            push_polyline_to_builder(&mut pb, &mapped, false);
+        }
     }
+    stroke_builder(
+        surface,
+        pb,
+        color,
+        width,
+        &[],
+        LineCap::Round,
+        LineJoin::Round,
+    );
 }
