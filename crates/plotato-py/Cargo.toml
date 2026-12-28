@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["wgpu"]
-wgpu = ["plotato/wgpu", "plotato-render-wgpu/wgpu"]
+wgpu = ["plotato/wgpu", "plotato-render-wgpu/wgpu", "plotato-mcp/wgpu"]
 extension-module = ["pyo3/extension-module"]
 in-process-window = ["dep:plotato-window", "wgpu"]
 
@@ -29,6 +29,7 @@ plotato-export-typst.workspace = true
 plotato-render-wgpu.workspace = true
 plotato-wasm.workspace = true
 plotato.workspace = true
+plotato-mcp = { path = "../plotato-mcp", default-features = false }
 plotato-window = { workspace = true, optional = true }
 pyo3 = { workspace = true, features = ["abi3-py310", "multiple-pymethods"] }
 numpy.workspace = true

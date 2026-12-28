@@ -1,25 +1,27 @@
 # Plotato Code Mode and MCP Server (`plotato.codemode`)
 
-`plotato.codemode` exposes Plotato to AI coding agents and Model Context Protocol (MCP) clients through three compact tools instead of dozens of per-plot tools.
+`plotato.codemode` is a thin, backward-compatible Python adapter layered over Plotato's unified Rust MCP core (`crates/plotato-mcp`). Backend schema derivation, `FigureSpec` JSON patching, Arrow grammar compilation, `DisplayList` overlays, patchwork composition, and publication QA delegate directly to Rust, while Python adds sandboxed snippet execution and live Python API introspection.
 
-## The three tools
+## The Three Unified Tools
 
-1. `plotato_schema(topic=None, query=None, detail="compact", limit=25)`
-   Lists plotting topics, searches live public Plotato signatures, inspects `rc` keys, and returns a `FigureSpec` JSON field inventory with a working minimal example.
-2. `plotato_exec(code=None, spec=None, output_format="png", dpi=150.0, ...)`
-   Renders either a declarative `FigureSpec` JSON document directly in Rust (no Python `exec`) or a Python plotting snippet in an isolated subprocess. Supports `png`, `svg`, `pdf`, `html`, `typst`, and `json`.
-3. `plotato_inspect(target, check_overlaps=True)`
-   Runs Plotato's Rust layout solver on a `Figure` or `FigureSpec` JSON (string or dict) and returns solved bounds, overlap/clipping warnings, and a plain-English summary. Through `CodeModeServer` or MCP, `plotato_inspect` also accepts a cached `figure_id` returned by `plotato_exec`.
+1. `plotato_schema(topic=None, *, query=None, search=None, lang=None, detail="compact", limit=25)`
+   - Auto-scans live `plt.__all__`, `Figure`, `Axes`, and submodules (`bio`, `chem`, `sci_proj`) on `search=` / `query=` so newly added public APIs are immediately discoverable without catalog edits.
+   - Delegates `topic="spec"`, backend schema topics (`series`, `layers`, `controls`, `display_list`, `scales`, `palettes`, `journals`, `lint`), and multi-language `lang=` (`"json"`, `"python"`, `"rust"`, `"julia"`, `"r"`, `"ts"`) directly to Rust `plotato-mcp`.
+2. `plotato_exec(code=None, *, spec=None, patch=None, grammar=None, display_list=None, compose=None, output_format="png", fmt=None, dpi=150.0, include_qa=False, ...)`
+   - Executes either a sandboxed Python snippet (`code=`) in an isolated subprocess, or delegates declarative `spec`, `grammar` + `data`, `display_list`, `compose`, and incremental RFC 6902 `patch` + `figure_id` workflows directly to Rust.
+   - Supports `png`, `svg`, `pdf`, `html`, `typst`, `tiff`, and `json`.
+3. `plotato_inspect(target, *, check_overlaps=True, cvd=False, journal=None, strict=False, compact=False)`
+   - Runs Plotato's Rust layout solver and publication/CVD QA engine on a live `Figure`, `FigureSpec` JSON, or cached `figure_id`. Pass `compact=True` for the concise token-efficient Rust payload.
 
-## Run as an MCP server (stdio)
+## Run as an MCP Server (stdio)
 
-Start the zero-dependency JSON-RPC 2.0 MCP server over stdio (supports MCP `2025-06-18`, `2025-03-26` including JSON-RPC batches, and `2024-11-05`):
+Start the Python Code Mode MCP server over stdio (supports MCP `2025-06-18`, `2025-03-26` including batches, and `2024-11-05`):
 
 ```bash
-python -m plotato.codemode
-# or, after installing the package:
-plotato-mcp --output-dir ./figures
+python -m plotato.codemode --output-dir ./figures
 ```
+
+For zero-Python native Rust deployments (including `--compact-tools` 3-tool mode), run the standalone `plotato-mcp` binary — see [`docs/MCP_SERVER.md`](./MCP_SERVER.md).
 
 Example MCP client configuration:
 
@@ -34,7 +36,7 @@ Example MCP client configuration:
 }
 ```
 
-Available CLI flags:
+### CLI Flags (`python -m plotato.codemode`)
 
 - `--output-dir DIR`: restrict `output_path` writes to files inside `DIR`.
 - `--no-file-write`: disable all `output_path` disk writes.
@@ -42,40 +44,50 @@ Available CLI flags:
 - `--allow-unsafe`: disable AST and builtin restrictions for trusted local scripts.
 - `--version`: print the server version and exit.
 
-When `plotato_exec` returns a PNG over MCP, the server emits a JSON metadata text block and a native MCP `image` content block so vision-capable clients can inspect the rendered figure directly.
-
-## Python API
+## Python API Examples
 
 ```python
-from plotato.codemode import plotato_schema, plotato_exec, plotato_inspect
+from plotato.codemode import CodeModeServer, plotato_exec, plotato_inspect, plotato_schema
 
-# 1. Discover compact signatures on demand
-info = plotato_schema(topic="1d")
-sig = plotato_schema(topic="Axes.pcolormesh", detail="full")
+# 1. Discover live Python APIs or multi-language idioms from the unified Rust schema
+hits = plotato_schema(search="isosurface")
+rust_layers = plotato_schema(topic="layers", lang="rust")
 
 # 2. Execute Python plotting code in an isolated subprocess
-res = plotato_exec(
-    code='''
-fig, ax = plt.subplots(figsize=(5, 3.2))
-x = np.linspace(0, 2 * np.pi, 200)
-ax.plot(x, np.sin(x), label="sin")
-ax.format(xlabel="Phase ($x$)", ylabel="Amplitude ($y$)", title="Wave")
-ax.legend()
-''',
-    output_format="png",
-    dpi=150,
-    include_spec=True,
+server = CodeModeServer(allow_file_write=False)
+res = server.call_tool(
+    "plotato_exec",
+    {
+        "code": (
+            "fig, ax = plt.subplots(figsize=(5, 3.2))\n"
+            "x = np.linspace(0, 2 * np.pi, 200)\n"
+            'ax.plot(x, np.sin(x), label="sin")\n'
+            'ax.format(xlabel="Phase ($x$)", ylabel="Amplitude ($y$)", title="Wave")\n'
+            "ax.legend()"
+        ),
+        "output_format": "svg",
+    },
 )
-print(res["inspect"]["summary"])
 
-# 3. Re-render declarative FigureSpec JSON directly in Rust (no Python exec)
-svg_res = plotato_exec(spec=res["spec_json"], output_format="svg")
+# 3. Iterate incrementally with RFC 6902 patch + figure_id (delegated to Rust)
+patched = server.call_tool(
+    "plotato_exec",
+    {
+        "figure_id": res["figure_id"],
+        "patch": [{"op": "replace", "path": "/axes/0/config/title", "value": "Refined Wave"}],
+        "fmt": "svg",
+        "include_qa": True,
+    },
+)
 
-# 4. Inspect any Figure or FigureSpec JSON
-report = plotato_inspect(res["spec_json"])
+# 4. Compact Rust layout + WCAG/CVD QA inspection
+qa = server.call_tool(
+    "plotato_inspect",
+    {"figure_id": patched["figure_id"], "cvd": True, "compact": True},
+)
 ```
 
-## Security model
+## Security Model
 
 In default restricted mode (`allow_unsafe=False`), `plotato_exec(code=...)` combines:
 
@@ -84,55 +96,4 @@ In default restricted mode (`allow_unsafe=False`), `plotato_exec(code=...)` comb
 - A fresh subprocess per call with a clean temporary working directory, stripped environment variables, CPU limits (on POSIX), and a hard wall-clock timeout.
 - Host-side `output_path` resolution that enforces `--output-dir` and blocks symlink escapes and directory targets.
 
-This design provides defense-in-depth for agent plotting workflows and protects host `plt.rc` state. It is not an OS-level VM or container sandbox for hostile multi-tenant code. For untrusted external input, prefer declarative `plotato_exec(spec=...)` or run the server inside a container.
-
-## Standalone native Rust MCP binary (`plotato-mcp`)
-
-You can run Plotato as a single native Rust MCP binary with no Python installation. The binary implements MCP JSON-RPC 2.0 over stdio and renders figures directly in Rust. See [`docs/MCP_SERVER.md`](./MCP_SERVER.md) for the full 9-tool reference and schema topics.
-
-Install or build the release binary from the workspace root:
-
-```bash
-cargo install plotato-mcp
-# or from a local checkout:
-cargo build --release -p plotato-mcp
-```
-
-The local release binary is at `target/release/plotato-mcp`.
-
-### Native Rust MCP tools (9)
-
-The standalone binary exposes nine tools:
-
-1. `plotato_schema`: Return live `FigureSpec` 1.0 fields, series variants, scales, themes, journals, colormaps, curated palettes, geo features, grammar specs, compose options, datashade settings, CVD modes, and publication QA rules.
-2. `plotato_render`: Render a `FigureSpec` JSON or cached `figure_id` to `png`, `svg`, `pdf`, `html`, `embed`, `typst`, or `json`. PNG output returns a native MCP `image` block.
-3. `plotato_render_grammar`: Compile a declarative `GrammarSpec` JSON + columnar JSON table via `plotato-grammar` into a `FigureSpec`, render to PNG/SVG/PDF/HTML/Typst/JSON, cache under `figure_id`, and optionally attach a QA summary.
-4. `plotato_compose`: Combine cached `figure_id` handles, inline `FigureSpec` objects, and `null` spacers into one multi-panel plate and cache the new `figure_id`.
-5. `plotato_inspect`: Solve layout geometry, run publication and CVD QA checks, and return an optional simulated CVD PNG `image` block.
-6. `validate_figure_spec`: Validate a `FigureSpec` 1.0 JSON string/object against schema and round-trip invariants.
-7. `check_figure_qa`: Run the pure-Rust Publication QA engine with journal/page presets, WCAG contrast, overlap/clipping detection, and strict mode.
-8. `render_figure_svg`: Render a `FigureSpec` 1.0 JSON or cached `figure_id` directly to vector SVG.
-9. `list_journal_presets`: List all built-in journal and page/column dimension presets.
-
-### CLI flags and MCP client setup
-
-Disk writes through `output_path` stay off by default. Pass `--allow-output-dir DIR` to permit atomic writes inside one existing directory. The server rejects path traversal, symlinks, and writes to the root directory itself.
-
-- `--allow-output-dir DIR`: Allow sandboxed file writes inside `DIR`. The directory `DIR` must already exist.
-- `--max-figures N`: Set the LRU figure cache limit (default `64`, minimum `1`).
-- `--max-line-bytes N`: Set the maximum stdio frame size in bytes (default `33554432`, minimum `1024`).
-- `-V`, `--version`: Print the server version and exit.
-- `-h`, `--help`: Print usage text and exit.
-
-Example MCP client configuration:
-
-```json
-{
-  "mcpServers": {
-    "plotato-native": {
-      "command": "/path/to/plotato/target/release/plotato-mcp",
-      "args": ["--allow-output-dir", "./figures"]
-    }
-  }
-}
-```
+For untrusted external input, prefer declarative Rust `plotato_exec(spec=...)` / `grammar=...` / `patch=...` or the standalone zero-Python `plotato-mcp --compact-tools` binary.

@@ -1,3 +1,7 @@
+use super::derived::{
+    CONTROL_VARIANTS, LAYER_VARIANTS, PAINT_CMD_VARIANTS, SCALE_VARIANTS, SERIES_VARIANTS,
+    derived_geo_projection_names,
+};
 use super::{BUILTIN_THEME_NAMES, TOPIC_CATALOG};
 use plotato_core::{
     DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS, DEFAULT_Y_PAD_FRAC, FigureSpec,
@@ -6,7 +10,9 @@ use plotato_core::{
 use plotato_layout::{
     DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, DEFAULT_MIN_SERIES_CONTRAST,
 };
-use plotato_style::{Color, ColorCycle, Colormap, CvdType, JournalPreset, LineStyle, MarkerShape};
+use plotato_style::{
+    Color, ColorCycle, Colormap, CvdType, JournalPreset, LineStyle, MarkerShape, all_palettes,
+};
 use serde_json::{Value, json};
 
 pub(super) fn sample_streaming_spec() -> FigureSpec {
@@ -220,6 +226,9 @@ enum SearchBucket {
     Journals,
     Colormaps,
     ColorCycles,
+    Palettes,
+    Projections,
+    Variants,
     Topics,
 }
 
@@ -271,6 +280,49 @@ pub(super) fn search_schema(query: &str, limit: usize) -> Value {
         }
     }
 
+    for (idx, pal) in all_palettes().iter().enumerate() {
+        if let Some(rank) = match_rank(pal.name, &needle) {
+            ranked.push((rank, SearchBucket::Palettes, idx, json!(pal.name)));
+        }
+    }
+
+    for (idx, name) in derived_geo_projection_names().iter().copied().enumerate() {
+        if let Some(rank) = match_rank(name, &needle) {
+            ranked.push((rank, SearchBucket::Projections, idx, json!(name)));
+        }
+    }
+
+    let mut variant_idx = 0usize;
+    for (category, list) in [
+        ("series", SERIES_VARIANTS),
+        ("layer", LAYER_VARIANTS),
+        ("control", CONTROL_VARIANTS),
+        ("paint_cmd", PAINT_CMD_VARIANTS),
+    ] {
+        for v in list {
+            if let Some(rank) = match_rank(v.name, &needle) {
+                ranked.push((
+                    rank,
+                    SearchBucket::Variants,
+                    variant_idx,
+                    json!({"category": category, "name": v.name, "summary": v.summary}),
+                ));
+            }
+            variant_idx += 1;
+        }
+    }
+    for s in SCALE_VARIANTS {
+        if let Some(rank) = match_rank(s.name, &needle) {
+            ranked.push((
+                rank,
+                SearchBucket::Variants,
+                variant_idx,
+                json!({"category": "scale", "name": s.name, "domain": s.domain}),
+            ));
+        }
+        variant_idx += 1;
+    }
+
     for (idx, entry) in TOPIC_CATALOG.iter().enumerate() {
         let rank = if entry.name == needle {
             Some(0)
@@ -302,6 +354,9 @@ pub(super) fn search_schema(query: &str, limit: usize) -> Value {
     let mut journal_matches = Vec::new();
     let mut cycle_matches = Vec::new();
     let mut colormap_matches = Vec::new();
+    let mut palette_matches = Vec::new();
+    let mut projection_matches = Vec::new();
+    let mut variant_matches = Vec::new();
 
     for (_, bucket, _, item) in ranked.into_iter().take(limit) {
         match bucket {
@@ -310,6 +365,9 @@ pub(super) fn search_schema(query: &str, limit: usize) -> Value {
             SearchBucket::Journals => journal_matches.push(item),
             SearchBucket::ColorCycles => cycle_matches.push(item),
             SearchBucket::Colormaps => colormap_matches.push(item),
+            SearchBucket::Palettes => palette_matches.push(item),
+            SearchBucket::Projections => projection_matches.push(item),
+            SearchBucket::Variants => variant_matches.push(item),
         }
     }
 
@@ -320,7 +378,10 @@ pub(super) fn search_schema(query: &str, limit: usize) -> Value {
             "themes": theme_matches,
             "journals": journal_matches,
             "color_cycles": cycle_matches,
-            "colormaps": colormap_matches
+            "colormaps": colormap_matches,
+            "palettes": palette_matches,
+            "projections": projection_matches,
+            "variants": variant_matches
         }
     })
 }

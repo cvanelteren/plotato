@@ -480,6 +480,8 @@ def plotato_inspect(
     check_overlaps: bool = True,
     cvd: bool = False,
     journal: str | None = None,
+    strict: bool = False,
+    compact: bool = False,
 ) -> dict[str, Any]:
     """Inspect a Plotato ``Figure`` or ``FigureSpec`` JSON via the Rust layout solver.
 
@@ -498,12 +500,18 @@ def plotato_inspect(
         Optional target journal name (e.g. ``"nature"``, ``"science"``, ``"pnas"``,
         ``"cell"``, ``"ieee"``, ``"aps"``, ``"elsevier"``, ``"agu"``) for width
         and minimum font size validation via :meth:`Figure.check`.
+    strict : bool, default False
+        When True, warnings from Rust publication QA also fail ``ok``.
+    compact : bool, default False
+        When True, delegates directly to Rust ``plotato-mcp``'s concise token-efficient
+        layout + QA inspection response.
 
     Returns
     -------
     dict of str to Any
         Structured layout inspection report containing ``ok``, ``status``, ``figure``,
-        ``axes``, ``warnings``, ``summary``, and optional ``check`` QA details.
+        ``axes``, ``warnings``, ``summary``, and optional ``check`` QA details
+        (or the concise Rust payload when ``compact=True``).
 
     Examples
     --------
@@ -518,17 +526,33 @@ def plotato_inspect(
     """
     chk = _require_bool(check_overlaps, "check_overlaps")
     cvd_flag = _require_bool(cvd, "cvd")
+    strict_flag = _require_bool(strict, "strict")
+    compact_flag = _require_bool(compact, "compact")
     journal_name = _require_str_or_none(journal, "journal")
+
     if isinstance(target, Figure):
         snap = target._snapshot_flushed_handle()
-        spec_doc = json.loads(snap.to_json())
+        spec_json = snap.to_json()
+        if compact_flag:
+            from plotato._plotato import mcp_inspect_spec_json
+
+            return json.loads(
+                mcp_inspect_spec_json(
+                    spec_json,
+                    cvd=cvd_flag,
+                    journal=journal_name,
+                    strict=strict_flag,
+                    compact=True,
+                )
+            )
+        spec_doc = json.loads(spec_json)
         layout_doc = json.loads(snap.layout_json())
         out = _inspect_from_docs(spec_doc, layout_doc, check_overlaps=chk)
-        if cvd_flag or journal_name is not None:
+        if cvd_flag or journal_name is not None or strict_flag:
             from .cvd import CheckReport
 
             report = CheckReport.from_json(
-                snap.check_json(journal=journal_name, cvd=cvd_flag)
+                snap.check_json(journal=journal_name, cvd=cvd_flag, strict=strict_flag)
             )
             out["check"] = report.to_dict()
             if not report.ok:
@@ -545,6 +569,18 @@ def plotato_inspect(
         spec_str = json.dumps(target, separators=(",", ":"))
         if len(spec_str.encode("utf-8")) > _MAX_SPEC_BYTES:
             raise ValueError("FigureSpec JSON exceeds maximum allowed size (20 MiB).")
+        if compact_flag:
+            from plotato._plotato import mcp_inspect_spec_json
+
+            return json.loads(
+                mcp_inspect_spec_json(
+                    spec_str,
+                    cvd=cvd_flag,
+                    journal=journal_name,
+                    strict=strict_flag,
+                    compact=True,
+                )
+            )
         fig = Figure.from_json(spec_str)
         spec_doc = json.loads(fig.to_json())
     elif isinstance(target, str):
@@ -553,6 +589,18 @@ def plotato_inspect(
         spec_doc = json.loads(target)
         if not isinstance(spec_doc, dict):
             raise TypeError("FigureSpec JSON must decode to a JSON object.")
+        if compact_flag:
+            from plotato._plotato import mcp_inspect_spec_json
+
+            return json.loads(
+                mcp_inspect_spec_json(
+                    target,
+                    cvd=cvd_flag,
+                    journal=journal_name,
+                    strict=strict_flag,
+                    compact=True,
+                )
+            )
         fig = Figure.from_json(target)
         spec_doc = json.loads(fig.to_json())
     else:
@@ -562,8 +610,8 @@ def plotato_inspect(
 
     layout_doc = json.loads(fig.layout_json())
     out = _inspect_from_docs(spec_doc, layout_doc, check_overlaps=chk)
-    if cvd_flag or journal_name is not None:
-        report = fig.check(journal=journal_name, cvd=cvd_flag)
+    if cvd_flag or journal_name is not None or strict_flag:
+        report = fig.check(journal=journal_name, cvd=cvd_flag, strict=strict_flag)
         out["check"] = report.to_dict()
         if not report.ok:
             out["ok"] = False
