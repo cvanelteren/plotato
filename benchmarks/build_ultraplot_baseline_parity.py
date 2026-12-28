@@ -1,11 +1,11 @@
 """Compare Plotato directly against UltraPlot's official pytest-mpl baseline PNGs.
 
-Reads the real golden `baseline.png` files from `/home/casper/projects/ultraplot/results/`
-and renders the equivalent Plotato figures side-by-side in an HTML comparison gallery
-(also copied to the Orca inline-visual scratch folder for interactive inspection).
+Reads golden ``baseline.png`` files from ``ULTRAPLOT_RESULTS_DIR`` (defaulting to
+``../ultraplot/results``) and renders equivalent Plotato figures side-by-side in an
+HTML comparison gallery.
 
 Usage:
-    micromamba run -n ultraplot-dev python benchmarks/build_ultraplot_baseline_parity.py
+    python3 benchmarks/build_ultraplot_baseline_parity.py
 """
 
 from __future__ import annotations
@@ -27,12 +27,17 @@ import plotato as mp
 import plotato.demos as mp_demos
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ULTRAPLOT_RESULTS = Path("/home/casper/projects/ultraplot/results")
-OUT_DIR = REPO_ROOT / "benchmarks" / "baseline_parity"
-SCRATCH_DIR = Path(
-    "/home/casper/.config/orca/chat-scratch/383195a0f8c7a1fec6437062416b1d84"
+ULTRAPLOT_RESULTS = Path(
+    os.environ.get("ULTRAPLOT_RESULTS_DIR", str(REPO_ROOT.parent / "ultraplot" / "results"))
 )
-SCRATCH_HTML = SCRATCH_DIR / "ultraplot_official_baselines_vs_plotato.html"
+OUT_DIR = REPO_ROOT / "benchmarks" / "baseline_parity"
+_SCRATCH_ENV = os.environ.get("PLOTATO_BENCH_SCRATCH_DIR")
+SCRATCH_DIR = Path(_SCRATCH_ENV) if _SCRATCH_ENV else None
+SCRATCH_HTML = (
+    SCRATCH_DIR / "ultraplot_official_baselines_vs_plotato.html"
+    if SCRATCH_DIR is not None
+    else None
+)
 DPI = 120.0
 
 
@@ -1609,10 +1614,10 @@ def main() -> None:
 
     (OUT_DIR / "index.html").write_text(page_html, encoding="utf-8")
     (OUT_DIR / "summary.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    if SCRATCH_DIR.exists():
+    if SCRATCH_DIR is not None and SCRATCH_DIR.exists() and SCRATCH_HTML is not None:
         SCRATCH_HTML.write_text(page_html, encoding="utf-8")
     print(f"\nWrote {len(ok_rows)}/{len(CASES)} pairs to {OUT_DIR / 'index.html'}")
-    if SCRATCH_DIR.exists():
+    if SCRATCH_DIR is not None and SCRATCH_DIR.exists() and SCRATCH_HTML is not None:
         print(f"Copied inline visual to {SCRATCH_HTML}")
 
 

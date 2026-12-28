@@ -2,8 +2,8 @@
 """Direct drop-in pytest harness running all 186 official UltraPlot visual tests against Plotato.
 
 Usage:
-    micromamba run -n ultraplot-dev python benchmarks/run_ultraplot_186_harness.py
-    micromamba run -n ultraplot-dev python benchmarks/run_ultraplot_186_harness.py -k test_colorbar
+    python3 benchmarks/run_ultraplot_186_harness.py
+    python3 benchmarks/run_ultraplot_186_harness.py -k test_colorbar
 """
 
 from __future__ import annotations
@@ -38,8 +38,19 @@ import plotato.gridspec as _mp_gridspec
 import plotato.scales as _mp_scales
 import plotato.tickers as _mp_tickers
 
-ULTRAPLOT_TESTS_DIR = pathlib.Path("/home/casper/projects/ultraplot/ultraplot/tests")
-ULTRAPLOT_RESULTS_DIR = pathlib.Path("/home/casper/projects/ultraplot/results")
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+ULTRAPLOT_TESTS_DIR = pathlib.Path(
+    os.environ.get(
+        "ULTRAPLOT_TESTS_DIR",
+        str(_REPO_ROOT.parent / "ultraplot" / "ultraplot" / "tests"),
+    )
+)
+ULTRAPLOT_RESULTS_DIR = pathlib.Path(
+    os.environ.get(
+        "ULTRAPLOT_RESULTS_DIR",
+        str(_REPO_ROOT.parent / "ultraplot" / "results"),
+    )
+)
 OUT_DIR = pathlib.Path(__file__).resolve().parent / "ultraplot_186"
 SEED = 51423
 

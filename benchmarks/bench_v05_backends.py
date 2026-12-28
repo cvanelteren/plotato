@@ -11,10 +11,10 @@ Outputs:
     - Markdown comparison table printed to stdout
     - ``benchmarks/v05_backend_bench.json``
     - ``benchmarks/v05_backend_benchmark.png`` (rendered using Plotato itself)
-    - Copy of PNG in the session scratch directory (if present)
+    - Optional copy of PNG in ``PLOTATO_BENCH_SCRATCH_DIR`` (when set)
 
 Usage:
-    micromamba run -n ultraplot-dev python benchmarks/bench_v05_backends.py
+    python3 benchmarks/bench_v05_backends.py
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import platform
 import shutil
 import statistics
@@ -55,8 +56,9 @@ import plotato as mp
 ROOT = Path(__file__).resolve().parent
 JSON_PATH = ROOT / "v05_backend_bench.json"
 PNG_PATH = ROOT / "v05_backend_benchmark.png"
-SCRATCH_PNG_PATH = Path(
-    "/home/casper/.config/orca/chat-scratch/383195a0f8c7a1fec6437062416b1d84/v05_backend_benchmark.png"
+_SCRATCH_ENV = os.environ.get("PLOTATO_BENCH_SCRATCH_DIR")
+SCRATCH_PNG_PATH = (
+    Path(_SCRATCH_ENV) / "v05_backend_benchmark.png" if _SCRATCH_ENV else None
 )
 
 DPI = 150
@@ -706,7 +708,7 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
     )
 
     fig.save(png_path, dpi=200)
-    if SCRATCH_PNG_PATH.parent.exists():
+    if SCRATCH_PNG_PATH is not None and SCRATCH_PNG_PATH.parent.exists():
         shutil.copy2(png_path, SCRATCH_PNG_PATH)
 
 
@@ -731,7 +733,7 @@ def main() -> None:
     print_markdown_tables(payload)
     print(f"Saved JSON: {JSON_PATH}")
     print(f"Saved PNG:  {PNG_PATH}")
-    if SCRATCH_PNG_PATH.exists():
+    if SCRATCH_PNG_PATH is not None and SCRATCH_PNG_PATH.exists():
         print(f"Copied PNG: {SCRATCH_PNG_PATH}")
 
 
