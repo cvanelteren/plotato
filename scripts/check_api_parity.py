@@ -685,9 +685,7 @@ def _read_rust_module_prod(module_stem: Path) -> str:
         for p in ordered:
             parts.append(p.read_text(encoding="utf-8").split("#[cfg(test)]")[0])
     if not parts:
-        raise FileNotFoundError(
-            f"Neither {single_file} nor {module_stem}/ exists"
-        )
+        raise FileNotFoundError(f"Neither {single_file} nor {module_stem}/ exists")
     return "\n".join(parts)
 
 
