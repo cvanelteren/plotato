@@ -1,6 +1,6 @@
 //! CPU-direct `MarkSink`: rasterizes shared 2D marks in `f32` pixel space.
 
-use super::contour_par::ContourBandCollector;
+use super::contour_par::ContourBandBatch;
 use super::hatch::{fill_path_with_hatch, fill_rect_with_hatch, resolve_hatch_color};
 use super::primitives::{
     DirectMapper, MarkerStamp, MarkerStyle, RectPaint, TintedColorMap, TintedMarkerStamp,
@@ -31,7 +31,7 @@ pub(super) struct CpuSink<'a, 'm> {
     ctx: &'a RenderCtx<'a>,
     clip: ClipCtx<'a>,
     batch: [Option<(PathBuilder, Ink)>; 2],
-    contour_acc: ContourBandCollector,
+    contour_batch: ContourBandBatch,
     last_error: Option<WgpuError>,
 }
 
@@ -48,18 +48,36 @@ impl<'a, 'm> CpuSink<'a, 'm> {
             ctx,
             clip,
             batch: [None, None],
-            contour_acc: ContourBandCollector::new(),
+            contour_batch: ContourBandBatch::new(),
             last_error: None,
         }
     }
 
+    #[inline]
+    fn flush_contour_bands(&mut self) {
+        if self.contour_batch.has_pending() {
+            self.contour_batch.flush(self.pixmap, self.clip.mask);
+        }
+    }
+
     pub(super) fn take_error(&mut self) -> Result<(), WgpuError> {
+        self.flush_contour_bands();
         match self.last_error.take() {
             Some(err) => Err(err),
             None => Ok(()),
         }
     }
+}
 
+impl Drop for CpuSink<'_, '_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.flush_contour_bands();
+        }
+    }
+}
+
+impl<'a, 'm> CpuSink<'a, 'm> {
     #[inline]
     fn round_stroke(&self, width_pt: f64) -> Stroke {
         Stroke {
@@ -228,6 +246,7 @@ impl MarkSink for CpuSink<'_, '_> {
     }
 
     fn flush(&mut self) {
+        self.flush_contour_bands();
         for (pb, ink) in std::mem::take(&mut self.batch).into_iter().flatten() {
             if let Some(path) = pb.finish() {
                 let (paint, stroke) = (
@@ -582,24 +601,20 @@ impl MarkSink for CpuSink<'_, '_> {
     }
 
     fn contour_band_begin(&mut self, _col: Color, _alpha: f32) {
-        self.contour_acc.clear();
+        self.contour_batch.begin_band();
     }
 
     fn contour_band_poly(&mut self, pts: &[(f32, f32)]) {
-        self.contour_acc.push_poly_f32(pts);
+        self.contour_batch.push_poly_f32(pts);
     }
 
     fn contour_band_end(&mut self, col: Color, alpha: f32) {
-        if self.contour_acc.is_empty() {
-            return;
-        }
         let seam = (alpha >= 0.99).then_some((0.35 * self.ctx.scale).max(0.35));
-        self.contour_acc
-            .rasterize(self.pixmap, self.clip.mask, col, alpha, seam);
-        self.contour_acc.clear();
+        self.contour_batch.end_band(col, alpha, seam);
     }
 
     fn contour_polylines(&mut self, runs: &[Vec<(f32, f32)>], ink: Ink, style: ContourLineStyle) {
+        self.flush_contour_bands();
         let ls = match style {
             ContourLineStyle::DefaultSolid => LineStyle::Solid,
             ContourLineStyle::Explicit(ls) => ls,
