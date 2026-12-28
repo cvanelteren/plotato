@@ -43,7 +43,8 @@ pub(crate) use series_2d::downsample_rgba_coverage;
 
 use axes::render_axes_direct;
 use geo::{
-    GeoDirectOptions, is_geo_patch_supported, is_geo_series_supported, render_axes_geo_direct,
+    GeoAxesInput, GeoDirectOptions, is_geo_patch_supported, is_geo_series_supported,
+    render_axes_geo_direct,
 };
 use guides::{render_colorbar_direct, render_legend_direct};
 use patches::render_single_annotation_direct;
@@ -53,6 +54,23 @@ use scene3d::{is_3d_series_supported, render_axes_3d_direct};
 
 pub(super) const COLORBAR_STOPS: usize = 32;
 pub(super) const DENSE_BEVEL_THRESHOLD: usize = 2_000;
+
+#[derive(Clone, Copy)]
+pub(super) struct RenderCtx<'a> {
+    pub(super) theme: &'a Theme,
+    pub(super) sx: f64,
+    pub(super) sy: f64,
+    pub(super) scale: f32,
+    pub(super) dpi: f64,
+    pub(super) font_stack: &'a str,
+    pub(super) decimate_lines: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ClipCtx<'a> {
+    pub(super) box_px: (f32, f32, f32, f32),
+    pub(super) mask: &'a Mask,
+}
 
 #[inline]
 fn is_supported_scale(scale: &ScaleKind) -> bool {
@@ -358,6 +376,15 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
         WgpuError::CpuRaster(format!("failed to allocate {width}x{height} clip mask"))
     })?;
     let mut labels: Vec<TextLabel> = Vec::with_capacity(64);
+    let ctx = RenderCtx {
+        theme,
+        sx,
+        sy,
+        scale,
+        dpi,
+        font_stack: &font_stack,
+        decimate_lines,
+    };
 
     // 1. Axes
     for al in &layout.axes {
@@ -371,13 +398,7 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                         spec,
                         ax,
                         al,
-                        theme,
-                        sx,
-                        sy,
-                        scale,
-                        dpi,
-                        &font_stack,
-                        decimate_lines,
+                        &ctx,
                     )?;
                 }
                 AxesProjection::Polar => {
@@ -388,12 +409,7 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                         spec,
                         ax,
                         al,
-                        theme,
-                        sx,
-                        sy,
-                        scale,
-                        dpi,
-                        &font_stack,
+                        &ctx,
                     )?;
                 }
                 AxesProjection::Geo {
@@ -449,33 +465,16 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                         show_innerborders: *show_innerborders,
                         innerborders_color: *innerborders_color,
                     };
-                    render_axes_geo_direct(
-                        &mut pixmap,
-                        &mut clip_mask,
-                        &mut labels,
+                    let input = GeoAxesInput {
                         spec,
                         ax,
                         al,
-                        &opts,
-                        theme,
-                        sx,
-                        sy,
-                        scale,
-                    )?;
+                        opts: &opts,
+                    };
+                    render_axes_geo_direct(&mut pixmap, &mut clip_mask, &mut labels, &input, &ctx)?;
                 }
                 AxesProjection::ThreeD(cam) => {
-                    render_axes_3d_direct(
-                        &mut pixmap,
-                        &mut labels,
-                        spec,
-                        ax,
-                        al,
-                        cam,
-                        theme,
-                        sx,
-                        sy,
-                        scale,
-                    )?;
+                    render_axes_3d_direct(&mut pixmap, &mut labels, spec, ax, al, cam, &ctx)?;
                 }
                 _ => {}
             }
@@ -492,19 +491,15 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
             &mut labels,
             cb,
             spec,
-            theme,
-            layout.figure_width_pt,
-            layout.figure_height_pt,
-            sx,
-            sy,
-            scale,
+            (layout.figure_width_pt, layout.figure_height_pt),
+            &ctx,
         )?;
     }
     for leg in &layout.legends {
         if leg.frameon {
             flush_labels_to_pixmap(&mut pixmap, &mut labels, dpi, &font_stack)?;
         }
-        render_legend_direct(&mut pixmap, &mut labels, leg, theme, sx, sy, scale);
+        render_legend_direct(&mut pixmap, &mut labels, leg, &ctx);
     }
 
     // 3. Spanning labels, Suptitle, and Figure-level annotations
@@ -519,14 +514,11 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
             &mut pixmap,
             &mut labels,
             ann,
-            ann.x * layout.figure_width_pt,
-            (1.0 - ann.y) * layout.figure_height_pt,
-            theme,
-            sx,
-            sy,
-            scale,
-            dpi,
-            &font_stack,
+            (
+                ann.x * layout.figure_width_pt,
+                (1.0 - ann.y) * layout.figure_height_pt,
+            ),
+            &ctx,
         )?;
     }
 
