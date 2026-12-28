@@ -486,12 +486,6 @@ impl<'a> Mapper2D<'a> {
     }
 
     pub(super) fn map_point(&self, x: f64, y: f64) -> Option<(f64, f64)> {
-        let px = self.map_x(x);
-        let py = self.map_y(y);
-        if px.is_finite() && py.is_finite() {
-            Some((px, py))
-        } else {
-            None
-        }
+        plotato_core::render_math::finite_point_2d(self.map_x(x), self.map_y(y))
     }
 }

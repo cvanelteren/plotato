@@ -382,6 +382,18 @@ impl DisplayRect {
             && self.height.is_finite()
     }
 
+    /// Right edge `x + width`.
+    #[inline]
+    pub fn right(self) -> f64 {
+        self.x + self.width
+    }
+
+    /// Bottom edge `y + height`.
+    #[inline]
+    pub fn bottom(self) -> f64 {
+        self.y + self.height
+    }
+
     /// Opposite corners `(x0, y0)` and `(x1, y1)` in the rectangle's coordinate space.
     #[inline]
     pub fn corners(self) -> ([f64; 2], [f64; 2]) {

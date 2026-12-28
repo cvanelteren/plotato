@@ -25,7 +25,7 @@ use super::primitives::{
 };
 use super::{ClipCtx, RenderCtx, is_inside_rect};
 
-pub(super) use plotato_layout::render_geometry::{clamp_tick_width_pt, tick_endpoints};
+pub(super) use plotato_layout::render_geometry::tick_endpoints;
 
 #[derive(Clone, Copy)]
 struct LabelBoxStyle {

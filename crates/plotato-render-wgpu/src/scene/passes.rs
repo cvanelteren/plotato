@@ -218,7 +218,7 @@ pub(super) fn encode_scene_passes(
 }
 
 #[inline]
-fn resolve_pass_target<'a>(
+pub(crate) fn resolve_pass_target<'a>(
     msaa_view: Option<&'a wgpu::TextureView>,
     output_view: &'a wgpu::TextureView,
     is_last: bool,

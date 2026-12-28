@@ -9,16 +9,16 @@ use plotato_core::display_list::DisplayRect;
 use plotato_core::raster3d::rasterize_scene;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::flatten::lower_axes_3d_content;
-use plotato_core::{AxesSpec, Camera3D, FigureSpec, LayerSpec, SeriesSpec};
+use plotato_core::{AxesSpec, Camera3D, FigureSpec, LayerSpec};
 use plotato_layout::AxesLayout;
 use resvg::tiny_skia::Pixmap;
 
 use super::RenderCtx;
 
-/// Return `true` when `ax` contains at least one [`SeriesSpec::Layer`].
+/// Return `true` when `ax` contains at least one [`plotato_core::SeriesSpec::Layer`].
 #[inline]
 pub(super) fn has_layer_series(ax: &AxesSpec) -> bool {
-    ax.series.iter().any(|s| matches!(s, SeriesSpec::Layer(_)))
+    ax.has_layer_series()
 }
 
 /// Return `true` when `layer` is supported natively by the direct 3D CPU renderer.

@@ -11,8 +11,7 @@ use crate::context::{
 use crate::{RgbaImage, WgpuError};
 use plotato_core::cube::{cube_resolved_limits, extract_cube_slice_f32};
 use plotato_core::{
-    ColorNorm, FigureSpec, ImageCubeLayer, Interpolation, LayerSpec, SeriesSpec, SliceAxis,
-    SliceView,
+    ColorNorm, FigureSpec, ImageCubeLayer, Interpolation, LayerSpec, SliceAxis, SliceView,
 };
 use plotato_layout::LayoutResult;
 use std::collections::HashMap;
@@ -615,8 +614,8 @@ impl GpuSliceRenderer {
             };
             let pb = ax_layout.plot_box;
             for s in &ax.series {
-                let SeriesSpec::Layer(l) = s else { continue };
-                let LayerSpec::Cube(cube) = l.as_ref() else {
+                let Some(l) = s.as_layer() else { continue };
+                let LayerSpec::Cube(cube) = l else {
                     continue;
                 };
                 let (vmin, vmax) = cube_resolved_limits(cube);
@@ -694,9 +693,10 @@ pub(crate) fn draw_slices_shared(
     rpass: &mut wgpu::RenderPass<'_>,
 ) -> Result<(), WgpuError> {
     let has_cube = spec.axes.iter().any(|ax| {
-        ax.series
-            .iter()
-            .any(|s| matches!(s, SeriesSpec::Layer(l) if matches!(l.as_ref(), LayerSpec::Cube(_))))
+        ax.series.iter().any(|s| {
+            s.as_layer()
+                .is_some_and(|l| matches!(l, LayerSpec::Cube(_)))
+        })
     });
     if !has_cube {
         return Ok(());

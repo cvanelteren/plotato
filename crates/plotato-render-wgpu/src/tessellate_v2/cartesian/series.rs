@@ -1,8 +1,11 @@
 //! Cartesian twin-axis chrome and GPU helpers for `Stem` markers and `Pie` wedges.
 
-use plotato_core::{AxesSpec, Side};
-use plotato_layout::{Rect, TwinAxisLayout, resolve_spine_coord};
-use plotato_style::{Color, FontWeight, MarkerShape, TextAlign, TickDirection};
+use plotato_core::axes_chrome::twins::{HostSpinesDrawn, resolve_twin_chrome};
+use plotato_core::axes_chrome::{TickLabelPlacement, place_x_tick_label, place_y_tick_label};
+use plotato_core::display_list::DisplayRect;
+use plotato_core::{AxesSpec, Side, TwinKind};
+use plotato_layout::{Rect, TwinAxisLayout};
+use plotato_style::{Color, FontWeight, MarkerShape};
 
 use crate::context::{MarkerInstance, marker_shape_id};
 use crate::tessellate::{
@@ -18,131 +21,63 @@ pub(crate) fn tessellate_twin_x_chrome(
     twin_mapper: &DataMapper2D<'_>,
 ) {
     let theme = sb.theme;
-    let side = tl.side.unwrap_or(Side::Right);
-    let is_left = side == Side::Left;
-    let spine_x = tl
-        .spine_pos_pt
-        .unwrap_or_else(|| resolve_spine_coord(pb, side, &tx.config.spine_offsets));
-    let spines = tx.config.spines;
-    let draw_spine = spines
-        .map(|s| if is_left { s.left } else { s.right })
-        .unwrap_or(true);
-    let y_accent = tx.config.y_color;
-    let side_spine_ov = if is_left {
-        tx.config.spine_color_left
-    } else {
-        tx.config.spine_color_right
-    };
-    let edge_c = side_spine_ov.or(y_accent).unwrap_or(theme.axes_edgecolor);
-    let edge_col = color_to_arr(edge_c, 1.0);
+    let r = resolve_twin_chrome(
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        tx,
+        TwinKind::TwinX,
+        tl.side,
+        tl.spine_pos_pt,
+        HostSpinesDrawn::default(),
+        theme,
+    );
+    let is_left = r.side == Side::Left;
+    let edge_col = color_to_arr(r.spine_col, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
-    if draw_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
+    if r.draw_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
         sb.b2.push_line_segment(
-            spine_x,
+            r.spine_pos,
             pb.y - hw,
-            spine_x,
+            r.spine_pos,
             pb.bottom() + hw,
             edge_lw,
             edge_col,
         );
     }
 
-    let tick_dir = tx.config.tick_dir_y.unwrap_or(theme.tick_direction);
-    let major_len = tx
-        .config
-        .ytick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let major_w = tx
-        .config
-        .ytick_width_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_width);
-    let minor_len = if let Some(v) = tx.config.ytick_minor_len_pt.filter(|v| v.is_finite()) {
-        v.max(0.0)
-    } else if tx.config.ytick_len_pt.is_some() {
-        major_len * 0.6
-    } else {
-        theme.tick_minor_size
-    };
-    let minor_w = if tx.config.ytick_width_pt.is_some() {
-        (major_w * 0.75).max(0.25)
-    } else {
-        theme.tick_minor_width
-    };
-    let tick_out = match tick_dir {
-        TickDirection::Out | TickDirection::InOut => major_len,
-        TickDirection::In => 0.0,
-    };
-    let tick_c = tx
-        .config
-        .tick_color_y
-        .or(y_accent)
-        .unwrap_or(theme.tick_color);
-    let minor_tick_c = tx.config.tick_minor_color_y.unwrap_or(tick_c);
-    let tick_lbl_c = tx
-        .config
-        .tick_label_color_y
-        .or(y_accent)
-        .unwrap_or(theme.tick_color);
-    let tick_col = color_to_arr(tick_c, 1.0);
-    let minor_tick_col = color_to_arr(minor_tick_c, 1.0);
-    let tick_fs = tx
-        .config
-        .tick_label_size_y
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .unwrap_or(theme.tick_label_size);
-    let positive_outward = !is_left;
+    let tick_col = color_to_arr(r.tick_col, 1.0);
+    let minor_tick_col = color_to_arr(r.minor_tick_col, 1.0);
 
     for t in &tl.ticks.major {
         let py = twin_mapper.map_y(t.value);
         if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
             continue;
         }
-        if major_len > 0.0 && major_w > 0.0 {
-            let (x1, x2) = tick_endpoints(spine_x, major_len, tick_dir, positive_outward);
-            sb.b2.push_line_segment(x1, py, x2, py, major_w, tick_col);
+        if r.major_len > 0.0 && r.major_w > 0.0 {
+            let (x1, x2) = tick_endpoints(r.spine_pos, r.major_len, r.tick_dir, r.positive_outward);
+            sb.b2.push_line_segment(x1, py, x2, py, r.major_w, tick_col);
         }
 
         if !t.label.is_empty() {
-            let rot_y = if tx.config.tick_rotation_y.is_finite() {
-                -tx.config.tick_rotation_y
-            } else {
-                0.0
-            };
-            let (_, th) = plotato_style::estimate_text_size(&t.label, tick_fs, false);
-            let sin_t = rot_y.to_radians().sin().abs();
-            let (label_x, align) = if is_left {
-                if (rot_y.abs() - 90.0).abs() < 1.0 {
-                    (
-                        spine_x - tick_out - theme.tick_major_pad - 0.5 * th,
-                        TextAlign::Center,
-                    )
-                } else {
-                    (
-                        spine_x - tick_out - theme.tick_major_pad - 0.5 * th * sin_t,
-                        TextAlign::Right,
-                    )
-                }
-            } else if (rot_y.abs() - 90.0).abs() < 1.0 {
-                (
-                    spine_x + tick_out + theme.tick_major_pad + 0.5 * th,
-                    TextAlign::Center,
-                )
-            } else {
-                (
-                    spine_x + tick_out + theme.tick_major_pad + 0.5 * th * sin_t,
-                    TextAlign::Left,
-                )
-            };
+            let (label_x, align, rot_y) = place_y_tick_label(
+                &t.label,
+                r.spine_pos,
+                TickLabelPlacement {
+                    out_off: r.tick_out,
+                    tick_pad: theme.tick_major_pad,
+                    font_size: r.tick_fs,
+                    bold: false,
+                    rotation_deg: r.tick_rotation_deg,
+                },
+                is_left,
+            );
             sb.labels.push(TextLabel {
                 text: t.label.clone(),
                 x_pt: label_x,
                 y_pt: py,
-                font_size_pt: tick_fs,
+                font_size_pt: r.tick_fs,
                 weight: FontWeight::Normal,
-                color: tick_lbl_c,
+                color: r.tick_label_col,
                 align,
                 rotation_deg: rot_y,
                 border_color: None,
@@ -154,18 +89,15 @@ pub(crate) fn tessellate_twin_x_chrome(
         }
     }
 
-    if tx.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
-        && minor_len > 0.0
-        && minor_w > 0.0
-    {
+    if r.minor_ticks_enabled && r.minor_len > 0.0 && r.minor_w > 0.0 {
         for &mv in &tl.ticks.minor {
             let py = twin_mapper.map_y(mv);
             if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
                 continue;
             }
-            let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
+            let (x1, x2) = tick_endpoints(r.spine_pos, r.minor_len, r.tick_dir, r.positive_outward);
             sb.b2
-                .push_line_segment(x1, py, x2, py, minor_w, minor_tick_col);
+                .push_line_segment(x1, py, x2, py, r.minor_w, minor_tick_col);
         }
     }
 
@@ -182,129 +114,63 @@ pub(crate) fn tessellate_twin_y_chrome(
     twin_mapper: &DataMapper2D<'_>,
 ) {
     let theme = sb.theme;
-    let side = tl.side.unwrap_or(Side::Top);
-    let is_bottom = side == Side::Bottom;
-    let spine_y = tl
-        .spine_pos_pt
-        .unwrap_or_else(|| resolve_spine_coord(pb, side, &ty.config.spine_offsets));
-    let spines = ty.config.spines;
-    let draw_spine = spines
-        .map(|s| if is_bottom { s.bottom } else { s.top })
-        .unwrap_or(true);
-    let x_accent = ty.config.x_color;
-    let side_spine_ov = if is_bottom {
-        ty.config.spine_color_bottom
-    } else {
-        ty.config.spine_color_top
-    };
-    let edge_c = side_spine_ov.or(x_accent).unwrap_or(theme.axes_edgecolor);
-    let edge_col = color_to_arr(edge_c, 1.0);
+    let r = resolve_twin_chrome(
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ty,
+        TwinKind::TwinY,
+        tl.side,
+        tl.spine_pos_pt,
+        HostSpinesDrawn::default(),
+        theme,
+    );
+    let is_bottom = r.side == Side::Bottom;
+    let edge_col = color_to_arr(r.spine_col, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
-    if draw_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
+    if r.draw_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
         sb.b2.push_line_segment(
             pb.x - hw,
-            spine_y,
+            r.spine_pos,
             pb.right() + hw,
-            spine_y,
+            r.spine_pos,
             edge_lw,
             edge_col,
         );
     }
 
-    let tick_dir = ty.config.tick_dir_x.unwrap_or(theme.tick_direction);
-    let major_len = ty
-        .config
-        .xtick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let major_w = ty
-        .config
-        .xtick_width_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_width);
-    let minor_len = if let Some(v) = ty.config.xtick_minor_len_pt.filter(|v| v.is_finite()) {
-        v.max(0.0)
-    } else if ty.config.xtick_len_pt.is_some() {
-        major_len * 0.6
-    } else {
-        theme.tick_minor_size
-    };
-    let minor_w = if ty.config.xtick_width_pt.is_some() {
-        (major_w * 0.75).max(0.25)
-    } else {
-        theme.tick_minor_width
-    };
-    let tick_out = match tick_dir {
-        TickDirection::Out | TickDirection::InOut => major_len,
-        TickDirection::In => 0.0,
-    };
-    let tick_c = ty
-        .config
-        .tick_color_x
-        .or(x_accent)
-        .unwrap_or(theme.tick_color);
-    let minor_tick_c = ty.config.tick_minor_color_x.unwrap_or(tick_c);
-    let tick_lbl_c = ty
-        .config
-        .tick_label_color_x
-        .or(x_accent)
-        .unwrap_or(theme.tick_color);
-    let tick_col = color_to_arr(tick_c, 1.0);
-    let minor_tick_col = color_to_arr(minor_tick_c, 1.0);
-    let tick_fs = ty
-        .config
-        .tick_label_size_x
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .unwrap_or(theme.tick_label_size);
-    let positive_outward = is_bottom;
+    let tick_col = color_to_arr(r.tick_col, 1.0);
+    let minor_tick_col = color_to_arr(r.minor_tick_col, 1.0);
 
     for t in &tl.ticks.major {
         let px = twin_mapper.map_x(t.value);
         if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
             continue;
         }
-        if major_len > 0.0 && major_w > 0.0 {
-            let (y1, y2) = tick_endpoints(spine_y, major_len, tick_dir, positive_outward);
-            sb.b2.push_line_segment(px, y1, px, y2, major_w, tick_col);
+        if r.major_len > 0.0 && r.major_w > 0.0 {
+            let (y1, y2) = tick_endpoints(r.spine_pos, r.major_len, r.tick_dir, r.positive_outward);
+            sb.b2.push_line_segment(px, y1, px, y2, r.major_w, tick_col);
         }
 
         if !t.label.is_empty() {
-            let rot_x = if ty.config.tick_rotation_x.is_finite() {
-                -ty.config.tick_rotation_x
-            } else {
-                0.0
-            };
-            let (_, th) = plotato_style::estimate_text_size(&t.label, tick_fs, false);
-            let cos_t = rot_x.to_radians().cos().abs();
-            let (y_pt, align) = if is_bottom {
-                let ay = spine_y + tick_out + theme.tick_major_pad + 0.5 * th * cos_t;
-                let aln = if rot_x > 1e-6 {
-                    TextAlign::Left
-                } else if rot_x < -1e-6 {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Center
-                };
-                (ay, aln)
-            } else {
-                let ay = spine_y - tick_out - theme.tick_major_pad - 0.5 * th * cos_t;
-                let aln = if rot_x > 1e-6 {
-                    TextAlign::Right
-                } else if rot_x < -1e-6 {
-                    TextAlign::Left
-                } else {
-                    TextAlign::Center
-                };
-                (ay, aln)
-            };
+            let (y_pt, align, rot_x) = place_x_tick_label(
+                &t.label,
+                r.spine_pos,
+                TickLabelPlacement {
+                    out_off: r.tick_out,
+                    tick_pad: theme.tick_major_pad,
+                    font_size: r.tick_fs,
+                    bold: false,
+                    rotation_deg: r.tick_rotation_deg,
+                },
+                is_bottom,
+            );
             sb.labels.push(TextLabel {
                 text: t.label.clone(),
                 x_pt: px,
                 y_pt,
-                font_size_pt: tick_fs,
+                font_size_pt: r.tick_fs,
                 weight: FontWeight::Normal,
-                color: tick_lbl_c,
+                color: r.tick_label_col,
                 align,
                 rotation_deg: rot_x,
                 border_color: None,
@@ -316,18 +182,15 @@ pub(crate) fn tessellate_twin_y_chrome(
         }
     }
 
-    if ty.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
-        && minor_len > 0.0
-        && minor_w > 0.0
-    {
+    if r.minor_ticks_enabled && r.minor_len > 0.0 && r.minor_w > 0.0 {
         for &mv in &tl.ticks.minor {
             let px = twin_mapper.map_x(mv);
             if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
                 continue;
             }
-            let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
+            let (y1, y2) = tick_endpoints(r.spine_pos, r.minor_len, r.tick_dir, r.positive_outward);
             sb.b2
-                .push_line_segment(px, y1, px, y2, minor_w, minor_tick_col);
+                .push_line_segment(px, y1, px, y2, r.minor_w, minor_tick_col);
         }
     }
 

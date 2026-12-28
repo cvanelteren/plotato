@@ -3,7 +3,7 @@
 use glam::Vec3;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::series_lower::{Scene3dSink, SurfaceGrid3d, try_lower_3d_solid_series};
-use plotato_core::{AxesSpec, Camera3D, CoreError, DisplayRect, LayerSpec, SeriesSpec};
+use plotato_core::{AxesSpec, Camera3D, CoreError, DisplayRect, LayerSpec};
 use plotato_geo::{
     build_globe_mesh, lonlat_to_sphere3d, world_borders, world_coastlines, world_rivers,
 };
@@ -204,112 +204,95 @@ pub(crate) fn tessellate_axes_globe3d(
     let default_area = theme.marker_size * theme.marker_size;
 
     for series in &ax.series {
-        match series {
-            SeriesSpec::Scatter {
-                x,
-                y,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                let n = x.len().min(y.len());
-                let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                    let cmap = resolve_cmap(
-                        sb.spec,
-                        colormap.as_deref().unwrap_or(&theme.cmap_sequential),
-                    );
-                    let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
-                    Some((cv, cmap, lo, hi))
+        if let Some(sv) = series.as_scatter_view() {
+            let n = sv.x.len().min(sv.y.len());
+            let cmap_ctx = if let Some(cv) = sv.c_values {
+                let cmap = resolve_cmap(sb.spec, sv.colormap.unwrap_or(&theme.cmap_sequential));
+                let (lo, hi) = resolve_vmin_vmax(cv, sv.vmin, sv.vmax);
+                Some((cv, cmap, lo, hi))
+            } else {
+                None
+            };
+            let subdivide = n <= 4000;
+            for i in 0..n {
+                if !sv.x[i].is_finite() || !sv.y[i].is_finite() {
+                    continue;
+                }
+                let u3 = lonlat_to_sphere3d(sv.x[i], sv.y[i], 1.0);
+                let unit_p = Vec3::new(u3[0] as f32, u3[1] as f32, u3[2] as f32);
+                if unit_p.dot(view_dir) <= scatter_min_dot {
+                    continue;
+                }
+                let area = if sv.sizes.is_empty() {
+                    default_area
+                } else if sv.sizes.len() == 1 {
+                    sv.sizes[0]
                 } else {
-                    None
+                    sv.sizes.get(i).copied().unwrap_or(default_area)
                 };
-                let subdivide = n <= 4000;
-                for i in 0..n {
-                    if !x[i].is_finite() || !y[i].is_finite() {
+                if !area.is_finite() || area <= 0.0 {
+                    continue;
+                }
+                let pt_rad = ((0.5 * area.sqrt()) / pb_scale * 1.4).clamp(0.005, 0.06) as f32;
+                let pt_col = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
+                    let v = cv.get(i).copied().unwrap_or(f64::NAN);
+                    if !v.is_finite() {
                         continue;
                     }
-                    let u3 = lonlat_to_sphere3d(x[i], y[i], 1.0);
-                    let unit_p = Vec3::new(u3[0] as f32, u3[1] as f32, u3[2] as f32);
-                    if unit_p.dot(view_dir) <= scatter_min_dot {
-                        continue;
-                    }
-                    let area = if sizes.is_empty() {
-                        default_area
-                    } else if sizes.len() == 1 {
-                        sizes[0]
-                    } else {
-                        sizes.get(i).copied().unwrap_or(default_area)
-                    };
-                    if !area.is_finite() || area <= 0.0 {
-                        continue;
-                    }
-                    let pt_rad = ((0.5 * area.sqrt()) / pb_scale * 1.4).clamp(0.005, 0.06) as f32;
-                    let pt_col = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
-                        let v = cv.get(i).copied().unwrap_or(f64::NAN);
-                        if !v.is_finite() {
-                            continue;
-                        }
-                        cmap.sample(color_norm.normalize(v, lo, hi))
-                    } else {
-                        *color
-                    };
-                    let p3 = unit_p * (OVERLAY_RADIUS as f32);
-                    sb.b3
-                        .push_icosphere(p3, pt_rad, color_to_arr(pt_col, *alpha), subdivide);
-                }
-            }
-            other => {
-                struct GlobeScene3dSink<'a> {
-                    b3: &'a mut MeshBuilder3D,
-                    pb_scale: f64,
-                    fast_lod: bool,
-                }
-                impl Scene3dSink for GlobeScene3dSink<'_> {
-                    fn max_surface_dim(&self) -> Option<usize> {
-                        Some(if self.fast_lod { 120 } else { 256 })
-                    }
-                    fn on_layer(&mut self, layer: &LayerSpec) -> Result<(), CoreError> {
-                        Err(plotato_core::scene3d::unsupported_layer_error(
-                            layer,
-                            "wgpu-globe3d",
-                        ))
-                    }
-                    fn surface_grid(&mut self, grid: SurfaceGrid3d) {
-                        tessellate_surface_3d(self.b3, &grid);
-                    }
-                    fn mesh_triangle(
-                        &mut self,
-                        verts: [Vec3; 3],
-                        normal: Vec3,
-                        colors: [Color; 3],
-                        alpha: f32,
-                    ) {
-                        tessellate_mesh_3d(self.b3, verts, normal, colors, alpha);
-                    }
-                    fn scatter_points(
-                        &mut self,
-                        points: Vec<(Vec3, f64, Color)>,
-                        raw_count: usize,
-                        alpha: f32,
-                    ) {
-                        tessellate_scatter_3d(self.b3, &points, raw_count, self.pb_scale, alpha);
-                    }
-                    fn line_segment(&mut self, _: Vec3, _: Vec3, _: Color, _: f64, _: f32) {}
-                    fn wireframe_segment(&mut self, _: Vec3, _: Vec3, _: f32) {}
-                }
-                let mut sink = GlobeScene3dSink {
-                    b3: &mut sb.b3,
-                    pb_scale,
-                    fast_lod: !sb.options.msaa,
+                    cmap.sample(color_norm.normalize(v, lo, hi))
+                } else {
+                    sv.color
                 };
-                try_lower_3d_solid_series(sb.spec, other, &frame3d, color_norm, theme, &mut sink)
-                    .map_err(|e| WgpuError::Device(e.to_string()))?;
+                let p3 = unit_p * (OVERLAY_RADIUS as f32);
+                sb.b3
+                    .push_icosphere(p3, pt_rad, color_to_arr(pt_col, sv.alpha), subdivide);
             }
+        } else {
+            struct GlobeScene3dSink<'a> {
+                b3: &'a mut MeshBuilder3D,
+                pb_scale: f64,
+                fast_lod: bool,
+            }
+            impl Scene3dSink for GlobeScene3dSink<'_> {
+                fn max_surface_dim(&self) -> Option<usize> {
+                    Some(if self.fast_lod { 120 } else { 256 })
+                }
+                fn on_layer(&mut self, layer: &LayerSpec) -> Result<(), CoreError> {
+                    Err(plotato_core::scene3d::unsupported_layer_error(
+                        layer,
+                        "wgpu-globe3d",
+                    ))
+                }
+                fn surface_grid(&mut self, grid: SurfaceGrid3d) {
+                    tessellate_surface_3d(self.b3, &grid);
+                }
+                fn mesh_triangle(
+                    &mut self,
+                    verts: [Vec3; 3],
+                    normal: Vec3,
+                    colors: [Color; 3],
+                    alpha: f32,
+                ) {
+                    tessellate_mesh_3d(self.b3, verts, normal, colors, alpha);
+                }
+                fn scatter_points(
+                    &mut self,
+                    points: Vec<(Vec3, f64, Color)>,
+                    raw_count: usize,
+                    alpha: f32,
+                ) {
+                    tessellate_scatter_3d(self.b3, &points, raw_count, self.pb_scale, alpha);
+                }
+                fn line_segment(&mut self, _: Vec3, _: Vec3, _: Color, _: f64, _: f32) {}
+                fn wireframe_segment(&mut self, _: Vec3, _: Vec3, _: f32) {}
+            }
+            let mut sink = GlobeScene3dSink {
+                b3: &mut sb.b3,
+                pb_scale,
+                fast_lod: !sb.options.msaa,
+            };
+            try_lower_3d_solid_series(sb.spec, series, &frame3d, color_norm, theme, &mut sink)
+                .map_err(|e| WgpuError::Device(e.to_string()))?;
         }
     }
     let solid_end = sb.b3.idx_pos();
@@ -396,12 +379,9 @@ pub(crate) fn tessellate_axes_globe3d(
     }
 
     for series in &ax.series {
-        if let SeriesSpec::Line {
-            x, y, color, alpha, ..
-        } = series
-        {
+        if let Some((x, y, color, alpha)) = series.as_line_xy_color() {
             let n = x.len().min(y.len());
-            let col = color_to_arr(*color, *alpha);
+            let col = color_to_arr(color, alpha);
             for i in 1..n {
                 if x[i - 1].is_finite()
                     && y[i - 1].is_finite()

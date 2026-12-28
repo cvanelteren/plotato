@@ -9,7 +9,7 @@ pub(crate) mod volume;
 
 use glam::{Mat4, Vec3};
 use plotato_core::scene3d::SceneContent;
-use plotato_core::{Camera3D, FigureSpec, Lighting, SeriesSpec};
+use plotato_core::{Camera3D, FigureSpec, Lighting};
 use plotato_layout::LayoutResult;
 
 use crate::WgpuError;
@@ -73,7 +73,7 @@ pub(crate) fn draw(
             continue;
         }
         for s in &ax.series {
-            if let SeriesSpec::Layer(l) = s
+            if let Some(l) = s.as_layer()
                 && l.is_3d()
             {
                 return Err(WgpuError::Device(

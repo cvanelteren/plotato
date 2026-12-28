@@ -4,7 +4,7 @@ use crate::polar::PolarMapper;
 use crate::util::{
     DataMapper2D, SvgTextStyle, push_dash_attr, push_opacity_attr, push_text, text_anchor_str,
 };
-use plotato_core::{AxesProjection, AxesSpec, ScaleKind, SeriesSpec, TwinKind};
+use plotato_core::{AxesProjection, AxesSpec, ScaleKind, TwinKind};
 use plotato_geo::{GeoProjection, WcsGridOverlay, WcsSpec, project_lonlat, project_lonlat_shifted};
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, LineStyle, TextAlign, Theme, estimate_text_size};
@@ -434,15 +434,7 @@ pub(super) fn render_wcs_overlays(
     theme: &Theme,
     clip_id: &str,
 ) {
-    let has_img = ax.series.iter().any(|s| {
-        matches!(
-            s,
-            SeriesSpec::Image { .. }
-                | SeriesSpec::GeoRaster { .. }
-                | SeriesSpec::QuadMesh { .. }
-                | SeriesSpec::GeoMesh { .. }
-        )
-    });
+    let has_img = ax.has_raster_backdrop();
     let grid_ls = LineStyle::from_str_spec(&wcs.grid_linestyle).unwrap_or(LineStyle::Dashed);
     let draw_primary = wcs.show_grid && wcs.grid_alpha > 0.0 && grid_ls != LineStyle::None;
     let draw_overlays = wcs.overlays.iter().any(|o| {

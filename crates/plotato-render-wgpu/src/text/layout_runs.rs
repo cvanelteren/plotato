@@ -309,3 +309,28 @@ pub(super) fn place_plain_lines_label(
     }
     out
 }
+
+#[inline]
+pub(crate) fn push_positioned_label(
+    labels: &mut Vec<TextLabel>,
+    pt: &plotato_layout::PositionedText,
+) {
+    if pt.text.is_empty() {
+        return;
+    }
+    labels.push(TextLabel {
+        text: pt.text.clone(),
+        x_pt: pt.x,
+        y_pt: pt.y,
+        font_size_pt: pt.font_size,
+        weight: pt.weight,
+        color: pt.color,
+        align: pt.align,
+        rotation_deg: pt.rotation_deg,
+        border_color: None,
+        border_width_pt: 0.0,
+        bbox: None,
+        linespacing: None,
+        italic: false,
+    });
+}

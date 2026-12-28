@@ -11,15 +11,15 @@ use crate::hatch::HatchRegistry;
 use plotato_core::display_list::DisplayRect;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::flatten::{flatten, lower_axes_3d_content};
-use plotato_core::{AxesSpec, Camera3D, FigureSpec, SeriesSpec};
+use plotato_core::{AxesSpec, Camera3D, FigureSpec};
 use plotato_layout::AxesLayout;
 use plotato_style::{HatchPattern, Theme};
 use std::fmt::Write as _;
 
-/// Return `true` when `ax` contains at least one [`SeriesSpec::Layer`].
+/// Return `true` when `ax` contains at least one [`plotato_core::SeriesSpec::Layer`].
 #[inline]
 pub(crate) fn has_layer_series(ax: &AxesSpec) -> bool {
-    ax.series.iter().any(|s| matches!(s, SeriesSpec::Layer(_)))
+    ax.has_layer_series()
 }
 
 /// Flatten and emit 3D layer content for `ax` inside `<g clip-path="url(#clip_id)">`.
