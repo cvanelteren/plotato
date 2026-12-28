@@ -702,7 +702,9 @@ class _AxesFormatExecuteMixin(_MixinBase):
             tick_label_color_x=extra_styles["eff_xticklabel_color"],
             tick_label_color_y=extra_styles["eff_yticklabel_color"],
         )
-        self._handle.format_axes(self._id, **fmt_call_kw)
+        self._handle.format_axes(
+            self._id, **{k: v for k, v in fmt_call_kw.items() if v is not None}
+        )
         self._format_apply_post_hooks(
             resolved_norm=resolved_norm,
             pending_spine_offsets=spine_info["pending_spine_offsets"],

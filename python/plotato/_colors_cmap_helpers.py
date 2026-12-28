@@ -80,75 +80,92 @@ def _format_cmap_suffixes(base: str, reverse: bool, shift_deg: float = 0.0) -> s
     return out
 
 
+def _is_builtin_cmap(name: str) -> bool:
+    """Return True if ``name`` resolves to a built-in colormap without allocating stop lists."""
+    trimmed = name.strip()
+    key = trimmed.lower()
+    if key in _BUILTIN_COLORMAPS:
+        return True
+    if key in _BUILTIN_STOPS_CACHE:
+        return _BUILTIN_STOPS_CACHE[key] is not None
+    return _lookup_builtin_stops(trimmed) is not None
+
+
 def _lookup_custom_cmap(name: str) -> Colormap | None:
-    from ._colors_perceptual import PerceptualColormap
-    from ._colors_subclasses import DiscreteColormap
-
-    if name in _CUSTOM_CMAPS:
-        return _CUSTOM_CMAPS[name]
-    low = name.lower()
-    for key, cmap in _CUSTOM_CMAPS.items():
-        if key.lower() == low:
-            return cmap
-    raw_base, rev, shifted = _split_cmap_suffixes(name)
-    if not raw_base:
-        return None
-    if rev or shifted:
-        base_low = raw_base.lower()
-        for key, cmap in _CUSTOM_CMAPS.items():
-            if key.lower() == base_low:
-                out = cmap.reversed() if rev else cmap.copy()
-                if shifted:
-                    out = out.shifted(180.0)
-                return out
-    if _lookup_builtin_stops(raw_base) is None:
-        from .plugins import _ensure_default_plugins_loaded
-
-        _ensure_default_plugins_loaded()
+    if _CUSTOM_CMAPS:
+        if name in _CUSTOM_CMAPS:
+            return _CUSTOM_CMAPS[name]
+        low = name.lower()
         for key, cmap in _CUSTOM_CMAPS.items():
             if key.lower() == low:
                 return cmap
+        raw_base, rev, shifted = _split_cmap_suffixes(name)
+        if not raw_base:
+            return None
         if rev or shifted:
             base_low = raw_base.lower()
             for key, cmap in _CUSTOM_CMAPS.items():
                 if key.lower() == base_low:
                     out = cmap.reversed() if rev else cmap.copy()
-                    return out.shifted(180.0) if shifted else out
-        if (resolved_cyc := _resolve_cycle_colors(raw_base)) is not None:
-            canon, hexes = resolved_cyc
-            out_cyc: Colormap = DiscreteColormap(hexes, name=canon, reverse=rev)
-            return out_cyc.shifted(180.0) if shifted else out_cyc
-        try:
-            from matplotlib import colormaps as mpl_cmaps
+                    if shifted:
+                        out = out.shifted(180.0)
+                    return out
+    else:
+        raw_base, rev, shifted = _split_cmap_suffixes(name)
+        if not raw_base:
+            return None
+        low = name.lower()
 
-            mpl_cm = mpl_cmaps[raw_base]
-            stops: list[tuple[float, float, float, float]] = [
-                (float(c[0]), float(c[1]), float(c[2]), float(c[3]))
-                for c in (mpl_cm(u) for u in np.linspace(0.0, 1.0, 256))
-            ]
-            out_mpl = _make_colormap_from_stops(
-                stops, raw_base, reverse=rev, is_builtin=False
-            )
-            return out_mpl.shifted(180.0) if shifted else out_mpl
-        except (ImportError, KeyError, TypeError, ValueError) as _exc:
+    if _is_builtin_cmap(raw_base):
+        return None
+
+    from ._colors_perceptual import PerceptualColormap
+    from ._colors_subclasses import DiscreteColormap
+    from .plugins import _ensure_default_plugins_loaded
+
+    _ensure_default_plugins_loaded()
+    for key, cmap in _CUSTOM_CMAPS.items():
+        if key.lower() == low:
+            return cmap
+    if rev or shifted:
+        base_low = raw_base.lower()
+        for key, cmap in _CUSTOM_CMAPS.items():
+            if key.lower() == base_low:
+                out = cmap.reversed() if rev else cmap.copy()
+                return out.shifted(180.0) if shifted else out
+    if (resolved_cyc := _resolve_cycle_colors(raw_base)) is not None:
+        canon, hexes = resolved_cyc
+        out_cyc: Colormap = DiscreteColormap(hexes, name=canon, reverse=rev)
+        return out_cyc.shifted(180.0) if shifted else out_cyc
+    try:
+        from matplotlib import colormaps as mpl_cmaps
+
+        mpl_cm = mpl_cmaps[raw_base]
+        stops: list[tuple[float, float, float, float]] = [
+            (float(c[0]), float(c[1]), float(c[2]), float(c[3]))
+            for c in (mpl_cm(u) for u in np.linspace(0.0, 1.0, 256))
+        ]
+        out_mpl = _make_colormap_from_stops(
+            stops, raw_base, reverse=rev, is_builtin=False
+        )
+        return out_mpl.shifted(180.0) if shifted else out_mpl
+    except (ImportError, KeyError, TypeError, ValueError) as _exc:
+        _LOGGER.debug(
+            "_colors_cmap_helpers._lookup_custom_cmap: suppressed %s: %s",
+            type(_exc).__name__,
+            _exc,
+        )
+    if raw_base.strip().lower() not in ("none", "transparent"):
+        try:
+            mono = PerceptualColormap.from_color(raw_base, parse_color_rgba(raw_base))
+            out_mono = mono.reversed() if rev else mono
+            return out_mono.shifted(180.0) if shifted else out_mono
+        except (ValueError, TypeError) as _exc:
             _LOGGER.debug(
                 "_colors_cmap_helpers._lookup_custom_cmap: suppressed %s: %s",
                 type(_exc).__name__,
                 _exc,
             )
-        if raw_base.strip().lower() not in ("none", "transparent"):
-            try:
-                mono = PerceptualColormap.from_color(
-                    raw_base, parse_color_rgba(raw_base)
-                )
-                out_mono = mono.reversed() if rev else mono
-                return out_mono.shifted(180.0) if shifted else out_mono
-            except (ValueError, TypeError) as _exc:
-                _LOGGER.debug(
-                    "_colors_cmap_helpers._lookup_custom_cmap: suppressed %s: %s",
-                    type(_exc).__name__,
-                    _exc,
-                )
     return None
 
 
@@ -162,21 +179,39 @@ def _lookup_custom_cycle(name: str) -> Cycle | None:
     return None
 
 
+_BUILTIN_STOPS_CACHE: dict[
+    str, tuple[str, tuple[tuple[float, float, float, float], ...], bool] | None
+] = {}
+
+
 def _lookup_builtin_stops(
     name: str,
 ) -> tuple[str, list[tuple[float, float, float, float]], bool] | None:
     """Resolve a built-in legacy or Rust colormap name into `(canon_name, rgba_stops, is_cyclic)`."""
     trimmed = name.strip()
     key = trimmed.lower()
+    if key in _BUILTIN_STOPS_CACHE:
+        cached = _BUILTIN_STOPS_CACHE[key]
+        if cached is None:
+            return None
+        return cached[0], list(cached[1]), cached[2]
     if key in _BUILTIN_COLORMAPS:
         canon, hex_stops = _BUILTIN_COLORMAPS[key]
-        return canon, [_hex_to_rgba(h) for h in hex_stops], (key == "twilight")
+        stops_tuple = tuple(_hex_to_rgba(h) for h in hex_stops)
+        is_cyclic = key == "twilight"
+        if len(_BUILTIN_STOPS_CACHE) < 512:
+            _BUILTIN_STOPS_CACHE[key] = (canon, stops_tuple, is_cyclic)
+        return canon, list(stops_tuple), is_cyclic
     if _rust_colormap_lut is not None:
         try:
             lut = _rust_colormap_lut(trimmed)
         except (KeyError, TypeError, ValueError):
+            if len(_BUILTIN_STOPS_CACHE) < 512:
+                _BUILTIN_STOPS_CACHE[key] = None
             return None
-        stops = [(r / 255.0, g / 255.0, b / 255.0, a / 255.0) for r, g, b, a in lut]
+        stops_tuple = tuple(
+            (r / 255.0, g / 255.0, b / 255.0, a / 255.0) for r, g, b, a in lut
+        )
         is_cyclic = key in {
             "twilight",
             "twilight_shifted",
@@ -188,7 +223,9 @@ def _lookup_builtin_stops(
             "corko",
             "viko",
         }
-        return trimmed, stops, is_cyclic
+        if len(_BUILTIN_STOPS_CACHE) < 512:
+            _BUILTIN_STOPS_CACHE[key] = (trimmed, stops_tuple, is_cyclic)
+        return trimmed, list(stops_tuple), is_cyclic
     return None
 
 

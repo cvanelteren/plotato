@@ -40,6 +40,32 @@ class _AxesFormatSpinesMixin(_MixinBase):
         ticklabelloc: object,
     ) -> dict[str, object]:
         """Resolve spine visibility, offset spine tuples, and tick/label locations."""
+        if (
+            spines is None
+            and xloc is None
+            and yloc is None
+            and xspineloc is None
+            and yspineloc is None
+            and xtickloc is None
+            and ytickloc is None
+            and xticklabelloc is None
+            and yticklabelloc is None
+            and ticklabelloc is None
+        ):
+            return {
+                "spines": None,
+                "rust_x_tick_loc": None,
+                "rust_y_tick_loc": None,
+                "rust_xtick_loc": None,
+                "rust_ytick_loc": None,
+                "rust_xtick_label_loc": None,
+                "rust_ytick_label_loc": None,
+                "rust_x_spine_loc": None,
+                "rust_y_spine_loc": None,
+                "pending_spine_offsets": [],
+                "hide_x_ticks": False,
+                "hide_y_ticks": False,
+            }
         eff_xspineloc = xspineloc if xspineloc is not None else xloc
         eff_yspineloc = yspineloc if yspineloc is not None else yloc
         eff_xticklabelloc = xticklabelloc if xticklabelloc is not None else ticklabelloc

@@ -22,9 +22,73 @@ from ._axes_helpers import (
 from .rc import rc
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .axes import Axes
 
 _LOGGER = logging.getLogger("plotato")
+_CACHED_DRAW_PATCH: Callable[[Axes, object], object] | None = None
+_CACHED_DRAW_ARTIST: Callable[[Axes, object], object] | None = None
+
+_AXES_INIT_DEFAULTS: dict[str, object] = {
+    "_is_ternary": False,
+    "_last_mappable": None,
+    "_invert_x": False,
+    "_invert_y": False,
+    "_auto_inverted_x": False,
+    "_auto_inverted_y": False,
+    "_seen_non_decreasing_x": False,
+    "_seen_non_decreasing_y": False,
+    "_user_xlim": False,
+    "_user_ylim": False,
+    "_user_invert_x": False,
+    "_user_invert_y": False,
+    "_user_aspect": False,
+    "_is_datetime_x": False,
+    "_is_datetime_y": False,
+    "_x_unit": None,
+    "_y_unit": None,
+    "_trans_data_proxy": None,
+    "_trans_axes_proxy": None,
+    "_xaxis_transform_proxy": None,
+    "_yaxis_transform_proxy": None,
+    "_color_norm_kind": None,
+    "_is_inset": False,
+    "_call_cycle_state": None,
+    "_wcs_frame": None,
+    "_coords_proxy": None,
+    "_yrotation": None,
+    "_is_twin_x": False,
+    "_is_twin_y": False,
+    "_last_contour_data": None,
+    "_last_tricontour_data": None,
+    "_last_pie_data": None,
+    "_last_legend_entries": None,
+    "_last_legend_ref": None,
+    "_cmap_counter": 0,
+    "_facecolor": None,
+    "_spines_proxy": None,
+    "_xaxis_proxy": None,
+    "_yaxis_proxy": None,
+    "_external": False,
+    "_minorlocator": None,
+    "_xticklen_pt": 4.0,
+    "_yticklen_pt": 4.0,
+    "_xtickwidth_pt": 0.8,
+    "_ytickwidth_pt": 0.8,
+    "_panel_side": None,
+    "_panel_parent": None,
+    "_gridlines_major": None,
+    "_gridlines_minor": None,
+    "_xlabel_visible": True,
+    "_ylabel_visible": True,
+    "_axis_on": True,
+    "_frame_on": True,
+    "_deleted": False,
+    "_bounds_in_figure": False,
+    "_pre_axis_off_state": None,
+    "_pre_frame_off_state": None,
+}
 
 
 def _axes_init(
@@ -36,110 +100,54 @@ def _axes_init(
     *,
     _sync_rc: bool = True,
 ) -> None:
-    self._figure = figure
-    self._handle = handle
-    self._id = int(axes_id)
-    self._is_3d = bool(is_3d)
-    self._is_ternary = False
-    self._ternary_cfg = {}
-    self._last_mappable = None
-    self._invert_x = False
-    self._invert_y = False
-    self._auto_inverted_x = False
-    self._auto_inverted_y = False
-    self._seen_non_decreasing_x = False
-    self._seen_non_decreasing_y = False
-    self._user_xlim = False
-    self._user_ylim = False
-    self._user_invert_x = False
-    self._user_invert_y = False
-    self._user_aspect = False
-    self._is_datetime_x = False
-    self._is_datetime_y = False
-    self._x_unit = None
-    self._y_unit = None
-    self._data_insets = []
-    self._datashade_layers = []
-    self._custom_arrows = []
-    self._fancy_arrows = []
-    self._blended_annotations = []
-    self._transformed_patches = []
-    self._trans_data_proxy = None
-    self._trans_axes_proxy = None
-    self._xaxis_transform_proxy = None
-    self._yaxis_transform_proxy = None
-    self._insets = []
-    self._twins = []
-    self._color_norm_kind = None
-    self._is_inset = False
-    self._call_cycle_state = None
-    self._wcs_frame = None
-    self._coords_proxy = None
-    self._yrotation = None
-    self._format_meta = {}
-    self._tick_params_meta = {}
-    self._spine_offsets = {}
-    self._is_twin_x = False
-    self._is_twin_y = False
-    self._last_contour_data = None
-    self._last_tricontour_data = None
-    self._last_pie_data = None
-    self._last_legend_entries = None
-    self._last_legend_ref = None
-    self._cmap_counter = 0
-    self._registered_cmaps = {}
-    self._facecolor = None
-    self._spines_proxy = None
-    self._xaxis_proxy = None
-    self._yaxis_proxy = None
-    self._external = False
-    self._minorlocator = None
-    self._xticklen_pt = 4.0
-    self._yticklen_pt = 4.0
-    self._xtickwidth_pt = 0.8
-    self._ytickwidth_pt = 0.8
-    self.texts = []
-    self.containers = []
-    self.collections = []
-    self.patches = []
-    self.lines = []
-    self._labeled_handles = []
-    self._panel_dict = {
-        "left": [],
-        "right": [],
-        "top": [],
-        "bottom": [],
-    }
-    self._panel_side = None
-    self._panel_parent = None
-    self._gridlines_major = None
-    self._gridlines_minor = None
-    self._gridliner_overrides = {}
-    self._xlabel_visible = True
-    self._ylabel_visible = True
-    self._axisbelow = rc["axes.axisbelow"]
-    self._axis_on = True
-    self._frame_on = True
-    self._deleted = False
-    self._bounds_in_figure = False
-    self._pre_axis_off_state = None
-    self._pre_frame_off_state = None
+    d = self.__dict__
+    d.update(_AXES_INIT_DEFAULTS)
+    d["_figure"] = figure
+    d["_handle"] = handle
+    d["_id"] = int(axes_id)
+    d["_is_3d"] = bool(is_3d)
+    d["_ternary_cfg"] = {}
+    d["_data_insets"] = []
+    d["_datashade_layers"] = []
+    d["_custom_arrows"] = []
+    d["_fancy_arrows"] = []
+    d["_blended_annotations"] = []
+    d["_transformed_patches"] = []
+    d["_insets"] = []
+    d["_twins"] = []
+    d["_format_meta"] = {}
+    d["_tick_params_meta"] = {}
+    d["_spine_offsets"] = {}
+    d["_registered_cmaps"] = {}
+    d["texts"] = []
+    d["containers"] = []
+    d["collections"] = []
+    d["patches"] = []
+    d["lines"] = []
+    d["_labeled_handles"] = []
+    d["_panel_dict"] = {"left": [], "right": [], "top": [], "bottom": []}
+    d["_gridliner_overrides"] = {}
+    rc_ab = dict.__getitem__(rc, "axes.axisbelow")
+    d["_axisbelow"] = rc_ab
     if _sync_rc and handle is not None:
-        rc_ab = self._axisbelow
-        if isinstance(rc_ab, bool):
-            ab_mode = "below" if rc_ab else "above"
+        if rc_ab is True:
+            ab_mode = "below"
+        elif rc_ab is False:
+            ab_mode = "above"
         elif isinstance(rc_ab, str) and rc_ab.strip().lower() == "line":
             ab_mode = "line"
-            self._axisbelow = "line"
+            d["_axisbelow"] = "line"
         else:
             ab_mode = "below"
         if ab_mode != "below" and hasattr(handle, "set_axes_axisbelow"):
             try:
-                handle.set_axes_axisbelow(self._id, ab_mode)
+                handle.set_axes_axisbelow(d["_id"], ab_mode)
             except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
                 _LOGGER.debug("Failed to apply initial axisbelow mode: %s", exc)
-    if figure is not None and hasattr(figure, "_live_axes_wrappers"):
-        figure._live_axes_wrappers.add(self)
+    if figure is not None:
+        live_set = getattr(figure, "_live_axes_wrappers", None)
+        if live_set is not None:
+            live_set.add(self)
 
 
 def _axes_set(self: Axes | _AxesMixinHost, **kwargs: Any) -> Axes:
@@ -204,9 +212,13 @@ def _axes_add_artist(self: Axes | _AxesMixinHost, artist: object) -> object:
     Any
         The added artist instance.
     """
-    from .patches import draw_artist as _draw_artist
+    global _CACHED_DRAW_ARTIST
+    fn = _CACHED_DRAW_ARTIST
+    if fn is None:
+        from .patches import draw_artist as fn
 
-    _draw_artist(cast("Axes", self), artist)
+        _CACHED_DRAW_ARTIST = fn
+    fn(cast("Axes", self), artist)
     return artist
 
 
@@ -246,10 +258,14 @@ def _axes_add_patch(self: Axes | _AxesMixinHost, patch: object) -> object:
     Any
         The added patch instance.
     """
-    from .patches import draw_patch as _draw_patch
+    global _CACHED_DRAW_PATCH
+    fn = _CACHED_DRAW_PATCH
+    if fn is None:
+        from .patches import draw_patch as fn
 
+        _CACHED_DRAW_PATCH = fn
     self.patches.append(patch)
-    _draw_patch(cast("Axes", self), patch)
+    fn(cast("Axes", self), patch)
     return patch
 
 
@@ -267,10 +283,14 @@ def _axes_add_line(self: Axes | _AxesMixinHost, line: object) -> object:
     Any
         The added line artist instance.
     """
-    from .patches import draw_artist as _draw_artist
+    global _CACHED_DRAW_ARTIST
+    fn = _CACHED_DRAW_ARTIST
+    if fn is None:
+        from .patches import draw_artist as fn
 
+        _CACHED_DRAW_ARTIST = fn
     self.lines.append(line)
-    _draw_artist(cast("Axes", self), line)
+    fn(cast("Axes", self), line)
     return line
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 import numpy as np
+from ._axes_1d_emit import _plot_fast_1d_numpy
 from ._axes_helpers import (
     Mappable,
     _ArtistHandle,
@@ -284,6 +285,71 @@ class _Axes1DPlotMixin(_MixinBase):
         eff_means = bool(means or mean)
         eff_medians = bool(medians or median)
 
+        if (
+            len(args) == 2
+            and data is None
+            and x is None
+            and y is None
+            and hue is None
+            and by is None
+            and transform is None
+            and not negpos
+            and not self._is_ternary
+            and self._wcs_frame is None
+            and cycle is None
+            and cycle_kw is None
+            and not eff_means
+            and not eff_medians
+            and barstds is None
+            and boxstds is None
+            and shadestds is None
+            and fadestds is None
+            and barpctiles is None
+            and boxpctiles is None
+            and shadepctiles is None
+            and fadepctiles is None
+            and type(args[0]) is np.ndarray
+            and type(args[1]) is np.ndarray
+            and args[0].ndim == 1
+            and args[1].ndim == 1
+            and args[0].dtype.kind in "fiu"
+            and args[1].dtype.kind in "fiu"
+            and not extra_kwargs
+        ):
+            return _plot_fast_1d_numpy(
+                self,
+                args[0],
+                args[1],
+                autoformat_eff=autoformat_eff,
+                eff_label=eff_label,
+                color=color,
+                c=c,
+                linewidth=linewidth,
+                lw=lw,
+                linestyle=linestyle,
+                ls=ls,
+                dashes=dashes,
+                solid_capstyle=solid_capstyle,
+                dash_capstyle=dash_capstyle,
+                marker=marker,
+                markersize=markersize,
+                ms=ms,
+                mec=mec,
+                markeredgecolor=markeredgecolor,
+                mfc=mfc,
+                markerfacecolor=markerfacecolor,
+                mew=mew,
+                markeredgewidth=markeredgewidth,
+                alpha=alpha,
+                step=step,
+                drawstyle=drawstyle,
+                zorder=zorder,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                legend=legend,
+                legend_kw=legend_kw,
+            )
+
         # Barycentric (t, l, r) -> Cartesian (x, y) on ternary axes
         if (
             self._is_ternary
@@ -536,8 +602,7 @@ class _Axes1DPlotMixin(_MixinBase):
             grp_mk = cycle_prop(idx, "marker", style["resolved_mk"])
             grp_ms = cycle_prop(idx, "markersize", style["resolved_ms"])
             grp_alpha = float(cycle_prop(idx, "alpha", None) or alpha)
-            s_idx = self._current_series_count()
-            self._emit_line_or_negpos(
+            s_idx = self._emit_line_or_negpos(
                 x_num,
                 y_num,
                 label=grp_label,

@@ -16,6 +16,7 @@ from ._typing import (
     LabelLike,
 )
 import numpy as np
+from ._axes_bars_grouped import _fill_between_fast_1d_numpy
 from ._axes_helpers import (
     _ArtistHandle,
     _ArtistList,
@@ -182,6 +183,24 @@ class _AxesBarsFillMixin(_MixinBase):
         # Support positional DataFrame/Dataset as first arg when hue/by or column names are used
         if zorder is not None and not isinstance(zorder, bool):
             zorder = round(float(zorder))
+
+        if (
+            type(x) is np.ndarray
+            and type(y1) is np.ndarray
+            and not (negpos or stack or stacked)
+            and (where is step is data is hue is None)
+            and (by is cycle is cycle_kw is colors is colorbar is legend is None)
+        ):
+            c_ = color if color is not None else facecolor
+            c_ = c_ if c_ is not None else fc
+            ew_ = edgewidth if edgewidth is not None else linewidth
+            ew_ = ew_ if ew_ is not None else lw
+            lb_ = labels if labels is not None else label
+            res = _fill_between_fast_1d_numpy(
+                self, x, y1, y2, c_, alpha, edgecolor, ew_, lb_, zorder, hatch
+            )
+            if res is not None:
+                return res
         if (
             data is None
             and x is not None

@@ -13,7 +13,13 @@ import numpy as np
 
 from ._bridge import axes_bridge
 from ._patches_base import Rectangle
-from ._patches_coerce import _is_none_color, _needs_point_transform, _transform_points
+from ._patches_coerce import (
+    _coerce_color,
+    _is_none_color,
+    _needs_point_transform,
+    _normalize_hatch,
+    _transform_points,
+)
 from ._patches_curves import _ellipse_points, _fancy_bbox_vertices, _wedge_vertices
 from ._patches_emit import (
     _emit_closed_polygon,
@@ -29,26 +35,67 @@ from ._patches_shapes import RegularPolygon
 
 
 def _draw_rectangle(ax: Axes | _AxesMixinHost, patch: Any) -> None:
+    if (
+        type(patch) is Rectangle
+        and patch._transform is None
+        and patch._angle == 0.0
+        and patch._linestyle in (None, "-", "solid")
+    ):
+        fc = "none" if not patch._fill else _coerce_color(patch._facecolor)
+        ec = _coerce_color(patch._edgecolor)
+        lw = patch._linewidth
+        if lw is not None and lw <= 0.0:
+            ec = "none"
+            lw = 0.0
+        raw_alpha = patch._alpha
+        alpha = (
+            1.0
+            if raw_alpha is None
+            else (0.0 if raw_alpha < 0.0 else (1.0 if raw_alpha > 1.0 else raw_alpha))
+        )
+        raw_z = patch._zorder
+        zorder = round(raw_z) if (raw_z is not None and math.isfinite(raw_z)) else 1
+        axes_bridge(ax).add_rect(
+            float(patch._x0),
+            float(patch._y0),
+            patch._width,
+            patch._height,
+            facecolor=fc,
+            edgecolor=ec,
+            edgewidth=lw,
+            alpha=alpha,
+            hatch=_normalize_hatch(patch._hatch) if patch._hatch is not None else None,
+            zorder=zorder,
+        )
+        return
+
     style = _extract_patch_style(patch)
-    if callable(getattr(patch, "get_xy", None)):
-        rx, ry = patch.get_xy()
+    if type(patch) is Rectangle:
+        rx = patch._x0
+        ry = patch._y0
+        w = patch._width
+        h = patch._height
+        angle = patch._angle
     else:
-        rx, ry = getattr(patch, "xy", (0.0, 0.0))
-    w = float(
-        patch.get_width()
-        if callable(getattr(patch, "get_width", None))
-        else getattr(patch, "width", 0.0)
-    )
-    h = float(
-        patch.get_height()
-        if callable(getattr(patch, "get_height", None))
-        else getattr(patch, "height", 0.0)
-    )
-    angle = float(
-        patch.get_angle()
-        if callable(getattr(patch, "get_angle", None))
-        else getattr(patch, "angle", 0.0)
-    )
+        if callable(getattr(patch, "get_xy", None)):
+            rx, ry = patch.get_xy()
+        else:
+            rx, ry = getattr(patch, "xy", (0.0, 0.0))
+        w = float(
+            patch.get_width()
+            if callable(getattr(patch, "get_width", None))
+            else getattr(patch, "width", 0.0)
+        )
+        h = float(
+            patch.get_height()
+            if callable(getattr(patch, "get_height", None))
+            else getattr(patch, "height", 0.0)
+        )
+        angle = float(
+            patch.get_angle()
+            if callable(getattr(patch, "get_angle", None))
+            else getattr(patch, "angle", 0.0)
+        )
 
     ls = style["linestyle"]
     ec = style["edgecolor"]
@@ -58,6 +105,22 @@ def _draw_rectangle(ax: Axes | _AxesMixinHost, patch: Any) -> None:
         and not _is_none_color(ec)
         and (lw is None or lw > 0.0)
     )
+
+    tf_raw = style["transform"]
+    if tf_raw is None and abs(angle % 360.0) <= 1e-12 and not dashed:
+        axes_bridge(ax).add_rect(
+            float(rx),
+            float(ry),
+            w,
+            h,
+            facecolor=style["facecolor"],
+            edgecolor=ec,
+            edgewidth=lw,
+            alpha=style["alpha"],
+            hatch=style["hatch"],
+            zorder=style["zorder"],
+        )
+        return
 
     needs_tf = _needs_point_transform(ax, style["transform"])
     if abs(angle % 360.0) <= 1e-12 and not dashed and not needs_tf:

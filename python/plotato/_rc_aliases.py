@@ -470,7 +470,19 @@ _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
 _MISSING = object()
 
 
+_CANON_CACHE: dict[str, str] = {}
+
+
 def _canonical_key(key: str) -> str:
+    if type(key) is str:
+        hit = _CANON_CACHE.get(key)
+        if hit is not None:
+            return hit
+        stripped = key.strip()
+        canon = _RC_ALIASES.get(stripped.lower(), stripped)
+        if len(_CANON_CACHE) < 2048:
+            _CANON_CACHE[key] = canon
+        return canon
     if not isinstance(key, str):
         return key
     stripped = key.strip()

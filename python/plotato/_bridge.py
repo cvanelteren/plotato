@@ -41,11 +41,10 @@ def _resolve_axes_handle(ax: object, fallback_fig: object = None) -> Any:
     ax_handle = getattr(ax, "_handle", None)
     if fig is not None:
         fig_handle = getattr(fig, "_handle")
-        if (
-            ax_handle is not None
-            and ax_handle is not fig_handle
-            and isinstance(fig_handle, FigureHandle)
-            and not isinstance(ax_handle, FigureHandle)
+        if ax_handle is fig_handle or ax_handle is None:
+            return fig_handle
+        if isinstance(fig_handle, FigureHandle) and not isinstance(
+            ax_handle, FigureHandle
         ):
             return ax_handle
         return fig_handle
@@ -400,6 +399,14 @@ def axes_bridge(ax: object) -> AxesBridge:
     """Return an :class:`AxesBridge` bound to ``ax`` without caching its handle."""
     if isinstance(ax, AxesBridge):
         return ax
+    ax_dict = getattr(ax, "__dict__", None)
+    if ax_dict is not None:
+        cached = ax_dict.get("_cached_axes_bridge")
+        if cached is not None:
+            return cached
+        bridge = AxesBridge(ax)
+        ax_dict["_cached_axes_bridge"] = bridge
+        return bridge
     return AxesBridge(ax)
 
 
@@ -407,6 +414,14 @@ def figure_bridge(fig: object) -> FigureBridge:
     """Return a :class:`FigureBridge` bound to ``fig`` without caching its handle."""
     if isinstance(fig, FigureBridge):
         return fig
+    fig_dict = getattr(fig, "__dict__", None)
+    if fig_dict is not None:
+        cached = fig_dict.get("_cached_figure_bridge")
+        if cached is not None:
+            return cached
+        bridge = FigureBridge(fig)
+        fig_dict["_cached_figure_bridge"] = bridge
+        return bridge
     return FigureBridge(fig)
 
 

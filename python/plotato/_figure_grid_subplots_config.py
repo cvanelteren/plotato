@@ -111,20 +111,23 @@ def _configure_subplots_figure(
             handle.set_theme(eff_theme)
 
     # Resolve text_mode precedence: explicit kwarg > rc["text.usetypst"] > rc["text.mode"]
+    rc_has_explicit = bool(rc._explicit)
     if text_mode is not None:
         fig.set_text_mode(text_mode)
-    elif bool(rc.get("text.usetypst", False)):
+    elif bool(dict.get(rc, "text.usetypst", False)):
         handle.set_text_mode("typst")
     else:
-        rc_tm = str(rc.get("text.mode", "mathtext")).strip().lower()
-        if rc_tm != "mathtext":
-            handle.set_text_mode(rc_tm)
+        rc_tm_raw = dict.get(rc, "text.mode", "mathtext")
+        if rc_tm_raw != "mathtext":
+            rc_tm = str(rc_tm_raw).strip().lower()
+            if rc_tm != "mathtext":
+                handle.set_text_mode(rc_tm)
 
     if typst_preamble is not None:
         fig.set_typst_preamble(typst_preamble)
     else:
-        rc_pre = rc.get("text.typst.preamble", "")
-        if isinstance(rc_pre, str) and rc_pre.strip():
+        rc_pre = dict.get(rc, "text.typst.preamble", "")
+        if isinstance(rc_pre, str) and rc_pre and rc_pre.strip():
             handle.set_typst_preamble(rc_pre)
 
     fig._refnum = ref_num_val
@@ -156,7 +159,7 @@ def _configure_subplots_figure(
     }
 
     # Wire explicit `rc` overrides, 5-level share levels, grid spacing, and super-labels.
-    ov = rc.to_theme_override()
+    ov = rc.to_theme_override() if rc_has_explicit else {}
     custom_cycle_colors: list[str] | None = None
     if ov and "cycle" in ov and not isinstance(ov["cycle"], str):
         raw_cyc = ov.pop("cycle")
@@ -179,17 +182,28 @@ def _configure_subplots_figure(
     if eff_sx_lvl is not None or eff_sy_lvl is not None:
         handle.set_share_levels(eff_sx_lvl, eff_sy_lvl)
 
-    eff_tight = bool(rc["subplots.tight"]) if tight is None else bool(tight)
+    eff_tight = (
+        bool(dict.__getitem__(rc, "subplots.tight")) if tight is None else bool(tight)
+    )
     fig._tight_effective = eff_tight
+    rc_exp = rc._explicit
     eff_innerpad = (
         innerpad
         if innerpad is not None
-        else (rc["subplots.innerpad"] if rc.is_explicit("subplots.innerpad") else None)
+        else (
+            dict.__getitem__(rc, "subplots.innerpad")
+            if rc_has_explicit and "subplots.innerpad" in rc_exp
+            else None
+        )
     )
     eff_outerpad = (
         outerpad
         if outerpad is not None
-        else (rc["subplots.outerpad"] if rc.is_explicit("subplots.outerpad") else None)
+        else (
+            dict.__getitem__(rc, "subplots.outerpad")
+            if rc_has_explicit and "subplots.outerpad" in rc_exp
+            else None
+        )
     )
     explicit_wspace = (
         wspace
@@ -197,7 +211,11 @@ def _configure_subplots_figure(
         else (
             space
             if space is not None
-            else (rc["subplots.wspace"] if rc.is_explicit("subplots.wspace") else None)
+            else (
+                dict.__getitem__(rc, "subplots.wspace")
+                if rc_has_explicit and "subplots.wspace" in rc_exp
+                else None
+            )
         )
     )
     explicit_hspace = (
@@ -206,11 +224,15 @@ def _configure_subplots_figure(
         else (
             space
             if space is not None
-            else (rc["subplots.hspace"] if rc.is_explicit("subplots.hspace") else None)
+            else (
+                dict.__getitem__(rc, "subplots.hspace")
+                if rc_has_explicit and "subplots.hspace" in rc_exp
+                else None
+            )
         )
     )
-    op_pt = _coerce_spacing_pt(eff_outerpad)
-    ip_pt = _coerce_spacing_pt(eff_innerpad)
+    op_pt = _coerce_spacing_pt(eff_outerpad) if eff_outerpad is not None else None
+    ip_pt = _coerce_spacing_pt(eff_innerpad) if eff_innerpad is not None else None
     fig._innerpad_pt = ip_pt
 
     if explicit_wspace is not None:
@@ -238,26 +260,23 @@ def _configure_subplots_figure(
         hs_pt = None
         fig._hspace_explicit = False
         fig._hspace_derived = False
-    pp_pt = _coerce_spacing_pt(panelpad)
+    pp_pt = _coerce_spacing_pt(panelpad) if panelpad is not None else None
     l_pt = _coerce_spacing_pt(left) if left is not None else op_pt
     r_pt = _coerce_spacing_pt(right) if right is not None else op_pt
     t_pt = _coerce_spacing_pt(top) if top is not None else op_pt
     b_pt = _coerce_spacing_pt(bottom) if bottom is not None else op_pt
     eff_align_labels = bool(align) if align is not None else None
-    if any(
-        v is not None
-        for v in (
-            ws_pt,
-            hs_pt,
-            l_pt,
-            r_pt,
-            t_pt,
-            b_pt,
-            op_pt,
-            ip_pt,
-            pp_pt,
-            eff_align_labels,
-        )
+    if (
+        ws_pt is not None
+        or hs_pt is not None
+        or l_pt is not None
+        or r_pt is not None
+        or t_pt is not None
+        or b_pt is not None
+        or op_pt is not None
+        or ip_pt is not None
+        or pp_pt is not None
+        or eff_align_labels is not None
     ):
         handle.set_grid_spacing(
             wspace_pt=ws_pt,
@@ -272,7 +291,12 @@ def _configure_subplots_figure(
             panel_pad_pt=pp_pt,
         )
 
-    if any(v is not None for v in (leftlabels, rightlabels, toplabels, bottomlabels)):
+    if (
+        leftlabels is not None
+        or rightlabels is not None
+        or toplabels is not None
+        or bottomlabels is not None
+    ):
         handle.set_grid_super_labels(
             left=_coerce_label_list(leftlabels),
             right=_coerce_label_list(rightlabels),
@@ -281,16 +305,17 @@ def _configure_subplots_figure(
         )
 
     # Apply explicit rc defaults (`grid`, `cycle`, `facecolor`) before projection overrides.
-    rc_fmt = {}
-    if rc.is_explicit("grid"):
-        rc_fmt["grid"] = bool(rc["grid"])
-    if rc.is_explicit("cycle"):
-        rc_fmt["cycle"] = resolve_cycle_spec(rc["cycle"])
-    if rc.is_explicit("facecolor"):
-        rc_fmt["facecolor"] = str(rc["facecolor"])
-    if rc_fmt:
-        for ax in fig._axes:
-            ax.format(**rc_fmt)
+    if rc_has_explicit:
+        rc_fmt = {}
+        if "grid" in rc_exp:
+            rc_fmt["grid"] = bool(dict.__getitem__(rc, "grid"))
+        if "cycle" in rc_exp:
+            rc_fmt["cycle"] = resolve_cycle_spec(dict.__getitem__(rc, "cycle"))
+        if "facecolor" in rc_exp:
+            rc_fmt["facecolor"] = str(dict.__getitem__(rc, "facecolor"))
+        if rc_fmt:
+            for ax in fig._axes:
+                ax.format(**rc_fmt)
 
     eff_proj = proj if proj is not None else projection
     if eff_proj is None and subplot_kw is not None:

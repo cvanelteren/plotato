@@ -74,6 +74,38 @@ def _extract_artist_transform(artist: object) -> Any:
 
 def _extract_patch_style(patch: Any) -> dict[str, Any]:
     """Extract normalized styling from a Plotato Patch or duck-typed Matplotlib Patch."""
+    if isinstance(patch, Patch):
+        fill = patch._fill
+        fc = "none" if not fill else _coerce_color(patch._facecolor)
+        ec = _coerce_color(patch._edgecolor)
+        lw = patch._linewidth
+        ls = _normalize_linestyle(patch._linestyle)
+        raw_alpha = patch._alpha
+        if raw_alpha is None:
+            alpha = 1.0
+        else:
+            alpha = 0.0 if raw_alpha < 0.0 else (1.0 if raw_alpha > 1.0 else raw_alpha)
+        hatch = _normalize_hatch(patch._hatch)
+        raw_z = patch._zorder
+        zorder = round(raw_z) if (raw_z is not None and math.isfinite(raw_z)) else 1
+        transform = patch._transform
+        if transform is not None and type(transform).__name__ == "IdentityTransform":
+            transform = None
+        if ls == "none" or (lw is not None and lw <= 0.0):
+            ec = "none"
+            lw = 0.0
+        return {
+            "fill": fill,
+            "facecolor": fc,
+            "edgecolor": ec,
+            "linewidth": lw,
+            "linestyle": ls,
+            "alpha": alpha,
+            "hatch": hatch,
+            "zorder": zorder,
+            "transform": transform,
+        }
+
     get_fill = getattr(patch, "get_fill", None)
     fill = (
         bool(get_fill()) if callable(get_fill) else bool(getattr(patch, "fill", True))
@@ -107,8 +139,7 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
     # artist's scalar `alpha` into channel 3 of their RGBA 4-tuple return values.
     # Avoid multiplying alpha a second time in the Rust backend.
     if (
-        not isinstance(patch, Patch)
-        and callable(getattr(patch, "is_transform_set", None))
+        callable(getattr(patch, "is_transform_set", None))
         and isinstance(raw_fc, (tuple, list, np.ndarray))
         and len(raw_fc) == 4
         and isinstance(raw_ec, (tuple, list, np.ndarray))
@@ -310,9 +341,15 @@ def _emit_closed_polygon(
         )
 
 
-def _record_label(ax: Axes | _AxesMixinHost, artist: Any) -> None:
+def _artist_label_str(artist: object) -> object:
+    if isinstance(artist, Patch):
+        return artist._label
     get_lbl = getattr(artist, "get_label", None)
-    lbl = get_lbl() if callable(get_lbl) else getattr(artist, "label", None)
+    return get_lbl() if callable(get_lbl) else getattr(artist, "label", None)
+
+
+def _record_label(ax: Axes | _AxesMixinHost, artist: Any) -> None:
+    lbl = _artist_label_str(artist)
     if (
         isinstance(lbl, str)
         and lbl
@@ -328,13 +365,16 @@ def _record_collection(
 ) -> None:
     attr = "lines" if is_line else "patches"
     container = getattr(ax, attr, None)
-    if isinstance(container, list) and not any(
-        existing is artist for existing in container
-    ):
-        container.append(artist)
+    if isinstance(container, list):
+        if container and container[-1] is artist:
+            return
+        if not any(existing is artist for existing in container):
+            container.append(artist)
 
 
 def _is_visible(artist: object) -> bool:
+    if isinstance(artist, Patch):
+        return artist._visible
     get_vis = getattr(artist, "get_visible", None)
     if callable(get_vis):
         return bool(get_vis())
