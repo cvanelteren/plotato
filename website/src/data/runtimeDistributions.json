@@ -1,0 +1,1556 @@
+{
+  "protocol": {
+    "dpi": 150,
+    "warmup": 3,
+    "reps_fast": 12,
+    "reps_slow": 6,
+    "slow_threshold_ms": 150.0,
+    "cold_import_n": 20,
+    "interleaving": "ABBA",
+    "versions": {
+      "plotato": "0.9.0",
+      "plotato_prior": "0.8.0",
+      "matplotlib": "3.11.2",
+      "ultraplot": "2.7.1",
+      "cartopy": "0.25.0",
+      "python": "3.13.0",
+      "numpy": "2.3.4"
+    }
+  },
+  "geomean_speedups": {
+    "main_vs_v080": {
+      "svg": 2.358,
+      "pdf": 2.206,
+      "gpu_png": 1.636,
+      "cpu_png": 2.014
+    },
+    "main_vs_matplotlib": {
+      "svg": 144.969,
+      "pdf": 66.399,
+      "gpu_png": 62.574,
+      "cpu_png": 26.846
+    },
+    "main_vs_ultraplot": {
+      "svg": 156.817,
+      "pdf": 69.298,
+      "gpu_png": 67.909,
+      "cpu_png": 29.135
+    }
+  },
+  "cold_imports": {
+    "plotato_main": {
+      "ms": 4.95,
+      "p25": 4.93,
+      "p75": 5.01,
+      "n": 20
+    },
+    "plotato_v080": {
+      "ms": 8.51,
+      "p25": 8.48,
+      "p75": 8.62,
+      "n": 20
+    },
+    "matplotlib": {
+      "ms": 368.91,
+      "p25": 366.35,
+      "p75": 375.49,
+      "n": 20
+    },
+    "ultraplot": {
+      "ms": 4.84,
+      "p25": 4.78,
+      "p75": 4.89,
+      "n": 20
+    }
+  },
+  "workloads": [
+    {
+      "id": "line_simple",
+      "label": "Line (3x500)",
+      "short": "line",
+      "group": "basic",
+      "note": "3 series of 500 points with legend and labels"
+    },
+    {
+      "id": "polar",
+      "label": "Polar",
+      "short": "polar",
+      "group": "polar",
+      "note": "Polar projection with radial grid and curves"
+    },
+    {
+      "id": "taylor",
+      "label": "Taylor",
+      "short": "taylor",
+      "group": "polar",
+      "note": "Taylor skill diagram with correlation arcs and contours"
+    },
+    {
+      "id": "pub_2x2",
+      "label": "2x2 pub",
+      "short": "2x2",
+      "group": "multipanel",
+      "note": "4-panel publication layout with shared legend and suptitle"
+    },
+    {
+      "id": "grid_3x3",
+      "label": "3x3 grid",
+      "short": "3x3",
+      "group": "multipanel",
+      "note": "9-panel grid with axes, labels, and line traces"
+    },
+    {
+      "id": "contourf_100x100",
+      "label": "Contourf 100x100",
+      "short": "contourf",
+      "group": "fields",
+      "note": "100x100 filled contour grid with 12 levels and colorbar"
+    },
+    {
+      "id": "geo_robinson",
+      "label": "Geo Robinson",
+      "short": "geo Rob.",
+      "group": "geo",
+      "note": "Global Robinson projection with coastlines, graticule, and 2D field"
+    },
+    {
+      "id": "geo_orthographic",
+      "label": "Geo Ortho",
+      "short": "geo Ortho",
+      "group": "geo",
+      "note": "Orthographic globe with coastlines, graticule, and 2D field"
+    },
+    {
+      "id": "surface3d_60x60",
+      "label": "3D surface",
+      "short": "3D",
+      "group": "three_d",
+      "note": "60x60 shaded 3D surface mesh with depth sorting"
+    },
+    {
+      "id": "dense_line_100k",
+      "label": "100k line",
+      "short": "100k line",
+      "group": "dense",
+      "note": "Single 100,000-point time-series polyline"
+    },
+    {
+      "id": "scatter_50k",
+      "label": "50k scatter",
+      "short": "50k scatter",
+      "group": "dense",
+      "note": "50,000 colormapped scatter markers"
+    },
+    {
+      "id": "datashade_1m",
+      "label": "1M datashade",
+      "short": "1M shade",
+      "group": "dense",
+      "note": "1,000,000-point rasterized density aggregation"
+    }
+  ],
+  "groups": [
+    {
+      "id": "basic",
+      "label": "Basic line"
+    },
+    {
+      "id": "polar",
+      "label": "Polar & Taylor"
+    },
+    {
+      "id": "multipanel",
+      "label": "Multi-panel (2x2, 3x3)"
+    },
+    {
+      "id": "fields",
+      "label": "Contourf"
+    },
+    {
+      "id": "geo",
+      "label": "Geo maps"
+    },
+    {
+      "id": "three_d",
+      "label": "3D surface"
+    },
+    {
+      "id": "dense",
+      "label": "Dense (50k, 100k, 1M)"
+    }
+  ],
+  "results": {
+    "plotato_main_svg": {
+      "line_simple": {
+        "ms": 0.302,
+        "p25": 0.298,
+        "p75": 0.309,
+        "build": 0.127,
+        "render": 0.175,
+        "bytes": 34987
+      },
+      "polar": {
+        "ms": 0.177,
+        "p25": 0.174,
+        "p75": 0.181,
+        "build": 0.075,
+        "render": 0.102,
+        "bytes": 15422
+      },
+      "taylor": {
+        "ms": 0.637,
+        "p25": 0.619,
+        "p75": 0.668,
+        "build": 0.511,
+        "render": 0.118,
+        "bytes": 9747
+      },
+      "pub_2x2": {
+        "ms": 1.132,
+        "p25": 1.118,
+        "p75": 1.156,
+        "build": 0.644,
+        "render": 0.477,
+        "bytes": 86445
+      },
+      "grid_3x3": {
+        "ms": 0.938,
+        "p25": 0.821,
+        "p75": 0.997,
+        "build": 0.365,
+        "render": 0.553,
+        "bytes": 156312
+      },
+      "contourf_100x100": {
+        "ms": 6.727,
+        "p25": 6.588,
+        "p75": 6.793,
+        "build": 0.462,
+        "render": 6.271,
+        "bytes": 1273348
+      },
+      "geo_robinson": {
+        "ms": 1.292,
+        "p25": 1.272,
+        "p75": 1.35,
+        "build": 0.396,
+        "render": 0.886,
+        "bytes": 148577
+      },
+      "geo_orthographic": {
+        "ms": 1.381,
+        "p25": 1.373,
+        "p75": 1.427,
+        "build": 0.258,
+        "render": 1.131,
+        "bytes": 135187
+      },
+      "surface3d_60x60": {
+        "ms": 1.61,
+        "p25": 1.539,
+        "p75": 1.644,
+        "build": 0.147,
+        "render": 1.451,
+        "bytes": 537168
+      },
+      "dense_line_100k": {
+        "ms": 8.753,
+        "p25": 8.607,
+        "p75": 8.933,
+        "build": 0.465,
+        "render": 8.289,
+        "bytes": 1980020
+      },
+      "scatter_50k": {
+        "ms": 9.739,
+        "p25": 9.474,
+        "p75": 9.852,
+        "build": 0.717,
+        "render": 9.021,
+        "bytes": 2908936
+      },
+      "datashade_1m": {
+        "ms": 17.509,
+        "p25": 16.837,
+        "p75": 17.839,
+        "build": 8.034,
+        "render": 9.451,
+        "bytes": 236395
+      }
+    },
+    "plotato_v080_svg": {
+      "line_simple": {
+        "ms": 0.921,
+        "p25": 0.907,
+        "p75": 0.941,
+        "build": 0.393,
+        "render": 0.526,
+        "bytes": 34987
+      },
+      "polar": {
+        "ms": 0.524,
+        "p25": 0.52,
+        "p75": 0.53,
+        "build": 0.272,
+        "render": 0.25,
+        "bytes": 15422
+      },
+      "taylor": {
+        "ms": 0.76,
+        "p25": 0.754,
+        "p75": 0.787,
+        "build": 0.614,
+        "render": 0.148,
+        "bytes": 9747
+      },
+      "pub_2x2": {
+        "ms": 2.249,
+        "p25": 2.206,
+        "p75": 2.517,
+        "build": 1.21,
+        "render": 1.046,
+        "bytes": 86445
+      },
+      "grid_3x3": {
+        "ms": 3.729,
+        "p25": 3.655,
+        "p75": 3.826,
+        "build": 1.875,
+        "render": 1.805,
+        "bytes": 156312
+      },
+      "contourf_100x100": {
+        "ms": 20.441,
+        "p25": 20.332,
+        "p75": 20.518,
+        "build": 0.656,
+        "render": 19.796,
+        "bytes": 1273348
+      },
+      "geo_robinson": {
+        "ms": 3.155,
+        "p25": 3.116,
+        "p75": 3.204,
+        "build": 0.538,
+        "render": 2.649,
+        "bytes": 148577
+      },
+      "geo_orthographic": {
+        "ms": 4.23,
+        "p25": 4.212,
+        "p75": 4.267,
+        "build": 0.323,
+        "render": 3.913,
+        "bytes": 135187
+      },
+      "surface3d_60x60": {
+        "ms": 6.727,
+        "p25": 6.606,
+        "p75": 6.793,
+        "build": 0.399,
+        "render": 6.332,
+        "bytes": 537168
+      },
+      "dense_line_100k": {
+        "ms": 8.073,
+        "p25": 7.538,
+        "p75": 8.388,
+        "build": 0.918,
+        "render": 7.151,
+        "bytes": 1980020
+      },
+      "scatter_50k": {
+        "ms": 31.976,
+        "p25": 31.488,
+        "p75": 32.954,
+        "build": 0.903,
+        "render": 31.072,
+        "bytes": 2908936
+      },
+      "datashade_1m": {
+        "ms": 21.119,
+        "p25": 21.042,
+        "p75": 21.155,
+        "build": 11.441,
+        "render": 9.651,
+        "bytes": 236395
+      }
+    },
+    "plotato_main_pdf": {
+      "line_simple": {
+        "ms": 1.083,
+        "p25": 1.06,
+        "p75": 1.093,
+        "build": 0.188,
+        "render": 0.897,
+        "bytes": 29232
+      },
+      "polar": {
+        "ms": 0.76,
+        "p25": 0.75,
+        "p75": 0.784,
+        "build": 0.121,
+        "render": 0.644,
+        "bytes": 16473
+      },
+      "taylor": {
+        "ms": 1.382,
+        "p25": 1.368,
+        "p75": 1.395,
+        "build": 0.612,
+        "render": 0.765,
+        "bytes": 18016
+      },
+      "pub_2x2": {
+        "ms": 3.062,
+        "p25": 3.046,
+        "p75": 3.13,
+        "build": 0.736,
+        "render": 2.312,
+        "bytes": 86506
+      },
+      "grid_3x3": {
+        "ms": 2.26,
+        "p25": 2.238,
+        "p75": 2.416,
+        "build": 0.371,
+        "render": 1.896,
+        "bytes": 70566
+      },
+      "contourf_100x100": {
+        "ms": 11.239,
+        "p25": 11.171,
+        "p75": 11.271,
+        "build": 0.426,
+        "render": 10.817,
+        "bytes": 422366
+      },
+      "geo_robinson": {
+        "ms": 3.48,
+        "p25": 3.455,
+        "p75": 3.509,
+        "build": 0.518,
+        "render": 2.966,
+        "bytes": 128342
+      },
+      "geo_orthographic": {
+        "ms": 3.23,
+        "p25": 3.206,
+        "p75": 3.285,
+        "build": 0.359,
+        "render": 2.889,
+        "bytes": 114351
+      },
+      "surface3d_60x60": {
+        "ms": 6.268,
+        "p25": 6.176,
+        "p75": 6.33,
+        "build": 0.216,
+        "render": 6.05,
+        "bytes": 200525
+      },
+      "dense_line_100k": {
+        "ms": 13.948,
+        "p25": 13.846,
+        "p75": 14.026,
+        "build": 0.505,
+        "render": 13.441,
+        "bytes": 677642
+      },
+      "scatter_50k": {
+        "ms": 21.675,
+        "p25": 21.612,
+        "p75": 21.742,
+        "build": 0.656,
+        "render": 21.017,
+        "bytes": 418607
+      },
+      "datashade_1m": {
+        "ms": 12.036,
+        "p25": 11.672,
+        "p75": 12.47,
+        "build": 7.799,
+        "render": 4.287,
+        "bytes": 200392
+      }
+    },
+    "plotato_v080_pdf": {
+      "line_simple": {
+        "ms": 2.065,
+        "p25": 2.039,
+        "p75": 2.109,
+        "build": 0.492,
+        "render": 1.574,
+        "bytes": 21425
+      },
+      "polar": {
+        "ms": 1.278,
+        "p25": 1.262,
+        "p75": 1.288,
+        "build": 0.343,
+        "render": 0.934,
+        "bytes": 12924
+      },
+      "taylor": {
+        "ms": 1.903,
+        "p25": 1.87,
+        "p75": 1.914,
+        "build": 0.739,
+        "render": 1.162,
+        "bytes": 14080
+      },
+      "pub_2x2": {
+        "ms": 6.372,
+        "p25": 6.262,
+        "p75": 6.457,
+        "build": 1.318,
+        "render": 5.007,
+        "bytes": 57206
+      },
+      "grid_3x3": {
+        "ms": 7.308,
+        "p25": 7.114,
+        "p75": 7.388,
+        "build": 2.029,
+        "render": 5.228,
+        "bytes": 48497
+      },
+      "contourf_100x100": {
+        "ms": 27.288,
+        "p25": 26.972,
+        "p75": 27.481,
+        "build": 0.554,
+        "render": 26.722,
+        "bytes": 228574
+      },
+      "geo_robinson": {
+        "ms": 6.012,
+        "p25": 5.964,
+        "p75": 6.076,
+        "build": 0.634,
+        "render": 5.387,
+        "bytes": 83780
+      },
+      "geo_orthographic": {
+        "ms": 6.413,
+        "p25": 6.334,
+        "p75": 6.526,
+        "build": 0.392,
+        "render": 6.015,
+        "bytes": 75444
+      },
+      "surface3d_60x60": {
+        "ms": 15.256,
+        "p25": 15.14,
+        "p75": 15.44,
+        "build": 0.403,
+        "render": 14.85,
+        "bytes": 117313
+      },
+      "dense_line_100k": {
+        "ms": 50.694,
+        "p25": 49.697,
+        "p75": 51.004,
+        "build": 0.849,
+        "render": 49.815,
+        "bytes": 824252
+      },
+      "scatter_50k": {
+        "ms": 51.505,
+        "p25": 50.89,
+        "p75": 52.255,
+        "build": 0.802,
+        "render": 50.702,
+        "bytes": 266126
+      },
+      "datashade_1m": {
+        "ms": 30.72,
+        "p25": 30.469,
+        "p75": 31.017,
+        "build": 11.265,
+        "render": 19.505,
+        "bytes": 128761
+      }
+    },
+    "plotato_main_gpu_png": {
+      "line_simple": {
+        "ms": 2.388,
+        "p25": 2.365,
+        "p75": 2.401,
+        "build": 0.285,
+        "render": 2.095,
+        "bytes": 187610
+      },
+      "polar": {
+        "ms": 2.013,
+        "p25": 1.994,
+        "p75": 2.046,
+        "build": 0.203,
+        "render": 1.812,
+        "bytes": 147124
+      },
+      "taylor": {
+        "ms": 2.886,
+        "p25": 2.842,
+        "p75": 3.03,
+        "build": 0.74,
+        "render": 2.147,
+        "bytes": 134872
+      },
+      "pub_2x2": {
+        "ms": 5.155,
+        "p25": 5.012,
+        "p75": 5.403,
+        "build": 0.826,
+        "render": 4.325,
+        "bytes": 344184
+      },
+      "grid_3x3": {
+        "ms": 7.259,
+        "p25": 6.674,
+        "p75": 7.408,
+        "build": 0.455,
+        "render": 6.781,
+        "bytes": 663976
+      },
+      "contourf_100x100": {
+        "ms": 4.469,
+        "p25": 4.259,
+        "p75": 4.824,
+        "build": 0.42,
+        "render": 4.054,
+        "bytes": 122890
+      },
+      "geo_robinson": {
+        "ms": 3.135,
+        "p25": 3.087,
+        "p75": 3.526,
+        "build": 0.614,
+        "render": 2.522,
+        "bytes": 322879
+      },
+      "geo_orthographic": {
+        "ms": 2.93,
+        "p25": 2.88,
+        "p75": 3.218,
+        "build": 0.439,
+        "render": 2.469,
+        "bytes": 269407
+      },
+      "surface3d_60x60": {
+        "ms": 3.152,
+        "p25": 3.063,
+        "p75": 3.429,
+        "build": 0.232,
+        "render": 2.915,
+        "bytes": 171424
+      },
+      "dense_line_100k": {
+        "ms": 5.565,
+        "p25": 5.53,
+        "p75": 5.622,
+        "build": 0.45,
+        "render": 5.107,
+        "bytes": 117836
+      },
+      "scatter_50k": {
+        "ms": 6.139,
+        "p25": 6.045,
+        "p75": 6.649,
+        "build": 0.668,
+        "render": 5.472,
+        "bytes": 302657
+      },
+      "datashade_1m": {
+        "ms": 10.757,
+        "p25": 10.465,
+        "p75": 10.965,
+        "build": 7.684,
+        "render": 3.059,
+        "bytes": 391707
+      }
+    },
+    "plotato_v080_gpu_png": {
+      "line_simple": {
+        "ms": 3.7,
+        "p25": 3.68,
+        "p75": 3.958,
+        "build": 0.614,
+        "render": 3.09,
+        "bytes": 96623
+      },
+      "polar": {
+        "ms": 3.172,
+        "p25": 3.141,
+        "p75": 3.186,
+        "build": 0.48,
+        "render": 2.679,
+        "bytes": 129346
+      },
+      "taylor": {
+        "ms": 4.052,
+        "p25": 3.999,
+        "p75": 4.075,
+        "build": 0.87,
+        "render": 3.178,
+        "bytes": 117788
+      },
+      "pub_2x2": {
+        "ms": 7.75,
+        "p25": 7.669,
+        "p75": 7.848,
+        "build": 1.366,
+        "render": 6.337,
+        "bytes": 194170
+      },
+      "grid_3x3": {
+        "ms": 11.311,
+        "p25": 11.174,
+        "p75": 11.514,
+        "build": 2.069,
+        "render": 9.212,
+        "bytes": 373230
+      },
+      "contourf_100x100": {
+        "ms": 6.523,
+        "p25": 6.508,
+        "p75": 6.564,
+        "build": 0.618,
+        "render": 5.921,
+        "bytes": 91836
+      },
+      "geo_robinson": {
+        "ms": 5.551,
+        "p25": 5.503,
+        "p75": 5.788,
+        "build": 0.731,
+        "render": 4.84,
+        "bytes": 220092
+      },
+      "geo_orthographic": {
+        "ms": 10.132,
+        "p25": 10.062,
+        "p75": 10.44,
+        "build": 0.491,
+        "render": 9.647,
+        "bytes": 247514
+      },
+      "surface3d_60x60": {
+        "ms": 4.276,
+        "p25": 4.225,
+        "p75": 4.395,
+        "build": 0.438,
+        "render": 3.831,
+        "bytes": 153101
+      },
+      "dense_line_100k": {
+        "ms": 8.646,
+        "p25": 8.144,
+        "p75": 9.004,
+        "build": 0.823,
+        "render": 7.784,
+        "bytes": 60622
+      },
+      "scatter_50k": {
+        "ms": 10.151,
+        "p25": 9.897,
+        "p75": 10.362,
+        "build": 0.869,
+        "render": 9.286,
+        "bytes": 242641
+      },
+      "datashade_1m": {
+        "ms": 15.817,
+        "p25": 15.275,
+        "p75": 15.953,
+        "build": 11.321,
+        "render": 4.465,
+        "bytes": 322238
+      }
+    },
+    "plotato_main_cpu_png": {
+      "line_simple": {
+        "ms": 4.492,
+        "p25": 4.411,
+        "p75": 4.514,
+        "build": 0.277,
+        "render": 4.22,
+        "bytes": 199667
+      },
+      "polar": {
+        "ms": 5.433,
+        "p25": 5.393,
+        "p75": 5.453,
+        "build": 0.189,
+        "render": 5.247,
+        "bytes": 163931
+      },
+      "taylor": {
+        "ms": 14.477,
+        "p25": 14.397,
+        "p75": 14.618,
+        "build": 0.751,
+        "render": 13.73,
+        "bytes": 144497
+      },
+      "pub_2x2": {
+        "ms": 11.327,
+        "p25": 10.887,
+        "p75": 12.023,
+        "build": 0.83,
+        "render": 10.515,
+        "bytes": 348835
+      },
+      "grid_3x3": {
+        "ms": 15.864,
+        "p25": 13.487,
+        "p75": 20.534,
+        "build": 0.81,
+        "render": 15.111,
+        "bytes": 710259
+      },
+      "contourf_100x100": {
+        "ms": 13.229,
+        "p25": 12.541,
+        "p75": 13.755,
+        "build": 0.425,
+        "render": 12.793,
+        "bytes": 521009
+      },
+      "geo_robinson": {
+        "ms": 5.246,
+        "p25": 5.157,
+        "p75": 5.287,
+        "build": 0.614,
+        "render": 4.614,
+        "bytes": 328863
+      },
+      "geo_orthographic": {
+        "ms": 4.364,
+        "p25": 4.291,
+        "p75": 4.412,
+        "build": 0.428,
+        "render": 3.944,
+        "bytes": 277327
+      },
+      "surface3d_60x60": {
+        "ms": 9.634,
+        "p25": 9.581,
+        "p75": 9.794,
+        "build": 0.232,
+        "render": 9.403,
+        "bytes": 180393
+      },
+      "dense_line_100k": {
+        "ms": 21.712,
+        "p25": 21.481,
+        "p75": 21.844,
+        "build": 0.437,
+        "render": 21.236,
+        "bytes": 124665
+      },
+      "scatter_50k": {
+        "ms": 11.116,
+        "p25": 10.973,
+        "p75": 11.194,
+        "build": 0.666,
+        "render": 10.448,
+        "bytes": 292708
+      },
+      "datashade_1m": {
+        "ms": 14.2,
+        "p25": 13.985,
+        "p75": 14.409,
+        "build": 7.859,
+        "render": 6.401,
+        "bytes": 393197
+      }
+    },
+    "plotato_v080_cpu_png": {
+      "line_simple": {
+        "ms": 5.763,
+        "p25": 5.622,
+        "p75": 5.859,
+        "build": 0.607,
+        "render": 5.168,
+        "bytes": 106834
+      },
+      "polar": {
+        "ms": 6.599,
+        "p25": 6.451,
+        "p75": 6.678,
+        "build": 0.47,
+        "render": 6.157,
+        "bytes": 146353
+      },
+      "taylor": {
+        "ms": 15.683,
+        "p25": 15.393,
+        "p75": 15.732,
+        "build": 0.878,
+        "render": 14.782,
+        "bytes": 124723
+      },
+      "pub_2x2": {
+        "ms": 13.786,
+        "p25": 13.516,
+        "p75": 13.918,
+        "build": 1.38,
+        "render": 12.258,
+        "bytes": 196398
+      },
+      "grid_3x3": {
+        "ms": 20.954,
+        "p25": 20.514,
+        "p75": 21.119,
+        "build": 2.094,
+        "render": 18.867,
+        "bytes": 415136
+      },
+      "contourf_100x100": {
+        "ms": 80.955,
+        "p25": 79.942,
+        "p75": 81.206,
+        "build": 0.591,
+        "render": 80.374,
+        "bytes": 454931
+      },
+      "geo_robinson": {
+        "ms": 15.886,
+        "p25": 15.462,
+        "p75": 15.984,
+        "build": 0.704,
+        "render": 15.065,
+        "bytes": 241193
+      },
+      "geo_orthographic": {
+        "ms": 16.457,
+        "p25": 16.292,
+        "p75": 16.534,
+        "build": 0.463,
+        "render": 15.993,
+        "bytes": 258699
+      },
+      "surface3d_60x60": {
+        "ms": 11.057,
+        "p25": 10.97,
+        "p75": 11.118,
+        "build": 0.421,
+        "render": 10.625,
+        "bytes": 160207
+      },
+      "dense_line_100k": {
+        "ms": 23.444,
+        "p25": 22.941,
+        "p75": 23.866,
+        "build": 0.793,
+        "render": 22.661,
+        "bytes": 66663
+      },
+      "scatter_50k": {
+        "ms": 158.622,
+        "p25": 156.468,
+        "p75": 160.957,
+        "build": 0.855,
+        "render": 157.778,
+        "bytes": 252137
+      },
+      "datashade_1m": {
+        "ms": 18.855,
+        "p25": 18.769,
+        "p75": 18.947,
+        "build": 11.264,
+        "render": 7.6,
+        "bytes": 322578
+      }
+    },
+    "matplotlib_svg": {
+      "line_simple": {
+        "ms": 102.987,
+        "p25": 102.368,
+        "p75": 106.189,
+        "build": 5.759,
+        "render": 97.007,
+        "bytes": 43576
+      },
+      "polar": {
+        "ms": 115.381,
+        "p25": 114.865,
+        "p75": 116.719,
+        "build": 10.931,
+        "render": 104.323,
+        "bytes": 47110
+      },
+      "taylor": {
+        "ms": 174.571,
+        "p25": 174.101,
+        "p75": 177.888,
+        "build": 24.173,
+        "render": 150.48,
+        "bytes": 47484
+      },
+      "pub_2x2": {
+        "ms": 340.704,
+        "p25": 339.032,
+        "p75": 342.103,
+        "build": 26.191,
+        "render": 313.747,
+        "bytes": 132825
+      },
+      "grid_3x3": {
+        "ms": 432.698,
+        "p25": 431.235,
+        "p75": 434.133,
+        "build": 35.782,
+        "render": 396.803,
+        "bytes": 116315
+      },
+      "contourf_100x100": {
+        "ms": 127.361,
+        "p25": 125.443,
+        "p75": 128.805,
+        "build": 12.659,
+        "render": 114.453,
+        "bytes": 138001
+      },
+      "geo_robinson": {
+        "ms": 762.288,
+        "p25": 754.35,
+        "p75": 769.035,
+        "build": 6.698,
+        "render": 755.618,
+        "bytes": 208788
+      },
+      "geo_orthographic": {
+        "ms": 336.29,
+        "p25": 335.239,
+        "p75": 341.387,
+        "build": 5.004,
+        "render": 331.329,
+        "bytes": 282645
+      },
+      "surface3d_60x60": {
+        "ms": 140.653,
+        "p25": 139.704,
+        "p75": 145.003,
+        "build": 22.389,
+        "render": 118.113,
+        "bytes": 261785
+      },
+      "dense_line_100k": {
+        "ms": 82.506,
+        "p25": 82.118,
+        "p75": 83.917,
+        "build": 5.689,
+        "render": 76.581,
+        "bytes": 281988
+      },
+      "scatter_50k": {
+        "ms": 2346.134,
+        "p25": 2343.716,
+        "p75": 2353.615,
+        "build": 12.326,
+        "render": 2332.35,
+        "bytes": 7916126
+      },
+      "datashade_1m": {
+        "ms": 330.702,
+        "p25": 328.296,
+        "p75": 332.954,
+        "build": 115.178,
+        "render": 214.099,
+        "bytes": 522187
+      }
+    },
+    "matplotlib_pdf": {
+      "line_simple": {
+        "ms": 106.57,
+        "p25": 106.258,
+        "p75": 108.721,
+        "build": 5.686,
+        "render": 100.772,
+        "bytes": 20215
+      },
+      "polar": {
+        "ms": 117.279,
+        "p25": 116.116,
+        "p75": 118.85,
+        "build": 10.93,
+        "render": 106.396,
+        "bytes": 19853
+      },
+      "taylor": {
+        "ms": 174.651,
+        "p25": 174.206,
+        "p75": 174.849,
+        "build": 23.527,
+        "render": 150.954,
+        "bytes": 19686
+      },
+      "pub_2x2": {
+        "ms": 344.827,
+        "p25": 344.376,
+        "p75": 346.198,
+        "build": 25.942,
+        "render": 319.26,
+        "bytes": 37274
+      },
+      "grid_3x3": {
+        "ms": 438.585,
+        "p25": 434.825,
+        "p75": 450.592,
+        "build": 35.874,
+        "render": 403.588,
+        "bytes": 29591
+      },
+      "contourf_100x100": {
+        "ms": 135.05,
+        "p25": 131.713,
+        "p75": 136.332,
+        "build": 12.417,
+        "render": 120.883,
+        "bytes": 35224
+      },
+      "geo_robinson": {
+        "ms": 712.38,
+        "p25": 707.533,
+        "p75": 721.173,
+        "build": 6.389,
+        "render": 705.991,
+        "bytes": 72684
+      },
+      "geo_orthographic": {
+        "ms": 304.864,
+        "p25": 303.478,
+        "p75": 305.807,
+        "build": 5.105,
+        "render": 299.855,
+        "bytes": 110708
+      },
+      "surface3d_60x60": {
+        "ms": 158.888,
+        "p25": 158.176,
+        "p75": 159.914,
+        "build": 22.531,
+        "render": 136.369,
+        "bytes": 66255
+      },
+      "dense_line_100k": {
+        "ms": 101.681,
+        "p25": 100.777,
+        "p75": 104.025,
+        "build": 5.824,
+        "render": 95.739,
+        "bytes": 118572
+      },
+      "scatter_50k": {
+        "ms": 3475.084,
+        "p25": 3459.673,
+        "p75": 3493.268,
+        "build": 12.229,
+        "render": 3463.057,
+        "bytes": 1166423
+      },
+      "datashade_1m": {
+        "ms": 306.45,
+        "p25": 305.422,
+        "p75": 308.497,
+        "build": 114.197,
+        "render": 192.253,
+        "bytes": 347091
+      }
+    },
+    "matplotlib_png": {
+      "line_simple": {
+        "ms": 117.6,
+        "p25": 117.4,
+        "p75": 119.008,
+        "build": 5.816,
+        "render": 111.723,
+        "bytes": 93248
+      },
+      "polar": {
+        "ms": 134.737,
+        "p25": 134.036,
+        "p75": 137.16,
+        "build": 10.912,
+        "render": 123.924,
+        "bytes": 139795
+      },
+      "taylor": {
+        "ms": 196.268,
+        "p25": 194.78,
+        "p75": 197.658,
+        "build": 24.078,
+        "render": 171.256,
+        "bytes": 128780
+      },
+      "pub_2x2": {
+        "ms": 340.183,
+        "p25": 338.067,
+        "p75": 341.063,
+        "build": 26.706,
+        "render": 311.92,
+        "bytes": 151326
+      },
+      "grid_3x3": {
+        "ms": 505.228,
+        "p25": 500.444,
+        "p75": 509.606,
+        "build": 37.069,
+        "render": 468.206,
+        "bytes": 241501
+      },
+      "contourf_100x100": {
+        "ms": 134.972,
+        "p25": 134.072,
+        "p75": 136.627,
+        "build": 12.657,
+        "render": 122.0,
+        "bytes": 42492
+      },
+      "geo_robinson": {
+        "ms": 715.702,
+        "p25": 714.406,
+        "p75": 715.929,
+        "build": 6.915,
+        "render": 708.723,
+        "bytes": 193131
+      },
+      "geo_orthographic": {
+        "ms": 310.456,
+        "p25": 308.629,
+        "p75": 311.918,
+        "build": 5.585,
+        "render": 304.657,
+        "bytes": 187121
+      },
+      "surface3d_60x60": {
+        "ms": 130.414,
+        "p25": 129.958,
+        "p75": 133.944,
+        "build": 22.722,
+        "render": 107.559,
+        "bytes": 175977
+      },
+      "dense_line_100k": {
+        "ms": 230.049,
+        "p25": 217.072,
+        "p75": 239.404,
+        "build": 6.671,
+        "render": 223.797,
+        "bytes": 52249
+      },
+      "scatter_50k": {
+        "ms": 626.7,
+        "p25": 624.53,
+        "p75": 628.353,
+        "build": 12.471,
+        "render": 614.277,
+        "bytes": 189595
+      },
+      "datashade_1m": {
+        "ms": 295.074,
+        "p25": 294.426,
+        "p75": 297.89,
+        "build": 106.899,
+        "render": 188.163,
+        "bytes": 404217
+      }
+    },
+    "ultraplot_svg": {
+      "line_simple": {
+        "ms": 117.138,
+        "p25": 115.835,
+        "p75": 118.783,
+        "build": 27.397,
+        "render": 88.462,
+        "bytes": 42857
+      },
+      "polar": {
+        "ms": 188.357,
+        "p25": 186.986,
+        "p75": 191.165,
+        "build": 40.156,
+        "render": 148.15,
+        "bytes": 46633
+      },
+      "taylor": {
+        "ms": 281.679,
+        "p25": 279.9,
+        "p75": 283.527,
+        "build": 54.42,
+        "render": 227.365,
+        "bytes": 46792
+      },
+      "pub_2x2": {
+        "ms": 444.341,
+        "p25": 442.519,
+        "p75": 452.668,
+        "build": 156.325,
+        "render": 288.787,
+        "bytes": 207176
+      },
+      "grid_3x3": {
+        "ms": 629.902,
+        "p25": 627.969,
+        "p75": 659.558,
+        "build": 210.671,
+        "render": 421.463,
+        "bytes": 138982
+      },
+      "contourf_100x100": {
+        "ms": 177.92,
+        "p25": 175.833,
+        "p75": 180.993,
+        "build": 64.26,
+        "render": 113.64,
+        "bytes": 142917
+      },
+      "geo_robinson": {
+        "ms": 206.542,
+        "p25": 205.223,
+        "p75": 206.805,
+        "build": 19.233,
+        "render": 187.371,
+        "bytes": 186381
+      },
+      "geo_orthographic": {
+        "ms": 161.395,
+        "p25": 160.99,
+        "p75": 161.566,
+        "build": 17.609,
+        "render": 143.66,
+        "bytes": 253410
+      },
+      "surface3d_60x60": {
+        "ms": 161.342,
+        "p25": 159.302,
+        "p75": 164.627,
+        "build": 28.498,
+        "render": 132.044,
+        "bytes": 262119
+      },
+      "dense_line_100k": {
+        "ms": 165.597,
+        "p25": 163.164,
+        "p75": 169.314,
+        "build": 26.759,
+        "render": 139.276,
+        "bytes": 303937
+      },
+      "scatter_50k": {
+        "ms": 2908.798,
+        "p25": 2894.128,
+        "p75": 2916.395,
+        "build": 60.553,
+        "render": 2847.783,
+        "bytes": 8924005
+      },
+      "datashade_1m": {
+        "ms": 287.816,
+        "p25": 284.164,
+        "p75": 289.565,
+        "build": 155.311,
+        "render": 131.205,
+        "bytes": 272661
+      }
+    },
+    "ultraplot_pdf": {
+      "line_simple": {
+        "ms": 122.606,
+        "p25": 121.877,
+        "p75": 123.637,
+        "build": 27.685,
+        "render": 94.292,
+        "bytes": 20275
+      },
+      "polar": {
+        "ms": 197.673,
+        "p25": 194.618,
+        "p75": 202.601,
+        "build": 40.593,
+        "render": 154.988,
+        "bytes": 19925
+      },
+      "taylor": {
+        "ms": 284.911,
+        "p25": 281.429,
+        "p75": 286.011,
+        "build": 53.648,
+        "render": 229.404,
+        "bytes": 19588
+      },
+      "pub_2x2": {
+        "ms": 454.271,
+        "p25": 453.476,
+        "p75": 457.184,
+        "build": 154.984,
+        "render": 299.287,
+        "bytes": 45175
+      },
+      "grid_3x3": {
+        "ms": 648.053,
+        "p25": 645.624,
+        "p75": 660.313,
+        "build": 212.294,
+        "render": 435.054,
+        "bytes": 30870
+      },
+      "contourf_100x100": {
+        "ms": 185.843,
+        "p25": 184.423,
+        "p75": 186.548,
+        "build": 62.836,
+        "render": 121.85,
+        "bytes": 36285
+      },
+      "geo_robinson": {
+        "ms": 150.338,
+        "p25": 149.502,
+        "p75": 151.539,
+        "build": 19.253,
+        "render": 130.73,
+        "bytes": 66230
+      },
+      "geo_orthographic": {
+        "ms": 124.279,
+        "p25": 123.196,
+        "p75": 124.774,
+        "build": 17.503,
+        "render": 106.068,
+        "bytes": 101505
+      },
+      "surface3d_60x60": {
+        "ms": 179.974,
+        "p25": 177.565,
+        "p75": 182.509,
+        "build": 29.162,
+        "render": 150.917,
+        "bytes": 66295
+      },
+      "dense_line_100k": {
+        "ms": 188.093,
+        "p25": 187.459,
+        "p75": 191.345,
+        "build": 27.478,
+        "render": 161.004,
+        "bytes": 128126
+      },
+      "scatter_50k": {
+        "ms": 4084.82,
+        "p25": 4064.71,
+        "p75": 4144.132,
+        "build": 61.336,
+        "render": 4022.561,
+        "bytes": 1174295
+      },
+      "datashade_1m": {
+        "ms": 284.998,
+        "p25": 284.275,
+        "p75": 285.687,
+        "build": 155.57,
+        "render": 129.292,
+        "bytes": 76595
+      }
+    },
+    "ultraplot_png": {
+      "line_simple": {
+        "ms": 149.11,
+        "p25": 147.681,
+        "p75": 150.903,
+        "build": 28.04,
+        "render": 121.457,
+        "bytes": 92028
+      },
+      "polar": {
+        "ms": 214.911,
+        "p25": 213.697,
+        "p75": 216.893,
+        "build": 40.221,
+        "render": 175.065,
+        "bytes": 126855
+      },
+      "taylor": {
+        "ms": 311.704,
+        "p25": 308.436,
+        "p75": 313.84,
+        "build": 55.212,
+        "render": 256.036,
+        "bytes": 140205
+      },
+      "pub_2x2": {
+        "ms": 487.18,
+        "p25": 483.152,
+        "p75": 507.077,
+        "build": 158.02,
+        "render": 327.939,
+        "bytes": 148411
+      },
+      "grid_3x3": {
+        "ms": 727.924,
+        "p25": 724.784,
+        "p75": 736.204,
+        "build": 212.939,
+        "render": 514.121,
+        "bytes": 273427
+      },
+      "contourf_100x100": {
+        "ms": 207.609,
+        "p25": 205.943,
+        "p75": 208.158,
+        "build": 63.536,
+        "render": 143.441,
+        "bytes": 44591
+      },
+      "geo_robinson": {
+        "ms": 155.926,
+        "p25": 155.617,
+        "p75": 156.559,
+        "build": 19.086,
+        "render": 136.865,
+        "bytes": 178083
+      },
+      "geo_orthographic": {
+        "ms": 129.338,
+        "p25": 128.599,
+        "p75": 131.191,
+        "build": 17.673,
+        "render": 111.524,
+        "bytes": 101467
+      },
+      "surface3d_60x60": {
+        "ms": 150.175,
+        "p25": 149.554,
+        "p75": 153.364,
+        "build": 28.803,
+        "render": 121.051,
+        "bytes": 184433
+      },
+      "dense_line_100k": {
+        "ms": 330.214,
+        "p25": 326.507,
+        "p75": 339.737,
+        "build": 26.86,
+        "render": 303.299,
+        "bytes": 50659
+      },
+      "scatter_50k": {
+        "ms": 1061.223,
+        "p25": 1059.329,
+        "p75": 1071.731,
+        "build": 62.9,
+        "render": 999.671,
+        "bytes": 208534
+      },
+      "datashade_1m": {
+        "ms": 304.158,
+        "p25": 303.067,
+        "p75": 305.151,
+        "build": 155.289,
+        "render": 147.904,
+        "bytes": 185415
+      }
+    }
+  }
+}
