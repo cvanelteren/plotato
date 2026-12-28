@@ -57,30 +57,24 @@ pub(super) fn resolve_facets(
             let nrows = row_levels.len().max(1);
             let ncols = col_levels.len().max(1);
 
-            let mut row_idx_map: HashMap<String, usize> = HashMap::new();
-            for (i, lvl) in row_levels.iter().enumerate() {
-                if let Some(s) = lvl {
-                    row_idx_map.insert(s.clone(), i);
-                }
-            }
-            let mut col_idx_map: HashMap<String, usize> = HashMap::new();
-            for (j, lvl) in col_levels.iter().enumerate() {
-                if let Some(s) = lvl {
-                    col_idx_map.insert(s.clone(), j);
-                }
-            }
+            let row_lookup = CategoryLookup::from_opt_levels(&row_levels);
+            let col_lookup = CategoryLookup::from_opt_levels(&col_levels);
 
-            let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); nrows * ncols];
+            let n_buckets = nrows * ncols;
+            let est_cap = (table.nrows() / n_buckets.max(1)).saturating_add(16);
+            let mut buckets: Vec<Vec<usize>> = (0..n_buckets)
+                .map(|_| Vec::with_capacity(est_cap))
+                .collect();
             let r_col = rows.as_deref().and_then(|name| table.column(name));
             let c_col = cols.as_deref().and_then(|name| table.column(name));
 
             for idx in 0..table.nrows() {
                 let ri = match r_col {
                     Some(col) => {
-                        let Some(cat) = col.get_category(idx) else {
+                        let Some(cat) = col.get_category_cow(idx) else {
                             continue;
                         };
-                        let Some(&i) = row_idx_map.get(&cat) else {
+                        let Some(i) = row_lookup.get(cat.as_ref()) else {
                             continue;
                         };
                         i
@@ -89,10 +83,10 @@ pub(super) fn resolve_facets(
                 };
                 let ci = match c_col {
                     Some(col) => {
-                        let Some(cat) = col.get_category(idx) else {
+                        let Some(cat) = col.get_category_cow(idx) else {
                             continue;
                         };
-                        let Some(&j) = col_idx_map.get(&cat) else {
+                        let Some(j) = col_lookup.get(cat.as_ref()) else {
                             continue;
                         };
                         j
@@ -189,15 +183,13 @@ pub(super) fn resolve_facets(
             .max(1);
             let nrows = n_panels.div_ceil(ncols).max(1);
 
-            let lvl_map: HashMap<String, usize> = levels
-                .iter()
-                .enumerate()
-                .map(|(i, s)| (s.clone(), i))
-                .collect();
-            let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); n_panels];
+            let lvl_lookup = CategoryLookup::from_levels(&levels);
+            let est_cap = (table.nrows() / n_panels.max(1)).saturating_add(16);
+            let mut buckets: Vec<Vec<usize>> =
+                (0..n_panels).map(|_| Vec::with_capacity(est_cap)).collect();
             for idx in 0..table.nrows() {
-                if let Some(cat) = col.get_category(idx)
-                    && let Some(&p) = lvl_map.get(&cat)
+                if let Some(cat) = col.get_category_cow(idx)
+                    && let Some(p) = lvl_lookup.get(cat.as_ref())
                 {
                     buckets[p].push(idx);
                 }

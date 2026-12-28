@@ -1,6 +1,7 @@
 mod compose;
 mod definitions;
 mod exec;
+mod fast_patch;
 mod grammar;
 mod qa;
 mod render;

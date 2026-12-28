@@ -13,6 +13,7 @@ pub(super) fn compile_stats_layer(
         base_zorder,
         scales,
         theme,
+        shared_groups: _,
     } = *ctx;
     match &layer.geom {
         GeomSpec::Hist {
@@ -55,10 +56,12 @@ pub(super) fn compile_stats_layer(
                             .and_then(|lvl| lookup_cat_color(&scales.color_mode, lvl))
                             .unwrap_or_else(|| theme.cycle.color_at(layer_idx + g_idx))
                     });
-                    let vals: Vec<f64> = grp_rows
-                        .iter()
-                        .filter_map(|&r| val_col.get_f64(r))
-                        .collect();
+                    let mut vals = Vec::with_capacity(grp_rows.len());
+                    for &r in grp_rows {
+                        if let Some(v) = val_col.get_f64(r) {
+                            vals.push(v);
+                        }
+                    }
                     if vals.is_empty() {
                         continue;
                     }
@@ -108,38 +111,33 @@ pub(super) fn compile_stats_layer(
                 } = &scales.color_mode
                 {
                     let c_col = table.require_column(c_name)?;
-                    let mut per_hue_storage: Vec<Vec<Vec<f64>>> =
-                        vec![vec![Vec::new(); cats.len()]; levels.len()];
-                    let cat_idx: HashMap<&str, usize> = cats
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| (s.as_str(), i))
+                    let n_cells = (levels.len() * cats.len()).max(1);
+                    let est = (row_indices.len() / n_cells).saturating_add(16);
+                    let mut per_hue_storage: Vec<Vec<Vec<f64>>> = (0..levels.len())
+                        .map(|_| (0..cats.len()).map(|_| Vec::with_capacity(est)).collect())
                         .collect();
-                    let hue_idx: HashMap<&str, usize> = levels
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| (s.as_str(), i))
-                        .collect();
+                    let cat_idx = CategoryLookup::from_levels(&cats);
+                    let hue_idx = CategoryLookup::from_levels(levels);
                     for &r in row_indices {
                         let Some(yv) = y_col.get_f64(r) else {
                             continue;
                         };
                         let ci = match x_col {
                             Some(xc) => {
-                                let Some(cat) = xc.get_category(r) else {
+                                let Some(cat) = xc.get_category_cow(r) else {
                                     continue;
                                 };
-                                let Some(&i) = cat_idx.get(cat.as_str()) else {
+                                let Some(i) = cat_idx.get(cat.as_ref()) else {
                                     continue;
                                 };
                                 i
                             }
                             None => 0,
                         };
-                        let Some(hcat) = c_col.get_category(r) else {
+                        let Some(hcat) = c_col.get_category_cow(r) else {
                             continue;
                         };
-                        if let Some(&hi) = hue_idx.get(hcat.as_str()) {
+                        if let Some(hi) = hue_idx.get(hcat.as_ref()) {
                             per_hue_storage[hi][ci].push(yv);
                         }
                     }
@@ -172,22 +170,20 @@ pub(super) fn compile_stats_layer(
                     };
                     apply_grouped_boxplot(ax, &cat_refs, &hue_groups, &cfg, theme);
                 } else {
-                    let cat_idx: HashMap<&str, usize> = cats
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| (s.as_str(), i))
-                        .collect();
-                    let mut buckets: Vec<Vec<f64>> = vec![Vec::new(); cats.len()];
+                    let cat_idx = CategoryLookup::from_levels(&cats);
+                    let est = (row_indices.len() / cats.len().max(1)).saturating_add(16);
+                    let mut buckets: Vec<Vec<f64>> =
+                        (0..cats.len()).map(|_| Vec::with_capacity(est)).collect();
                     for &r in row_indices {
                         let Some(yv) = y_col.get_f64(r) else {
                             continue;
                         };
                         let ci = match x_col {
                             Some(xc) => {
-                                let Some(cat) = xc.get_category(r) else {
+                                let Some(cat) = xc.get_category_cow(r) else {
                                     continue;
                                 };
-                                let Some(&i) = cat_idx.get(cat.as_str()) else {
+                                let Some(i) = cat_idx.get(cat.as_ref()) else {
                                     continue;
                                 };
                                 i
@@ -253,38 +249,33 @@ pub(super) fn compile_stats_layer(
                 } = &scales.color_mode
                 {
                     let c_col = table.require_column(c_name)?;
-                    let mut per_hue_storage: Vec<Vec<Vec<f64>>> =
-                        vec![vec![Vec::new(); cats.len()]; levels.len()];
-                    let cat_idx: HashMap<&str, usize> = cats
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| (s.as_str(), i))
+                    let n_cells = (levels.len() * cats.len()).max(1);
+                    let est = (row_indices.len() / n_cells).saturating_add(16);
+                    let mut per_hue_storage: Vec<Vec<Vec<f64>>> = (0..levels.len())
+                        .map(|_| (0..cats.len()).map(|_| Vec::with_capacity(est)).collect())
                         .collect();
-                    let hue_idx: HashMap<&str, usize> = levels
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| (s.as_str(), i))
-                        .collect();
+                    let cat_idx = CategoryLookup::from_levels(&cats);
+                    let hue_idx = CategoryLookup::from_levels(levels);
                     for &r in row_indices {
                         let Some(yv) = y_col.get_f64(r) else {
                             continue;
                         };
                         let ci = match x_col {
                             Some(xc) => {
-                                let Some(cat) = xc.get_category(r) else {
+                                let Some(cat) = xc.get_category_cow(r) else {
                                     continue;
                                 };
-                                let Some(&i) = cat_idx.get(cat.as_str()) else {
+                                let Some(i) = cat_idx.get(cat.as_ref()) else {
                                     continue;
                                 };
                                 i
                             }
                             None => 0,
                         };
-                        let Some(hcat) = c_col.get_category(r) else {
+                        let Some(hcat) = c_col.get_category_cow(r) else {
                             continue;
                         };
-                        if let Some(&hi) = hue_idx.get(hcat.as_str()) {
+                        if let Some(hi) = hue_idx.get(hcat.as_ref()) {
                             per_hue_storage[hi][ci].push(yv);
                         }
                     }
@@ -317,22 +308,20 @@ pub(super) fn compile_stats_layer(
                     };
                     apply_grouped_violin(ax, &cat_refs, &hue_groups, &cfg, theme);
                 } else {
-                    let cat_idx: HashMap<&str, usize> = cats
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| (s.as_str(), i))
-                        .collect();
-                    let mut buckets: Vec<Vec<f64>> = vec![Vec::new(); cats.len()];
+                    let cat_idx = CategoryLookup::from_levels(&cats);
+                    let est = (row_indices.len() / cats.len().max(1)).saturating_add(16);
+                    let mut buckets: Vec<Vec<f64>> =
+                        (0..cats.len()).map(|_| Vec::with_capacity(est)).collect();
                     for &r in row_indices {
                         let Some(yv) = y_col.get_f64(r) else {
                             continue;
                         };
                         let ci = match x_col {
                             Some(xc) => {
-                                let Some(cat) = xc.get_category(r) else {
+                                let Some(cat) = xc.get_category_cow(r) else {
                                     continue;
                                 };
-                                let Some(&i) = cat_idx.get(cat.as_str()) else {
+                                let Some(i) = cat_idx.get(cat.as_ref()) else {
                                     continue;
                                 };
                                 i

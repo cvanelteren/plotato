@@ -14,7 +14,9 @@ use crate::*;
 pub unsafe extern "C" fn plotato_render_svg(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
         let fig = unsafe { with_fig(fig) }?;
-        let svg = plotato_export_svg::render_svg(&fig.spec).map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(true)?;
+        let svg = plotato_export_svg::render_svg_with_layout(&fig.spec, &layout)
+            .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_utf8_string(svg))
     })
 }
@@ -36,19 +38,26 @@ pub unsafe extern "C" fn plotato_render_png(fig: *const PlotatoFigure, dpi: f64)
             return Err(format!("invalid dpi: {dpi}"));
         }
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
+        let layout = fig.layout_cached(true)?;
         #[cfg(feature = "wgpu")]
-        let png = match plotato_render_wgpu::render_png(&fig.spec, effective_dpi) {
-            Ok(bytes) => bytes,
-            Err(
-                plotato_render_wgpu::WgpuError::NoAdapter
-                | plotato_render_wgpu::WgpuError::Device(_),
-            ) => plotato_render_wgpu::render_png_cpu(&fig.spec, effective_dpi)
+        let png =
+            match plotato_render_wgpu::render_png_with_layout(&fig.spec, &layout, effective_dpi) {
+                Ok(bytes) => bytes,
+                Err(
+                    plotato_render_wgpu::WgpuError::NoAdapter
+                    | plotato_render_wgpu::WgpuError::Device(_),
+                ) => plotato_render_wgpu::render_png_cpu_with_layout(
+                    &fig.spec,
+                    &layout,
+                    effective_dpi,
+                )
                 .map_err(|e| e.to_string())?,
-            Err(e) => return Err(e.to_string()),
-        };
+                Err(e) => return Err(e.to_string()),
+            };
         #[cfg(not(feature = "wgpu"))]
-        let png = plotato_render_wgpu::render_png_cpu(&fig.spec, effective_dpi)
-            .map_err(|e| e.to_string())?;
+        let png =
+            plotato_render_wgpu::render_png_cpu_with_layout(&fig.spec, &layout, effective_dpi)
+                .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_vec(png))
     })
 }
@@ -71,8 +80,10 @@ pub unsafe extern "C" fn plotato_render_png_cpu(
             return Err(format!("invalid dpi: {dpi}"));
         }
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
-        let png = plotato_render_wgpu::render_png_cpu(&fig.spec, effective_dpi)
-            .map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(true)?;
+        let png =
+            plotato_render_wgpu::render_png_cpu_with_layout(&fig.spec, &layout, effective_dpi)
+                .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_vec(png))
     })
 }
@@ -80,8 +91,8 @@ pub unsafe extern "C" fn plotato_render_png_cpu(
 fn parse_ffi_tiff_compression(
     compression: *const c_char,
 ) -> Result<plotato_geo::TiffCompression, String> {
-    let raw = unsafe { cstr_nonempty(compression, "compression") }?;
-    match raw.as_deref() {
+    let raw = unsafe { cstr_nonempty_ref(compression, "compression") }?;
+    match raw {
         None => Ok(plotato_geo::TiffCompression::Lzw),
         Some(s) => match s.trim().to_ascii_lowercase().as_str() {
             "lzw" => Ok(plotato_geo::TiffCompression::Lzw),
@@ -119,9 +130,33 @@ pub unsafe extern "C" fn plotato_render_tiff(
         }
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
         let comp = parse_ffi_tiff_compression(compression)?;
-        let render_opts = plotato_core::RenderOptions::quality(effective_dpi);
-        let img = plotato_render_wgpu::render_rgba_auto_with_options(&fig.spec, &render_opts)
-            .map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(true)?;
+        #[cfg(feature = "wgpu")]
+        let img = {
+            let render_opts = plotato_core::RenderOptions::quality(effective_dpi);
+            match plotato_render_wgpu::GpuContext::shared().and_then(|_| {
+                plotato_render_wgpu::render_rgba_with_layout_and_options(
+                    &fig.spec,
+                    &layout,
+                    &render_opts,
+                )
+            }) {
+                Ok(img) => img,
+                Err(ref e) if plotato_render_wgpu::is_gpu_unavailable_error(e) => {
+                    plotato_render_wgpu::render_rgba_cpu_with_layout(
+                        &fig.spec,
+                        &layout,
+                        effective_dpi,
+                    )
+                    .map_err(|err| err.to_string())?
+                }
+                Err(e) => return Err(e.to_string()),
+            }
+        };
+        #[cfg(not(feature = "wgpu"))]
+        let img =
+            plotato_render_wgpu::render_rgba_cpu_with_layout(&fig.spec, &layout, effective_dpi)
+                .map_err(|e| e.to_string())?;
         let tiff_opts = plotato_geo::TiffEncodeOptions {
             dpi: effective_dpi,
             compression: comp,
@@ -162,8 +197,10 @@ pub unsafe extern "C" fn plotato_render_tiff_cpu(
         }
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
         let comp = parse_ffi_tiff_compression(compression)?;
-        let img = plotato_render_wgpu::render_rgba_cpu(&fig.spec, effective_dpi)
-            .map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(true)?;
+        let img =
+            plotato_render_wgpu::render_rgba_cpu_with_layout(&fig.spec, &layout, effective_dpi)
+                .map_err(|e| e.to_string())?;
         let tiff_opts = plotato_geo::TiffEncodeOptions {
             dpi: effective_dpi,
             compression: comp,
@@ -189,7 +226,9 @@ pub unsafe extern "C" fn plotato_render_tiff_cpu(
 pub unsafe extern "C" fn plotato_render_pdf(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
         let fig = unsafe { with_fig(fig) }?;
-        let pdf = plotato_export_pdf::render_pdf(&fig.spec).map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(true)?;
+        let pdf = plotato_export_pdf::render_pdf_with_layout(&fig.spec, &layout)
+            .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_vec(pdf))
     })
 }
@@ -204,7 +243,9 @@ pub unsafe extern "C" fn plotato_render_pdf(fig: *const PlotatoFigure) -> Plotat
 pub unsafe extern "C" fn plotato_render_html(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
         let fig = unsafe { with_fig(fig) }?;
-        let html = plotato_wasm::render_interactive_html(&fig.spec).map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(false)?;
+        let html = plotato_wasm::render_interactive_html_with_layout(&fig.spec, &layout)
+            .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_utf8_string(html))
     })
 }
@@ -220,7 +261,9 @@ pub unsafe extern "C" fn plotato_render_html(fig: *const PlotatoFigure) -> Plota
 pub unsafe extern "C" fn plotato_render_embed_html(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
         let fig = unsafe { with_fig(fig) }?;
-        let html = plotato_wasm::render_embed_html(&fig.spec).map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(false)?;
+        let html = plotato_wasm::render_embed_html_with_layout(&fig.spec, &layout)
+            .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_utf8_string(html))
     })
 }
@@ -399,14 +442,14 @@ pub unsafe extern "C" fn plotato_add_adjusted_labels(
         if labels.is_null() {
             return Err("labels pointer is null with non-zero length".to_string());
         }
-        let vx = unsafe { copy_f64_slice(x, n, "x") }?;
-        let vy = unsafe { copy_f64_slice(y, n, "y") }?;
+        let vx = unsafe { borrow_f64_slice(x, n, "x") }?;
+        let vy = unsafe { borrow_f64_slice(y, n, "y") }?;
         let lbls = unsafe { copy_cstr_array(labels, n, "labels") }?;
 
         let obstacles: Vec<(f64, f64)> = if n_obstacles > 0 {
-            let ox = unsafe { copy_f64_slice(obstacle_x, n_obstacles, "obstacle_x") }?;
-            let oy = unsafe { copy_f64_slice(obstacle_y, n_obstacles, "obstacle_y") }?;
-            ox.into_iter().zip(oy).collect()
+            let ox = unsafe { borrow_f64_slice(obstacle_x, n_obstacles, "obstacle_x") }?;
+            let oy = unsafe { borrow_f64_slice(obstacle_y, n_obstacles, "obstacle_y") }?;
+            ox.iter().copied().zip(oy.iter().copied()).collect()
         } else {
             Vec::new()
         };
@@ -478,8 +521,9 @@ pub unsafe extern "C" fn plotato_add_adjusted_labels(
         };
 
         let inputs: Vec<LabelPlacementInput> = vx
-            .into_iter()
-            .zip(vy)
+            .iter()
+            .copied()
+            .zip(vy.iter().copied())
             .zip(lbls)
             .map(|((xv, yv), txt)| LabelPlacementInput {
                 x: xv,

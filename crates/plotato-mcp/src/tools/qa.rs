@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Instant;
@@ -8,14 +9,14 @@ use plotato::Figure;
 use plotato_core::{figure_spec_json_schema, validate_figure_spec_json};
 use plotato_layout::{
     CheckOptions, DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_SERIES_CONTRAST,
-    JournalQaSpec, check_figure_with, list_journal_qa_presets, resolve_journal_qa_spec,
-    solve_layout,
+    JournalQaSpec, LayoutResult, check_figure_with, list_journal_qa_presets,
+    resolve_journal_qa_spec, solve_layout,
 };
 use plotato_style::CvdType;
 use serde_json::{Map, Value, json};
 
 use super::render::{
-    OutputFormat, parse_figure_spec_value, png_dimensions, render_and_package, round3,
+    OutputFormat, parse_figure_spec_value, png_dimensions, render_and_package_figure, round3,
 };
 use super::{
     MAX_SPEC_BYTES, ToolError, ToolOutput, json_type_name, reject_unknown_keys,
@@ -126,10 +127,19 @@ pub fn inspect_spec_value(
     check_opts: &CheckOptions,
     compact: bool,
 ) -> Result<Value, ToolError> {
-    let report = check_figure_with(spec, check_opts)
-        .map_err(|e| ToolError::validation(format!("Inspection failed: {e}")))?;
     let layout =
         solve_layout(spec).map_err(|e| ToolError::runtime(format!("Layout solve failed: {e}")))?;
+    inspect_spec_value_with_layout(spec, &layout, check_opts, compact)
+}
+
+fn inspect_spec_value_with_layout(
+    spec: &plotato_core::FigureSpec,
+    layout: &LayoutResult,
+    check_opts: &CheckOptions,
+    compact: bool,
+) -> Result<Value, ToolError> {
+    let report = check_figure_with(spec, check_opts)
+        .map_err(|e| ToolError::validation(format!("Inspection failed: {e}")))?;
 
     let total_series: usize = spec.axes.iter().map(count_axes_series_recursive).sum();
     let width_in = round3(layout.figure_width_pt / 72.0);
@@ -286,59 +296,64 @@ pub(super) fn handle_inspect(
     };
     let dpi = require_dpi(args)?;
 
-    let (spec, fig_id_opt) = if let Some(raw_spec) = spec_arg {
-        (parse_figure_spec_value(raw_spec)?, None)
-    } else if let Some(fid) = fig_id_arg {
-        let cached = cache
-            .peek(fid)
-            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
-            .clone();
-        (cached, Some(fid.to_string()))
-    } else {
-        return Err(ToolError::validation(
-            "Provide exactly one of `figure_id` or `spec`.",
-        ));
-    };
-
     let t0 = Instant::now();
     let cvd_severity = check_opts.cvd_severity;
-    let mut payload = inspect_spec_value(&spec, &check_opts, compact)?;
 
-    if let Some(ref fid) = fig_id_opt {
-        payload["figure_id"] = json!(fid);
-    }
+    let (mut payload, cvd_image_block) = {
+        let fig_cow: Cow<'_, Figure> = if let Some(raw_spec) = spec_arg {
+            Cow::Owned(Figure::from_spec(parse_figure_spec_value(raw_spec)?))
+        } else if let Some(fid) = fig_id_arg {
+            let cached = cache.peek_figure(fid).ok_or_else(|| {
+                ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}"))
+            })?;
+            Cow::Borrowed(cached)
+        } else {
+            return Err(ToolError::validation(
+                "Provide exactly one of `figure_id` or `spec`.",
+            ));
+        };
 
-    let mut content = Vec::with_capacity(2);
-    let mut cvd_image_block: Option<Value> = None;
+        let layout = fig_cow
+            .solved_layout()
+            .map_err(|e| ToolError::runtime(format!("Layout solve failed: {e}")))?;
+        let mut payload =
+            inspect_spec_value_with_layout(fig_cow.spec(), &layout, &check_opts, compact)?;
 
-    if let Some(cvd_mode) = simulate_cvd {
-        let fig = Figure::from_spec(spec);
-        let png = fig
-            .to_cvd_png(cvd_mode, cvd_severity, dpi)
-            .map_err(|e| ToolError::runtime(format!("CVD PNG simulation failed: {e}")))?;
-        let (w_px, h_px) = png_dimensions(&png).unwrap_or((0, 0));
-        payload["simulated_cvd"] = json!({
-            "mode": cvd_mode.as_str(),
-            "severity": cvd_severity,
-            "dpi": dpi,
-            "bytes": png.len(),
-            "width_px": w_px,
-            "height_px": h_px
-        });
-        cvd_image_block = Some(json!({
-            "type": "image",
-            "data": BASE64_STD.encode(&png),
-            "mimeType": "image/png"
-        }));
-    }
+        if let Some(fid) = fig_id_arg {
+            payload["figure_id"] = json!(fid);
+        }
+
+        let mut cvd_image_block: Option<Value> = None;
+        if let Some(cvd_mode) = simulate_cvd {
+            let png = fig_cow
+                .to_cvd_png(cvd_mode, cvd_severity, dpi)
+                .map_err(|e| ToolError::runtime(format!("CVD PNG simulation failed: {e}")))?;
+            let (w_px, h_px) = png_dimensions(&png).unwrap_or((0, 0));
+            payload["simulated_cvd"] = json!({
+                "mode": cvd_mode.as_str(),
+                "severity": cvd_severity,
+                "dpi": dpi,
+                "bytes": png.len(),
+                "width_px": w_px,
+                "height_px": h_px
+            });
+            cvd_image_block = Some(json!({
+                "type": "image",
+                "data": BASE64_STD.encode(&png),
+                "mimeType": "image/png"
+            }));
+        }
+        (payload, cvd_image_block)
+    };
 
     // Only promote cached figure recency after all inspection & optional CVD rendering succeed.
-    if let Some(ref fid) = fig_id_opt {
+    if let Some(fid) = fig_id_arg {
         cache.touch(fid);
     }
 
     payload["inspect_ms"] = json!(round3(t0.elapsed().as_secs_f64() * 1000.0));
 
+    let mut content = Vec::with_capacity(2);
     content.push(json!({
         "type": "text",
         "text": serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
@@ -441,46 +456,45 @@ pub(super) fn handle_check_figure_qa(
     }
 
     let check_opts = parse_qa_check_options(args)?;
-    let (spec, fig_id_opt) = if let Some(raw_spec) = spec_arg {
-        (parse_figure_spec_value(raw_spec)?, None)
-    } else if let Some(fid) = fig_id_arg {
-        let cached = cache
-            .peek(fid)
-            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
-            .clone();
-        (cached, Some(fid.to_string()))
-    } else {
-        return Err(ToolError::validation(
-            "Provide exactly one of `figure_id` or `spec`.",
-        ));
+    let t0 = Instant::now();
+    let mut payload = {
+        let spec_cow: Cow<'_, plotato_core::FigureSpec> = if let Some(raw_spec) = spec_arg {
+            Cow::Owned(parse_figure_spec_value(raw_spec)?)
+        } else if let Some(fid) = fig_id_arg {
+            let cached = cache.peek(fid).ok_or_else(|| {
+                ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}"))
+            })?;
+            Cow::Borrowed(cached)
+        } else {
+            return Err(ToolError::validation(
+                "Provide exactly one of `figure_id` or `spec`.",
+            ));
+        };
+
+        let report = check_figure_with(&spec_cow, &check_opts)
+            .map_err(|e| ToolError::validation(format!("QA check failed: {e}")))?;
+
+        let summary_text = report.summary_text();
+        json!({
+            "ok": report.ok,
+            "strict": report.strict,
+            "score": report.score,
+            "error_count": report.error_count,
+            "warning_count": report.warning_count,
+            "info_count": report.info_count,
+            "journal": report.journal,
+            "spec_version": spec_cow.spec_version,
+            "schema_version": spec_cow.schema_version,
+            "issues": report.findings,
+            "findings": report.findings,
+            "summary": report.summary,
+            "summary_text": summary_text,
+            "qa_ms": round3(t0.elapsed().as_secs_f64() * 1000.0)
+        })
     };
 
-    let t0 = Instant::now();
-    let report = check_figure_with(&spec, &check_opts)
-        .map_err(|e| ToolError::validation(format!("QA check failed: {e}")))?;
-
-    if let Some(ref fid) = fig_id_opt {
+    if let Some(fid) = fig_id_arg {
         cache.touch(fid);
-    }
-
-    let summary_text = report.summary_text();
-    let mut payload = json!({
-        "ok": report.ok,
-        "strict": report.strict,
-        "score": report.score,
-        "error_count": report.error_count,
-        "warning_count": report.warning_count,
-        "info_count": report.info_count,
-        "journal": report.journal,
-        "spec_version": spec.spec_version,
-        "schema_version": spec.schema_version,
-        "issues": report.findings,
-        "findings": report.findings,
-        "summary": report.summary,
-        "summary_text": summary_text,
-        "qa_ms": round3(t0.elapsed().as_secs_f64() * 1000.0)
-    });
-    if let Some(ref fid) = fig_id_opt {
         payload["figure_id"] = json!(fid);
     }
 
@@ -526,42 +540,48 @@ pub(super) fn handle_render_figure_svg(
     let output_path = require_optional_str(args, "output_path")?;
     let return_content = require_bool_default(args, "return_content", true)?;
 
-    let (spec, figure_id, insert_on_success) = if let Some(raw_spec) = spec_arg {
-        let parsed = parse_figure_spec_value(raw_spec)?;
-        let provisional_id = cache.peek_next_id();
-        (parsed, provisional_id, true)
-    } else if let Some(fid) = fig_id_arg {
-        let cached = cache
-            .peek(fid)
-            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
-            .clone();
-        (cached, fid.to_string(), false)
-    } else {
-        return Err(ToolError::validation(
-            "Provide exactly one of `spec` or `figure_id`.",
-        ));
-    };
-
-    let output = render_and_package(
-        &spec,
-        figure_id.clone(),
-        OutputFormat::Svg,
-        spec.dpi,
-        transparent,
-        output_path,
-        return_content,
-        allow_output_dir,
-        None,
-    )?;
-
-    if insert_on_success {
-        let actual_id = cache.insert(spec);
+    if let Some(raw_spec) = spec_arg {
+        let fig = Figure::from_spec(parse_figure_spec_value(raw_spec)?);
+        let figure_id = cache.peek_next_id();
+        let dpi = fig.spec().dpi;
+        let output = render_and_package_figure(
+            &fig,
+            figure_id.clone(),
+            OutputFormat::Svg,
+            dpi,
+            transparent,
+            output_path,
+            return_content,
+            allow_output_dir,
+            None,
+        )?;
+        let actual_id = cache.insert_figure(fig);
         debug_assert_eq!(actual_id, figure_id);
+        Ok(output)
+    } else if let Some(fid) = fig_id_arg {
+        let output = {
+            let cached = cache.peek_figure(fid).ok_or_else(|| {
+                ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}"))
+            })?;
+            render_and_package_figure(
+                cached,
+                fid.to_string(),
+                OutputFormat::Svg,
+                cached.spec().dpi,
+                transparent,
+                output_path,
+                return_content,
+                allow_output_dir,
+                None,
+            )?
+        };
+        cache.touch(fid);
+        Ok(output)
     } else {
-        cache.touch(&figure_id);
+        Err(ToolError::validation(
+            "Provide exactly one of `spec` or `figure_id`.",
+        ))
     }
-
-    Ok(output)
 }
 
 // ---------------------------------------------------------------------------

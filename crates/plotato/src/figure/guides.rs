@@ -17,6 +17,7 @@ impl Figure {
     /// ```
     pub fn theme(&mut self, theme: Theme) -> &mut Self {
         self.spec.theme = theme;
+        self.invalidate_layout_cache();
         self
     }
 
@@ -36,6 +37,7 @@ impl Figure {
     /// ```
     pub fn theme_override(&mut self, ov: ThemeOverride) -> &mut Self {
         self.spec.theme_override = Some(ov);
+        self.invalidate_layout_cache();
         self
     }
 
@@ -55,6 +57,7 @@ impl Figure {
     /// ```
     pub fn size_in(&mut self, width_in: f64, height_in: f64) -> &mut Self {
         self.spec.size_in = Some((width_in, height_in));
+        self.invalidate_layout_cache();
         self
     }
 
@@ -73,6 +76,7 @@ impl Figure {
     /// ```
     pub fn dpi(&mut self, dpi: f64) -> &mut Self {
         self.spec.dpi = dpi;
+        self.invalidate_layout_cache();
         self
     }
 
@@ -92,6 +96,7 @@ impl Figure {
     /// ```
     pub fn suptitle(&mut self, s: impl Into<String>) -> &mut Self {
         self.spec.suptitle = Some(s.into());
+        self.invalidate_layout_cache();
         self
     }
 
@@ -111,6 +116,7 @@ impl Figure {
     /// ```
     pub fn text_mode(&mut self, mode: TextMode) -> &mut Self {
         self.spec.text_mode = mode;
+        self.invalidate_layout_cache();
         self
     }
 
@@ -131,6 +137,7 @@ impl Figure {
     pub fn typst_preamble(&mut self, preamble: impl Into<String>) -> &mut Self {
         let s = preamble.into();
         self.spec.typst_preamble = if s.trim().is_empty() { None } else { Some(s) };
+        self.invalidate_layout_cache();
         self
     }
 
@@ -153,6 +160,7 @@ impl Figure {
             style: style.into(),
             ..AbcConfig::default()
         });
+        self.invalidate_layout_cache();
         self
     }
 
@@ -172,6 +180,7 @@ impl Figure {
     /// ```
     pub fn share_x(&mut self, mode: ShareMode) -> &mut Self {
         self.spec.grid.share_x = mode;
+        self.invalidate_layout_cache();
         self
     }
 
@@ -191,6 +200,7 @@ impl Figure {
     /// ```
     pub fn share_y(&mut self, mode: ShareMode) -> &mut Self {
         self.spec.grid.share_y = mode;
+        self.invalidate_layout_cache();
         self
     }
 
@@ -211,6 +221,7 @@ impl Figure {
     pub fn share(&mut self, mode: ShareMode) -> &mut Self {
         self.spec.grid.share_x = mode;
         self.spec.grid.share_y = mode;
+        self.invalidate_layout_cache();
         self
     }
 
@@ -230,6 +241,7 @@ impl Figure {
     /// ```
     pub fn wspace(&mut self, pt: f64) -> &mut Self {
         self.spec.grid.wspace_pt = Some(pt);
+        self.invalidate_layout_cache();
         self
     }
 
@@ -249,6 +261,7 @@ impl Figure {
     /// ```
     pub fn hspace(&mut self, pt: f64) -> &mut Self {
         self.spec.grid.hspace_pt = Some(pt);
+        self.invalidate_layout_cache();
         self
     }
 
@@ -269,6 +282,7 @@ impl Figure {
     pub fn space(&mut self, pt: f64) -> &mut Self {
         self.spec.grid.wspace_pt = Some(pt);
         self.spec.grid.hspace_pt = Some(pt);
+        self.invalidate_layout_cache();
         self
     }
 
@@ -288,6 +302,7 @@ impl Figure {
     /// ```
     pub fn width_ratios(&mut self, ratios: impl Into<Vec<f64>>) -> &mut Self {
         self.spec.grid.width_ratios = ratios.into();
+        self.invalidate_layout_cache();
         self
     }
 
@@ -307,6 +322,7 @@ impl Figure {
     /// ```
     pub fn height_ratios(&mut self, ratios: impl Into<Vec<f64>>) -> &mut Self {
         self.spec.grid.height_ratios = ratios.into();
+        self.invalidate_layout_cache();
         self
     }
 
@@ -329,6 +345,7 @@ impl Figure {
         labels: impl IntoIterator<Item = impl Into<String>>,
     ) -> &mut Self {
         self.spec.grid.left_labels = labels.into_iter().map(Into::into).collect();
+        self.invalidate_layout_cache();
         self
     }
 
@@ -351,6 +368,7 @@ impl Figure {
         labels: impl IntoIterator<Item = impl Into<String>>,
     ) -> &mut Self {
         self.spec.grid.right_labels = labels.into_iter().map(Into::into).collect();
+        self.invalidate_layout_cache();
         self
     }
 
@@ -370,6 +388,7 @@ impl Figure {
     /// ```
     pub fn top_labels(&mut self, labels: impl IntoIterator<Item = impl Into<String>>) -> &mut Self {
         self.spec.grid.top_labels = labels.into_iter().map(Into::into).collect();
+        self.invalidate_layout_cache();
         self
     }
 
@@ -392,6 +411,7 @@ impl Figure {
         labels: impl IntoIterator<Item = impl Into<String>>,
     ) -> &mut Self {
         self.spec.grid.bottom_labels = labels.into_iter().map(Into::into).collect();
+        self.invalidate_layout_cache();
         self
     }
 
@@ -415,6 +435,7 @@ impl Figure {
             None,
             None,
         );
+        self.invalidate_layout_cache();
         self
     }
 
@@ -456,6 +477,7 @@ impl Figure {
             None,
             None,
         );
+        self.invalidate_layout_cache();
         self
     }
 
@@ -487,6 +509,7 @@ impl Figure {
     ) -> &mut Self {
         self.spec
             .add_colorbar(GuideTarget::Figure, side, cmap, vmin, vmax, label);
+        self.invalidate_layout_cache();
         self
     }
 
@@ -539,6 +562,7 @@ impl Figure {
             vmax,
             label,
         );
+        self.invalidate_layout_cache();
         self
     }
 }

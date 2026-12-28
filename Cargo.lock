@@ -4040,6 +4040,7 @@ dependencies = [
  "plotato-render-wgpu",
  "plotato-style",
  "plotato-wasm",
+ "serde_json",
 ]
 
 [[package]]

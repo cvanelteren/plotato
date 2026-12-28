@@ -1,11 +1,14 @@
 mod embed;
 mod export;
 mod guides;
+mod layout_cache;
 
 pub use embed::{ComposeNodeExt, embed_html_runtime_js};
 
+use std::fmt;
 use std::ops::{BitOr, Bound, Div, Index, IndexMut, RangeBounds};
 use std::path::Path;
+use std::sync::Arc;
 
 use plotato_core::{
     AbcConfig, AxesSpec, ComposeNode, ComposeOptions, CoreError, FigureSpec, GuideTarget,
@@ -13,9 +16,11 @@ use plotato_core::{
     compose_grid as core_compose_grid, compose_h as core_compose_h,
     compose_specs as core_compose_specs, compose_v as core_compose_v,
 };
-use plotato_layout::{CheckOptions, CheckReport};
+use plotato_layout::{CheckOptions, CheckReport, LayoutResult};
 use plotato_render_wgpu::RgbaImage;
 use plotato_style::{Color, CvdType, Theme};
+
+use self::layout_cache::LayoutCache;
 
 use crate::axes::AxesHandle;
 use crate::error::PlotatoError;
@@ -46,9 +51,30 @@ pub(super) fn side_to_outer_legend_loc(side: Side) -> LegendLocation {
 /// fig.axes(0).plot(&[0.0, 0.5, 1.0, 1.5], &[0.0, 0.84, 0.91, 0.14], Some("Mode 1"));
 /// assert_eq!(fig.spec().axes.len(), 2);
 /// ```
-#[derive(Debug, Clone, PartialEq)]
 pub struct Figure {
     pub(super) spec: FigureSpec,
+    layout_cache: LayoutCache,
+}
+
+impl fmt::Debug for Figure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Figure").field("spec", &self.spec).finish()
+    }
+}
+
+impl Clone for Figure {
+    fn clone(&self) -> Self {
+        Self {
+            spec: self.spec.clone(),
+            layout_cache: self.layout_cache.clone_cache(),
+        }
+    }
+}
+
+impl PartialEq for Figure {
+    fn eq(&self, other: &Self) -> bool {
+        self.spec == other.spec
+    }
 }
 
 impl Default for Figure {
@@ -59,7 +85,10 @@ impl Default for Figure {
 
 impl From<FigureSpec> for Figure {
     fn from(spec: FigureSpec) -> Self {
-        Self { spec }
+        Self {
+            spec,
+            layout_cache: LayoutCache::new(),
+        }
     }
 }
 
@@ -86,6 +115,7 @@ impl From<Figure> for FigureSpec {
 pub fn subplots(nrows: usize, ncols: usize) -> Figure {
     Figure {
         spec: FigureSpec::subplots(nrows, ncols),
+        layout_cache: LayoutCache::new(),
     }
 }
 
@@ -123,7 +153,10 @@ impl Figure {
     /// assert_eq!(fig.spec().axes.len(), 1);
     /// ```
     pub fn from_spec(spec: FigureSpec) -> Self {
-        Self { spec }
+        Self {
+            spec,
+            layout_cache: LayoutCache::new(),
+        }
     }
 
     /// Deserialize and validate a figure from a JSON [`FigureSpec`].
@@ -143,7 +176,10 @@ impl Figure {
     pub fn from_json(json: &str) -> Result<Self, PlotatoError> {
         let spec = FigureSpec::from_json(json).map_err(CoreError::from)?;
         spec.validate()?;
-        Ok(Self { spec })
+        Ok(Self {
+            spec,
+            layout_cache: LayoutCache::new(),
+        })
     }
 
     /// Serialize this figure to pretty-printed JSON.
@@ -223,6 +259,37 @@ impl Figure {
         FigureSpec::json_schema_string()
     }
 
+    /// Solve (or reuse the cached) figure layout in the native-fallback text mode used by
+    /// SVG, PDF, PNG, and RGBA exporters.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::subplots;
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).plot(&[0.0, 1.0], &[0.0, 2.0], None);
+    /// let layout = fig.solved_layout().unwrap();
+    /// assert!(layout.figure_width_pt > 0.0);
+    /// ```
+    pub fn solved_layout(&self) -> Result<Arc<LayoutResult>, PlotatoError> {
+        self.layout_for_native()
+    }
+
+    #[inline]
+    pub(super) fn invalidate_layout_cache(&mut self) {
+        self.layout_cache.invalidate();
+    }
+
+    #[inline]
+    pub(super) fn layout_for_native(&self) -> Result<Arc<LayoutResult>, PlotatoError> {
+        Ok(self.layout_cache.get_or_solve(&self.spec, true)?)
+    }
+
+    #[inline]
+    pub(super) fn layout_for_raw(&self) -> Result<Arc<LayoutResult>, PlotatoError> {
+        Ok(self.layout_cache.get_or_solve(&self.spec, false)?)
+    }
+
     /// Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].
     ///
     /// If any operation or post-patch validation fails, the figure is left unchanged.
@@ -240,6 +307,7 @@ impl Figure {
     /// ```
     pub fn apply_patch(&mut self, patch_json: &str) -> Result<(), PlotatoError> {
         self.spec.apply_patch(patch_json)?;
+        self.invalidate_layout_cache();
         Ok(())
     }
 
@@ -269,6 +337,7 @@ impl Figure {
     /// assert_eq!(fig.spec().dpi, 300.0);
     /// ```
     pub fn spec_mut(&mut self) -> &mut FigureSpec {
+        self.invalidate_layout_cache();
         &mut self.spec
     }
 
@@ -320,7 +389,7 @@ impl Figure {
     /// ```
     pub fn try_compose(root: &ComposeNode, opts: &ComposeOptions) -> Result<Self, PlotatoError> {
         let spec = core_compose_specs(root, opts)?;
-        Ok(Self { spec })
+        Ok(Self::from_spec(spec))
     }
 
     /// Fallibly compose figures side-by-side (`figs[0] | figs[1] | ...`) with optional ratios
@@ -347,7 +416,7 @@ impl Figure {
     ) -> Result<Self, PlotatoError> {
         let specs: Vec<&FigureSpec> = figs.iter().map(|f| &f.spec).collect();
         let spec = core_compose_h(&specs, ratios, opts)?;
-        Ok(Self { spec })
+        Ok(Self::from_spec(spec))
     }
 
     /// Fallibly compose figures top-to-bottom (`figs[0] / figs[1] / ...`) with optional ratios
@@ -374,7 +443,7 @@ impl Figure {
     ) -> Result<Self, PlotatoError> {
         let specs: Vec<&FigureSpec> = figs.iter().map(|f| &f.spec).collect();
         let spec = core_compose_v(&specs, ratios, opts)?;
-        Ok(Self { spec })
+        Ok(Self::from_spec(spec))
     }
 
     /// Fallibly compose a 2D grid (rectangular or jagged rows) of optional figures where `None`
@@ -412,7 +481,7 @@ impl Figure {
             .map(|r| r.iter().map(|opt| opt.map(|f| &f.spec)).collect())
             .collect();
         let spec = core_compose_grid(&spec_rows, width_ratios, height_ratios, opts)?;
-        Ok(Self { spec })
+        Ok(Self::from_spec(spec))
     }
 
     /// Compose figures horizontally with default [`ComposeOptions`].

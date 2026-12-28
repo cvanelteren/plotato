@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::Path;
 use std::time::Instant;
 
@@ -5,8 +6,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use plotato::Figure;
 use plotato_core::{FigureSpec, TiffCompression, TiffEncodeOptions, encode_rgba_tiff_bytes};
-use plotato_layout::solve_layout;
 use plotato_style::Color;
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -109,6 +110,64 @@ impl OutputFormat {
     }
 }
 
+/// Estimate the compact JSON serialized byte length of `val`, short-circuiting as soon as
+/// `limit` is exceeded so large JSON object payloads can be bounds-checked without serializing
+/// them to a `String`.
+pub(super) fn json_value_exceeds_bytes(val: &Value, limit: usize) -> bool {
+    fn walk(v: &Value, rem: &mut usize) -> bool {
+        let cost = match v {
+            Value::Null => 4,
+            Value::Bool(true) => 4,
+            Value::Bool(false) => 5,
+            Value::Number(_) => 8,
+            Value::String(s) => s.len().saturating_add(2),
+            Value::Array(arr) => {
+                if *rem < 2 {
+                    return true;
+                }
+                *rem -= 2;
+                for (i, elem) in arr.iter().enumerate() {
+                    if i > 0 {
+                        if *rem == 0 {
+                            return true;
+                        }
+                        *rem -= 1;
+                    }
+                    if walk(elem, rem) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            Value::Object(map) => {
+                if *rem < 2 {
+                    return true;
+                }
+                *rem -= 2;
+                for (i, (k, elem)) in map.iter().enumerate() {
+                    let overhead = k.len().saturating_add(3 + usize::from(i > 0));
+                    if *rem < overhead {
+                        return true;
+                    }
+                    *rem -= overhead;
+                    if walk(elem, rem) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
+        if *rem < cost {
+            true
+        } else {
+            *rem -= cost;
+            false
+        }
+    }
+    let mut rem = limit;
+    walk(val, &mut rem)
+}
+
 pub(super) fn parse_figure_spec_value(val: &Value) -> Result<FigureSpec, ToolError> {
     let spec = match val {
         Value::String(s) => {
@@ -117,27 +176,26 @@ pub(super) fn parse_figure_spec_value(val: &Value) -> Result<FigureSpec, ToolErr
                     "FigureSpec JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
                 )));
             }
-            let decoded: Value = serde_json::from_str(s).map_err(|e| {
-                ToolError::validation(format!("Invalid FigureSpec JSON string: {e}"))
-            })?;
-            if !decoded.is_object() {
+            let trimmed = s.trim_start();
+            if !trimmed.starts_with('{') {
+                // Verify whether it is valid non-object JSON or syntax error for exact diagnostics.
+                serde_json::from_str::<Value>(s).map_err(|e| {
+                    ToolError::validation(format!("Invalid FigureSpec JSON string: {e}"))
+                })?;
                 return Err(ToolError::validation(
                     "FigureSpec JSON must decode to a JSON object.",
                 ));
             }
-            serde_json::from_value::<FigureSpec>(decoded)
+            serde_json::from_str::<FigureSpec>(s)
                 .map_err(|e| ToolError::validation(format!("Invalid FigureSpec: {e}")))?
         }
         Value::Object(_) => {
-            let serialized = serde_json::to_string(val).map_err(|e| {
-                ToolError::validation(format!("Failed to serialize FigureSpec object: {e}"))
-            })?;
-            if serialized.len() > MAX_SPEC_BYTES {
+            if json_value_exceeds_bytes(val, MAX_SPEC_BYTES) {
                 return Err(ToolError::validation(format!(
                     "FigureSpec JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
                 )));
             }
-            serde_json::from_str::<FigureSpec>(&serialized)
+            FigureSpec::deserialize(val)
                 .map_err(|e| ToolError::validation(format!("Invalid FigureSpec: {e}")))?
         }
         other => {
@@ -199,8 +257,8 @@ pub(super) fn handle_schema(args: &Map<String, Value>) -> Result<ToolOutput, Too
 // ---------------------------------------------------------------------------
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn render_and_package(
-    spec: &FigureSpec,
+pub(super) fn render_and_package_figure(
+    fig: &Figure,
     figure_id: String,
     format: OutputFormat,
     dpi: f64,
@@ -212,17 +270,20 @@ pub(super) fn render_and_package(
 ) -> Result<ToolOutput, ToolError> {
     let t0 = Instant::now();
 
-    let mut render_spec = spec.clone();
-    if transparent {
-        apply_transparent_background(&mut render_spec);
-    }
+    let render_fig: Cow<'_, Figure> = if transparent {
+        let mut cloned = fig.spec().clone();
+        apply_transparent_background(&mut cloned);
+        Cow::Owned(Figure::from_spec(cloned))
+    } else {
+        Cow::Borrowed(fig)
+    };
 
-    let layout =
-        solve_layout(&render_spec).map_err(|e| ToolError::runtime(format!("Layout error: {e}")))?;
+    let layout = render_fig
+        .solved_layout()
+        .map_err(|e| ToolError::runtime(format!("Layout error: {e}")))?;
     let width_in = round3(layout.figure_width_pt / 72.0);
     let height_in = round3(layout.figure_height_pt / 72.0);
-
-    let fig = Figure::from_spec(render_spec);
+    let spec = fig.spec();
 
     enum RenderedPayload {
         Png {
@@ -241,7 +302,7 @@ pub(super) fn render_and_package(
 
     let payload = match format {
         OutputFormat::Png => {
-            let bytes = fig
+            let bytes = render_fig
                 .to_png_cpu(dpi)
                 .map_err(|e| ToolError::runtime(format!("PNG render failed: {e}")))?;
             let (w_px, h_px) = png_dimensions(&bytes).unwrap_or((0, 0));
@@ -252,13 +313,13 @@ pub(super) fn render_and_package(
             }
         }
         OutputFormat::Svg => {
-            let svg = fig
+            let svg = render_fig
                 .to_svg()
                 .map_err(|e| ToolError::runtime(format!("SVG render failed: {e}")))?;
             RenderedPayload::Text(svg)
         }
         OutputFormat::Pdf => {
-            let pdf = fig
+            let pdf = render_fig
                 .to_pdf()
                 .map_err(|e| ToolError::runtime(format!("PDF render failed: {e}")))?;
             RenderedPayload::Binary {
@@ -269,7 +330,7 @@ pub(super) fn render_and_package(
             }
         }
         OutputFormat::Html => {
-            let html = fig
+            let html = render_fig
                 .to_html()
                 .map_err(|e| ToolError::runtime(format!("HTML render failed: {e}")))?;
             RenderedPayload::Text(html)
@@ -280,19 +341,19 @@ pub(super) fn render_and_package(
             } else {
                 None
             };
-            let embed = fig
+            let embed = render_fig
                 .to_embed_html_with_options(true, fc)
                 .map_err(|e| ToolError::runtime(format!("Embed HTML render failed: {e}")))?;
             RenderedPayload::Text(embed)
         }
         OutputFormat::Typst => {
-            let typst = fig
+            let typst = render_fig
                 .to_typst()
                 .map_err(|e| ToolError::runtime(format!("Typst render failed: {e}")))?;
             RenderedPayload::Text(typst)
         }
         OutputFormat::Tiff => {
-            let rgba = fig
+            let rgba = render_fig
                 .to_rgba_cpu(dpi)
                 .map_err(|e| ToolError::runtime(format!("TIFF rasterization failed: {e}")))?;
             let tiff_opts = TiffEncodeOptions {
@@ -315,7 +376,7 @@ pub(super) fn render_and_package(
             }
         }
         OutputFormat::Json => {
-            let json_text = fig
+            let json_text = render_fig
                 .to_json()
                 .map_err(|e| ToolError::runtime(format!("JSON serialization failed: {e}")))?;
             RenderedPayload::Text(json_text)
@@ -477,42 +538,45 @@ pub(super) fn handle_render(
     let output_path = require_optional_str(args, "output_path")?;
     let return_content = require_bool_default(args, "return_content", true)?;
 
-    let (spec, figure_id, insert_on_success) = if let Some(raw_spec) = spec_arg {
-        let parsed = parse_figure_spec_value(raw_spec)?;
-        let provisional_id = cache.peek_next_id();
-        (parsed, provisional_id, true)
-    } else if let Some(fid) = fig_id_arg {
-        let cached = cache
-            .peek(fid)
-            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
-            .clone();
-        (cached, fid.to_string(), false)
-    } else {
-        return Err(ToolError::validation(
-            "Provide exactly one of `spec` or `figure_id`.",
-        ));
-    };
-
-    let output = render_and_package(
-        &spec,
-        figure_id.clone(),
-        format,
-        dpi,
-        transparent,
-        output_path,
-        return_content,
-        allow_output_dir,
-        None,
-    )?;
-
-    // Defer cache mutation until rendering AND any sandboxed output_path write have succeeded,
-    // so a failed write never evicts an existing valid handle or leaves an unreturned handle.
-    if insert_on_success {
-        let actual_id = cache.insert(spec);
+    if let Some(raw_spec) = spec_arg {
+        let fig = Figure::from_spec(parse_figure_spec_value(raw_spec)?);
+        let figure_id = cache.peek_next_id();
+        let output = render_and_package_figure(
+            &fig,
+            figure_id.clone(),
+            format,
+            dpi,
+            transparent,
+            output_path,
+            return_content,
+            allow_output_dir,
+            None,
+        )?;
+        let actual_id = cache.insert_figure(fig);
         debug_assert_eq!(actual_id, figure_id);
+        Ok(output)
+    } else if let Some(fid) = fig_id_arg {
+        let output = {
+            let cached = cache.peek_figure(fid).ok_or_else(|| {
+                ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}"))
+            })?;
+            render_and_package_figure(
+                cached,
+                fid.to_string(),
+                format,
+                dpi,
+                transparent,
+                output_path,
+                return_content,
+                allow_output_dir,
+                None,
+            )?
+        };
+        cache.touch(fid);
+        Ok(output)
     } else {
-        cache.touch(&figure_id);
+        Err(ToolError::validation(
+            "Provide exactly one of `spec` or `figure_id`.",
+        ))
     }
-
-    Ok(output)
 }

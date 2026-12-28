@@ -4,7 +4,8 @@
 //! cloning a [`Table`] or sharing columns across layers and facets is O(1) with
 //! zero data copies.
 
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -157,61 +158,193 @@ impl Column {
         self.get_f64(idx).unwrap_or(f64::NAN)
     }
 
-    /// Read row `idx` as a canonical display string label, or `None` if missing/null.
-    pub fn get_category(&self, idx: usize) -> Option<String> {
+    /// Read row `idx` as a canonical display string label without allocating for `Utf8`/`Bool`
+    /// columns, or `None` if missing/null.
+    #[inline]
+    pub fn get_category_cow(&self, idx: usize) -> Option<Cow<'_, str>> {
         match self {
-            Self::Utf8(v) => v.get(idx).and_then(|opt| opt.clone()),
+            Self::Utf8(v) => v.get(idx).and_then(|opt| opt.as_deref().map(Cow::Borrowed)),
             Self::Bool(v) => v
                 .get(idx)
-                .and_then(|opt| opt.map(|b| if b { "true" } else { "false" }.to_string())),
+                .and_then(|opt| opt.map(|b| Cow::Borrowed(if b { "true" } else { "false" }))),
             Self::Int64 { values, valid } => {
                 if let Some(mask) = valid
                     && !mask.get(idx).copied().unwrap_or(false)
                 {
                     return None;
                 }
-                values.get(idx).map(|x| x.to_string())
+                values.get(idx).map(|x| Cow::Owned(x.to_string()))
             }
             Self::Float64(v) => v.get(idx).copied().filter(|x| x.is_finite()).map(|x| {
                 if (x - x.round()).abs() < 1e-12 && x.abs() < 1e15 {
-                    format!("{}", x.round() as i64)
+                    Cow::Owned(format!("{}", x.round() as i64))
                 } else {
-                    format!("{x:.6}")
-                        .trim_end_matches('0')
-                        .trim_end_matches('.')
-                        .to_string()
+                    Cow::Owned(
+                        format!("{x:.6}")
+                            .trim_end_matches('0')
+                            .trim_end_matches('.')
+                            .to_string(),
+                    )
                 }
             }),
         }
     }
 
+    /// Read row `idx` as a canonical display string label, or `None` if missing/null.
+    pub fn get_category(&self, idx: usize) -> Option<String> {
+        self.get_category_cow(idx).map(Cow::into_owned)
+    }
+
     /// Collect distinct non-missing string categories in deterministic first-seen order.
     pub fn unique_categories(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for idx in 0..self.len() {
-            if let Some(cat) = self.get_category(idx)
-                && seen.insert(cat.clone())
-            {
-                out.push(cat);
+        match self {
+            Self::Utf8(v) => {
+                // Fast linear scan for small cardinality (<= 16 levels, avoiding SipHash on
+                // every row); spills lazily to a HashSet<&str> for high-cardinality columns.
+                let mut out: Vec<String> = Vec::new();
+                let mut seen: Option<HashSet<&str>> = None;
+                let mut last: Option<&str> = None;
+                for opt in v.iter() {
+                    let Some(s) = opt.as_deref() else {
+                        continue;
+                    };
+                    if last == Some(s) {
+                        continue;
+                    }
+                    last = Some(s);
+                    if let Some(ref mut set) = seen {
+                        if set.insert(s) {
+                            out.push(s.to_owned());
+                        }
+                    } else if !out.iter().any(|existing| existing == s) {
+                        out.push(s.to_owned());
+                        if out.len() > 16 {
+                            let mut set: HashSet<&str> = HashSet::with_capacity(out.len() * 2);
+                            for prev in v.iter().filter_map(|o| o.as_deref()) {
+                                set.insert(prev);
+                                if set.len() == out.len() {
+                                    break;
+                                }
+                            }
+                            seen = Some(set);
+                        }
+                    }
+                }
+                out
+            }
+            Self::Bool(v) => {
+                let mut out: Vec<String> = Vec::with_capacity(2);
+                let mut seen_true = false;
+                let mut seen_false = false;
+                for opt in v.iter() {
+                    match opt {
+                        Some(true) if !seen_true => {
+                            seen_true = true;
+                            out.push("true".to_owned());
+                        }
+                        Some(false) if !seen_false => {
+                            seen_false = true;
+                            out.push("false".to_owned());
+                        }
+                        _ => {}
+                    }
+                    if seen_true && seen_false {
+                        break;
+                    }
+                }
+                out
+            }
+            Self::Int64 { values, valid } => {
+                let mut out: Vec<String> = Vec::new();
+                let mut seen: HashSet<i64> = HashSet::new();
+                match valid {
+                    None => {
+                        for &x in values.iter() {
+                            if seen.insert(x) {
+                                out.push(x.to_string());
+                            }
+                        }
+                    }
+                    Some(mask) => {
+                        for (&x, &ok) in values.iter().zip(mask.iter()) {
+                            if ok && seen.insert(x) {
+                                out.push(x.to_string());
+                            }
+                        }
+                    }
+                }
+                out
+            }
+            Self::Float64(_) => {
+                let mut out = Vec::new();
+                let mut seen = HashSet::new();
+                for idx in 0..self.len() {
+                    if let Some(cat) = self.get_category(idx)
+                        && seen.insert(cat.clone())
+                    {
+                        out.push(cat);
+                    }
+                }
+                out
             }
         }
-        out
     }
 
     /// Compute global `(min, max)` across all finite numeric values.
     pub fn finite_bounds(&self) -> Option<(f64, f64)> {
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
-        for idx in 0..self.len() {
-            if let Some(v) = self.get_f64(idx) {
-                if v < lo {
-                    lo = v;
-                }
-                if v > hi {
-                    hi = v;
+        match self {
+            Self::Float64(v) => {
+                for &x in v.iter() {
+                    if x.is_finite() {
+                        if x < lo {
+                            lo = x;
+                        }
+                        if x > hi {
+                            hi = x;
+                        }
+                    }
                 }
             }
+            Self::Int64 { values, valid } => match valid {
+                None => {
+                    for &x in values.iter() {
+                        let v = x as f64;
+                        if v < lo {
+                            lo = v;
+                        }
+                        if v > hi {
+                            hi = v;
+                        }
+                    }
+                }
+                Some(mask) => {
+                    for (&x, &ok) in values.iter().zip(mask.iter()) {
+                        if ok {
+                            let v = x as f64;
+                            if v < lo {
+                                lo = v;
+                            }
+                            if v > hi {
+                                hi = v;
+                            }
+                        }
+                    }
+                }
+            },
+            Self::Bool(v) => {
+                for &b in v.iter().flatten() {
+                    let x = if b { 1.0 } else { 0.0 };
+                    if x < lo {
+                        lo = x;
+                    }
+                    if x > hi {
+                        hi = x;
+                    }
+                }
+            }
+            Self::Utf8(_) => return None,
         }
         if lo.is_finite() && hi.is_finite() {
             Some((lo, hi))

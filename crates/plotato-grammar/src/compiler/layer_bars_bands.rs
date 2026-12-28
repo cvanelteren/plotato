@@ -13,6 +13,7 @@ pub(super) fn compile_bars_bands_layer(
         base_zorder,
         scales,
         theme,
+        shared_groups: _,
     } = *ctx;
     match &layer.geom {
         GeomSpec::Bar {
