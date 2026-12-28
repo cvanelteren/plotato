@@ -14,6 +14,60 @@ pub(super) fn normalize_lon_keep_180(lon_deg: f64) -> f64 {
     }
 }
 
+/// Smooth C1 Catmull-Rom Hermite interpolation over Robinson's 5-degree X and Y tables
+/// simultaneously, sharing index and cubic basis computation.
+#[inline]
+pub(super) fn robinson_interp_xy(abs_lat_deg: f64) -> (f64, f64) {
+    let clamped = abs_lat_deg.clamp(0.0, 90.0);
+    if clamped >= 90.0 {
+        return (ROBINSON_X[18], ROBINSON_Y[18]);
+    }
+    let pos = clamped / 5.0;
+    let idx = (pos.floor() as usize).min(17);
+    let t = pos - (idx as f64);
+
+    let t2 = t * t;
+    let t3 = t2 * t;
+    let h00 = 2.0 * t3 - 3.0 * t2 + 1.0;
+    let h10 = t3 - 2.0 * t2 + t;
+    let h01 = -2.0 * t3 + 3.0 * t2;
+    let h11 = t3 - t2;
+
+    let x1 = ROBINSON_X[idx];
+    let x2 = ROBINSON_X[idx + 1];
+    let x0 = if idx == 0 {
+        ROBINSON_X[1]
+    } else {
+        ROBINSON_X[idx - 1]
+    };
+    let x3 = if idx + 2 <= 18 {
+        ROBINSON_X[idx + 2]
+    } else {
+        3.0 * ROBINSON_X[18] - 3.0 * ROBINSON_X[17] + ROBINSON_X[16]
+    };
+    let xm1 = 0.5 * (x2 - x0);
+    let xm2 = 0.5 * (x3 - x1);
+    let xf = h00 * x1 + h10 * xm1 + h01 * x2 + h11 * xm2;
+
+    let y1 = ROBINSON_Y[idx];
+    let y2 = ROBINSON_Y[idx + 1];
+    let y0 = if idx == 0 {
+        -ROBINSON_Y[1]
+    } else {
+        ROBINSON_Y[idx - 1]
+    };
+    let y3 = if idx + 2 <= 18 {
+        ROBINSON_Y[idx + 2]
+    } else {
+        3.0 * ROBINSON_Y[18] - 3.0 * ROBINSON_Y[17] + ROBINSON_Y[16]
+    };
+    let ym1 = 0.5 * (y2 - y0);
+    let ym2 = 0.5 * (y3 - y1);
+    let yf = h00 * y1 + h10 * ym1 + h01 * y2 + h11 * ym2;
+
+    (xf, yf)
+}
+
 /// Smooth C1 Catmull-Rom Hermite interpolation over Robinson's 5-degree table.
 #[inline]
 pub(super) fn robinson_interp(table: &[f64; 19], abs_lat_deg: f64, even_symmetry: bool) -> f64 {

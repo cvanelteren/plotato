@@ -5,59 +5,78 @@ use crate::scale::ScaleKind;
 use crate::spec::{ColorbarExtend, FigureSpec, SeriesSpec};
 use crate::{CoreError, compute_contours, compute_ticks};
 use plotato_geo::geo_marks::{geo_jump_thresholds, project_geo_polyline};
-use plotato_geo::{prepare_geo_grid_1d, project_lonlat_shifted, try_extract_rectilinear_1d};
+use plotato_geo::{PreparedProjection, prepare_geo_grid_1d, try_extract_rectilinear_1d};
 use plotato_style::{Color, LineStyle, Theme};
 
 use super::{GeoCtx, GeoLineStyle, GeoSink, resolve_geo_bounds, resolve_geo_cmap};
 
 /// Sutherland-Hodgman clip of a scalar-valued triangle to `[lo, hi]` into a stack buffer.
+#[inline]
 pub(super) fn clip_tri_to_band(
     tri: &[([f64; 2], f64); 3],
     lo: f64,
     hi: f64,
     out: &mut [[f64; 2]; 8],
 ) -> usize {
-    let mut a = [([0.0_f64; 2], 0.0_f64); 8];
-    let mut b = [([0.0_f64; 2], 0.0_f64); 8];
-    a[0] = tri[0];
-    a[1] = tri[1];
-    a[2] = tri[2];
-    let mut n = 3usize;
+    let (v0, v1, v2) = (tri[0].1, tri[1].1, tri[2].1);
+    let all_ge = v0 >= lo && v1 >= lo && v2 >= lo;
+    let all_le = v0 <= hi && v1 <= hi && v2 <= hi;
+    if all_ge && all_le {
+        out[0] = tri[0].0;
+        out[1] = tri[1].0;
+        out[2] = tri[2].0;
+        return 3;
+    }
 
-    // Pass 1: keep v >= lo
-    let mut m = 0usize;
-    for i in 0..n {
-        let cur = a[i];
-        let nxt = a[(i + 1) % n];
-        let c_in = cur.1 >= lo;
-        let n_in = nxt.1 >= lo;
-        if c_in {
-            b[m] = cur;
-            m += 1;
+    let mut b = [([0.0_f64; 2], 0.0_f64); 8];
+    let m = if all_ge {
+        b[0] = tri[0];
+        b[1] = tri[1];
+        b[2] = tri[2];
+        3usize
+    } else {
+        // Pass 1: keep v >= lo
+        let mut count = 0usize;
+        for i in 0..3 {
+            let cur = tri[i];
+            let nxt = tri[(i + 1) % 3];
+            let c_in = cur.1 >= lo;
+            let n_in = nxt.1 >= lo;
+            if c_in {
+                b[count] = cur;
+                count += 1;
+            }
+            if c_in != n_in {
+                let denom = nxt.1 - cur.1;
+                let t = if denom.abs() > 1e-30 {
+                    ((lo - cur.1) / denom).clamp(0.0, 1.0)
+                } else {
+                    0.5
+                };
+                b[count] = (
+                    [
+                        cur.0[0] + t * (nxt.0[0] - cur.0[0]),
+                        cur.0[1] + t * (nxt.0[1] - cur.0[1]),
+                    ],
+                    lo,
+                );
+                count += 1;
+            }
         }
-        if c_in != n_in {
-            let denom = nxt.1 - cur.1;
-            let t = if denom.abs() > 1e-30 {
-                ((lo - cur.1) / denom).clamp(0.0, 1.0)
-            } else {
-                0.5
-            };
-            b[m] = (
-                [
-                    cur.0[0] + t * (nxt.0[0] - cur.0[0]),
-                    cur.0[1] + t * (nxt.0[1] - cur.0[1]),
-                ],
-                lo,
-            );
-            m += 1;
+        if count < 3 {
+            return 0;
         }
-    }
-    if m < 3 {
-        return 0;
-    }
+        if all_le {
+            for i in 0..count {
+                out[i] = b[i].0;
+            }
+            return count;
+        }
+        count
+    };
 
     // Pass 2: keep v <= hi
-    n = 0;
+    let mut n = 0usize;
     for i in 0..m {
         let cur = b[i];
         let nxt = b[(i + 1) % m];
@@ -82,6 +101,20 @@ pub(super) fn clip_tri_to_band(
         }
     }
     n
+}
+
+#[inline]
+fn geo_band_overlap_range(
+    bands: &[(f64, f64, Color)],
+    tmin: f64,
+    tmax: f64,
+) -> std::ops::Range<usize> {
+    let start = bands.partition_point(|&(_, bhi, _)| bhi < tmin);
+    let mut end = start;
+    while end < bands.len() && bands[end].0 <= tmax {
+        end += 1;
+    }
+    start..end
 }
 
 type ProjectedGridCell = Option<([f64; 2], [f64; 2], f64)>;
@@ -284,6 +317,7 @@ pub fn lower_geo_contour<S: GeoSink>(
             None
         };
 
+        let prep = PreparedProjection::new(geo.projection, geo.center_lon);
         sink.filled_contour_begin(bands.len());
 
         let emit_grid = |gx: &[f64],
@@ -298,6 +332,32 @@ pub fn lower_geo_contour<S: GeoSink>(
             }
             let mut poly_buf = [[0.0_f64; 2]; 8];
             if S::PROFILE.contour_clip_in_lonlat {
+                // Pre-project & pre-map grid vertices once so unclipped interior triangles (~85%)
+                // avoid redundant trig projection and screen mapping while keeping bit-identical output.
+                let mut pre_proj: Vec<Option<([f64; 2], [f64; 2])>> =
+                    Vec::with_capacity(g_rows * g_cols);
+                if g_is_1d {
+                    for &lat in gy.iter().take(g_rows) {
+                        let row_lat = prep.prepare_lat(lat);
+                        for &lon in gx.iter().take(g_cols) {
+                            let entry = row_lat.and_then(|rl| {
+                                let pr = prep.project_at_lat(lon, &rl)?;
+                                let mp = sink.map_proj(pr[0], pr[1])?;
+                                Some((pr, mp))
+                            });
+                            pre_proj.push(entry);
+                        }
+                    }
+                } else {
+                    for idx in 0..(g_rows * g_cols) {
+                        let entry = prep.project(gx[idx], gy[idx]).and_then(|pr| {
+                            let mp = sink.map_proj(pr[0], pr[1])?;
+                            Some((pr, mp))
+                        });
+                        pre_proj.push(entry);
+                    }
+                }
+
                 let get_pt = |r: usize, c: usize| -> ([f64; 2], f64) {
                     let v = gz[r * g_cols + c];
                     if g_is_1d {
@@ -308,6 +368,8 @@ pub fn lower_geo_contour<S: GeoSink>(
                     }
                 };
                 for r in 0..(g_rows - 1) {
+                    let row0 = r * g_cols;
+                    let row1 = (r + 1) * g_cols;
                     for c in 0..(g_cols - 1) {
                         let (p0, v0) = get_pt(r, c);
                         let (p1, v1) = get_pt(r, c + 1);
@@ -328,13 +390,20 @@ pub fn lower_geo_contour<S: GeoSink>(
                         {
                             continue;
                         }
-                        for tri in [
-                            [(p0, v0), (p1, v1), (p2, v2)],
-                            [(p0, v0), (p2, v2), (p3, v3)],
-                        ] {
+                        let i0 = row0 + c;
+                        let i1 = row0 + c + 1;
+                        let i2 = row1 + c + 1;
+                        let i3 = row1 + c;
+                        let tris = [
+                            ([(p0, v0), (p1, v1), (p2, v2)], [i0, i1, i2]),
+                            ([(p0, v0), (p2, v2), (p3, v3)], [i0, i2, i3]),
+                        ];
+                        for (tri, idxs) in tris {
                             let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                             let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                            for (b, &(blo, bhi, col)) in bands.iter().enumerate() {
+                            let brange = geo_band_overlap_range(&bands, tmin, tmax);
+                            for b in brange {
+                                let (blo, bhi, col) = bands[b];
                                 if extend_min && b == 0 {
                                     if tmin >= first {
                                         continue;
@@ -344,6 +413,26 @@ pub fn lower_geo_contour<S: GeoSink>(
                                         continue;
                                     }
                                 } else if tmax < blo || tmin > bhi {
+                                    continue;
+                                }
+                                // Fast path: unclipped triangle strictly inside [blo, bhi].
+                                if tmin >= blo && tmax <= bhi {
+                                    if let (Some((pr0, m0)), Some((pr1, m1)), Some((pr2, m2))) =
+                                        (pre_proj[idxs[0]], pre_proj[idxs[1]], pre_proj[idxs[2]])
+                                    {
+                                        let min_px = pr0[0].min(pr1[0]).min(pr2[0]);
+                                        let max_px = pr0[0].max(pr1[0]).max(pr2[0]);
+                                        let min_py = pr0[1].min(pr1[1]).min(pr2[1]);
+                                        let max_py = pr0[1].max(pr1[1]).max(pr2[1]);
+                                        if max_px - min_px <= jump_x && max_py - min_py <= jump_y {
+                                            sink.filled_contour_poly(
+                                                b,
+                                                &[m0, m1, m2],
+                                                col,
+                                                eff_alpha,
+                                            );
+                                        }
+                                    }
                                     continue;
                                 }
                                 let count = clip_tri_to_band(&tri, blo, bhi, &mut poly_buf);
@@ -357,12 +446,7 @@ pub fn lower_geo_contour<S: GeoSink>(
                                 let mut max_py = f64::NEG_INFINITY;
                                 let mut all_ok = true;
                                 for (k, &[lon, lat]) in poly_buf[..count].iter().enumerate() {
-                                    if let Some([px, py]) = project_lonlat_shifted(
-                                        lon,
-                                        lat,
-                                        geo.projection,
-                                        geo.center_lon,
-                                    ) {
+                                    if let Some([px, py]) = prep.project(lon, lat) {
                                         min_px = min_px.min(px);
                                         max_px = max_px.max(px);
                                         min_py = min_py.min(py);
@@ -411,25 +495,37 @@ pub fn lower_geo_contour<S: GeoSink>(
                 let sr = row_idx.len();
                 let sc = col_idx.len();
                 let mut grid: Vec<ProjectedGridCell> = Vec::with_capacity(sr * sc);
-                for &r in &row_idx {
-                    for &c in &col_idx {
-                        let idx = r * g_cols + c;
-                        let v = gz[idx];
-                        let (lon, lat) = if g_is_1d {
-                            (gx[c], gy[r])
-                        } else {
-                            (gx[idx], gy[idx])
-                        };
-                        if v.is_finite()
-                            && lon.is_finite()
-                            && lat.is_finite()
-                            && let Some(pr) =
-                                project_lonlat_shifted(lon, lat, geo.projection, geo.center_lon)
-                            && let Some(mp) = sink.map_proj(pr[0], pr[1])
-                        {
-                            grid.push(Some((pr, mp, v)));
-                        } else {
-                            grid.push(None);
+                if g_is_1d {
+                    for &r in &row_idx {
+                        let row_lat = prep.prepare_lat(gy[r]);
+                        let row_off = r * g_cols;
+                        for &c in &col_idx {
+                            let v = gz[row_off + c];
+                            if v.is_finite()
+                                && let Some(rl) = row_lat
+                                && let Some(pr) = prep.project_at_lat(gx[c], &rl)
+                                && let Some(mp) = sink.map_proj(pr[0], pr[1])
+                            {
+                                grid.push(Some((pr, mp, v)));
+                            } else {
+                                grid.push(None);
+                            }
+                        }
+                    }
+                } else {
+                    for &r in &row_idx {
+                        let row_off = r * g_cols;
+                        for &c in &col_idx {
+                            let idx = row_off + c;
+                            let v = gz[idx];
+                            if v.is_finite()
+                                && let Some(pr) = prep.project(gx[idx], gy[idx])
+                                && let Some(mp) = sink.map_proj(pr[0], pr[1])
+                            {
+                                grid.push(Some((pr, mp, v)));
+                            } else {
+                                grid.push(None);
+                            }
                         }
                     }
                 }
@@ -469,7 +565,9 @@ pub fn lower_geo_contour<S: GeoSink>(
                         ] {
                             let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                             let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                            for (b, &(blo, bhi, col)) in bands.iter().enumerate() {
+                            let brange = geo_band_overlap_range(&bands, tmin, tmax);
+                            for b in brange {
+                                let (blo, bhi, col) = bands[b];
                                 if px_jump.is_none() {
                                     if extend_min && b == 0 {
                                         if tmin >= first

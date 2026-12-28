@@ -1,4 +1,8 @@
 use super::super::*;
+use super::kernels::{
+    LinearGridParams, bin_linear_count_or_any, bin_linear_minmax, bin_linear_std,
+    bin_linear_sum_or_mean, scan_linear_bounds,
+};
 
 pub(in super::super) fn resolve_bounds(
     x: &[f64],
@@ -20,44 +24,8 @@ pub(in super::super) fn resolve_bounds(
             let mut any_valid = false;
 
             if linear_x && linear_y {
-                if require_finite_values {
-                    let vals = values.unwrap_or(&[]);
-                    for ((&xi, &yi), &vi) in x.iter().zip(y.iter()).zip(vals.iter()) {
-                        if xi.is_finite() && yi.is_finite() && vi.is_finite() {
-                            if xi < xmin {
-                                xmin = xi;
-                            }
-                            if xi > xmax {
-                                xmax = xi;
-                            }
-                            if yi < ymin {
-                                ymin = yi;
-                            }
-                            if yi > ymax {
-                                ymax = yi;
-                            }
-                            any_valid = true;
-                        }
-                    }
-                } else {
-                    for (&xi, &yi) in x.iter().zip(y.iter()) {
-                        if xi.is_finite() && yi.is_finite() {
-                            if xi < xmin {
-                                xmin = xi;
-                            }
-                            if xi > xmax {
-                                xmax = xi;
-                            }
-                            if yi < ymin {
-                                ymin = yi;
-                            }
-                            if yi > ymax {
-                                ymax = yi;
-                            }
-                            any_valid = true;
-                        }
-                    }
-                }
+                (xmin, xmax, ymin, ymax, any_valid) =
+                    scan_linear_bounds(x, y, values, require_finite_values);
             } else {
                 for i in 0..x.len() {
                     let xi = x[i];
@@ -248,20 +216,68 @@ pub fn aggregate_points(
     let linear_both =
         matches!(cfg.xscale, ScaleKind::Linear) && matches!(cfg.yscale, ScaleKind::Linear);
 
+    if linear_both {
+        let params = LinearGridParams {
+            nx,
+            n_cells,
+            nx_max,
+            ny_max,
+            tx0,
+            tx1,
+            ty0,
+            ty1,
+            inv_dx,
+            inv_dy,
+        };
+        let (out_values, counts, total_binned) = match cfg.agg {
+            DatashadeAgg::Count => bin_linear_count_or_any(x, y, params, false),
+            DatashadeAgg::Any => bin_linear_count_or_any(x, y, params, true),
+            DatashadeAgg::Sum => {
+                let vals =
+                    vals_opt.ok_or_else(|| CoreError::InvalidSpec("Sum needs values".into()))?;
+                bin_linear_sum_or_mean(x, y, vals, params, false)
+            }
+            DatashadeAgg::Mean => {
+                let vals =
+                    vals_opt.ok_or_else(|| CoreError::InvalidSpec("Mean needs values".into()))?;
+                bin_linear_sum_or_mean(x, y, vals, params, true)
+            }
+            DatashadeAgg::Min => {
+                let vals =
+                    vals_opt.ok_or_else(|| CoreError::InvalidSpec("Min needs values".into()))?;
+                bin_linear_minmax(x, y, vals, params, false)
+            }
+            DatashadeAgg::Max => {
+                let vals =
+                    vals_opt.ok_or_else(|| CoreError::InvalidSpec("Max needs values".into()))?;
+                bin_linear_minmax(x, y, vals, params, true)
+            }
+            DatashadeAgg::Std => {
+                let vals =
+                    vals_opt.ok_or_else(|| CoreError::InvalidSpec("Std needs values".into()))?;
+                bin_linear_std(x, y, vals, params)
+            }
+        };
+        return Ok(finalize_grid(
+            out_values,
+            counts,
+            nx,
+            ny,
+            bounds.x_bounds,
+            bounds.y_bounds,
+            total_binned,
+            cfg.agg,
+            cfg.vmin,
+            cfg.vmax,
+        ));
+    }
+
     let mut counts = vec![0u64; n_cells];
     let mut total_binned = 0u64;
 
     macro_rules! map_coords {
         ($xi:expr, $yi:expr) => {{
-            if linear_both {
-                if $xi >= tx0 && $xi <= tx1 && $yi >= ty0 && $yi <= ty1 {
-                    let col = ((($xi - tx0) * inv_dx) as usize).min(nx_max);
-                    let iy = ((($yi - ty0) * inv_dy) as usize).min(ny_max);
-                    Some((ny_max - iy) * nx + col)
-                } else {
-                    None
-                }
-            } else if in_scale_domain($xi, &cfg.xscale) && in_scale_domain($yi, &cfg.yscale) {
+            if in_scale_domain($xi, &cfg.xscale) && in_scale_domain($yi, &cfg.yscale) {
                 let tx = scale_forward($xi, &cfg.xscale);
                 let ty = scale_forward($yi, &cfg.yscale);
                 if tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1 {
@@ -279,23 +295,10 @@ pub fn aggregate_points(
 
     let out_values = match cfg.agg {
         DatashadeAgg::Count => {
-            if linear_both {
-                // Ultra-tight branchless hot loop for 10M+ point linear count aggregation.
-                for (&xi, &yi) in x.iter().zip(y.iter()) {
-                    if xi >= tx0 && xi <= tx1 && yi >= ty0 && yi <= ty1 {
-                        let col = (((xi - tx0) * inv_dx) as usize).min(nx_max);
-                        let iy = (((yi - ty0) * inv_dy) as usize).min(ny_max);
-                        let idx = (ny_max - iy) * nx + col;
-                        counts[idx] += 1;
-                        total_binned += 1;
-                    }
-                }
-            } else {
-                for (&xi, &yi) in x.iter().zip(y.iter()) {
-                    if let Some(idx) = map_coords!(xi, yi) {
-                        counts[idx] += 1;
-                        total_binned += 1;
-                    }
+            for (&xi, &yi) in x.iter().zip(y.iter()) {
+                if let Some(idx) = map_coords!(xi, yi) {
+                    counts[idx] += 1;
+                    total_binned += 1;
                 }
             }
             counts

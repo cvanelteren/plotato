@@ -433,7 +433,9 @@ fn build_graticule_polylines(
 ) -> Vec<Vec<[f64; 2]>> {
     let (lon_min, lon_max) = lon_range;
     let (lat_min, lat_max) = lat_range;
-    let mut lines = Vec::new();
+    let prep = PreparedProjection::new(proj, center_lon);
+    let bounds = projection_bounds(proj);
+    let mut lines = Vec::with_capacity(lons.len() + lats.len());
     if !lons.is_empty() {
         let n_samples = ((lat_max - lat_min) / 3.0).ceil().max(1.0) as usize;
         let mut pts = Vec::with_capacity(n_samples + 1);
@@ -443,7 +445,7 @@ fn build_graticule_polylines(
                 let lat = lat_min + (lat_max - lat_min) * (i as f64) / (n_samples as f64);
                 pts.push((lon, lat));
             }
-            lines.extend(project_polyline_lonlat_shifted(&pts, proj, center_lon));
+            lines.extend(project_polyline_prepared(&pts, &prep, center_lon, bounds));
         }
     }
 
@@ -466,7 +468,7 @@ fn build_graticule_polylines(
                 let lon = lon_min + lon_span * (i as f64) / (lon_samples as f64);
                 pts.push((lon, lat));
             }
-            lines.extend(project_polyline_lonlat_shifted(&pts, proj, center_lon));
+            lines.extend(project_polyline_prepared(&pts, &prep, center_lon, bounds));
         }
     }
 

@@ -372,6 +372,14 @@ pub fn aggregate_categorical_points(
     let linear_both =
         matches!(cfg.xscale, ScaleKind::Linear) && matches!(cfg.yscale, ScaleKind::Linear);
 
+    let color_rgbw: Vec<[f64; 4]> = colors
+        .iter()
+        .map(|&[r, g, b, a]| {
+            let w = (a as f64) / 255.0;
+            [(r as f64) * w, (g as f64) * w, (b as f64) * w, w]
+        })
+        .collect();
+
     let mut counts = vec![0u64; n_cells];
     let mut sum_r = vec![0.0_f64; n_cells];
     let mut sum_g = vec![0.0_f64; n_cells];
@@ -379,33 +387,40 @@ pub fn aggregate_categorical_points(
     let mut sum_w = vec![0.0_f64; n_cells];
     let mut total_binned = 0u64;
 
-    for i in 0..x.len() {
-        let xi = x[i];
-        let yi = y[i];
-        let (tx, ty) = if linear_both {
-            (xi, yi)
-        } else {
+    if linear_both {
+        for ((&xi, &yi), &cat) in x.iter().zip(y.iter()).zip(categories.iter()) {
+            if xi >= tx0 && xi <= tx1 && yi >= ty0 && yi <= ty1 {
+                let [rw, gw, bw, w] = color_rgbw[cat as usize];
+                let col = (((xi - tx0) * inv_dx) as usize).min(nx_max);
+                let iy = (((yi - ty0) * inv_dy) as usize).min(ny_max);
+                let idx = (ny_max - iy) * nx + col;
+                counts[idx] += 1;
+                sum_r[idx] += rw;
+                sum_g[idx] += gw;
+                sum_b[idx] += bw;
+                sum_w[idx] += w;
+                total_binned += 1;
+            }
+        }
+    } else {
+        for ((&xi, &yi), &cat) in x.iter().zip(y.iter()).zip(categories.iter()) {
             if !in_scale_domain(xi, &cfg.xscale) || !in_scale_domain(yi, &cfg.yscale) {
                 continue;
             }
-            (
-                scale_forward(xi, &cfg.xscale),
-                scale_forward(yi, &cfg.yscale),
-            )
-        };
-        if tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1 {
-            let cat = categories[i] as usize;
-            let [r, g, b, a] = colors[cat];
-            let w = (a as f64) / 255.0;
-            let col = (((tx - tx0) * inv_dx) as usize).min(nx_max);
-            let iy = (((ty - ty0) * inv_dy) as usize).min(ny_max);
-            let idx = (ny_max - iy) * nx + col;
-            counts[idx] += 1;
-            sum_r[idx] += (r as f64) * w;
-            sum_g[idx] += (g as f64) * w;
-            sum_b[idx] += (b as f64) * w;
-            sum_w[idx] += w;
-            total_binned += 1;
+            let tx = scale_forward(xi, &cfg.xscale);
+            let ty = scale_forward(yi, &cfg.yscale);
+            if tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1 {
+                let [rw, gw, bw, w] = color_rgbw[cat as usize];
+                let col = (((tx - tx0) * inv_dx) as usize).min(nx_max);
+                let iy = (((ty - ty0) * inv_dy) as usize).min(ny_max);
+                let idx = (ny_max - iy) * nx + col;
+                counts[idx] += 1;
+                sum_r[idx] += rw;
+                sum_g[idx] += gw;
+                sum_b[idx] += bw;
+                sum_w[idx] += w;
+                total_binned += 1;
+            }
         }
     }
 

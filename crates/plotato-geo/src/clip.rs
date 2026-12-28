@@ -629,6 +629,34 @@ fn point_in_planar_ring(x: f64, y: f64, ring: &[(f64, f64)]) -> bool {
     inside
 }
 
+/// Evaluate planar point-in-polygon against pre-split antimeridian polygon pieces (hoisted out
+/// of repeated horizon queries in [`crate::orthographic_clip_polygon`]).
+pub(crate) fn point_in_split_pieces(
+    lon_deg: f64,
+    lat_deg: f64,
+    pieces: &[Vec<(f64, f64)>],
+    enclosed_pole: Option<f64>,
+) -> bool {
+    if !lon_deg.is_finite() || !lat_deg.is_finite() {
+        return false;
+    }
+    let lat = lat_deg.clamp(-90.0, 90.0);
+    if lat >= 89.999
+        && let Some(pole) = enclosed_pole
+    {
+        return pole > 0.0;
+    }
+    if lat <= -89.999
+        && let Some(pole) = enclosed_pole
+    {
+        return pole < 0.0;
+    }
+    let lon = normalize_lon_180(lon_deg).clamp(-180.0 + SEAM_EPS, 180.0 - SEAM_EPS);
+    pieces
+        .iter()
+        .any(|piece| point_in_planar_ring(lon, lat, piece))
+}
+
 /// Antimeridian- and pole-cap-aware spherical point-in-polygon test for `(lon_deg, lat_deg)`
 /// against `ring`.
 ///

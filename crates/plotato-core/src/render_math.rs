@@ -111,16 +111,43 @@ pub fn series_zorder(s: &SeriesSpec) -> i32 {
 /// Clip a triangle of `(point, scalar_value)` vertices against `[blo, bhi]` into a stack buffer.
 ///
 /// Returns the number of output vertices written to `out` (`0` if clipped to fewer than 3 vertices).
+#[inline]
 pub fn clip_tri_to_band_stack(
     tri: &[([f64; 2], f64); 3],
     blo: f64,
     bhi: f64,
     out: &mut [(f64, f64); 8],
 ) -> usize {
+    let (v0, v1, v2) = (tri[0].1, tri[1].1, tri[2].1);
+    let all_ge = v0 >= blo && v1 >= blo && v2 >= blo;
+    let all_le = v0 <= bhi && v1 <= bhi && v2 <= bhi;
+    if all_ge && all_le {
+        out[0] = (tri[0].0[0], tri[0].0[1]);
+        out[1] = (tri[1].0[0], tri[1].0[1]);
+        out[2] = (tri[2].0[0], tri[2].0[1]);
+        return 3;
+    }
+    if all_ge {
+        let mut tmp2 = [([0.0; 2], 0.0); 8];
+        let n2 = clip_poly_halfplane_stack(tri, bhi, false, &mut tmp2);
+        if n2 < 3 {
+            return 0;
+        }
+        for (dst, &(p, _)) in out[..n2].iter_mut().zip(tmp2[..n2].iter()) {
+            *dst = (p[0], p[1]);
+        }
+        return n2;
+    }
     let mut tmp1 = [([0.0; 2], 0.0); 8];
     let n1 = clip_poly_halfplane_stack(tri, blo, true, &mut tmp1);
     if n1 < 3 {
         return 0;
+    }
+    if all_le {
+        for (dst, &(p, _)) in out[..n1].iter_mut().zip(tmp1[..n1].iter()) {
+            *dst = (p[0], p[1]);
+        }
+        return n1;
     }
     let mut tmp2 = [([0.0; 2], 0.0); 8];
     let n2 = clip_poly_halfplane_stack(&tmp1[..n1], bhi, false, &mut tmp2);

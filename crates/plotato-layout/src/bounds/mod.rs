@@ -4,7 +4,7 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use resolve::{cells_overlap_cols, cells_overlap_rows};
+pub(crate) use resolve::{cells_overlap_cols, cells_overlap_rows, resolve_all_bounds_with_theme};
 pub use resolve::{resolve_all_bounds, resolve_single_axes_bounds};
 
 use plotato_core::{AxesProjection, AxesSpec, ScaleKind, SeriesSpec, TickResult, TwinKind};
@@ -94,6 +94,7 @@ impl AxisAccumulator {
         self.has_data = true;
     }
 
+    #[inline]
     fn push_non_bar(&mut self, v: f64) {
         if !v.is_finite() || (self.is_log && v <= 0.0) || (self.is_logit && !(v > 0.0 && v < 1.0)) {
             return;
@@ -104,10 +105,44 @@ impl AxisAccumulator {
         if v > 0.0 {
             self.has_non_bar_above_zero = true;
         }
-        self.push(v);
+        if v < self.min {
+            self.min = v;
+        }
+        if v > self.max {
+            self.max = v;
+        }
+        self.has_data = true;
     }
 
     fn push_slice_non_bar(&mut self, vals: &[f64]) {
+        if !self.is_log && !self.is_logit {
+            let mut lo = self.min;
+            let mut hi = self.max;
+            let mut found = false;
+            for &v in vals {
+                if v.is_finite() {
+                    if v < lo {
+                        lo = v;
+                    }
+                    if v > hi {
+                        hi = v;
+                    }
+                    found = true;
+                }
+            }
+            if found {
+                self.min = lo;
+                self.max = hi;
+                self.has_data = true;
+                if lo < 0.0 {
+                    self.has_non_bar_below_zero = true;
+                }
+                if hi > 0.0 {
+                    self.has_non_bar_above_zero = true;
+                }
+            }
+            return;
+        }
         for &v in vals {
             self.push_non_bar(v);
         }
