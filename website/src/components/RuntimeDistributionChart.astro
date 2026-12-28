@@ -1,0 +1,50 @@
+---
+import "../styles/runtime-dist.css";
+---
+
+<section class="plt-rd plt-wide" data-rd-root aria-label="Interactive runtime distributions across plotting packages">
+  <div class="plt-rd-header">
+    <div class="plt-rd-title-block">
+      <h3 class="plt-rd-title">Runtime distributions across plotting packages</h3>
+      <p class="plt-rd-subtitle">
+        Hover any dot, label, or workload group below to trace it across packages (click to pin)
+      </p>
+    </div>
+    <nav class="plt-rd-nav" role="tablist" aria-label="Output format">
+      <button type="button" class="plt-rd-tab is-active" data-rd-view="all" role="tab" aria-selected="true">
+        All formats
+      </button>
+      <button type="button" class="plt-rd-tab" data-rd-view="svg" role="tab" aria-selected="false">
+        SVG
+      </button>
+      <button type="button" class="plt-rd-tab" data-rd-view="pdf" role="tab" aria-selected="false">
+        PDF
+      </button>
+      <button type="button" class="plt-rd-tab" data-rd-view="png" role="tab" aria-selected="false">
+        PNG
+      </button>
+    </nav>
+  </div>
+
+  <div class="plt-rd-host" data-rd-host></div>
+
+  <div class="plt-rd-strip">
+    <div class="plt-rd-groups" data-rd-groups>
+      <span class="plt-rd-group-label">Hover group:</span>
+    </div>
+    <div class="plt-rd-legend" data-rd-legend></div>
+  </div>
+
+  <div class="plt-rd-readout" data-rd-readout aria-live="polite"></div>
+  <div class="plt-rd-tooltip" data-rd-tooltip role="tooltip"></div>
+</section>
+
+<script>
+  import dataset from "../data/runtimeDistributions.json";
+  import { mountRuntimeDistChart } from "../lib/runtimeDistChart";
+  import type { RuntimeDistDataset } from "../lib/runtimeDistMath";
+
+  document.querySelectorAll<HTMLElement>("[data-rd-root]").forEach((root) => {
+    mountRuntimeDistChart(root, dataset as RuntimeDistDataset);
+  });
+</script>

@@ -1,0 +1,428 @@
+/* ==========================================================================
+   Runtime Distribution Chart & Benchmarks Page Styles
+   Harmonized with Plotato's Roasted Espresso tokens (tokens.css)
+   ========================================================================== */
+
+.plt-rd {
+  --rd-bg: var(--bg, #110e0c);
+  --rd-surface: var(--bg-elevated, #191411);
+  --rd-subtle: var(--bg-subtle, #241c17);
+  --rd-ink: var(--ink, #faf4ec);
+  --rd-ink-2: var(--ink-secondary, #ddd0c3);
+  --rd-muted: var(--ink-muted, #ac9988);
+  --rd-dim: var(--ink-subtle, #877565);
+  --rd-border: var(--border, #332720);
+  --rd-border-strong: var(--border-strong, #4b3a30);
+
+  /* Package palette tuned for crisp contrast on Roasted Espresso */
+  --rd-p09: var(--accent, #ebb04d);
+  --rd-p09-gpu: var(--sec-advanced, #28b7b4);
+  --rd-p09-cpu: #e26b4b;
+  --rd-p08: #9e8a78;
+  --rd-mpl: #60a5fa;
+  --rd-uplt: #a78bfa;
+
+  width: 100%;
+  margin: 0.75rem 0 2.5rem;
+}
+
+/* Integrated quiet header: title left, minimal underline switcher right */
+.plt-rd-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--rd-border);
+}
+
+.plt-rd-title-block {
+  min-width: 0;
+}
+
+.plt-rd .plt-rd-title {
+  margin: 0 0 0.15rem;
+  font-family: var(--font-serif);
+  font-size: 1.32rem;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  color: var(--rd-ink);
+}
+
+.plt-rd .plt-rd-subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--rd-muted);
+}
+
+.plt-rd-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.15rem;
+  flex-shrink: 0;
+}
+
+.plt-rd-tab {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0 0.55rem;
+  margin-bottom: calc(-0.7rem - 1px);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--rd-muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 130ms ease, border-color 130ms ease;
+}
+
+.plt-rd-tab:hover {
+  color: var(--rd-ink);
+}
+
+.plt-rd-tab.is-active {
+  color: var(--rd-ink);
+  border-bottom-color: var(--rd-p09);
+}
+
+/* Chart SVG host */
+.plt-rd-host {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.65rem 0 0.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rd-border-strong) transparent;
+}
+
+.plt-rd-svg {
+  display: block;
+  width: 100%;
+  min-width: 660px;
+  height: auto;
+  user-select: none;
+}
+
+.plt-rd-pkg-name {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  fill: var(--rd-ink);
+}
+
+.plt-rd-pkg-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  fill: var(--rd-muted);
+}
+
+.plt-rd-axis-tick {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  fill: var(--rd-muted);
+}
+
+.plt-rd-axis-title {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  fill: var(--rd-ink-2);
+}
+
+.plt-rd-subms-label {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  fill: var(--rd-p09);
+  fill-opacity: 0.85;
+}
+
+.plt-rd-callout {
+  cursor: pointer;
+  transition: opacity 110ms ease;
+}
+
+.plt-rd-callout-text {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  fill: var(--rd-ink-2);
+}
+
+.plt-rd-callout-val {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  fill: var(--rd-muted);
+}
+
+.plt-rd-dot {
+  cursor: pointer;
+  transition: opacity 110ms ease;
+}
+
+.plt-rd-dot.is-dimmed {
+  opacity: 0.14;
+}
+
+.plt-rd-ridge {
+  transition: opacity 140ms ease;
+}
+
+.plt-rd-ridge.is-soft {
+  opacity: 0.42;
+}
+
+.plt-rd-default-callouts {
+  transition: opacity 110ms ease;
+}
+
+/* Quiet group-hover footer bar integrated directly below x-axis */
+.plt-rd-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--rd-border);
+}
+
+.plt-rd-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.55rem;
+}
+
+.plt-rd-group-label {
+  font-size: 0.78rem;
+  color: var(--rd-dim);
+  margin-right: 0.15rem;
+}
+
+.plt-rd-group-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0.18rem 0.48rem;
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 0.79rem;
+  color: var(--rd-muted);
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+
+.plt-rd-group-btn:hover,
+.plt-rd-group-btn.is-active {
+  background: var(--rd-subtle);
+  color: var(--rd-ink);
+}
+
+.plt-rd-group-btn.is-pinned {
+  background: var(--rd-p09);
+  color: var(--accent-ink, #1a1108);
+  font-weight: 500;
+}
+
+.plt-rd-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.78rem;
+  color: var(--rd-muted);
+}
+
+.plt-rd-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* Live readout line */
+.plt-rd-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--rd-surface);
+  border: 1px solid var(--rd-border);
+  font-size: 0.8rem;
+  min-height: 2.4rem;
+}
+
+.plt-rd-readout-title {
+  font-weight: 600;
+  color: var(--rd-ink);
+}
+
+.plt-rd-readout-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--rd-ink-2);
+}
+
+.plt-rd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.plt-rd-swatch {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Floating hover tooltip */
+.plt-rd-tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 80;
+  padding: 0.5rem 0.68rem;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-elevated, #191411);
+  color: var(--ink, #faf4ec);
+  border: 1px solid var(--border-strong, #4b3a30);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 80ms ease;
+  max-width: 260px;
+}
+
+.plt-rd-tooltip.is-visible {
+  opacity: 1;
+}
+
+.plt-rd-tt-head {
+  font-weight: 600;
+  color: var(--ink, #faf4ec);
+  margin-bottom: 0.1rem;
+}
+
+.plt-rd-tt-mono {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-secondary, #ddd0c3);
+}
+
+/* Benchmarks page tables & FAQ */
+.plt-bm-summary {
+  width: 100%;
+  margin: 1.25rem 0 2.25rem;
+  border-collapse: collapse;
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.plt-bm-summary th,
+.plt-bm-summary td {
+  padding: 0.72rem 0.75rem 0.72rem 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: baseline;
+  text-align: left;
+}
+
+.plt-bm-summary tr:last-child th,
+.plt-bm-summary tr:last-child td {
+  border-bottom: none;
+}
+
+.plt-bm-summary th {
+  width: 8.5rem;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.plt-bm-summary td {
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.plt-bm-faq {
+  margin: 1.25rem 0 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.plt-bm-faq-item {
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.plt-bm-faq-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.plt-bm-faq-item dt {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  color: var(--ink);
+  margin: 0 0 0.3rem;
+}
+
+.plt-bm-faq-item dd {
+  margin: 0;
+  color: var(--ink-muted);
+  line-height: 1.62;
+}
+
+.plt-bm-note {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+  line-height: 1.58;
+}
+
+@media (max-width: 640px) {
+  .plt-rd-header {
+    align-items: flex-start;
+  }
+
+  .plt-rd-tab {
+    margin-bottom: -1px;
+  }
+
+  .plt-rd-readout {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .plt-bm-summary th {
+    width: 6.5rem;
+    font-size: 1.18rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plt-rd-tab,
+  .plt-rd-callout,
+  .plt-rd-dot,
+  .plt-rd-ridge,
+  .plt-rd-default-callouts,
+  .plt-rd-group-btn,
+  .plt-rd-tooltip {
+    transition: none;
+  }
+}
