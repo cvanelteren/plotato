@@ -17,6 +17,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, runtime_checkable
 
+from ._bridge import axes_bridge
 from ._display_list import DisplayList
 from ._typing import ColorLike
 
@@ -476,7 +477,7 @@ class BasePlotRecipe:
 
 
 def _build_recipe_context(ax: Axes) -> RecipeContext:
-    handle = ax._handle
+    bridge = axes_bridge(ax)
     meta = getattr(ax, "_format_meta", {})
     xr, yr = meta.get("xlim"), meta.get("ylim")
     xlim = (float(xr[0]), float(xr[1])) if xr is not None else None
@@ -488,9 +489,9 @@ def _build_recipe_context(ax: Axes) -> RecipeContext:
 
         cycle = tuple(Cycle(rc.get("axes.prop_cycle", "colorblind")).to_list())
     except (ImportError, KeyError, ValueError, TypeError):
-        cycle = (str(handle.next_cycle_color(ax._id)),)
+        cycle = (str(bridge.call_axes("next_cycle_color")),)
     return RecipeContext(
-        ax._id, int(handle.axes_series_count(ax._id)), theme, xlim, ylim, cycle
+        ax._id, int(bridge.call_axes("axes_series_count")), theme, xlim, ylim, cycle
     )
 
 
@@ -514,11 +515,12 @@ def _axes_add_display_list(
         if legend_color is not None
         else None
     )
+    bridge = axes_bridge(ax)
     if display_list._fast_raster is not None:
         dr, arr, sp, alpha, interp = display_list._fast_raster
         display_list.validate()
-        idx = ax._handle.add_display_list_raster(
-            ax._id,
+        idx = bridge.call_axes(
+            "add_display_list_raster",
             dr.x,
             dr.y,
             dr.width,
@@ -534,8 +536,8 @@ def _axes_add_display_list(
             zorder=zorder,
         )
     else:
-        idx = ax._handle.add_display_list_json(
-            ax._id,
+        idx = bridge.call_axes(
+            "add_display_list_json",
             display_list.to_json(),
             label=label,
             legend_color=col,

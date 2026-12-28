@@ -1,16 +1,16 @@
 {
   "counts": {
-    "python_top": 483,
+    "python_top": 494,
     "python_figure": 85,
     "python_axes": 331,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1080,
+    "python_total": 1091,
     "rust": 454,
     "julia": 188,
     "r": 176,
     "c_abi": 159,
-    "all": 2057
+    "all": 2068
   },
   "python": {
     "top_level": [
@@ -5525,6 +5525,91 @@
         "icon": ""
       },
       {
+        "slug": "plt-plotatobackenderror",
+        "symbol": "plt.PlotatoBackendError",
+        "name": "PlotatoBackendError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "class",
+        "signature": "plt.PlotatoBackendError()",
+        "full_signature": "plt.PlotatoBackendError()",
+        "desc": "Failure in SVG, PDF, Typst, CPU, WGPU, HTML/WASM, or desktop window rendering.",
+        "full_desc": "Failure in SVG, PDF, Typst, CPU, WGPU, HTML/WASM, or desktop window rendering.\n\nSubclasses both `PlotatoError` and `RuntimeError` so existing `except RuntimeError` handlers remain fully compatible.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoBackendError(\"GPU adapter initialization failed\")\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, RuntimeError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoExportError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoLayoutError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatodataerror",
+        "symbol": "plt.PlotatoDataError",
+        "name": "PlotatoDataError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoDataError()",
+        "full_signature": "plt.PlotatoDataError()",
+        "desc": "Invalid input data shape, length mismatch, non-finite domain, or missing column.",
+        "full_desc": "Invalid input data shape, length mismatch, non-finite domain, or missing column.\n\nSubclasses both `PlotatoError` and `ValueError` so existing `except ValueError` handlers remain fully compatible.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoDataError(\"x and y lengths differ (12 vs 10)\")\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, ValueError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoSpecError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatodependencyerror",
+        "symbol": "plt.PlotatoDependencyError",
+        "name": "PlotatoDependencyError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoDependencyError()",
+        "full_signature": "plt.PlotatoDependencyError()",
+        "desc": "Optional third-party dependency required for a feature is not installed.",
+        "full_desc": "Optional third-party dependency required for a feature is not installed.\n\nSubclasses both `PlotatoError` and `ImportError` so existing `except ImportError` handlers remain fully compatible.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoDependencyError(\"install 'pyarrow' to read GeoParquet files\")\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, ImportError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoPluginError",
+            "desc": ""
+          }
+        ]
+      },
+      {
         "slug": "plt-plotatodeprecationwarning",
         "symbol": "plt.PlotatoDeprecationWarning",
         "name": "PlotatoDeprecationWarning",
@@ -5540,6 +5625,203 @@
         "returns": "",
         "example": "import warnings\nimport plotato as plt\nwith warnings.catch_warnings(record=True) as caught:\n    warnings.simplefilter(\"always\", plt.PlotatoDeprecationWarning)\n    plt.warn_deprecated(\"old_param\", new=\"new_param\", since=\"0.7.0\")\n    assert len(caught) == 1\n    assert issubclass(caught[0].category, plt.PlotatoDeprecationWarning)",
         "icon": ""
+      },
+      {
+        "slug": "plt-plotatoerror",
+        "symbol": "plt.PlotatoError",
+        "name": "PlotatoError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoError()",
+        "full_signature": "plt.PlotatoError()",
+        "desc": "Base exception for all Plotato specification, data, layout, backend, and plugin errors.",
+        "full_desc": "Base exception for all Plotato specification, data, layout, backend, and plugin errors.\n\nCatching `PlotatoError` intercepts any structured error raised by Plotato's Python wrapper or compiled Rust extension without catching unrelated Python runtime failures.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoError(\"rendering pipeline aborted\")\nassert isinstance(err, Exception)\nassert str(err) == \"rendering pipeline aborted\"",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoSpecError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoDataError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoLayoutError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoBackendError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatoexporterror",
+        "symbol": "plt.PlotatoExportError",
+        "name": "PlotatoExportError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoExportError()",
+        "full_signature": "plt.PlotatoExportError()",
+        "desc": "Failure exporting or encoding a figure to an output format or destination.",
+        "full_desc": "Failure exporting or encoding a figure to an output format or destination.\n\nSubclasses `PlotatoBackendError` (and therefore `PlotatoError` and `RuntimeError`).",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoExportError(\"APNG encoder received incompatible frame dimensions\")\nassert isinstance(err, plt.PlotatoBackendError)\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, RuntimeError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoBackendError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoIOError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatofilenotfounderror",
+        "symbol": "plt.PlotatoFileNotFoundError",
+        "name": "PlotatoFileNotFoundError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoFileNotFoundError()",
+        "full_signature": "plt.PlotatoFileNotFoundError()",
+        "desc": "Missing input data, font, theme, or asset file.",
+        "full_desc": "Missing input data, font, theme, or asset file.\n\nSubclasses both `PlotatoIOError` and `FileNotFoundError` (and therefore `PlotatoError` and `OSError`).",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoFileNotFoundError(\"theme file 'custom.toml' not found\")\nassert isinstance(err, plt.PlotatoIOError)\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, FileNotFoundError)\nassert isinstance(err, OSError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoIOError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatoioerror",
+        "symbol": "plt.PlotatoIOError",
+        "name": "PlotatoIOError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoIOError()",
+        "full_signature": "plt.PlotatoIOError()",
+        "desc": "Filesystem, font, or geospatial file I/O failure.",
+        "full_desc": "Filesystem, font, or geospatial file I/O failure.\n\nSubclasses both `PlotatoError` and `OSError` so existing `except OSError` handlers remain fully compatible.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoIOError(\"cannot write output figure to read-only directory\")\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, OSError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoFileNotFoundError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatolayouterror",
+        "symbol": "plt.PlotatoLayoutError",
+        "name": "PlotatoLayoutError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoLayoutError()",
+        "full_signature": "plt.PlotatoLayoutError()",
+        "desc": "Failure in geometric layout solving or publication lint validation.",
+        "full_desc": "Failure in geometric layout solving or publication lint validation.\n\nSubclasses both `PlotatoError` and `RuntimeError` so existing `except RuntimeError` handlers remain fully compatible.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoLayoutError(\"layout solver did not converge for margins\")\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, RuntimeError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoBackendError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatopluginerror",
+        "symbol": "plt.PlotatoPluginError",
+        "name": "PlotatoPluginError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoPluginError()",
+        "full_signature": "plt.PlotatoPluginError()",
+        "desc": "Failure loading, validating, or executing a third-party Plotato plugin or recipe.",
+        "full_desc": "Failure loading, validating, or executing a third-party Plotato plugin or recipe.\n\nSubclasses both `PlotatoError` and `RuntimeError` so existing `except RuntimeError` handlers remain fully compatible.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoPluginError(\"entry point 'my_plugin' raised during registration\")\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, RuntimeError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoSpecError",
+            "desc": ""
+          }
+        ]
+      },
+      {
+        "slug": "plt-plotatospecerror",
+        "symbol": "plt.PlotatoSpecError",
+        "name": "PlotatoSpecError",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoSpecError()",
+        "full_signature": "plt.PlotatoSpecError()",
+        "desc": "Invalid figure, axes, series, scale, norm, color, or formatting specification.",
+        "full_desc": "Invalid figure, axes, series, scale, norm, color, or formatting specification.\n\nSubclasses both `PlotatoError` and `ValueError` so existing `except ValueError` handlers remain fully compatible.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nerr = plt.PlotatoSpecError(\"unknown colormap 'not_a_cmap'\")\nassert isinstance(err, plt.PlotatoError)\nassert isinstance(err, ValueError)",
+        "icon": "",
+        "see_also": [
+          {
+            "name": "PlotatoError",
+            "desc": ""
+          },
+          {
+            "name": "PlotatoDataError",
+            "desc": ""
+          }
+        ]
       },
       {
         "slug": "plt-plotatowidget",
@@ -11005,6 +11287,23 @@
         "returns": "Any Legend proxy handle when `add=True`, or `(entries, labels)` when `add=False`.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [1, 2, 3], color=\"#2563eb\")\nplt.entrylegend(\n    ax,\n    [{\"label\": \"Model A\", \"color\": \"#2563eb\"}, {\"label\": \"Model B\", \"color\": \"#dc2626\"}],\n    loc=\"ul\",\n    title=\"Series\",\n)\nfig.savefig(\"entrylegend.png\")",
         "icon": "/generated/plot_types/legend.svg"
+      },
+      {
+        "slug": "plt-errors",
+        "symbol": "plt.errors",
+        "name": "errors",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.errors",
+        "full_signature": "plt.errors",
+        "desc": "Structured Plotato exception hierarchy with stdlib backward compatibility.",
+        "full_desc": "Structured Plotato exception hierarchy with stdlib backward compatibility.\n\nEvery Plotato exception inherits from `PlotatoError` alongside the appropriate Python built-in exception (`ValueError`, `RuntimeError`, `OSError`, `FileNotFoundError`, or `ImportError`). Existing `except` clauses targeting standard library exceptions continue to work unchanged while callers can catch `PlotatoError` or any fine-grained subclass.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\ntry:\n    raise plt.PlotatoSpecError(\"unknown scale name 'hyperbolic'\")\nexcept (plt.PlotatoError, ValueError) as exc:\n    assert isinstance(exc, plt.PlotatoSpecError)\n    assert isinstance(exc, plt.PlotatoError)\n    assert isinstance(exc, ValueError)",
+        "icon": ""
       },
       {
         "slug": "plt-eventplot",
