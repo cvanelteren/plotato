@@ -56,8 +56,6 @@ pub use animation::{
 };
 pub use axes::{AxesHandle, BarbsConfig, QuiverConfig, StreamPlotConfig};
 pub use error::PlotatoError;
-#[doc(hidden)]
-pub use figure::CachedLayoutExt;
 pub use figure::{ComposeNodeExt, Figure, embed_html_runtime_js, subplots};
 pub use grammar::Grammar;
 pub use group::AxesGroup;
@@ -70,118 +68,66 @@ pub use sci::*;
 pub use streaming::{StreamAxesHandle, StreamPlot};
 
 pub use chrono;
+/// Namespaced access to the full `plotato-core` spec, lowering, and algorithm toolbox.
+pub use plotato_core as core;
 pub use plotato_core::{
-    AbcConfig, AbcLocation, AnnotationSpec, AutoscaleY, AxesConfig, AxesProjection, AxesSpec,
-    AxesStreamState, AxisChannel, AxisLinkSpec, BackendKind, BarbDecomposition, BarbFlip,
-    BarbGeometry, BarbIncrements, BasemapPreset, BasemapStyle, BeeswarmConfig, BifurcationConfig,
-    BindingEvaluator, BivariateBinning, BivariateChoroplethConfig, BivariateChoroplethResult,
-    BivariateLegendShape, BivariatePalette, BlandAltmanConfig, BlendMode, BoxGroupData, BrushMode,
-    Camera3D, CameraLinkSpec, CardSpec, CartogramConfig, CartogramKind, CartogramResult,
-    CelestialFrame, ChordConfig, ChordLayout, ChordSector, ChoroplethConfig, ColorNorm,
-    ColorbarExtend, ColorbarInset, ColorbarInsetLoc, ComposeNode, ComposeOptions, ControlBinding,
-    ControlDock, ControlSpec, CoordSpace, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
-    CurvedQuiverTrajectory, CyclicGridBand, DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS,
-    DEFAULT_Y_PAD_FRAC, DatashadeAgg, DatashadeConfig, DatashadeGrid, DatashadeHow,
-    DatashadeResult, DatashadeRgba, DirectionalLight, DisplayList, DisplayListBuilder, DisplayRect,
-    DorlingCircle, DownsampleMethod, DrapeTerrainConfig, DropdownOption,
-    FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, FillStyle, FixedPoint,
-    FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoInsetZoomConfig, GeoMeshConfig,
-    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GeoStreamline,
-    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
-    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, HealpixConfig, HealpixOrder,
-    HillshadeConfig, InputCrs, InsetSpec, IntegratorKind, InteractiveLayoutSpec, InteractiveSpec,
-    Interpolation, KeyframeAxesDelta, KeyframeEasing, KeyframeSeriesDelta, KeyframeStop,
-    KeyframeTrackSpec, LabelPlacementConfig, LabelPlacementInput, LegendEntry, LegendLocation,
-    LegendSwatchKind, LightSource, LineJoin, LocatorSpec, LoopMode, NorthArrowConfig, PaintCmd,
-    PanelSpec, ParallelCoordsConfig, ParallelCoordsLayout, ParamValue, PatchSpec, PatchTemplateOp,
-    PatchTemplateValue, PlacedLabel, PlaybackSpec, PolarConfig, QqPlotConfig, QuadLonStrip,
-    RadarConfig, RadarLayout, RaincloudConfig, RasterInterp, ReactiveEffect, ReactiveRuntime,
-    RegistrySyncReport, RenderBackend, RenderOptions, RenderOutput, ReprojectedRaster,
-    ReprojectedRgbaRaster, RidgelineConfig, RingBuffer, SQRT3_OVER_2, SankeyAlign, SankeyConfig,
-    SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, ScalebarUnit,
-    SecondaryAxisSpec, SelectionBrushSpec, SeriesSpec, ShareMode, Side, SpecValidationIssue,
-    SpecValidationReport, SpineOffset, StabilityKind, StepMode, StreamArrowAnchor, StreamChannel,
-    StreamChannelConfig, StreamChannelDelta, StreamConfig, StreamDeltaBatch, StreamFrameDelta,
-    StreamRegistry, StreamSeries, StreamSyncReport, StreamWindowBounds, StrokeStyle, TernaryConfig,
-    TerrainGradient, TextMode, TextStyle, ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig,
-    TreemapConfig, TreemapRect, TwinKind, UpdateTier, ViolinGroupData, ViolinSide, VolcanoConfig,
-    WcsSpec, YRangeTracker, add_bivariate_legend_inset, add_curved_arrow, add_cyclic_1d,
-    add_cyclic_2d, add_rounded_rect, aggregate_categorical_points, aggregate_lines,
-    aggregate_points, ang2pix, ang2pix_nest, ang2pix_ring, antimeridian_crossing_lat,
-    apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm, apply_beeswarm_with_theme,
-    apply_bifurcation, apply_bivariate_choropleth, apply_bland_altman, apply_card, apply_cartogram,
-    apply_chord, apply_choropleth, apply_country_bivariate_choropleth, apply_country_cartogram,
-    apply_country_choropleth, apply_curved_quiver, apply_curvilinear_quadmesh,
-    apply_datashade_categorical, apply_datashade_categorical_at, apply_datashade_lines,
-    apply_datashade_lines_at, apply_datashade_points, apply_datashade_points_at,
-    apply_drape_terrain, apply_fixed_points, apply_forest, apply_geo_inset_zoom, apply_geo_mesh,
-    apply_geo_mesh_rings, apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar,
-    apply_geo_trimesh, apply_geojson_bivariate_choropleth, apply_geojson_cartogram,
-    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
-    apply_healpix, apply_hillshade, apply_json_patch, apply_json_patch_spec, apply_json_patch_str,
-    apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
-    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
-    apply_treemap, apply_volcano, barycentric_to_cartesian, barycentric_to_cartesian_slice,
-    bilinear_sample, blend_rgba, build_barb_geometry, cartesian_to_barycentric,
-    cartesian_to_barycentric_slice, centers_to_corners_2d, collect_axes_obstacles, compose_grid,
-    compose_h, compose_specs, compose_v, compute_beeswarm_offsets,
-    compute_beeswarm_offsets_elliptical, compute_bivariate_bins, compute_curved_quiver,
-    compute_dodged_positions, compute_geo_streamlines, compute_hillshade, compute_sankey_layout,
-    decompose_wind_barb, detect_enclosed_pole, downsample_ring_into, figure_spec_json_schema,
-    h3_hex_ring, healpix_cell_polygons, horn_gradient, is_dark_theme, is_open_cyclic_lon,
-    nest2ring, norm_pdf, norm_ppf, normalize_lon_180, normalize_lon_360, normalize_lon_relative,
-    npix_to_nside, nside_is_valid, nside_to_npix, parse_json_pointer, parse_stream_color,
-    pix_boundaries, pix2ang, pix2ang_nest, pix2ang_ring, place_labels_2d, prepare_geo_grid_1d,
-    prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_curvilinear_quad,
-    project_spherical_cell, projected_polygon_area, projection_has_meridian_cut,
-    projection_tangent_basis, quad_is_valid_projected, rasterize_healpix_map,
-    reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,
-    reproject_scalar_raster, reproject_scalar_raster_crs, reproject_scalar_raster_shifted,
-    resolve_barb_flip, ring2nest, rounded_rect_points, sample_geo_roi_polygon,
-    shade_elevation_rgba, shade_grid, shade_grid_with_options, solve_contiguous_cartogram,
-    solve_dorling_layout, source_raster_wgs84_bounds, spherical_point_in_polygon,
-    split_polygon_antimeridian, split_polygon_geodesic, split_polyline_antimeridian,
-    split_polyline_geodesic, squarify_treemap, strip_artificial_pole_cut, transform_vector,
-    transform_vectors, tri_mesh_to_cells, try_extract_rectilinear_1d, try_shade_grid,
-    validate_figure_spec_json,
+    AxesConfig, AxesProjection, AxesSpec, AxisChannel, BarbFlip, BarbIncrements, BasemapPreset,
+    BeeswarmConfig, BifurcationConfig, BivariateChoroplethConfig, BivariateChoroplethResult,
+    BlandAltmanConfig, BlendMode, BoxGroupData, Camera3D, CardSpec, CartogramConfig,
+    CartogramResult, ChordConfig, ChoroplethConfig, ColorNorm, ColorbarExtend, ComposeNode,
+    ComposeOptions, ControlBinding, ControlDock, ControlSpec, CoordSpace, CoreError,
+    CurvedQuiverConfig, DatashadeConfig, DatashadeResult, DirectionalLight, DisplayList,
+    DisplayListBuilder, DisplayRect, DrapeTerrainConfig, DropdownOption, FigureSpec, FillStyle,
+    FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoInsetZoomConfig,
+    GeoMeshConfig, GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig,
+    GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig, HealpixConfig, HealpixOrder,
+    HillshadeConfig, InteractiveSpec, Interpolation, KeyframeEasing, KeyframeStop,
+    KeyframeTrackSpec, LabelPlacementConfig, LabelPlacementInput, LegendLocation, LightSource,
+    LineJoin, LocatorSpec, LoopMode, NorthArrowConfig, ParallelCoordsConfig, ParamValue,
+    PlacedLabel, PlaybackSpec, PolarConfig, QqPlotConfig, RadarConfig, RaincloudConfig,
+    RasterInterp, RegistrySyncReport, RenderBackend, RenderOptions, RenderOutput, RidgelineConfig,
+    SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit, SelectionBrushSpec, SeriesSpec, ShareMode,
+    Side, StabilityKind, StepMode, StreamConfig, StreamDeltaBatch, StreamRegistry, StreamSeries,
+    StreamSyncReport, StrokeStyle, TernaryConfig, TextMode, TextStyle, ThemeOverride, TissotConfig,
+    TrajectoryConfig, TreemapConfig, ViolinGroupData, ViolinSide, VolcanoConfig,
+    apply_json_patch_spec, blend_rgba, build_barb_geometry, compose_grid, compose_h, compose_v,
+    compute_geo_streamlines, compute_hillshade, decompose_wind_barb, h3_hex_ring, horn_gradient,
+    nside_to_npix, pix2ang_nest, pix2ang_ring, ring2nest, transform_vector, transform_vectors,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
 pub use plotato_export_typst::{TypstBackend, TypstError, TypstExportOptions};
+/// Namespaced access to `plotato-geo` CRS, projection, and Natural Earth helpers.
+pub use plotato_geo as geo;
 pub use plotato_grammar::{
-    Aes, ArrowArray, ArrowArrayStream, ArrowSchema, AxisScaleSpec, ColorScaleSpec, Column,
-    FacetScales, FacetSpec, GeomSpec, GrammarBuilder, GrammarError, GrammarSpec, JsonColumn,
-    LabelsSpec, LayerSpec, Position, ScaleSpec, SmoothMethod, SmoothResult, Table, ThemeSpec,
-    compile_grammar, compile_grammar_json, compute_smooth,
+    Aes, AxisScaleSpec, ColorScaleSpec, FacetScales, GeomSpec, GrammarError, GrammarSpec,
+    LayerSpec, Position, SmoothMethod, Table, compile_grammar,
 };
+/// Namespaced access to the `plotato-layout` solver and figure QA checks.
+pub use plotato_layout as layout;
 pub use plotato_layout::{
-    CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,
-    DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, DEFAULT_MIN_SERIES_CONTRAST, JournalQaSpec,
-    LayoutError, LayoutResult, LintError, QaIssue, QaOptions, QaReport, QaSeverity, Rect,
-    check_figure, check_figure_with, list_journal_qa_presets, resolve_journal_qa_spec,
-    solve_layout,
+    CheckFinding, CheckOptions, CheckReport, CheckSeverity, LayoutError, LayoutResult, LintError,
+    QaIssue, QaOptions, QaReport, QaSeverity, check_figure, check_figure_with, solve_layout,
 };
 pub use plotato_render_wgpu::{CpuRasterBackend, RgbaImage, WgpuError};
 #[cfg(feature = "wgpu")]
 pub use plotato_render_wgpu::{WgpuFastBackend, WgpuQualityBackend};
+/// Namespaced access to `plotato-style` colors, colormaps, palettes, and fonts.
+pub use plotato_style as style;
 pub use plotato_style::{
-    Color, ColorCycle, Colormap, CvdPairConflict, CvdType, FontWeight, HYPSOMETRIC_COLORMAP_NAMES,
-    HatchPattern, JOURNAL_PRESET_NAMES, JournalPreset, LineStyle, MM_PER_INCH, MarkerShape,
-    PaletteDef, PaletteKind, PaletteMetrics, SpineVisibility, StyleError, TextAlign, Theme,
-    TickDirection, all_palettes, check_palette_cvd, curated_palette_names, is_hypsometric_colormap,
-    lookup_palette, parse_color, parse_color_with_cycle, perceptual_delta_e, register_font_bytes,
-    register_font_dir, register_font_file, registered_font_paths, simulate_cvd_hex,
-    simulate_cvd_rgb, simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, try_simulate_cvd_hex,
-    try_simulate_cvd_rgb, try_simulate_cvd_rgb_f64, try_simulate_cvd_rgba_buffer,
-    wcag_contrast_ratio, wcag_contrast_ratio_f64, wcag_contrast_ratio_rgba_f64,
+    Color, ColorCycle, Colormap, CvdType, FontWeight, HYPSOMETRIC_COLORMAP_NAMES, HatchPattern,
+    JournalPreset, LineStyle, MarkerShape, StyleError, TextAlign, Theme, parse_color,
+    register_font_bytes, register_font_dir, register_font_file,
 };
 pub use plotato_wasm::{EmbedHtmlOptions, HtmlBackend, WasmError};
-#[cfg(feature = "polars")]
-pub use polars_core;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plotato_core::{
+        BivariateLegendShape, BivariatePalette, CartogramKind, PatchSpec, norm_ppf,
+    };
+    use plotato_style::{SpineVisibility, registered_font_paths};
 
     fn build_multi_subplot_figure() -> Figure {
         let mut fig = subplots(2, 2);

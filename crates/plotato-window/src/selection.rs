@@ -7,11 +7,11 @@ use plotato_core::{
 use plotato_layout::{AxesLayout, LayoutResult};
 
 /// Minimum canvas point spacing when recording freehand lasso vertices during drag.
-pub const LASSO_DECIMATION_PT: f64 = 2.0;
+pub(crate) const LASSO_DECIMATION_PT: f64 = 2.0;
 
 /// Active pointer interaction mode in the native desktop viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum InteractionTool {
+pub(crate) enum InteractionTool {
     #[default]
     PanOrbit,
     BoxSelect,
@@ -40,7 +40,7 @@ pub struct SelectionBounds {
 
 /// Pure-Rust interactive box/lasso selection state, independent of GPUI display resources.
 #[derive(Debug, Clone, Default)]
-pub struct SelectionState {
+pub(crate) struct SelectionState {
     pub active_axes_id: Option<usize>,
     pub brush_id: String,
     pub mode: BrushMode,
@@ -59,23 +59,19 @@ pub struct SelectionState {
 }
 
 impl SelectionState {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             brush_id: "brush_0".to_string(),
             ..Self::default()
         }
     }
 
-    pub fn is_drafting(&self) -> bool {
+    pub(crate) fn is_drafting(&self) -> bool {
         self.draft_box_pt.is_some() || !self.draft_lasso_pt.is_empty()
     }
 
-    pub fn has_selection(&self) -> bool {
-        !self.committed_points.is_empty()
-    }
-
     /// Clear all draft and committed selection state.
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.active_axes_id = None;
         self.draft_box_pt = None;
         self.draft_lasso_pt.clear();
@@ -86,7 +82,13 @@ impl SelectionState {
     }
 
     /// Start a box selection drag on `axes_id` at canvas point `(x_pt, y_pt)`.
-    pub fn begin_box(&mut self, axes_id: usize, x_pt: f64, y_pt: f64, brush_id: impl Into<String>) {
+    pub(crate) fn begin_box(
+        &mut self,
+        axes_id: usize,
+        x_pt: f64,
+        y_pt: f64,
+        brush_id: impl Into<String>,
+    ) {
         self.active_axes_id = Some(axes_id);
         self.brush_id = brush_id.into();
         self.mode = BrushMode::Box;
@@ -95,14 +97,14 @@ impl SelectionState {
     }
 
     /// Update the active draft box corner during pointer drag.
-    pub fn update_box(&mut self, x_pt: f64, y_pt: f64) {
+    pub(crate) fn update_box(&mut self, x_pt: f64, y_pt: f64) {
         if let Some((x0, y0, _, _)) = self.draft_box_pt {
             self.draft_box_pt = Some((x0, y0, x_pt, y_pt));
         }
     }
 
     /// Start a lasso selection drag on `axes_id` at canvas point `(x_pt, y_pt)`.
-    pub fn begin_lasso(
+    pub(crate) fn begin_lasso(
         &mut self,
         axes_id: usize,
         x_pt: f64,
@@ -118,7 +120,7 @@ impl SelectionState {
     }
 
     /// Append a lasso vertex if it is at least [`LASSO_DECIMATION_PT`] away from the last vertex.
-    pub fn push_lasso_point(&mut self, x_pt: f64, y_pt: f64) {
+    pub(crate) fn push_lasso_point(&mut self, x_pt: f64, y_pt: f64) {
         if !x_pt.is_finite() || !y_pt.is_finite() {
             return;
         }
@@ -133,7 +135,7 @@ impl SelectionState {
     /// Commit the current draft box or lasso selection against `spec` and `layout`.
     ///
     /// Returns `true` when a valid drag gesture was evaluated (even if 0 points matched).
-    pub fn commit(&mut self, spec: &FigureSpec, layout: &LayoutResult) -> bool {
+    pub(crate) fn commit(&mut self, spec: &FigureSpec, layout: &LayoutResult) -> bool {
         let Some(axes_id) = self.active_axes_id else {
             self.clear();
             return false;
@@ -301,7 +303,7 @@ impl SelectionState {
 
 /// Convert a canvas point `(x_pt, y_pt)` inside `al.plot_box` to data coordinates `(x, y)`,
 /// respecting inverted axes and arbitrary monotonic `ScaleKind`s.
-pub fn canvas_to_data_2d(
+pub(crate) fn canvas_to_data_2d(
     al: &AxesLayout,
     ax: &AxesSpec,
     x_pt: f64,
@@ -327,7 +329,12 @@ pub fn canvas_to_data_2d(
 }
 
 /// Convert data coordinates `(x, y)` on `ax` to canvas points `(x_pt, y_pt)` inside `al.plot_box`.
-pub fn data_to_canvas_2d(al: &AxesLayout, ax: &AxesSpec, x: f64, y: f64) -> Option<(f64, f64)> {
+pub(crate) fn data_to_canvas_2d(
+    al: &AxesLayout,
+    ax: &AxesSpec,
+    x: f64,
+    y: f64,
+) -> Option<(f64, f64)> {
     let pb = al.plot_box;
     if pb.width <= 0.0 || pb.height <= 0.0 || !x.is_finite() || !y.is_finite() {
         return None;
@@ -497,31 +504,6 @@ impl PreparedPolygon {
         }
         inside
     }
-}
-
-/// Even-odd ray-casting point-in-polygon test in 2D.
-pub fn point_in_polygon(x: f64, y: f64, poly: &[(f64, f64)]) -> bool {
-    if poly.len() < 3 || !x.is_finite() || !y.is_finite() {
-        return false;
-    }
-    let mut inside = false;
-    let mut j = poly.len() - 1;
-    for i in 0..poly.len() {
-        let (xi, yi) = poly[i];
-        let (xj, yj) = poly[j];
-        let crosses = (yi > y) != (yj > y);
-        if crosses {
-            let denom = yj - yi;
-            if denom.abs() > 1e-18 {
-                let x_intersect = (xj - xi) * (y - yi) / denom + xi;
-                if x < x_intersect {
-                    inside = !inside;
-                }
-            }
-        }
-        j = i;
-    }
-    inside
 }
 
 fn resolve_brush_config(spec: &FigureSpec, axes_id: usize) -> (String, bool, Vec<usize>) {

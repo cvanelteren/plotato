@@ -82,7 +82,7 @@ impl ExportFormat {
 
 /// Pick the next non-colliding export filename in `dir`:
 /// `<stem>.<ext>`, then `<stem>_1.<ext>`, `<stem>_2.<ext>`, ...
-pub fn next_available_export_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+pub(crate) fn next_available_export_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {
         return first;
@@ -98,7 +98,7 @@ pub fn next_available_export_path(dir: &Path, stem: &str, ext: &str) -> PathBuf 
 }
 
 /// Format a byte count into a compact human-readable string (`B`, `KB`, `MB`).
-pub fn format_file_size(bytes: usize) -> String {
+pub(crate) fn format_file_size(bytes: usize) -> String {
     if bytes >= 1024 * 1024 {
         format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
     } else if bytes >= 10 * 1024 {
@@ -114,7 +114,7 @@ pub fn format_file_size(bytes: usize) -> String {
 ///
 /// Static formats (`svg`, `pdf`, `typ`, `tif`/`tiff`, `png`, `json`) always strip interactive
 /// metadata via [`FigureSpec::without_interactive`]; `html` preserves `spec.interactive`.
-pub fn export_spec_to_path_bytes(
+pub(crate) fn export_spec_to_path_bytes(
     spec: &FigureSpec,
     path: &Path,
     default_dpi: f64,
@@ -206,7 +206,7 @@ pub fn export_spec_to_path_bytes(
 /// Export `spec` in `format` to a non-clobbering path inside `dir`.
 ///
 /// Returns `(path, bytes_written, status_toast)`.
-pub fn export_spec_format(
+pub(crate) fn export_spec_format(
     spec: &FigureSpec,
     format: ExportFormat,
     dir: &Path,
@@ -227,7 +227,7 @@ pub fn export_spec_format(
 }
 
 /// Export a clean archival `FigureSpec` JSON (interactive metadata stripped) into `dir`.
-pub fn export_clean_json_to_dir(
+pub(crate) fn export_clean_json_to_dir(
     spec: &FigureSpec,
     dir: &Path,
 ) -> Result<(PathBuf, usize, String), WindowError> {

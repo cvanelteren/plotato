@@ -255,12 +255,4 @@ impl InputCrs {
             })
             .collect()
     }
-
-    /// Batch transform a polygon (outer ring + optional hole rings) from this CRS to WGS84 `[lon, lat]`.
-    pub fn transform_polygon_to_wgs84(&self, rings: &[Vec<[f64; 2]>]) -> Vec<Vec<[f64; 2]>> {
-        rings
-            .iter()
-            .map(|ring| self.transform_coords_to_wgs84(ring))
-            .collect()
-    }
 }

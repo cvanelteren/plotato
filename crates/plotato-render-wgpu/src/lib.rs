@@ -128,17 +128,6 @@ pub fn render_rgba_with_layout_and_options(
     cache.render_rgba_with_msaa(options.dpi, options.msaa)
 }
 
-/// Render `spec` directly to BGRA8 pixels (zero-swap fast path for `gpui::RenderImage`).
-#[cfg(feature = "wgpu")]
-pub fn render_bgra_with_layout_and_options(
-    spec: &FigureSpec,
-    layout: &LayoutResult,
-    options: &RenderOptions,
-) -> Result<RgbaImage, WgpuError> {
-    let cache = SceneCache::build_with_options(spec, layout, options)?;
-    cache.render_bgra_with_msaa(options.dpi, options.msaa)
-}
-
 /// Render `spec` with explicit `RenderOptions` and encode as RGBA8 PNG bytes.
 #[cfg(feature = "wgpu")]
 pub fn render_png_with_options(

@@ -54,7 +54,7 @@ impl Vec3f64 {
 }
 
 /// Wrap an azimuth angle in degrees into `(-180.0, 180.0]`.
-pub fn wrap_azimuth_deg(mut azim_deg: f64) -> f64 {
+pub(crate) fn wrap_azimuth_deg(mut azim_deg: f64) -> f64 {
     while azim_deg > 180.0 {
         azim_deg -= 360.0;
     }
@@ -122,7 +122,7 @@ fn rotate_by_arc(from: Vec3f64, to: Vec3f64, p: Vec3f64) -> Vec3f64 {
 /// Maps `(prev_pt, cur_pt)` inside `pb` to view-space arcball vectors, computes the incremental
 /// camera-eye rotation quaternion, and writes back pole-clamped `elev_deg` in `[-89.5, 89.5]`
 /// and wrapped `azim_deg` in `(-180.0, 180.0]`.
-pub fn orbit_camera_arcball(
+pub(crate) fn orbit_camera_arcball(
     cam: &mut Camera3D,
     pb: Rect,
     prev_pt: (f64, f64),
@@ -200,7 +200,7 @@ pub fn orbit_camera_arcball(
 }
 
 /// Adjust 3D dolly distance smoothly (plain scroll on 3D / Globe3D axes).
-pub fn zoom_camera_distance(cam: &mut Camera3D, factor: f64) -> bool {
+pub(crate) fn zoom_camera_distance(cam: &mut Camera3D, factor: f64) -> bool {
     if !factor.is_finite() || factor <= 0.0 {
         return false;
     }
@@ -210,7 +210,7 @@ pub fn zoom_camera_distance(cam: &mut Camera3D, factor: f64) -> bool {
 }
 
 /// Adjust 3D perspective field-of-view smoothly (Shift + scroll on 3D / Globe3D axes).
-pub fn zoom_camera_fov(cam: &mut Camera3D, factor: f64) -> bool {
+pub(crate) fn zoom_camera_fov(cam: &mut Camera3D, factor: f64) -> bool {
     if !factor.is_finite() || factor <= 0.0 || cam.orthographic {
         return false;
     }
@@ -220,13 +220,13 @@ pub fn zoom_camera_fov(cam: &mut Camera3D, factor: f64) -> bool {
 }
 
 /// Return the camera eye sign octant matching `tessellate/axes_3d.rs` back-pane selection.
-pub fn camera_eye_octant(cam: &Camera3D) -> (bool, bool, bool) {
+pub(crate) fn camera_eye_octant(cam: &Camera3D) -> (bool, bool, bool) {
     let eye = cam.eye_position();
     (eye.x >= 0.0, eye.y >= 0.0, eye.z >= 0.0)
 }
 
 /// Collect current eye octants for every 3D and Globe3D subplot in `spec`.
-pub fn collect_3d_octants(spec: &FigureSpec) -> HashMap<usize, (bool, bool, bool)> {
+pub(crate) fn collect_3d_octants(spec: &FigureSpec) -> HashMap<usize, (bool, bool, bool)> {
     let mut out = HashMap::new();
     for ax in &spec.axes {
         match &ax.projection {
@@ -241,7 +241,7 @@ pub fn collect_3d_octants(spec: &FigureSpec) -> HashMap<usize, (bool, bool, bool
 
 /// Propagate `source_axes_id`'s 3D/Globe3D camera angles (and optional distance/FOV) to
 /// all linked peers declared in `InteractiveSpec::camera_links`.
-pub fn propagate_camera_links(spec: &mut FigureSpec, source_axes_id: usize) -> Vec<usize> {
+pub(crate) fn propagate_camera_links(spec: &mut FigureSpec, source_axes_id: usize) -> Vec<usize> {
     let Some(src_cam) = spec
         .axes_ref(source_axes_id)
         .and_then(|ax| match &ax.projection {

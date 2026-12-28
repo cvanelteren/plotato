@@ -212,9 +212,12 @@ fn root_tree_ratios_applied_or_rejected_and_tools_list_advertises_caps() {
     );
 
     // tools/list advertises enforced maxima 200 and 150
-    let list_resp = srv
-        .handle_request(&json!({"jsonrpc": "2.0", "id": 5, "method": "tools/list"}))
-        .unwrap();
+    let list_resp = McpServer::new(ServerConfig {
+        compact_tools: false,
+        ..ServerConfig::default()
+    })
+    .handle_request(&json!({"jsonrpc": "2.0", "id": 5, "method": "tools/list"}))
+    .unwrap();
     let inspect_tool = list_resp["result"]["tools"]
         .as_array()
         .unwrap()

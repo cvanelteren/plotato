@@ -9,16 +9,18 @@ use super::bounds::{
     capture_spec_snapshot, inverse_project_geo, pan_bounds_scaled, write_coord, zoom_bounds_scaled,
 };
 use super::{HoveredPoint, ViewerState};
+#[cfg(test)]
 use crate::WindowError;
 use crate::camera::{
     orbit_camera_arcball, propagate_camera_links, zoom_camera_distance, zoom_camera_fov,
 };
-use crate::export::{
-    ExportFormat, export_clean_json_to_dir, export_spec_format, export_spec_to_path_bytes,
-};
+#[cfg(test)]
+use crate::export::export_spec_to_path_bytes;
+use crate::export::{ExportFormat, export_clean_json_to_dir, export_spec_format};
 use crate::selection::canvas_to_data_2d;
 
 impl ViewerState {
+    #[cfg(test)]
     /// Apply a drag delta to a locked `axes_id` without running `solve_layout` (`O(1)` per event).
     pub fn drag_locked(&mut self, axes_id: usize, pb: Rect, dx_pt: f64, dy_pt: f64) -> bool {
         let cx = pb.center_x();
@@ -28,7 +30,7 @@ impl ViewerState {
 
     /// Apply a pointer drag from `prev_pt` to `cur_pt` on a locked `axes_id` without running
     /// `solve_layout`, using Shoemake arcball orbit for 3D/Globe3D and propagating linked views.
-    pub fn drag_locked_from(
+    pub(crate) fn drag_locked_from(
         &mut self,
         axes_id: usize,
         pb: Rect,
@@ -102,7 +104,7 @@ impl ViewerState {
     }
 
     /// Return the `axes_id` whose `plot_box` contains canvas point `(x_pt, y_pt)`.
-    pub fn hit_test_axes(&self, x_pt: f64, y_pt: f64) -> Option<usize> {
+    pub(crate) fn hit_test_axes(&self, x_pt: f64, y_pt: f64) -> Option<usize> {
         if !x_pt.is_finite() || !y_pt.is_finite() {
             return None;
         }
@@ -123,7 +125,7 @@ impl ViewerState {
     }
 
     /// Update `cursor_readout` and `hovered_point` for canvas point `(x_pt, y_pt)`.
-    pub fn update_cursor(&mut self, x_pt: f64, y_pt: f64) {
+    pub(crate) fn update_cursor(&mut self, x_pt: f64, y_pt: f64) {
         let _ = self.update_cursor_changed(x_pt, y_pt);
     }
 
@@ -328,7 +330,7 @@ impl ViewerState {
     }
 
     /// Shift+Scroll FOV zoom on 3D / Globe3D subplots without running `solve_layout`.
-    pub fn zoom_fov_at_fast(&mut self, x_pt: f64, y_pt: f64, factor: f64) -> bool {
+    pub(crate) fn zoom_fov_at_fast(&mut self, x_pt: f64, y_pt: f64, factor: f64) -> bool {
         if !factor.is_finite() || factor <= 0.0 || (factor - 1.0).abs() < 1e-9 {
             return false;
         }
@@ -353,7 +355,7 @@ impl ViewerState {
     }
 
     /// Zoom the subplot under `(x_pt, y_pt)` by `factor` without running `solve_layout`.
-    pub fn zoom_at_fast(&mut self, x_pt: f64, y_pt: f64, factor: f64) -> bool {
+    pub(crate) fn zoom_at_fast(&mut self, x_pt: f64, y_pt: f64, factor: f64) -> bool {
         if !factor.is_finite() || factor <= 0.0 || (factor - 1.0).abs() < 1e-9 {
             return false;
         }
@@ -428,6 +430,7 @@ impl ViewerState {
         changed
     }
 
+    #[cfg(test)]
     /// Zoom the subplot under `(x_pt, y_pt)` by `factor`, pushing undo history and re-solving layout.
     pub fn zoom_at(&mut self, x_pt: f64, y_pt: f64, factor: f64) -> bool {
         let before = self.capture_view_snapshot();
@@ -443,6 +446,7 @@ impl ViewerState {
         true
     }
 
+    #[cfg(test)]
     /// Drag interaction starting at `(start_x_pt, start_y_pt)` with delta `(dx_pt, dy_pt)`.
     pub fn drag(&mut self, start_x_pt: f64, start_y_pt: f64, dx_pt: f64, dy_pt: f64) -> bool {
         let Some(axes_id) = self.hit_test_axes(start_x_pt, start_y_pt) else {
@@ -475,6 +479,7 @@ impl ViewerState {
         true
     }
 
+    #[cfg(test)]
     /// Replace the active figure specification with `new_spec` (e.g. from `--watch` or IPC).
     pub fn replace_spec(&mut self, new_spec: FigureSpec) -> Result<(), WindowError> {
         let layout = solve_layout(&new_spec)?;
@@ -499,7 +504,7 @@ impl ViewerState {
     }
 
     /// Restore `current_spec` back to `original_spec`.
-    pub fn reset_view(&mut self) {
+    pub(crate) fn reset_view(&mut self) {
         let before = self.capture_view_snapshot();
         let original_snap = capture_spec_snapshot(&self.original_spec);
         if before != original_snap {
@@ -521,14 +526,14 @@ impl ViewerState {
     }
 
     /// Toggle between `wgpu-fast` and `wgpu-quality`.
-    pub fn toggle_quality(&mut self) {
+    pub(crate) fn toggle_quality(&mut self) {
         self.fast_mode = !self.fast_mode;
         self.invalidate_render(false);
         self.status_message = Some(format!("Mode: {}", self.backend_label()));
     }
 
     /// Toggle `grid_x`/`grid_y` on all 2D, WCS, and Polar axes.
-    pub fn toggle_grid(&mut self) {
+    pub(crate) fn toggle_grid(&mut self) {
         let next = !self.is_grid_enabled();
         let mut changed = false;
         for ax in &mut self.current_spec.axes {
@@ -554,6 +559,7 @@ impl ViewerState {
         self.status_message = Some(if next { "Grid: ON" } else { "Grid: OFF" }.to_string());
     }
 
+    #[cfg(test)]
     /// Export the current figure view in `format` into `dir` using a non-clobbering filename.
     pub fn export_current_view(
         &mut self,
@@ -565,7 +571,7 @@ impl ViewerState {
     }
 
     /// Export the current figure view in `format` into `dir`, returning `(path, bytes_written)`.
-    pub fn export_current_view_with_bytes(
+    pub(crate) fn export_current_view_with_bytes(
         &mut self,
         format: ExportFormat,
         dir: &Path,
@@ -584,7 +590,7 @@ impl ViewerState {
     }
 
     /// Export a clean archival `FigureSpec` JSON (interactive metadata stripped) into `dir`.
-    pub fn export_clean_json(&mut self, dir: &Path) -> Result<(PathBuf, usize), String> {
+    pub(crate) fn export_clean_json(&mut self, dir: &Path) -> Result<(PathBuf, usize), String> {
         match export_clean_json_to_dir(&self.current_spec, dir) {
             Ok((path, bytes, toast)) => {
                 self.status_message = Some(toast);
@@ -598,27 +604,32 @@ impl ViewerState {
         }
     }
 
+    #[cfg(test)]
     fn default_export_dir(&self) -> PathBuf {
         self.export_dir
             .clone()
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
     }
 
+    #[cfg(test)]
     pub fn export_default_png(&mut self) -> Result<PathBuf, String> {
         let dir = self.default_export_dir();
         self.export_current_view(ExportFormat::Png, &dir)
     }
 
+    #[cfg(test)]
     pub fn export_default_svg(&mut self) -> Result<PathBuf, String> {
         let dir = self.default_export_dir();
         self.export_current_view(ExportFormat::Svg, &dir)
     }
 
+    #[cfg(test)]
     pub fn export_default_pdf(&mut self) -> Result<PathBuf, String> {
         let dir = self.default_export_dir();
         self.export_current_view(ExportFormat::Pdf, &dir)
     }
 
+    #[cfg(test)]
     /// Export the current figure to `.svg`, `.pdf`, `.typ`, `.tif`/`.tiff`, `.html`, `.png`, or `.json`.
     pub fn export_to_path(&self, path: &Path) -> Result<String, WindowError> {
         let bytes_written = export_spec_to_path_bytes(&self.current_spec, path, self.dpi, None)?;

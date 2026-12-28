@@ -180,7 +180,7 @@ pub(crate) fn measure_text_box_pt_styled(
 
 /// Composite all positioned TrueType labels onto an RGBA8 pixel buffer using `font_family`.
 #[cfg(feature = "wgpu")]
-pub fn composite_labels_with_family(
+pub(crate) fn composite_labels_with_family(
     pixels: &mut [u8],
     width: u32,
     height: u32,
@@ -227,7 +227,7 @@ pub(crate) fn composite_labels_premul_with_family(
 
 /// Composite all positioned TrueType labels onto a BGRA8 pixel buffer using `font_family`.
 #[cfg(feature = "wgpu")]
-pub fn composite_labels_bgra_with_family(
+pub(crate) fn composite_labels_bgra_with_family(
     pixels: &mut [u8],
     width: u32,
     height: u32,

@@ -19,8 +19,10 @@ pub struct ServerConfig {
     pub max_figures: usize,
     /// Hard byte cap for a single stdio JSON-RPC line/frame (prevents OOM).
     pub max_line_bytes: usize,
-    /// When `true`, `tools/list` exposes only the 3 compact tools
+    /// When `true` (the default), `tools/list` advertises only the 3 compact tools
     /// (`plotato_schema`, `plotato_exec`, `plotato_inspect`) to minimize prompt tokens.
+    /// Set to `false` (`--all-tools` / `--legacy-tools`) to advertise all 10 tools.
+    /// Every legacy tool name stays callable via `tools/call` in both modes.
     pub compact_tools: bool,
 }
 
@@ -30,7 +32,7 @@ impl Default for ServerConfig {
             allow_output_dir: None,
             max_figures: DEFAULT_MAX_FIGURES,
             max_line_bytes: DEFAULT_MAX_LINE_BYTES,
-            compact_tools: false,
+            compact_tools: true,
         }
     }
 }
@@ -57,8 +59,11 @@ pub fn help_text() -> &'static str {
         "OPTIONS:\n",
         "    --allow-output-dir <DIR>   Enable sandboxed output_path writes inside DIR\n",
         "                               (disabled by default; inline base64/text only)\n",
-        "    --compact-tools            Expose only 3 token-efficient tools in tools/list\n",
-        "                               (plotato_schema, plotato_exec, plotato_inspect)\n",
+        "    --compact-tools            Advertise only 3 token-efficient tools in tools/list\n",
+        "                               (plotato_schema, plotato_exec, plotato_inspect; default)\n",
+        "    --all-tools, --legacy-tools\n",
+        "                               Advertise all 10 tools in tools/list (legacy tool names\n",
+        "                               remain callable via tools/call in either mode)\n",
         "    --max-figures <N>          Max cached figure_id handles in LRU cache (default: 64)\n",
         "    --max-line-bytes <N>       Max stdio frame size in bytes (default: 33554432 = 32 MiB)\n",
         "    -V, --version              Print version information and exit\n",
@@ -90,6 +95,10 @@ where
         }
         if arg == "--compact-tools" {
             config.compact_tools = true;
+            continue;
+        }
+        if arg == "--all-tools" || arg == "--legacy-tools" {
+            config.compact_tools = false;
             continue;
         }
         if let Some(val) = arg.strip_prefix("--allow-output-dir=") {
@@ -198,6 +207,22 @@ mod tests {
                 compact_tools: true,
             })
         );
+    }
+
+    #[test]
+    fn cli_compact_tools_default_and_all_tools_opt_out() {
+        assert!(ServerConfig::default().compact_tools);
+        for flag in ["--all-tools", "--legacy-tools"] {
+            let CliAction::Run(cfg) = parse_cli_args([flag]).unwrap() else {
+                panic!("expected Run for {flag}");
+            };
+            assert!(!cfg.compact_tools, "{flag} must advertise all tools");
+        }
+        let CliAction::Run(cfg) = parse_cli_args(["--all-tools", "--compact-tools"]).unwrap()
+        else {
+            panic!("expected Run");
+        };
+        assert!(cfg.compact_tools);
     }
 
     #[test]

@@ -135,7 +135,7 @@ pub(super) fn spawn_spec_watcher(
     initial_spec: FigureSpec,
     stop: Arc<AtomicBool>,
     tx: async_channel::Sender<FigureSpec>,
-) -> std::thread::JoinHandle<()> {
+) -> std::io::Result<std::thread::JoinHandle<()>> {
     std::thread::Builder::new()
         .name("plotato-spec-watcher".to_string())
         .spawn(move || {
@@ -186,5 +186,4 @@ pub(super) fn spawn_spec_watcher(
                 }
             }
         })
-        .unwrap_or_else(|e| panic!("failed to spawn plotato spec watcher thread: {e}"))
 }

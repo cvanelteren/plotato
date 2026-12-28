@@ -21,7 +21,7 @@ Start the Python Code Mode MCP server over stdio (supports MCP `2025-06-18`, `20
 python -m plotato.codemode --output-dir ./figures
 ```
 
-For zero-Python native Rust deployments (including `--compact-tools` 3-tool mode), run the standalone `plotato-mcp` binary — see [`docs/MCP_SERVER.md`](./MCP_SERVER.md).
+For zero-Python native Rust deployments (advertising the compact 3-tool set by default), run the standalone `plotato-mcp` binary — see [`docs/MCP_SERVER.md`](./MCP_SERVER.md).
 
 Example MCP client configuration:
 
@@ -96,4 +96,4 @@ In default restricted mode (`allow_unsafe=False`), `plotato_exec(code=...)` comb
 - A fresh subprocess per call with a clean temporary working directory, stripped environment variables, CPU limits (on POSIX), and a hard wall-clock timeout.
 - Host-side `output_path` resolution that enforces `--output-dir` and blocks symlink escapes and directory targets.
 
-For untrusted external input, prefer declarative Rust `plotato_exec(spec=...)` / `grammar=...` / `patch=...` or the standalone zero-Python `plotato-mcp --compact-tools` binary.
+For untrusted external input, prefer declarative Rust `plotato_exec(spec=...)` / `grammar=...` / `patch=...` or the standalone zero-Python `plotato-mcp` binary (compact 3-tool mode by default).

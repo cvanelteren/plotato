@@ -170,7 +170,7 @@ fn render_legend_swatch(
 /// Render a legend; when `outer` (legend sits on the host background) and an adaptive
 /// embed render is active, tag only the default frame and the default-ink text labels at
 /// their emission sites. Series samples (markers, lines, bars, patches) are never tagged.
-pub fn render_legend(
+pub(crate) fn render_legend(
     out: &mut String,
     legend: &LegendLayout,
     theme: &Theme,

@@ -127,11 +127,6 @@ impl Color {
         crate::fmt_fast::rgb_hex_bytes(r, g, b)
     }
 
-    #[inline]
-    pub fn write_svg_rgb(self, out: &mut String) {
-        crate::fmt_fast::push_svg_rgb(out, self);
-    }
-
     pub fn to_svg_rgb(self) -> String {
         let bytes = self.svg_rgb_bytes();
         String::from_utf8_lossy(&bytes).into_owned()

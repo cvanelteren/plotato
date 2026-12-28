@@ -1,25 +1,20 @@
 //! Interactive native desktop figure viewer for Plotato powered by Zed's standalone `gpui 0.3`.
 
-pub mod app;
-pub mod camera;
-pub mod export;
-pub mod ipc;
-pub mod selection;
-pub mod state;
-pub mod widgets;
-pub mod worker;
+mod app;
+mod camera;
+mod export;
+mod ipc;
+mod selection;
+mod state;
+mod widgets;
+mod worker;
 
 use plotato_core::FigureSpec;
 use thiserror::Error;
 
-pub use app::{FigureView, show_figure_watching, show_figure_with_callbacks, show_figure_with_ipc};
+pub use app::{show_figure_watching, show_figure_with_callbacks, show_figure_with_ipc};
 pub use export::ExportFormat;
 pub use ipc::{HostCommand, InteractiveEvent, InteractiveEventSink};
-pub use selection::{InteractionTool, SelectedDataPoint, SelectionBounds, SelectionState};
-pub use state::{
-    AxesViewSnapshot, DEFAULT_HOVER_SNAP_TOLERANCE, DEFAULT_VIEW_HISTORY_CAP, HoveredPoint,
-    ViewSnapshot, ViewerState,
-};
 
 #[derive(Debug, Error)]
 pub enum WindowError {
@@ -42,6 +37,7 @@ pub fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowEr
 mod tests {
     use super::*;
     use crate::app::bgra_to_render_image;
+    use crate::state::ViewerState;
     use plotato_core::{AxesProjection, Camera3D, ScaleKind, SeriesSpec};
     use plotato_style::Color;
 

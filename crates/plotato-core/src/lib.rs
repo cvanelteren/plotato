@@ -161,8 +161,8 @@ pub use plotato_style::{
     is_hypsometric_colormap,
 };
 pub use reactive::{
-    BindingEvaluator, ParamValue, ReactiveEffect, ReactiveRuntime, UpdateTier, eval_easing,
-    resolve_axis_link_peers, resolve_camera_link_peers, series_alpha, set_series_alpha,
+    ParamValue, ReactiveEffect, ReactiveRuntime, UpdateTier, eval_easing, resolve_axis_link_peers,
+    resolve_camera_link_peers, series_alpha, set_series_alpha,
 };
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use scene3d::{

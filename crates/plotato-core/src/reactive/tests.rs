@@ -2,11 +2,8 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 
-use crate::CoreError;
 use crate::camera::Camera3D;
-use crate::reactive::{
-    BindingEvaluator, ParamValue, ReactiveRuntime, UpdateTier, eval_easing, series_alpha,
-};
+use crate::reactive::{ParamValue, ReactiveRuntime, UpdateTier, eval_easing, series_alpha};
 use crate::scale::ScaleKind;
 use crate::spec::{
     AxesProjection, AxisChannel, AxisLinkSpec, BrushMode, CameraLinkSpec, ControlBinding,
@@ -508,23 +505,7 @@ fn runtime_evaluates_keyframe_interpolation_camera_preset_and_slice_index() {
 }
 
 #[test]
-fn plugin_evaluator_and_link_peers_work() {
-    struct CustomTitlePlugin;
-    impl BindingEvaluator for CustomTitlePlugin {
-        fn evaluate(
-            &self,
-            plugin_kind: &str,
-            value: &ParamValue,
-            spec: &mut FigureSpec,
-        ) -> Result<Option<UpdateTier>, CoreError> {
-            if plugin_kind == "range_slider" {
-                spec.suptitle = Some(format!("Range: {}", value.to_key_string()));
-                return Ok(Some(UpdateTier::DataOnlyLayoutInvariant));
-            }
-            Ok(None)
-        }
-    }
-
+fn custom_control_and_link_peers_work() {
     let mut spec = FigureSpec::subplots(2, 2);
     spec.grid.share_x = ShareMode::Col;
     spec.grid.share_y = ShareMode::None;
@@ -555,12 +536,14 @@ fn plugin_evaluator_and_link_peers_work() {
     });
 
     let mut rt = ReactiveRuntime::new(spec).expect("runtime");
-    let plugin = CustomTitlePlugin;
     let eff = rt
-        .set_param_with_plugins("rng", ParamValue::Custom(json!([2, 8])), &[&plugin])
-        .expect("plugin eval");
-    assert_eq!(eff.tier, UpdateTier::DataOnlyLayoutInvariant);
-    assert_eq!(eff.spec.suptitle.as_deref(), Some("Range: [2,8]"));
+        .set_param("rng", ParamValue::Custom(json!([2, 8])))
+        .expect("custom control eval");
+    assert_eq!(eff.spec.suptitle, None);
+    assert_eq!(
+        rt.get_param("rng"),
+        Some(&ParamValue::Custom(json!([2, 8])))
+    );
 
     // Axes 0 shares y explicitly with axes 1 (axes 2 is 3D so excluded from 2D grid sharing).
     assert_eq!(rt.resolve_axis_link_peers(0), vec![(1, false, true)]);

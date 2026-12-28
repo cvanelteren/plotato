@@ -18,7 +18,7 @@ fn spec_watcher_detects_updates_ignores_invalid_json_and_deduplicates() {
 
     let stop = Arc::new(AtomicBool::new(false));
     let (tx, rx) = async_channel::bounded::<FigureSpec>(4);
-    let handle = spawn_spec_watcher(tmp.clone(), fig1.clone(), Arc::clone(&stop), tx);
+    let handle = spawn_spec_watcher(tmp.clone(), fig1.clone(), Arc::clone(&stop), tx).unwrap();
 
     std::thread::sleep(Duration::from_millis(80));
     assert!(rx.try_recv().is_err());

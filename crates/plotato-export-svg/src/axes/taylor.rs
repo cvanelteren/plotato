@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 
 /// Compute the inner Cartesian `diagram_rect`, origin `(ox, oy)`, and `radius` in points
 /// for a Taylor diagram inside `plot_box`, leaving room for std & outer correlation labels.
-pub fn taylor_diagram_geometry(pb: Rect, quadrant: u8) -> (Rect, f64, f64, f64) {
+pub(crate) fn taylor_diagram_geometry(pb: Rect, quadrant: u8) -> (Rect, f64, f64, f64) {
     let ([rx, ry, rw, rh], ox, oy, radius) =
         core_taylor_diagram_geometry([pb.x, pb.y, pb.width, pb.height], quadrant);
     (Rect::new(rx, ry, rw, rh), ox, oy, radius)

@@ -208,33 +208,6 @@ impl<T: Copy> RingBuffer<T> {
             }
         }
     }
-
-    /// Copy chronological elements into caller-provided `dst`, returning the number copied.
-    ///
-    /// Copies `min(self.len(), dst.len())` elements from oldest to newest.
-    pub fn copy_to_slice(&self, dst: &mut [T]) -> usize {
-        let to_copy = self.len.min(dst.len());
-        if to_copy == 0 {
-            return 0;
-        }
-        let (a, b) = self.as_contiguous_slices();
-        let n_a = a.len().min(to_copy);
-        dst[..n_a].copy_from_slice(&a[..n_a]);
-        let rem = to_copy - n_a;
-        if rem > 0 {
-            dst[n_a..n_a + rem].copy_from_slice(&b[..rem]);
-        }
-        to_copy
-    }
-
-    /// Clear `out` and append all chronological elements without reallocating if
-    /// `out.capacity() >= self.len()`.
-    pub fn copy_into_vec(&self, out: &mut Vec<T>) {
-        out.clear();
-        let (a, b) = self.as_contiguous_slices();
-        out.extend_from_slice(a);
-        out.extend_from_slice(b);
-    }
 }
 
 /// Automatic downsampling strategy when visible ring-buffer points exceed pixel budget.

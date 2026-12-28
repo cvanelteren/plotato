@@ -101,7 +101,7 @@ pub(crate) fn svg_baseline_y(cy: f64, font_size: f64) -> f64 {
     cy + 0.34 * font_size
 }
 
-pub fn push_positioned_text(out: &mut String, pt: &PositionedText) {
+pub(crate) fn push_positioned_text(out: &mut String, pt: &PositionedText) {
     if pt.text.is_empty() {
         return;
     }
@@ -180,11 +180,11 @@ fn write_svg_math_runs_inline(
 /// codepoints emit positioned `<tspan>` elements at 70% font size, math-mode variables emit
 /// `<tspan font-style="italic">`, and multi-line text splits on `\n` into stacked `<tspan>`
 /// chunks vertically centered around `y`.
-pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: f64) {
+pub(crate) fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: f64) {
     write_svg_text_body_with_linespacing_styled(out, raw_text, x, font_size, None, false);
 }
 
-pub fn write_svg_text_body_with_linespacing_styled(
+pub(crate) fn write_svg_text_body_with_linespacing_styled(
     out: &mut String,
     raw_text: &str,
     x: f64,
@@ -315,7 +315,7 @@ pub fn write_svg_text_body_with_linespacing_styled(
     }
 }
 
-pub fn push_positioned_text_halo(
+pub(crate) fn push_positioned_text_halo(
     out: &mut String,
     pt: &PositionedText,
     halo_color: Color,

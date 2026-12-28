@@ -87,19 +87,6 @@ impl NaturalEarthLayer {
             Self::Lakes => "lakes",
         }
     }
-
-    /// Upstream public-domain Natural Earth GeoJSON filename (nvkelso/natural-earth-vector).
-    pub fn upstream_geojson_path(self, res: NaturalEarthResolution) -> String {
-        let r = res.as_str();
-        match self {
-            Self::Countries => format!("geojson/ne_{r}_admin_0_countries.geojson"),
-            Self::Coastlines => format!("geojson/ne_{r}_coastline.geojson"),
-            Self::Land => format!("geojson/ne_{r}_land.geojson"),
-            Self::Borders => format!("geojson/ne_{r}_admin_0_boundary_lines_land.geojson"),
-            Self::Rivers => format!("geojson/ne_{r}_rivers_lake_centerlines.geojson"),
-            Self::Lakes => format!("geojson/ne_{r}_lakes.geojson"),
-        }
-    }
 }
 
 /// Return the default local cache directory for downloaded/seeded Natural Earth datasets.
