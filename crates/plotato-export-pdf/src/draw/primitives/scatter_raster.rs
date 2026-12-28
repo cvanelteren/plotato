@@ -1,35 +1,47 @@
 //! Dense scatter rasterizer for high-point-count PDF scatter layers.
 
 use super::super::prelude::*;
+use crate::fast_pack::{PdfImagePlacement, draw_rgb_alpha_image_fast};
 
 /// Above this point count, scatter layers are rasterized at high DPI inside the PDF while all
 /// axes, spines, ticks, labels, legends, and colorbars stay 100% lossless vector — eliminating
-/// multi-megabyte PDF path streams and keeping 50k+ scatter export in line with SVG/WGPU (~20 ms).
+/// multi-megabyte PDF path streams and keeping 50k+ scatter export in line with SVG/WGPU.
 pub(in super::super) const PDF_SCATTER_RASTER_THRESHOLD: usize = 3_000;
 
-#[inline]
-fn blend_premul_pixel(buf: &mut [u8], idx: usize, sr: u32, sg: u32, sb: u32, sa: u32, cov: u32) {
-    let a = (sa * cov + 127) / 255;
+/// Exact fast rounding division by 255 (`(x + 127) / 255`) for all `x <= 65_025`.
+#[inline(always)]
+fn div255_round(x: u32) -> u32 {
+    let t = x + 128;
+    (t + (t >> 8)) >> 8
+}
+
+#[inline(always)]
+pub(super) fn pack_rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    u32::from_ne_bytes([r, g, b, a])
+}
+
+#[inline(always)]
+pub(super) fn blend_premul_pixel(dst: &mut u32, sr: u32, sg: u32, sb: u32, sa: u32, cov: u32) {
+    let a = div255_round(sa * cov);
     if a == 0 {
         return;
     }
     if a >= 255 {
-        buf[idx] = sr as u8;
-        buf[idx + 1] = sg as u8;
-        buf[idx + 2] = sb as u8;
-        buf[idx + 3] = 255;
+        *dst = pack_rgba(sr as u8, sg as u8, sb as u8, 255);
         return;
     }
+    let [dr, dg, db, da] = dst.to_ne_bytes();
     let inv = 255 - a;
-    buf[idx] = ((sr * a + buf[idx] as u32 * inv + 127) / 255) as u8;
-    buf[idx + 1] = ((sg * a + buf[idx + 1] as u32 * inv + 127) / 255) as u8;
-    buf[idx + 2] = ((sb * a + buf[idx + 2] as u32 * inv + 127) / 255) as u8;
-    buf[idx + 3] = (a + (buf[idx + 3] as u32 * inv + 127) / 255).min(255) as u8;
+    let or = div255_round(sr * a + dr as u32 * inv) as u8;
+    let og = div255_round(sg * a + dg as u32 * inv) as u8;
+    let ob = div255_round(sb * a + db as u32 * inv) as u8;
+    let oa = (a + div255_round(da as u32 * inv)).min(255) as u8;
+    *dst = pack_rgba(or, og, ob, oa);
 }
 
 #[inline]
 fn rasterize_opaque_circle_spans(
-    buf: &mut [u8],
+    buf: &mut [u32],
     w: usize,
     bounds: [usize; 4],
     center: [f32; 2],
@@ -40,7 +52,7 @@ fn rasterize_opaque_circle_spans(
     let [px, py] = center;
     let [r_out, r_in_sq, r_out_sq] = radii;
     let [fr, fg, fb] = rgb;
-    let solid = [fr as u8, fg as u8, fb as u8, 255_u8];
+    let solid = pack_rgba(fr as u8, fg as u8, fb as u8, 255);
     for iy in y0..=y1 {
         let dy = (iy as f32 + 0.5) - py;
         let dy2 = dy * dy;
@@ -54,47 +66,42 @@ fn rasterize_opaque_circle_spans(
             continue;
         }
         let row_x1 = row_x1 as usize;
-        let row = iy * w;
+        let row_slice = &mut buf[iy * w..(iy + 1) * w];
         if dy2 < r_in_sq {
             let dx_in = (r_in_sq - dy2).sqrt();
             let in_x0 = ((px - dx_in - 0.5).ceil() as isize)
                 .clamp(row_x0 as isize, row_x1 as isize + 1) as usize;
             let in_x1 =
                 ((px + dx_in - 0.5).floor() as isize).clamp(row_x0 as isize - 1, row_x1 as isize);
-            let paint_fringe = |buf: &mut [u8], start: usize, end: usize| {
-                for ix in start..end {
-                    let dx = (ix as f32 + 0.5) - px;
+            let paint_fringe = |row: &mut [u32], start: usize, end: usize| {
+                for (ix, cell) in row[start..end].iter_mut().enumerate() {
+                    let dx = ((start + ix) as f32 + 0.5) - px;
                     let d2 = dx * dx + dy2;
                     if d2 <= r_out_sq {
-                        let idx = (row + ix) * 4;
                         if d2 <= r_in_sq {
-                            buf[idx..idx + 4].copy_from_slice(&solid);
+                            *cell = solid;
                         } else {
                             let cov = ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-                            blend_premul_pixel(buf, idx, fr, fg, fb, 255, cov);
+                            blend_premul_pixel(cell, fr, fg, fb, 255, cov);
                         }
                     }
                 }
             };
-            paint_fringe(buf, row_x0, in_x0);
+            paint_fringe(row_slice, row_x0, in_x0);
             if in_x1 >= in_x0 as isize {
                 let in_x1_u = in_x1 as usize;
-                for ix in in_x0..=in_x1_u {
-                    let idx = (row + ix) * 4;
-                    buf[idx..idx + 4].copy_from_slice(&solid);
-                }
-                paint_fringe(buf, in_x1_u + 1, row_x1 + 1);
+                row_slice[in_x0..=in_x1_u].fill(solid);
+                paint_fringe(row_slice, in_x1_u + 1, row_x1 + 1);
             } else {
-                paint_fringe(buf, in_x0, row_x1 + 1);
+                paint_fringe(row_slice, in_x0, row_x1 + 1);
             }
         } else {
-            for ix in row_x0..=row_x1 {
-                let dx = (ix as f32 + 0.5) - px;
+            for (ix, cell) in row_slice[row_x0..=row_x1].iter_mut().enumerate() {
+                let dx = ((row_x0 + ix) as f32 + 0.5) - px;
                 let d2 = dx * dx + dy2;
                 if d2 <= r_out_sq {
-                    let idx = (row + ix) * 4;
                     let cov = ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-                    blend_premul_pixel(buf, idx, fr, fg, fb, 255, cov);
+                    blend_premul_pixel(cell, fr, fg, fb, 255, cov);
                 }
             }
         }
@@ -109,7 +116,7 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
     edge: Option<(Color, f64)>,
     points: I,
 ) where
-    I: IntoIterator<Item = (f64, f64, f64, Color)>,
+    I: IntoIterator<Item = (f64, f64, f64, [u8; 4])>,
 {
     if shape == MarkerShape::None || plot_box.width <= 0.0 || plot_box.height <= 0.0 {
         return;
@@ -121,7 +128,7 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
     let sy = h as f64 / plot_box.height;
     let s_avg = 0.5 * (sx + sy);
 
-    let mut buf = vec![0_u8; w * h * 4];
+    let mut buf = vec![0_u32; w * h];
     let edge_rgba = edge.map(|(ec, ew)| {
         let [er, eg, eb, ea] = ec.to_rgba8();
         let ew_px = if ew > 0.0 {
@@ -131,18 +138,19 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
         };
         (er as u32, eg as u32, eb as u32, ea as u32, ew_px)
     });
+    let edge_pad = edge_rgba.map(|e| e.4).unwrap_or(0.0);
 
     let mut any_drawn = false;
-    for (cx, cy, r_pt, fill) in points {
-        let [fr, fg, fb, fa] = fill.to_rgba8();
-        if fa == 0 && edge_rgba.is_none() {
+
+    for (cx, cy, r_pt, [fr8, fg8, fb8, fa8]) in points {
+        if fa8 == 0 && edge_rgba.is_none() {
             continue;
         }
         let px = ((cx - plot_box.x) * sx) as f32;
         let py = ((cy - plot_box.y) * sy) as f32;
         let rp = (r_pt * s_avg).max(0.5) as f32;
         let min_stroke_half = 0.5 * (rp * 0.45).max((0.8 * s_avg) as f32);
-        let pad = rp.max(min_stroke_half) + edge_rgba.map(|e| e.4).unwrap_or(0.0) + 1.5;
+        let pad = rp.max(min_stroke_half) + edge_pad + 1.5;
 
         let x0 = ((px - pad).floor() as isize).max(0) as usize;
         let x1 = ((px + pad).ceil() as isize).min((w - 1) as isize);
@@ -155,10 +163,10 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
         let y1 = y1 as usize;
         any_drawn = true;
 
-        let fr = fr as u32;
-        let fg = fg as u32;
-        let fb = fb as u32;
-        let fa = fa as u32;
+        let fr = fr8 as u32;
+        let fg = fg8 as u32;
+        let fb = fb8 as u32;
+        let fa = fa8 as u32;
 
         match shape {
             MarkerShape::Circle
@@ -190,14 +198,13 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                         if dy2 > r_out_sq {
                             continue;
                         }
-                        let row = iy * w;
-                        for ix in x0..=x1 {
-                            let dx = (ix as f32 + 0.5) - px;
+                        let row = &mut buf[iy * w + x0..=iy * w + x1];
+                        for (off, cell) in row.iter_mut().enumerate() {
+                            let dx = ((x0 + off) as f32 + 0.5) - px;
                             let d2 = dx * dx + dy2;
                             if d2 > r_out_sq {
                                 continue;
                             }
-                            let idx = (row + ix) * 4;
                             let cov = if d2 <= r_in_sq {
                                 255
                             } else {
@@ -207,9 +214,9 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                                 (edge_rgba, edge_in_sq)
                                 && d2 >= ein_sq
                             {
-                                blend_premul_pixel(&mut buf, idx, er, eg, eb, ea, cov);
+                                blend_premul_pixel(cell, er, eg, eb, ea, cov);
                             } else {
-                                blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                                blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                             }
                         }
                     }
@@ -223,15 +230,14 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                         continue;
                     }
                     let cov_y = (r_out - dy).clamp(0.0, 1.0);
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = ((ix as f32 + 0.5) - px).abs();
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = (((x0 + off) as f32 + 0.5) - px).abs();
                         if dx > r_out {
                             continue;
                         }
                         let cov = (cov_y.min((r_out - dx).clamp(0.0, 1.0)) * 255.0 + 0.5) as u32;
-                        let idx = (row + ix) * 4;
-                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                     }
                 }
             }
@@ -239,16 +245,15 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                 let r_out = rp + 0.7;
                 for iy in y0..=y1 {
                     let dy = ((iy as f32 + 0.5) - py).abs();
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = ((ix as f32 + 0.5) - px).abs();
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = (((x0 + off) as f32 + 0.5) - px).abs();
                         let d = dx + dy;
                         if d > r_out {
                             continue;
                         }
                         let cov = ((r_out - d).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-                        let idx = (row + ix) * 4;
-                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                     }
                 }
             }
@@ -264,15 +269,14 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                         continue;
                     }
                     let half_w = (dy + rp) * 0.577_350_3;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = ((ix as f32 + 0.5) - px).abs();
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = (((x0 + off) as f32 + 0.5) - px).abs();
                         if dx > half_w + 0.5 {
                             continue;
                         }
                         let cov = ((half_w + 0.5 - dx).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-                        let idx = (row + ix) * 4;
-                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                     }
                 }
             }
@@ -287,9 +291,9 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                     .max(0.6);
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = (ix as f32 + 0.5) - px;
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = ((x0 + off) as f32 + 0.5) - px;
                         let hit = if shape == MarkerShape::Plus {
                             (dx.abs() <= rp && dy.abs() <= half_t)
                                 || (dy.abs() <= rp && dx.abs() <= half_t)
@@ -301,8 +305,7 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                                 || (v.abs() <= d && u.abs() <= half_t)
                         };
                         if hit {
-                            let idx = (row + ix) * 4;
-                            blend_premul_pixel(&mut buf, idx, sr, sg, sb, sa, 255);
+                            blend_premul_pixel(cell, sr, sg, sb, sa, 255);
                         }
                     }
                 }
@@ -317,17 +320,16 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                 let half_t = 0.5 * stroke_w_px;
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = (ix as f32 + 0.5) - px;
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = ((x0 + off) as f32 + 0.5) - px;
                         let hit = if shape == MarkerShape::HLine {
                             dx.abs() <= rp && dy.abs() <= half_t
                         } else {
                             dy.abs() <= rp && dx.abs() <= half_t
                         };
                         if hit {
-                            let idx = (row + ix) * 4;
-                            blend_premul_pixel(&mut buf, idx, sr, sg, sb, sa, 255);
+                            blend_premul_pixel(cell, sr, sg, sb, sa, 255);
                         }
                     }
                 }
@@ -341,14 +343,13 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
                     let dy2 = dy * dy;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = (ix as f32 + 0.5) - px;
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = ((x0 + off) as f32 + 0.5) - px;
                         let d2 = dx * dx + dy2;
                         if d2 > r_out_sq {
                             continue;
                         }
-                        let idx = (row + ix) * 4;
                         let cov = if d2 <= r_in_sq {
                             255
                         } else {
@@ -357,9 +358,9 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                         if let (Some((er, eg, eb, ea, _)), Some(ein)) = (edge_rgba, edge_in)
                             && d2 >= ein * ein
                         {
-                            blend_premul_pixel(&mut buf, idx, er, eg, eb, ea, cov);
+                            blend_premul_pixel(cell, er, eg, eb, ea, cov);
                         } else if dx <= 0.0 {
-                            blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                            blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                         }
                     }
                 }
@@ -372,9 +373,9 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                 };
                 for iy in y0..=y1 {
                     let dy = ((iy as f32 + 0.5) - py).abs();
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = ((ix as f32 + 0.5) - px) * flip;
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = (((x0 + off) as f32 + 0.5) - px) * flip;
                         if dx < -0.5 * rp || dx > rp {
                             continue;
                         }
@@ -383,8 +384,7 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                             continue;
                         }
                         let cov = ((half_h + 0.5 - dy).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-                        let idx = (row + ix) * 4;
-                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                     }
                 }
             }
@@ -397,9 +397,9 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                 let ew = edge_rgba.map(|e| e.4).unwrap_or(0.0);
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = (ix as f32 + 0.5) - px;
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = ((x0 + off) as f32 + 0.5) - px;
                         let (ax, ay) = if shape == MarkerShape::PlusFilled {
                             (dx.abs(), dy.abs())
                         } else {
@@ -411,16 +411,15 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                         if !in_shape {
                             continue;
                         }
-                        let idx = (row + ix) * 4;
                         let on_edge = ew > 0.0
                             && !((ax <= (rp - ew).max(0.0) && ay <= (half_t - ew).max(0.0))
                                 || (ay <= (rp - ew).max(0.0) && ax <= (half_t - ew).max(0.0)));
                         if let Some((er, eg, eb, ea, _)) = edge_rgba
                             && on_edge
                         {
-                            blend_premul_pixel(&mut buf, idx, er, eg, eb, ea, 255);
+                            blend_premul_pixel(cell, er, eg, eb, ea, 255);
                         } else {
-                            blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, 255);
+                            blend_premul_pixel(cell, fr, fg, fb, fa, 255);
                         }
                     }
                 }
@@ -434,9 +433,9 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
                     let dy2 = dy * dy;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = (ix as f32 + 0.5) - px;
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = ((x0 + off) as f32 + 0.5) - px;
                         let d2 = dx * dx + dy2;
                         if d2 > r_out_sq {
                             continue;
@@ -446,8 +445,7 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                         } else {
                             ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32
                         };
-                        let idx = (row + ix) * 4;
-                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                     }
                 }
             }
@@ -459,15 +457,14 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                         continue;
                     }
                     let cov_y = (r_out - dy).clamp(0.0, 1.0);
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = ((ix as f32 + 0.5) - px).abs();
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = (((x0 + off) as f32 + 0.5) - px).abs();
                         if dx > r_out {
                             continue;
                         }
                         let cov = (cov_y.min((r_out - dx).clamp(0.0, 1.0)) * 255.0 + 0.5) as u32;
-                        let idx = (row + ix) * 4;
-                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        blend_premul_pixel(cell, fr, fg, fb, fa, cov);
                     }
                 }
             }
@@ -484,19 +481,19 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                     .unwrap_or((0.55 * s_avg) as f32)
                     .max(0.6);
                 let s = rp * 0.866_025_4;
-                let h = rp * 0.5;
+                let h_tri = rp * 0.5;
                 let prongs: [(f32, f32); 3] = match shape {
-                    MarkerShape::TriDown => [(0.0, rp), (s, -h), (-s, -h)],
-                    MarkerShape::TriUp => [(0.0, -rp), (s, h), (-s, h)],
-                    MarkerShape::TriLeft => [(-rp, 0.0), (h, -s), (h, s)],
-                    MarkerShape::TriRight => [(rp, 0.0), (-h, -s), (-h, s)],
+                    MarkerShape::TriDown => [(0.0, rp), (s, -h_tri), (-s, -h_tri)],
+                    MarkerShape::TriUp => [(0.0, -rp), (s, h_tri), (-s, h_tri)],
+                    MarkerShape::TriLeft => [(-rp, 0.0), (h_tri, -s), (h_tri, s)],
+                    MarkerShape::TriRight => [(rp, 0.0), (-h_tri, -s), (-h_tri, s)],
                     _ => unreachable!(),
                 };
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
-                    let row = iy * w;
-                    for ix in x0..=x1 {
-                        let dx = (ix as f32 + 0.5) - px;
+                    let row = &mut buf[iy * w + x0..=iy * w + x1];
+                    for (off, cell) in row.iter_mut().enumerate() {
+                        let dx = ((x0 + off) as f32 + 0.5) - px;
                         let hit = prongs.iter().any(|&(vx, vy)| {
                             let len2 = (vx * vx + vy * vy).max(1e-6);
                             let t = ((dx * vx + dy * vy) / len2).clamp(0.0, 1.0);
@@ -505,8 +502,7 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
                             ex * ex + ey * ey <= half_t * half_t
                         });
                         if hit {
-                            let idx = (row + ix) * 4;
-                            blend_premul_pixel(&mut buf, idx, sr, sg, sb, sa, 255);
+                            blend_premul_pixel(cell, sr, sg, sb, sa, 255);
                         }
                     }
                 }
@@ -519,24 +515,65 @@ pub(in super::super) fn rasterize_dense_scatter_to_pdf<I>(
         return;
     }
 
-    // Un-premultiply to straight RGBA8 for krilla::image::Image::from_rgba8
-    for px in buf.as_chunks_mut::<4>().0 {
-        let a = px[3] as u32;
-        if a > 0 && a < 255 {
-            let half = a / 2;
-            px[0] = ((px[0] as u32 * 255 + half) / a).min(255) as u8;
-            px[1] = ((px[1] as u32 * 255 + half) / a).min(255) as u8;
-            px[2] = ((px[2] as u32 * 255 + half) / a).min(255) as u8;
+    // Un-premultiply fringe pixels and split into straight RGB8 + Alpha8 on the exact full
+    // `w x h` grid aligned to `plot_box` for zero-drift PDF image resampling.
+    let n_full = w * h;
+    let mut rgb = Vec::with_capacity(n_full * 3);
+    let mut alpha = Vec::with_capacity(n_full);
+    let mut has_transparency = false;
+
+    for &px in &buf {
+        if px == 0 {
+            rgb.extend_from_slice(&[0, 0, 0]);
+            alpha.push(0);
+            has_transparency = true;
+            continue;
+        }
+        let [r, g, b, a] = px.to_ne_bytes();
+        if a == 255 {
+            rgb.push(r);
+            rgb.push(g);
+            rgb.push(b);
+            alpha.push(255);
+        } else if a == 0 {
+            rgb.extend_from_slice(&[0, 0, 0]);
+            alpha.push(0);
+            has_transparency = true;
+        } else {
+            let a32 = a as u32;
+            let half = a32 >> 1;
+            rgb.push(((r as u32 * 255 + half) / a32).min(255) as u8);
+            rgb.push(((g as u32 * 255 + half) / a32).min(255) as u8);
+            rgb.push(((b as u32 * 255 + half) / a32).min(255) as u8);
+            alpha.push(a);
+            has_transparency = true;
         }
     }
 
     if let Some(dest_size) = Size::from_wh(plot_box.width as f32, plot_box.height as f32) {
-        let img = Image::from_rgba8(buf, w as u32, h as u32);
-        surface.push_transform(&Transform::from_translate(
-            plot_box.x as f32,
-            plot_box.y as f32,
-        ));
-        surface.draw_image(img, dest_size);
-        surface.pop();
+        let _ = draw_rgb_alpha_image_fast(
+            surface,
+            rgb,
+            has_transparency.then_some(alpha),
+            PdfImagePlacement {
+                width: w as u32,
+                height: h as u32,
+                interpolate: false,
+                dest_xy: [plot_box.x as f32, plot_box.y as f32],
+                dest_size,
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::div255_round;
+
+    #[test]
+    fn div255_round_matches_exact_division_over_full_u8_product_domain() {
+        for x in 0..=65_025_u32 {
+            assert_eq!(div255_round(x), (x + 127) / 255, "mismatch at x={x}");
+        }
     }
 }

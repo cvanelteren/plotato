@@ -4,6 +4,7 @@ mod batcher;
 mod hatch;
 mod markers;
 mod scatter_raster;
+mod scatter_stamp;
 
 pub(super) use batcher::{ColorPathBatcher, StrokePathBatcher};
 pub(super) use hatch::{
@@ -11,6 +12,7 @@ pub(super) use hatch::{
 };
 pub(super) use markers::{draw_marker, push_marker_to_builder};
 pub(super) use scatter_raster::{PDF_SCATTER_RASTER_THRESHOLD, rasterize_dense_scatter_to_pdf};
+pub(super) use scatter_stamp::{MAX_STAMP_RADIUS_PX, rasterize_const_circle_scatter_fast};
 
 use super::prelude::*;
 
@@ -170,6 +172,54 @@ pub(super) fn fill_stroke_rect(
     surface.set_fill(f);
     surface.set_stroke(s);
     surface.draw_path(&path);
+}
+
+#[inline]
+pub(super) fn push_line_to_builder(pb: &mut PathBuilder, p0: [f64; 2], p1: [f64; 2]) {
+    if p0[0].is_finite() && p0[1].is_finite() && p1[0].is_finite() && p1[1].is_finite() {
+        pb.move_to(p0[0] as f32, p0[1] as f32);
+        pb.line_to(p1[0] as f32, p1[1] as f32);
+    }
+}
+
+#[inline]
+pub(super) fn push_polyline_to_builder(pb: &mut PathBuilder, pts: &[[f64; 2]], closed: bool) {
+    let mut started = false;
+    let mut count = 0usize;
+    for p in pts {
+        if !p[0].is_finite() || !p[1].is_finite() {
+            continue;
+        }
+        if !started {
+            pb.move_to(p[0] as f32, p[1] as f32);
+            started = true;
+        } else {
+            pb.line_to(p[0] as f32, p[1] as f32);
+        }
+        count += 1;
+    }
+    if closed && count >= 3 {
+        pb.close();
+    }
+}
+
+pub(super) fn stroke_builder(
+    surface: &mut Surface<'_>,
+    pb: PathBuilder,
+    color: Color,
+    width: f64,
+    dash: &[f64],
+    cap: LineCap,
+    join: LineJoin,
+) {
+    let Some(stroke) = make_stroke(color, width, dash, cap, join) else {
+        return;
+    };
+    if let Some(path) = pb.finish() {
+        surface.set_fill(None);
+        surface.set_stroke(Some(stroke));
+        surface.draw_path(&path);
+    }
 }
 
 pub(super) fn stroke_line(

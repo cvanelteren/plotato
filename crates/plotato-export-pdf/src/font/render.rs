@@ -99,6 +99,31 @@ pub(crate) struct AnchoredTextStyle {
     pub(crate) rotation_deg: f64,
 }
 
+/// Draw text without returning its measured advance (skips redundant width measurement
+/// when the caller already aligned the anchor).
+fn draw_text_with_fallback_void(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    primary: &LoadedFont,
+    text: &str,
+    pos: [f64; 2],
+    style: GlyphRunStyle,
+) {
+    let [start_x, baseline_y] = pos;
+    if text.is_empty() {
+        return;
+    }
+    if text.is_ascii() && text.as_bytes().iter().all(|&b| primary.has_char(b as char)) {
+        draw_single_font_run(surface, primary, start_x, baseline_y, style.font_size, text);
+        return;
+    }
+    if !text.chars().any(is_combining_mark) && text.chars().all(|c| primary.has_char(c)) {
+        draw_single_font_run(surface, primary, start_x, baseline_y, style.font_size, text);
+        return;
+    }
+    let _ = draw_text_with_fallback(surface, fonts, primary, text, pos, style);
+}
+
 pub(super) fn draw_text_with_fallback(
     surface: &mut Surface<'_>,
     fonts: &FontPack,
@@ -532,7 +557,7 @@ pub(crate) fn draw_text_anchored(
             }
         };
         let baseline_y = y + 0.34 * style.font_size;
-        draw_text_with_fallback(
+        draw_text_with_fallback_void(
             surface,
             fonts,
             primary,

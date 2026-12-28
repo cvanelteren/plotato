@@ -9,7 +9,8 @@ use super::super::axes_2d::{draw_axes_texts, series_zorder};
 use super::super::prelude::*;
 use super::super::primitives::{
     build_circle_path, build_polygon_path, draw_annotation, fill_stroke_ellipse,
-    fill_stroke_polygon, make_fill, push_circle_path, stroke_line, stroke_polyline, with_path_clip,
+    fill_stroke_polygon, make_fill, push_circle_path, push_polyline_to_builder, stroke_builder,
+    stroke_line, stroke_polyline, with_path_clip,
 };
 use super::polar_patches::render_polar_patches_pdf;
 use super::polar_sink::PdfPolarSink;
@@ -123,6 +124,7 @@ pub(in super::super) fn render_axes_polar(
         .with_alpha((theme.grid_color.a * theme.grid_alpha).max(0.12));
     let ring_vals = resolve_pdf_ring_vals(&frame, ax, &ax_layout.y_ticks.major);
     if ax.config.grid_y.unwrap_or(true) {
+        let mut ring_pb = PathBuilder::new();
         for (val, _) in &ring_vals {
             if let Some(frac) = frame.r_frac(*val)
                 && frac > frame.r_inner_frac + 0.01
@@ -130,28 +132,22 @@ pub(in super::super) fn render_axes_polar(
             {
                 let rad = frac * r_outer;
                 if is_full_circle {
-                    fill_stroke_ellipse(
-                        surface,
-                        cx,
-                        cy,
-                        rad,
-                        rad,
-                        None,
-                        Some((grid_col, theme.grid_linewidth)),
-                    );
+                    push_circle_path(&mut ring_pb, cx as f32, cy as f32, rad as f32);
                 } else {
                     let arc_pts = sample_polar_arc_deg(&frame, a0_deg, a1_deg, rad, n_arc);
-                    stroke_polyline(
-                        surface,
-                        &arc_pts,
-                        grid_col,
-                        theme.grid_linewidth,
-                        &[],
-                        false,
-                    );
+                    push_polyline_to_builder(&mut ring_pb, &arc_pts, false);
                 }
             }
         }
+        stroke_builder(
+            surface,
+            ring_pb,
+            grid_col,
+            theme.grid_linewidth,
+            &[],
+            LineCap::Round,
+            LineJoin::Round,
+        );
     }
 
     let (_, spoke_degs) = compute_polar_spokes(&frame, ax);

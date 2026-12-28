@@ -168,6 +168,10 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
     }
 
     let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
+    let generation = plotato_style::font_registry_generation();
+    if generation == 0 {
+        return load_system_default_fonts();
+    }
     if let Some((cached_gen, cached_pack)) = guard.as_ref()
         && *cached_gen == generation
     {
