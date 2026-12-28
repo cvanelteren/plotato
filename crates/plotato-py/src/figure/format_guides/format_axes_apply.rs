@@ -458,8 +458,6 @@ fn apply_spines_and_colors(
 pub(super) fn apply_format_axes(
     handle: &mut FigureHandle,
     axes_id: usize,
-    default_spines: SpineVisibility,
-    theme_cycle: &ColorCycle,
     titles: FormatTitlesLabels,
     limits_grid: FormatLimitsGrid,
     ticks: FormatTicks,
@@ -483,14 +481,30 @@ pub(super) fn apply_format_axes(
     ensure_finite_pair(spines_cfg.x_spine_bounds, "x_spine_bounds")?;
     ensure_finite_pair(spines_cfg.y_spine_bounds, "y_spine_bounds")?;
 
+    let default_spines = if spines_cfg.spines.is_some() {
+        Some(handle.spec.effective_theme().axes_spines)
+    } else {
+        None
+    };
+    let theme_cycle = if colors_raw.any_some() {
+        Some(handle.spec.theme.cycle.clone())
+    } else {
+        None
+    };
+
     let ax = handle.axes_mut(axes_id)?;
-    let active_cycle = ax.config.cycle.as_ref().unwrap_or(theme_cycle);
-    let cols = parse_colors(&colors_raw, active_cycle)?;
+    let cols = if let Some(ref tc) = theme_cycle {
+        let active_cycle = ax.config.cycle.as_ref().unwrap_or(tc);
+        parse_colors(&colors_raw, active_cycle)?
+    } else {
+        ParsedFormatColors::default()
+    };
     let parsed_spines = match spines_cfg.spines {
-        Some(sp) => Some(parse_spines(
-            sp,
-            ax.config.spines.unwrap_or(default_spines),
-        )?),
+        Some(sp) => {
+            let fallback =
+                default_spines.unwrap_or_else(|| plotato_style::Theme::ultraplot().axes_spines);
+            Some(parse_spines(sp, ax.config.spines.unwrap_or(fallback))?)
+        }
         None => None,
     };
 

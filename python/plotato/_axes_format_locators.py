@@ -24,8 +24,51 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger("plotato")
 
 
+_FAST_FORMAT_KEYS: frozenset[str] = frozenset(
+    {
+        "title",
+        "centertitle",
+        "title_align",
+        "xlabel",
+        "ylabel",
+        "zlabel",
+        "xlim",
+        "ylim",
+        "rlim",
+        "grid",
+        "xgrid",
+        "ygrid",
+        "gridminor",
+        "xgridminor",
+        "ygridminor",
+        "minor",
+        "xminor",
+        "yminor",
+        "tickminor",
+        "xtickminor",
+        "ytickminor",
+        "xreverse",
+        "invert_x",
+        "yreverse",
+        "invert_y",
+        "margin",
+        "xmargin",
+        "ymargin",
+        "xrotation",
+        "yrotation",
+        "tick_rotation_x",
+        "tick_rotation_y",
+        "facecolor",
+        "abc",
+        "abcloc",
+    }
+)
+
+
 def _coerce_single_color(val: object) -> str | None:
     """Resolve ``_coerce_single_color`` via the ``_axes_format`` facade so monkeypatching works."""
+    if val is None:
+        return None
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
 
@@ -37,6 +80,269 @@ else:
 
 class _AxesFormatLocatorsMixin(_MixinBase):
     """Axes format helpers for locators, formatters, cached metadata, and theme styles."""
+
+    def _format_fast_apply(self, active: dict[str, object]) -> bool:
+        """Fast path for common `Axes.format` calls bypassing 200-kwarg resolution."""
+        fmt_basic = getattr(self._handle, "format_axes_basic", None)
+        if fmt_basic is None:
+            return False
+        rust_kw: dict[str, object] = {}
+        meta = self._format_meta
+
+        # Titles
+        title = active.get("title")
+        if title is None:
+            title = active.get("centertitle")
+        if title is not None:
+            if isinstance(title, (tuple, list)):
+                ax_idx = max(0, self.number - 1)
+                if ax_idx < len(title):
+                    title = str(title[ax_idx])
+                elif len(title) > 0:
+                    title = str(title[0])
+                else:
+                    title = None
+            if title is not None:
+                title_str = str(title)
+                rust_kw["title"] = title_str
+                meta["title"] = title_str
+
+        title_align = active.get("title_align")
+        if title_align is not None:
+            ta = str(title_align).strip().lower()
+            if ta in ("l", "left"):
+                meta["title_align"] = "left"
+            elif ta in ("r", "right"):
+                meta["title_align"] = "right"
+            elif ta in ("c", "center"):
+                meta["title_align"] = "center"
+            rust_kw["title_align"] = title_align
+
+        xlabel = active.get("xlabel")
+        if xlabel is not None:
+            rust_kw["xlabel"] = xlabel
+            meta["xlabel"] = str(xlabel)
+        ylabel = active.get("ylabel")
+        if ylabel is not None:
+            rust_kw["ylabel"] = ylabel
+            meta["ylabel"] = str(ylabel)
+        zlabel = active.get("zlabel")
+        if zlabel is not None:
+            rust_kw["zlabel"] = zlabel
+
+        # Limits (bail out for partial None bounds, datetimes, or taylor rlim)
+        xlim = active.get("xlim")
+        ylim = active.get("ylim")
+        rlim = active.get("rlim")
+        if rlim is not None:
+            if self.projection == "taylor":
+                return False
+            if ylim is None:
+                ylim = rlim
+        ix_val = active.get("invert_x")
+        if ix_val is None:
+            ix_val = active.get("xreverse")
+        iy_val = active.get("invert_y")
+        if iy_val is None:
+            iy_val = active.get("yreverse")
+        ix: bool | None = bool(ix_val) if ix_val is not None else None
+        iy: bool | None = bool(iy_val) if iy_val is not None else None
+
+        eff_xlim: tuple[float, float] | None = None
+        if xlim is not None:
+            if (
+                not isinstance(xlim, (tuple, list))
+                or len(xlim) != 2
+                or xlim[0] is None
+                or xlim[1] is None
+                or not isinstance(xlim[0], (int, float, np.number))
+                or not isinstance(xlim[1], (int, float, np.number))
+                or isinstance(xlim[0], bool)
+                or isinstance(xlim[1], bool)
+            ):
+                return False
+            lo_x = float(xlim[0])
+            hi_x = float(xlim[1])
+            if math.isfinite(lo_x) and math.isfinite(hi_x):
+                if lo_x > hi_x:
+                    eff_xlim = (hi_x, lo_x)
+                    if ix is None:
+                        ix = True
+                        self._invert_x = True
+                        self._auto_inverted_x = True
+                elif lo_x < hi_x:
+                    eff_xlim = (lo_x, hi_x)
+                    if ix is None:
+                        ix = False
+                        self._invert_x = False
+                        self._auto_inverted_x = False
+                        self._user_invert_x = False
+                else:
+                    eff_xlim = (lo_x, hi_x)
+            else:
+                eff_xlim = (lo_x, hi_x)
+            meta["xlim"] = eff_xlim
+            self._user_xlim = True
+            rust_kw["xlim"] = eff_xlim
+
+        eff_ylim: tuple[float, float] | None = None
+        if ylim is not None:
+            if (
+                not isinstance(ylim, (tuple, list))
+                or len(ylim) != 2
+                or ylim[0] is None
+                or ylim[1] is None
+                or not isinstance(ylim[0], (int, float, np.number))
+                or not isinstance(ylim[1], (int, float, np.number))
+                or isinstance(ylim[0], bool)
+                or isinstance(ylim[1], bool)
+            ):
+                return False
+            lo_y = float(ylim[0])
+            hi_y = float(ylim[1])
+            if math.isfinite(lo_y) and math.isfinite(hi_y):
+                if lo_y > hi_y:
+                    eff_ylim = (hi_y, lo_y)
+                    if iy is None:
+                        iy = True
+                        self._invert_y = True
+                        self._auto_inverted_y = True
+                elif lo_y < hi_y:
+                    eff_ylim = (lo_y, hi_y)
+                    if iy is None:
+                        iy = False
+                        self._invert_y = False
+                        self._auto_inverted_y = False
+                        self._user_invert_y = False
+                else:
+                    eff_ylim = (lo_y, hi_y)
+            else:
+                eff_ylim = (lo_y, hi_y)
+            meta["ylim"] = eff_ylim
+            self._user_ylim = True
+            rust_kw["ylim"] = eff_ylim
+
+        if ix_val is not None:
+            self._invert_x = bool(ix_val)
+            self._user_invert_x = True
+            self._auto_inverted_x = False
+        if iy_val is not None:
+            self._invert_y = bool(iy_val)
+            self._user_invert_y = True
+            self._auto_inverted_y = False
+        if ix is not None:
+            rust_kw["invert_x"] = ix
+        if iy is not None:
+            rust_kw["invert_y"] = iy
+
+        # Grids & minor ticks
+        grid = active.get("grid")
+        gx = active.get("xgrid")
+        gy = active.get("ygrid")
+        if gx is None:
+            gx = grid
+        if gy is None:
+            gy = grid
+        if gx is not None:
+            rust_kw["grid_x"] = bool(gx)
+        if gy is not None:
+            rust_kw["grid_y"] = bool(gy)
+
+        gridminor = active.get("gridminor")
+        if gridminor is not None and self.projection == "geo":
+            return False
+        gmx = active.get("xgridminor")
+        gmy = active.get("ygridminor")
+        if gmx is None:
+            gmx = gridminor
+        if gmy is None:
+            gmy = gridminor
+        if gmx is not None:
+            rust_kw["grid_minor_x"] = bool(gmx)
+        if gmy is not None:
+            rust_kw["grid_minor_y"] = bool(gmy)
+
+        minor = active.get("minor")
+        tickminor = active.get("tickminor")
+        mx = active.get("xtickminor")
+        if mx is None:
+            mx = active.get("xminor")
+        if mx is None:
+            mx = tickminor if tickminor is not None else minor
+        my = active.get("ytickminor")
+        if my is None:
+            my = active.get("yminor")
+        if my is None:
+            my = tickminor if tickminor is not None else minor
+        if mx is not None:
+            rust_kw["minor_ticks_x"] = bool(mx)
+        if my is not None:
+            rust_kw["minor_ticks_y"] = bool(my)
+
+        # Margins, rotations, facecolor, abc
+        margin = active.get("margin")
+        marg_x = active.get("xmargin")
+        if marg_x is None:
+            marg_x = margin
+        marg_y = active.get("ymargin")
+        if marg_y is None:
+            marg_y = margin
+        if isinstance(marg_x, (int, float, np.number)):
+            rust_kw["margin_x"] = float(marg_x)
+        elif marg_x is not None:
+            return False
+        if isinstance(marg_y, (int, float, np.number)):
+            rust_kw["margin_y"] = float(marg_y)
+        elif marg_y is not None:
+            return False
+
+        rot_x = active.get("tick_rotation_x")
+        if rot_x is None:
+            rot_x = active.get("xrotation")
+        rot_y = active.get("tick_rotation_y")
+        if rot_y is None:
+            rot_y = active.get("yrotation")
+        if isinstance(rot_x, (int, float, np.number)):
+            rust_kw["tick_rotation_x"] = float(rot_x)
+        elif rot_x is not None:
+            return False
+        if isinstance(rot_y, (int, float, np.number)):
+            rot_y_f = float(rot_y)
+            self._yrotation = rot_y_f
+            rust_kw["tick_rotation_y"] = rot_y_f
+        elif rot_y is not None:
+            return False
+
+        fc = active.get("facecolor")
+        if fc is not None:
+            eff_fc = _coerce_single_color(fc)
+            if eff_fc is not None:
+                self._facecolor = str(eff_fc)
+                rust_kw["facecolor"] = eff_fc
+
+        abc = active.get("abc")
+        if abc is not None:
+            if abc is False:
+                rust_kw["abc"] = ""
+            elif abc is True:
+                from .rc import rc as _rc
+
+                rc_abc = _rc["abc"]
+                rust_kw["abc"] = (
+                    str(rc_abc) if isinstance(rc_abc, str) and rc_abc else "a."
+                )
+            else:
+                rust_kw["abc"] = str(abc)
+        abcloc = active.get("abcloc")
+        if abcloc is not None:
+            rust_kw["abcloc"] = abcloc
+
+        fmt_basic(self._id, **rust_kw)
+        if (eff_xlim is not None or eff_ylim is not None) and self._data_insets:
+            self._update_data_insets()
+        if (eff_xlim is not None or eff_ylim is not None) and self._datashade_layers:
+            self._refresh_datashade_layers()
+        return True
 
     def _format_resolve_ticks_locators_formatters(
         self,
@@ -347,6 +653,31 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         extra_format_kwargs: dict[str, Any],
     ) -> dict[str, object]:
         """Apply theme/text-mode overrides and coerce extra color/pad/width styling kwargs."""
+        if (
+            not extra_format_kwargs
+            and facecolor is None
+            and eff_axes_lw_pt is None
+            and eff_lw_pt is None
+        ):
+            return {
+                "eff_facecolor": None,
+                "eff_grid_ls": None,
+                "eff_grid_lw": None,
+                "eff_grid_alpha": None,
+                "eff_grid_color": None,
+                "eff_title_weight": None,
+                "eff_title_color": None,
+                "eff_label_pad_x": None,
+                "eff_label_pad_y": None,
+                "eff_abc_size": None,
+                "eff_abc_color": None,
+                "eff_xtick_color": None,
+                "eff_ytick_color": None,
+                "eff_xticklabel_color": None,
+                "eff_yticklabel_color": None,
+                "eff_edgecolor": None,
+                "eff_spine_lw": None,
+            }
         eff_facecolor = _coerce_single_color(
             facecolor if facecolor is not None else extra_format_kwargs.get("fc")
         )

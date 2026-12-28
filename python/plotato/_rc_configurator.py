@@ -80,10 +80,13 @@ class _RcConfiguratorMappingMixin(_MixinBase):
             ``True`` if ``key`` has been explicitly assigned since initialization
             or the last ``reset()``, else ``False``.
         """
-        return _canonical_key(key) in self._explicit
+        explicit = self._explicit
+        if not explicit:
+            return False
+        return _canonical_key(key) in explicit
 
     def __getitem__(self, key: str) -> Any:
-        return super().__getitem__(_canonical_key(key))
+        return dict.__getitem__(self, _canonical_key(key))
 
     def __setitem__(self, key: str, value: Any) -> None:
         canon = _canonical_key(key)
@@ -175,8 +178,7 @@ class _RcConfiguratorMappingMixin(_MixinBase):
         Any
             Configured value for ``key``, or ``default``.
         """
-        canon = _canonical_key(key)
-        return super().get(canon, default)
+        return dict.get(self, _canonical_key(key), default)
 
     def pop(self, key: str, default: object = _MISSING) -> Any:
         """Remove ``key`` (resolving aliases) and return its value.

@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from . import colors as _colors_mod
+from ._colors_cmap_helpers import _is_builtin_cmap, _split_cmap_suffixes
 from ._axes_helpers import (
     _ArtistHandle,
     _format_pint_label,
@@ -16,6 +17,7 @@ from ._axes_helpers import (
     _to_float_array,
 )
 from .colors import (
+    _CUSTOM_CMAPS,
     Colormap,
     Cycle,
     _lookup_custom_cmap,
@@ -26,6 +28,7 @@ from .colors import (
 from .rc import rc
 
 _LOGGER = logging.getLogger("plotato")
+_BUILTIN_CMAP_NAME_CACHE: dict[str, str] = {}
 
 
 def _axes_default_cmap(self: Any) -> str:
@@ -50,6 +53,10 @@ def _axes_register_cmap(
     elif isinstance(cmap, (list, tuple)):
         cm = Colormap(cmap)
     elif isinstance(cmap, str):
+        if not _CUSTOM_CMAPS:
+            cached_name = _BUILTIN_CMAP_NAME_CACHE.get(cmap)
+            if cached_name is not None:
+                return cached_name
         s_cmap = cmap.strip()
         custom = _lookup_custom_cmap(s_cmap)
         if custom is not None:
@@ -59,17 +66,10 @@ def _axes_register_cmap(
             # If s_cmap is a single color name (e.g. "indigo9", "red9") rather than
             # a registered colormap, build a monochromatic white->color colormap.
             if resolved is not None and resolved.lower() == s_cmap.lower():
-                try:
-                    named = getattr(_colors_mod, "_RUST_NAMED_CMAPS", None)
-                    if named is None:
-                        is_known = False
-                    else:
-                        from .colors import _split_cmap_suffixes
-
-                        base_s, _, _ = _split_cmap_suffixes(s_cmap)
-                        is_known = s_cmap.lower() in named or base_s.lower() in named
-                except (AttributeError, ImportError, KeyError, TypeError, ValueError):
-                    is_known = False
+                base_s, _, _ = _split_cmap_suffixes(s_cmap)
+                is_known = _is_builtin_cmap(s_cmap) or (
+                    bool(base_s) and _is_builtin_cmap(base_s)
+                )
                 if not is_known:
                     try:
                         rgba = parse_color_rgba(s_cmap)
@@ -79,9 +79,18 @@ def _axes_register_cmap(
                     except (ValueError, KeyError, TypeError):
                         return resolved or self._default_cmap()
                 else:
+                    if not _CUSTOM_CMAPS and len(_BUILTIN_CMAP_NAME_CACHE) < 512:
+                        _BUILTIN_CMAP_NAME_CACHE[cmap] = resolved
                     return resolved
             else:
-                return resolved or self._default_cmap()
+                out_name = resolved or self._default_cmap()
+                if (
+                    not _CUSTOM_CMAPS
+                    and resolved
+                    and len(_BUILTIN_CMAP_NAME_CACHE) < 512
+                ):
+                    _BUILTIN_CMAP_NAME_CACHE[cmap] = out_name
+                return out_name
     elif callable(cmap) and (hasattr(cmap, "N") or hasattr(cmap, "_lut")):
         # Matplotlib Colormap (e.g. ListedColormap / LinearSegmentedColormap from Seaborn)
         xs = np.linspace(0.0, 1.0, 256)
@@ -448,58 +457,77 @@ def _axes_resolve_call_cycle_entries(
     return (entries, start_idx)
 
 
+def _is_strictly_decreasing_1d(arr: object) -> bool | None:
+    """Return True if finite elements are strictly decreasing (>= 2), False if not, None if < 2 finite."""
+    xv = _to_float_array(arr).ravel()
+    n = xv.size
+    if n < 2:
+        return None
+    # O(1) fast rejection for the common ascending/constant finite case
+    v0 = float(xv[0])
+    v1 = float(xv[1])
+    if v0 == v0 and v1 == v1 and abs(v0) != float("inf") and abs(v1) != float("inf"):
+        if not (v0 > v1):
+            return False
+    # Fast path when all elements are finite (avoids copying via boolean indexing)
+    if bool(np.isfinite(xv).all()):
+        return bool((xv[:-1] > xv[1:]).all())
+    xf = xv[np.isfinite(xv)]
+    if xf.size < 2:
+        return None
+    return bool((xf[:-1] > xf[1:]).all())
+
+
 def _axes_maybe_auto_reverse(
     self: Any,
     x_arr: object = None,
     y_arr: object = None,
 ) -> None:
     """Auto-invert x and/or y axis only when all plotted series are strictly decreasing and not overridden."""
-    if x_arr is not None:
+    if x_arr is not None and not (
+        self._seen_non_decreasing_x and not self._auto_inverted_x
+    ):
         try:
-            xv = _to_float_array(x_arr).ravel()
-            xv = xv[np.isfinite(xv)]
-            if xv.size >= 2:
-                is_strict_dec = bool(np.all(np.diff(xv) < 0.0))
-                if is_strict_dec:
-                    if (
-                        not self._seen_non_decreasing_x
-                        and not self._user_xlim
-                        and not self._user_invert_x
-                        and not self._invert_x
-                    ):
-                        self._invert_x = True
-                        self._auto_inverted_x = True
-                        self._handle.format_axes(self._id, invert_x=True)
-                else:
-                    self._seen_non_decreasing_x = True
-                    if self._auto_inverted_x and not self._user_invert_x:
-                        self._invert_x = False
-                        self._auto_inverted_x = False
-                        self._handle.format_axes(self._id, invert_x=False)
+            is_strict_dec = _is_strictly_decreasing_1d(x_arr)
+            if is_strict_dec is True:
+                if (
+                    not self._seen_non_decreasing_x
+                    and not self._user_xlim
+                    and not self._user_invert_x
+                    and not self._invert_x
+                ):
+                    self._invert_x = True
+                    self._auto_inverted_x = True
+                    self._handle.format_axes_basic(self._id, invert_x=True)
+            elif is_strict_dec is False:
+                self._seen_non_decreasing_x = True
+                if self._auto_inverted_x and not self._user_invert_x:
+                    self._invert_x = False
+                    self._auto_inverted_x = False
+                    self._handle.format_axes_basic(self._id, invert_x=False)
         except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
             _LOGGER.debug("Failed to sync auto-inversion on x-axis: %s", exc)
-    if y_arr is not None:
+    if y_arr is not None and not (
+        self._seen_non_decreasing_y and not self._auto_inverted_y
+    ):
         try:
-            yv = _to_float_array(y_arr).ravel()
-            yv = yv[np.isfinite(yv)]
-            if yv.size >= 2:
-                is_strict_dec = bool(np.all(np.diff(yv) < 0.0))
-                if is_strict_dec:
-                    if (
-                        not self._seen_non_decreasing_y
-                        and not self._user_ylim
-                        and not self._user_invert_y
-                        and not self._invert_y
-                    ):
-                        self._invert_y = True
-                        self._auto_inverted_y = True
-                        self._handle.format_axes(self._id, invert_y=True)
-                else:
-                    self._seen_non_decreasing_y = True
-                    if self._auto_inverted_y and not self._user_invert_y:
-                        self._invert_y = False
-                        self._auto_inverted_y = False
-                        self._handle.format_axes(self._id, invert_y=False)
+            is_strict_dec = _is_strictly_decreasing_1d(y_arr)
+            if is_strict_dec is True:
+                if (
+                    not self._seen_non_decreasing_y
+                    and not self._user_ylim
+                    and not self._user_invert_y
+                    and not self._invert_y
+                ):
+                    self._invert_y = True
+                    self._auto_inverted_y = True
+                    self._handle.format_axes_basic(self._id, invert_y=True)
+            elif is_strict_dec is False:
+                self._seen_non_decreasing_y = True
+                if self._auto_inverted_y and not self._user_invert_y:
+                    self._invert_y = False
+                    self._auto_inverted_y = False
+                    self._handle.format_axes_basic(self._id, invert_y=False)
         except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
             _LOGGER.debug("Failed to sync auto-inversion on y-axis: %s", exc)
 

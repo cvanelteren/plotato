@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import TYPE_CHECKING
-from ._typing import ArrayLike, NumericScalar
+import math
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, cast
+from ._typing import ArrayLike, GuidePlacement, NumericScalar
 from ._typing import DataContainer, LabelLike
 import numpy as np
 from ._axes_helpers import (
@@ -20,13 +21,81 @@ from .data import (
 )
 
 if TYPE_CHECKING:
-    pass
+    from .axes import Axes
 
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+
+def _fill_between_fast_1d_numpy(
+    self: Axes | _MixinBase,
+    x: np.ndarray,
+    y1: np.ndarray,
+    y2: object,
+    raw_color: object,
+    alpha: float | None,
+    edgecolor: str | None,
+    raw_ew: float | None,
+    raw_label: LabelLike | Sequence[str] | None,
+    zorder: int | float | None,
+    hatch: str | None,
+) -> Axes | None:
+    """Fast path for finite 1D numeric NumPy ``ax.fill_between(x, y1, y2)``."""
+    if (
+        x.ndim != 1
+        or y1.ndim != 1
+        or x.dtype.kind not in "fiu"
+        or y1.dtype.kind not in "fiu"
+        or (raw_color is not None and type(raw_color) is not str)
+        or (y1.size == 1 and x.size != 1)
+    ):
+        return None
+    if isinstance(y2, (int, float)) and type(y2) in (int, float):
+        y2_ok = math.isfinite(y2)
+    elif (
+        isinstance(y2, np.ndarray)
+        and type(y2) is np.ndarray
+        and y2.ndim == 1
+        and y2.dtype.kind in "fiu"
+    ):
+        y2_ok = bool(np.isfinite(y2).all())
+    else:
+        return None
+    if not (y2_ok and bool(np.isfinite(x).all()) and bool(np.isfinite(y1).all())):
+        return None
+    f_col: str | None = raw_color if isinstance(raw_color, str) else None
+    f_alpha = 0.35 if alpha is None else float(alpha)
+    f_ew = float(raw_ew) if raw_ew is not None else None
+    f_lbl = str(raw_label) if raw_label is not None else None
+    if x.size > 0:
+        self._handle.add_fill_between(
+            self._id,
+            x,
+            y1,
+            y2=y2,
+            color=f_col,
+            alpha=f_alpha,
+            edgecolor=edgecolor,
+            edgewidth=f_ew,
+            label=f_lbl,
+            zorder=int(zorder) if zorder is not None else None,
+            hatch=hatch,
+        )
+    fb_handle = _ArtistHandle(
+        self,
+        kind="patch",
+        label=f_lbl,
+        color=f_col,
+        edgecolor=edgecolor,
+        linewidth=f_ew,
+        alpha=f_alpha,
+        hatch=hatch,
+    )
+    self.collections.append(fb_handle)
+    return cast("Axes", fb_handle)
 
 
 class _AxesBarsGroupedMixin(_MixinBase):

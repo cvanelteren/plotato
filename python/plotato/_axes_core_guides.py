@@ -170,14 +170,16 @@ def _axes_apply_temporal_x_ticks(
     """Compute clean calendar tick labels & auto-rotation for `cftime` and `datetime` X arrays."""
     if raw_x is None or isinstance(raw_x, str):
         return
-    from . import tickers as _mp_tickers
-
+    if not is_std_dt and type(raw_x) is np.ndarray and raw_x.dtype.kind in "fiu":
+        return
     is_cf = bool(getattr(_mp_data, "is_cftime_array", lambda _: False)(raw_x))
     is_dt = bool(is_std_dt) or bool(
         getattr(_mp_data, "is_datetime_array", lambda _: False)(raw_x)
     )
     if not (is_cf or is_dt):
         return
+    from . import tickers as _mp_tickers
+
     no_margin = (
         not self._user_xlim
         and "xmargin" not in self._format_meta

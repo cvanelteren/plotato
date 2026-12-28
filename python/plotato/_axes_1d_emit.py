@@ -3,21 +3,32 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ._typing import (
+    ColorLike,
     ColormapLike,
+    ColorSequence,
     DataContainer,
     DataKeyOrArray,
     GuidePlacement,
     LabelLike,
+    LineStyleLike,
+    MarkerLike,
     NormLike,
+    StepWhere,
 )
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _ArtistHandle,
+    _ArtistList,
+    _coerce_single_color,
+    _normalize_linestyle_and_dashes,
     _to_float_array,
 )
+from .rc import rc
 from .data import (
     extract_1d_values,
     extract_grouped_hue,
@@ -36,6 +47,153 @@ else:
     _MixinBase = object
 
 _LOGGER = logging.getLogger("plotato")
+
+
+def _plot_fast_1d_numpy(
+    self: _MixinBase,
+    fx: np.ndarray,
+    fy: np.ndarray,
+    *,
+    autoformat_eff: bool,
+    eff_label: object,
+    color: ColorLike | ColorSequence | None,
+    c: ColorLike | ColorSequence | None,
+    linewidth: float | None,
+    lw: float | None,
+    linestyle: LineStyleLike | None,
+    ls: LineStyleLike | None,
+    dashes: Sequence[float] | None,
+    solid_capstyle: str | None,
+    dash_capstyle: str | None,
+    marker: MarkerLike | None,
+    markersize: float | None,
+    ms: float | None,
+    mec: ColorLike | None,
+    markeredgecolor: ColorLike | None,
+    mfc: ColorLike | None,
+    markerfacecolor: ColorLike | None,
+    mew: float | None,
+    markeredgewidth: float | None,
+    alpha: float,
+    step: StepWhere | str | None,
+    drawstyle: str | None,
+    zorder: int | None,
+    colorbar: GuidePlacement | None,
+    colorbar_kw: dict[str, object] | None,
+    legend: GuidePlacement | None,
+    legend_kw: dict[str, object] | None,
+) -> _ArtistList:
+    """Fast path for plain 1D numeric NumPy ``ax.plot(x, y, ...)``."""
+    if autoformat_eff:
+        self._maybe_auto_reverse(x_arr=fx)
+    f_col_raw = color if color is not None else c
+    f_color = (
+        f_col_raw
+        if (f_col_raw is None or type(f_col_raw) is str)
+        else _coerce_single_color(f_col_raw)
+    )
+    f_lw = (
+        linewidth
+        if linewidth is not None
+        else (
+            lw
+            if lw is not None
+            else (float(rc["linewidth"]) if rc.is_explicit("linewidth") else None)
+        )
+    )
+    f_ls_raw = linestyle if linestyle is not None else ls
+    if dashes is None and (f_ls_raw is None or type(f_ls_raw) is str):
+        f_ls = f_ls_raw
+        f_dp = None
+        f_do = None
+    else:
+        f_ls, f_dp, f_do = _normalize_linestyle_and_dashes(f_ls_raw, dashes=dashes)
+    f_cap = None
+    if dash_capstyle is not None or solid_capstyle is not None:
+        if f_dp is not None or (
+            f_ls is not None and f_ls not in ("-", "solid", "none", "None", "")
+        ):
+            f_cap = (
+                str(dash_capstyle) if dash_capstyle is not None else str(solid_capstyle)
+            )
+        elif solid_capstyle is not None:
+            f_cap = str(solid_capstyle)
+        else:
+            f_cap = str(dash_capstyle)
+    f_ms = markersize if markersize is not None else ms
+    f_mfc_raw = mfc if mfc is not None else markerfacecolor
+    f_mfc = (
+        f_mfc_raw
+        if (f_mfc_raw is None or type(f_mfc_raw) is str)
+        else _coerce_single_color(f_mfc_raw)
+    )
+    f_mec_raw = mec if mec is not None else markeredgecolor
+    f_mec = (
+        f_mec_raw
+        if (f_mec_raw is None or type(f_mec_raw) is str)
+        else _coerce_single_color(f_mec_raw)
+    )
+    f_mew = mew if mew is not None else markeredgewidth
+    f_step = step
+    if f_step is None and drawstyle is not None:
+        ds_low = str(drawstyle).strip().lower()
+        if ds_low.startswith("steps-"):
+            f_step = ds_low.split("-", 1)[1]
+        elif ds_low == "steps":
+            f_step = "pre"
+    f_lbl = (
+        eff_label
+        if (eff_label is None or isinstance(eff_label, str))
+        else str(eff_label)
+    )
+    s_idx = self._emit_line_or_negpos(
+        fx,
+        fy,
+        label=f_lbl,
+        color=f_color,
+        linewidth=f_lw,
+        linestyle=f_ls,
+        marker=marker if marker is None or isinstance(marker, str) else str(marker),
+        markersize=f_ms,
+        markerfacecolor=f_mfc,
+        markeredgecolor=f_mec,
+        markeredgewidth=f_mew,
+        dash_pattern=f_dp,
+        dash_offset=f_do,
+        capstyle=f_cap,
+        alpha=float(alpha),
+        step=f_step,
+        zorder=zorder,
+        negpos=False,
+        negcolor=None,
+        poscolor=None,
+    )
+    h_line = _ArtistHandle(
+        self,
+        kind="line",
+        label=f_lbl,
+        color=f_color,
+        linewidth=f_lw,
+        linestyle=f_ls,
+        marker=marker,
+        markersize=f_ms,
+        markerfacecolor=f_mfc,
+        markeredgecolor=f_mec,
+        markeredgewidth=f_mew,
+        drawstyle=f_step,
+        alpha=float(alpha),
+        series_idx=s_idx,
+    )
+    self.lines.append(h_line)
+    if colorbar is not None or legend is not None:
+        self._maybe_add_guides(
+            None,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            legend=legend,
+            legend_kw=legend_kw,
+        )
+    return _ArtistList(self, [h_line])
 
 
 class _Axes1DEmitMixin(_MixinBase):
@@ -64,18 +222,29 @@ class _Axes1DEmitMixin(_MixinBase):
         negpos: bool,
         negcolor: str | None,
         poscolor: str | None,
-    ) -> None:
-        x_arr = _to_float_array(x_num).ravel()
-        y_arr = _to_float_array(y_num).ravel()
-        valid = np.isfinite(x_arr) & np.isfinite(y_arr)
+    ) -> int:
         if not negpos:
-            if x_arr.size > 0 and not np.all(valid):
-                runs = finite_runs(valid)
-                if not runs:
-                    self._handle.add_line(
+            x_arr = (
+                x_num
+                if type(x_num) is np.ndarray
+                and x_num.ndim == 1
+                and x_num.dtype == np.float64
+                else _to_float_array(x_num).ravel()
+            )
+            y_arr = (
+                y_num
+                if type(y_num) is np.ndarray
+                and y_num.ndim == 1
+                and y_num.dtype == np.float64
+                else _to_float_array(y_num).ravel()
+            )
+            add_split = getattr(self._handle, "add_line_split", None)
+            if add_split is not None:
+                return int(
+                    add_split(
                         self._id,
-                        np.empty(0, dtype=np.float64),
-                        np.empty(0, dtype=np.float64),
+                        x_arr,
+                        y_arr,
                         label=label,
                         color=color,
                         linewidth=linewidth,
@@ -92,56 +261,92 @@ class _Axes1DEmitMixin(_MixinBase):
                         step=step,
                         zorder=zorder,
                     )
-                    return
+                )
+            valid = np.isfinite(x_arr) & np.isfinite(y_arr)
+            if x_arr.size > 0 and not np.all(valid):
+                runs = finite_runs(valid)
+                if not runs:
+                    return int(
+                        self._handle.add_line(
+                            self._id,
+                            np.empty(0, dtype=np.float64),
+                            np.empty(0, dtype=np.float64),
+                            label=label,
+                            color=color,
+                            linewidth=linewidth,
+                            linestyle=linestyle,
+                            marker=marker,
+                            markersize=markersize,
+                            markerfacecolor=markerfacecolor,
+                            markeredgecolor=markeredgecolor,
+                            markeredgewidth=markeredgewidth,
+                            dash_pattern=dash_pattern,
+                            dash_offset=dash_offset,
+                            capstyle=capstyle,
+                            alpha=alpha,
+                            step=step,
+                            zorder=zorder,
+                        )
+                    )
                 seg_color = (
                     color
                     if color is not None
                     else self._handle.next_cycle_color(self._id)
                 )
+                first_idx = 0
                 for idx_r, (s_idx, e_idx) in enumerate(runs):
-                    self._handle.add_line(
-                        self._id,
-                        x_arr[s_idx:e_idx],
-                        y_arr[s_idx:e_idx],
-                        label=label if idx_r == 0 else None,
-                        color=seg_color,
-                        linewidth=linewidth,
-                        linestyle=linestyle,
-                        marker=marker,
-                        markersize=markersize,
-                        markerfacecolor=markerfacecolor,
-                        markeredgecolor=markeredgecolor,
-                        markeredgewidth=markeredgewidth,
-                        dash_pattern=dash_pattern,
-                        dash_offset=dash_offset,
-                        capstyle=capstyle,
-                        alpha=alpha,
-                        step=step,
-                        zorder=zorder,
+                    res_idx = int(
+                        self._handle.add_line(
+                            self._id,
+                            x_arr[s_idx:e_idx],
+                            y_arr[s_idx:e_idx],
+                            label=label if idx_r == 0 else None,
+                            color=seg_color,
+                            linewidth=linewidth,
+                            linestyle=linestyle,
+                            marker=marker,
+                            markersize=markersize,
+                            markerfacecolor=markerfacecolor,
+                            markeredgecolor=markeredgecolor,
+                            markeredgewidth=markeredgewidth,
+                            dash_pattern=dash_pattern,
+                            dash_offset=dash_offset,
+                            capstyle=capstyle,
+                            alpha=alpha,
+                            step=step,
+                            zorder=zorder,
+                        )
                     )
-                return
-            self._handle.add_line(
-                self._id,
-                x_arr,
-                y_arr,
-                label=label,
-                color=color,
-                linewidth=linewidth,
-                linestyle=linestyle,
-                marker=marker,
-                markersize=markersize,
-                markerfacecolor=markerfacecolor,
-                markeredgecolor=markeredgecolor,
-                markeredgewidth=markeredgewidth,
-                dash_pattern=dash_pattern,
-                dash_offset=dash_offset,
-                capstyle=capstyle,
-                alpha=alpha,
-                step=step,
-                zorder=zorder,
+                    if idx_r == 0:
+                        first_idx = res_idx
+                return first_idx
+            return int(
+                self._handle.add_line(
+                    self._id,
+                    x_arr,
+                    y_arr,
+                    label=label,
+                    color=color,
+                    linewidth=linewidth,
+                    linestyle=linestyle,
+                    marker=marker,
+                    markersize=markersize,
+                    markerfacecolor=markerfacecolor,
+                    markeredgecolor=markeredgecolor,
+                    markeredgewidth=markeredgewidth,
+                    dash_pattern=dash_pattern,
+                    dash_offset=dash_offset,
+                    capstyle=capstyle,
+                    alpha=alpha,
+                    step=step,
+                    zorder=zorder,
+                )
             )
-            return
 
+        x_arr = _to_float_array(x_num).ravel()
+        y_arr = _to_float_array(y_num).ravel()
+        valid = np.isfinite(x_arr) & np.isfinite(y_arr)
+        first_idx = self._current_series_count()
         pos_col = poscolor if poscolor is not None else "#1f77b4"
         neg_col = negcolor if negcolor is not None else "#d62728"
         labeled = False
@@ -219,6 +424,7 @@ class _Axes1DEmitMixin(_MixinBase):
                     zorder=zorder,
                 )
                 labeled = True
+        return first_idx
 
     def _apply_autoformat_labels(
         self,
