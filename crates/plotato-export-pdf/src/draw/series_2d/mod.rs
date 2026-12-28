@@ -8,6 +8,8 @@ mod sink;
 mod triangles;
 mod vectors;
 
+pub(super) use sink::PdfSink;
+
 use super::axes_2d::*;
 use super::prelude::*;
 

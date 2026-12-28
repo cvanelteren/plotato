@@ -180,410 +180,154 @@ pub(super) fn render_patches_2d(
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
-    let pb = mapper.plot_box;
     for patch in patches {
-        match patch {
-            PatchSpec::HLine {
-                y,
-                xmin_frac,
-                xmax_frac,
-                color,
-                linewidth,
-                linestyle,
-                alpha,
-                ..
-            } => {
-                if let Some(cy) = mapper.map_y(*y)
-                    && *linestyle != LineStyle::None
-                    && *linewidth > 0.0
-                {
-                    let x0 = pb.x + xmin_frac * pb.width;
-                    let x1 = pb.x + xmax_frac * pb.width;
-                    let dash = linestyle.dash_array(*linewidth);
-                    stroke_line(
-                        surface,
-                        x0,
-                        cy,
-                        x1,
-                        cy,
-                        color.with_alpha(color.a * *alpha),
-                        *linewidth,
-                        &dash,
-                        LineCap::Butt,
-                    );
-                }
+        {
+            let mut sink = PdfSink {
+                surface,
+                mapper,
+                theme,
+            };
+            if plotato_core::marks::lower_patch(patch, axes_hatch, theme, &mut sink) {
+                continue;
             }
-            PatchSpec::VLine {
-                x,
-                ymin_frac,
-                ymax_frac,
-                color,
-                linewidth,
-                linestyle,
-                alpha,
-                ..
-            } => {
-                if let Some(cx) = mapper.map_x(*x)
-                    && *linestyle != LineStyle::None
-                    && *linewidth > 0.0
-                {
-                    let y0 = pb.bottom() - ymin_frac * pb.height;
-                    let y1 = pb.bottom() - ymax_frac * pb.height;
-                    let dash = linestyle.dash_array(*linewidth);
-                    stroke_line(
-                        surface,
-                        cx,
-                        y0,
-                        cx,
-                        y1,
-                        color.with_alpha(color.a * *alpha),
-                        *linewidth,
-                        &dash,
-                        LineCap::Butt,
-                    );
-                }
-            }
-            PatchSpec::HSpan {
-                ymin,
-                ymax,
-                xmin_frac,
-                xmax_frac,
-                color,
-                alpha,
-                edgecolor,
-                linewidth,
-                hatch,
-                ..
-            } => {
-                if let (Some(y0), Some(y1)) = (mapper.map_y(*ymin), mapper.map_y(*ymax)) {
-                    let x0 = pb.x + xmin_frac * pb.width;
-                    let x1 = pb.x + xmax_frac * pb.width;
-                    let rect = Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
-                    let fill = Some(color.with_alpha(color.a * *alpha));
-                    let lw = linewidth.unwrap_or(theme.patch_linewidth);
-                    let stroke = edgecolor
-                        .filter(|c| c.a > 0.0 && lw > 0.0)
-                        .map(|c| (c.with_alpha(c.a * *alpha), lw));
-                    fill_stroke_rect(surface, rect, fill, None);
-                    let eff_hatch = effective_hatch(*hatch, axes_hatch);
-                    if !eff_hatch.is_none() {
-                        draw_hatch_in_rect(
-                            surface,
-                            rect,
-                            pb,
-                            eff_hatch,
-                            hatch_stroke_color(*edgecolor, *alpha, theme),
-                        )?;
-                    }
-                    if stroke.is_some() {
-                        fill_stroke_rect(surface, rect, None, stroke);
-                    }
-                }
-            }
-            PatchSpec::VSpan {
-                xmin,
-                xmax,
-                ymin_frac,
-                ymax_frac,
-                color,
-                alpha,
-                edgecolor,
-                linewidth,
-                hatch,
-                ..
-            } => {
-                if let (Some(x0), Some(x1)) = (mapper.map_x(*xmin), mapper.map_x(*xmax)) {
-                    let y0 = pb.bottom() - ymin_frac * pb.height;
-                    let y1 = pb.bottom() - ymax_frac * pb.height;
-                    let rect = Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
-                    let fill = Some(color.with_alpha(color.a * *alpha));
-                    let lw = linewidth.unwrap_or(theme.patch_linewidth);
-                    let stroke = edgecolor
-                        .filter(|c| c.a > 0.0 && lw > 0.0)
-                        .map(|c| (c.with_alpha(c.a * *alpha), lw));
-                    fill_stroke_rect(surface, rect, fill, None);
-                    let eff_hatch = effective_hatch(*hatch, axes_hatch);
-                    if !eff_hatch.is_none() {
-                        draw_hatch_in_rect(
-                            surface,
-                            rect,
-                            pb,
-                            eff_hatch,
-                            hatch_stroke_color(*edgecolor, *alpha, theme),
-                        )?;
-                    }
-                    if stroke.is_some() {
-                        fill_stroke_rect(surface, rect, None, stroke);
-                    }
-                }
-            }
-            PatchSpec::Rect {
-                x,
-                y,
-                width,
-                height,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                hatch,
-                ..
-            } => {
-                if let (Some(p0), Some(p1)) = (
-                    mapper.map_point(*x, *y),
-                    mapper.map_point(*x + *width, *y + *height),
+        }
+        if let PatchSpec::Arrow {
+            x,
+            y,
+            xytext,
+            text,
+            color,
+            linewidth,
+            head_length,
+            head_width,
+            font_size,
+            clip_text,
+            clip_ha,
+            clip_va,
+            clip_pad_pt,
+            clip_rotation_deg,
+            clip_bold,
+            clip_italic,
+            clip_linespacing,
+            ..
+        } = patch
+            && let (Some(p_tail), Some(p_tip)) = (
+                mapper.map_point(xytext[0], xytext[1]),
+                mapper.map_point(*x, *y),
+            )
+        {
+            if *linewidth > 0.0 {
+                let lw = linewidth.max(0.5);
+                if let Some(base) = draw_arrowhead(
+                    surface,
+                    p_tail,
+                    p_tip,
+                    *color,
+                    head_length.max(1.5),
+                    head_width.max(1.5),
+                    0.65,
                 ) {
-                    let rect = Rect::new(
-                        p0[0].min(p1[0]),
-                        p0[1].min(p1[1]),
-                        (p1[0] - p0[0]).abs(),
-                        (p1[1] - p0[1]).abs(),
-                    );
-                    let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
-                    let stroke = edgecolor
-                        .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
-                        .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
-                    fill_stroke_rect(surface, rect, fill, None);
-                    let eff_hatch = effective_hatch(*hatch, axes_hatch);
-                    if !eff_hatch.is_none() {
-                        draw_hatch_in_rect(
-                            surface,
-                            rect,
-                            pb,
-                            eff_hatch,
-                            hatch_stroke_color(*edgecolor, *alpha, theme),
-                        )?;
-                    }
-                    if stroke.is_some() {
-                        fill_stroke_rect(surface, rect, None, stroke);
-                    }
-                }
-            }
-            PatchSpec::Circle {
-                cx,
-                cy,
-                radius,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                hatch,
-                ..
-            } => {
-                if let (Some(pc), Some(px), Some(py)) = (
-                    mapper.map_point(*cx, *cy),
-                    mapper.map_point(*cx + *radius, *cy),
-                    mapper.map_point(*cx, *cy + *radius),
-                ) {
-                    let rx = (px[0] - pc[0]).abs();
-                    let ry = (py[1] - pc[1]).abs();
-                    let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
-                    let stroke = edgecolor
-                        .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
-                        .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
-                    fill_stroke_ellipse(surface, pc[0], pc[1], rx, ry, fill, None);
-                    let eff_hatch = effective_hatch(*hatch, axes_hatch);
-                    if !eff_hatch.is_none() && rx > 0.0 && ry > 0.0 {
-                        let mut pb_ell = PathBuilder::new();
-                        push_ellipse_path(
-                            &mut pb_ell,
-                            pc[0] as f32,
-                            pc[1] as f32,
-                            rx as f32,
-                            ry as f32,
-                        );
-                        let ell_path = pb_ell.finish();
-                        let bounds = Rect::new(pc[0] - rx, pc[1] - ry, 2.0 * rx, 2.0 * ry);
-                        draw_hatch_in_path(
-                            surface,
-                            ell_path.as_ref(),
-                            bounds,
-                            pb,
-                            eff_hatch,
-                            hatch_stroke_color(*edgecolor, *alpha, theme),
-                        )?;
-                    }
-                    if stroke.is_some() {
-                        fill_stroke_ellipse(surface, pc[0], pc[1], rx, ry, None, stroke);
-                    }
-                }
-            }
-            PatchSpec::Polygon {
-                points,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                hatch,
-                ..
-            } => {
-                let mut mapped = Vec::with_capacity(points.len());
-                for p in points {
-                    if let Some(mp) = mapper.map_point(p[0], p[1]) {
-                        mapped.push(mp);
-                    }
-                }
-                let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
-                let stroke = edgecolor
-                    .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
-                    .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
-                fill_stroke_polygon(surface, &mapped, fill, None);
-                let eff_hatch = effective_hatch(*hatch, axes_hatch);
-                if !eff_hatch.is_none()
-                    && let Some(bounds) = polygon_bounds(&mapped)
-                {
-                    let poly_path = build_polygon_path(&mapped);
-                    draw_hatch_in_path(
-                        surface,
-                        poly_path.as_ref(),
-                        bounds,
-                        pb,
-                        eff_hatch,
-                        hatch_stroke_color(*edgecolor, *alpha, theme),
-                    )?;
-                }
-                if stroke.is_some() {
-                    fill_stroke_polygon(surface, &mapped, None, stroke);
-                }
-            }
-            PatchSpec::Arrow {
-                x,
-                y,
-                xytext,
-                text,
-                color,
-                linewidth,
-                head_length,
-                head_width,
-                font_size,
-                clip_text,
-                clip_ha,
-                clip_va,
-                clip_pad_pt,
-                clip_rotation_deg,
-                clip_bold,
-                clip_italic,
-                clip_linespacing,
-                ..
-            } => {
-                if let (Some(p_tail), Some(p_tip)) = (
-                    mapper.map_point(xytext[0], xytext[1]),
-                    mapper.map_point(*x, *y),
-                ) {
-                    if *linewidth > 0.0 {
-                        let lw = linewidth.max(0.5);
-                        if let Some(base) = draw_arrowhead(
-                            surface,
-                            p_tail,
-                            p_tip,
-                            *color,
-                            head_length.max(1.5),
-                            head_width.max(1.5),
-                            0.65,
-                        ) {
-                            let mut tail = p_tail;
-                            if let Some(ctext) = clip_text
-                                .as_deref()
-                                .or(text.as_deref())
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                            {
-                                let dx = p_tip[0] - p_tail[0];
-                                let dy = p_tip[1] - p_tail[1];
-                                let len = dx.hypot(dy).max(1.0);
-                                let ux = dx / len;
-                                let eff_ha = clip_ha.unwrap_or_else(|| {
-                                    if clip_text.is_none() {
-                                        if ux > 0.25 {
-                                            TextAlign::Right
-                                        } else if ux < -0.25 {
-                                            TextAlign::Left
-                                        } else {
-                                            TextAlign::Center
-                                        }
-                                    } else {
-                                        TextAlign::Left
-                                    }
-                                });
-                                let eff_va = clip_va.unwrap_or(TextVAlign::Center);
-                                let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
-                                let font_stack = theme.font_family_stack();
-                                let (nx, ny) = clip_arrow_tail_to_text_bbox_styled_for_mode(
-                                    p_tail[0],
-                                    p_tail[1],
-                                    p_tip[0],
-                                    p_tip[1],
-                                    ctext,
-                                    font_size.unwrap_or(theme.font_size),
-                                    *clip_bold,
-                                    *clip_italic,
-                                    *clip_linespacing,
-                                    clip_rotation_deg.unwrap_or(0.0),
-                                    eff_ha,
-                                    eff_va,
-                                    eff_pad,
-                                    font_stack.as_ref(),
-                                    crate::font::active_pdf_text_mode().into(),
-                                );
-                                let max_move = (base[0] - p_tail[0]).hypot(base[1] - p_tail[1]);
-                                if (nx - p_tail[0]).hypot(ny - p_tail[1]) < max_move {
-                                    tail = [nx, ny];
-                                } else {
-                                    tail = base;
-                                }
-                            }
-                            if (base[0] - tail[0]).hypot(base[1] - tail[1]) > 0.25 {
-                                stroke_line(
-                                    surface,
-                                    tail[0],
-                                    tail[1],
-                                    base[0],
-                                    base[1],
-                                    *color,
-                                    lw,
-                                    &[],
-                                    LineCap::Butt,
-                                );
-                            }
-                        }
-                    } else {
-                        draw_arrowhead(
-                            surface,
-                            p_tail,
-                            p_tip,
-                            *color,
-                            head_length.max(1.5),
-                            head_width.max(1.5),
-                            f64::INFINITY,
-                        );
-                    }
-                    if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
+                    let mut tail = p_tail;
+                    if let Some(ctext) = clip_text
+                        .as_deref()
+                        .or(text.as_deref())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         let dx = p_tip[0] - p_tail[0];
                         let dy = p_tip[1] - p_tail[1];
                         let len = dx.hypot(dy).max(1.0);
                         let ux = dx / len;
-                        let uy = dy / len;
-                        let align = if ux > 0.25 {
-                            TextAlign::Right
-                        } else if ux < -0.25 {
-                            TextAlign::Left
-                        } else {
-                            TextAlign::Center
-                        };
-                        draw_text_anchored(
-                            surface,
-                            fonts,
-                            txt,
-                            p_tail[0] - ux * 3.0,
-                            p_tail[1] - uy * 3.0,
+                        let eff_ha = clip_ha.unwrap_or_else(|| {
+                            if clip_text.is_none() {
+                                if ux > 0.25 {
+                                    TextAlign::Right
+                                } else if ux < -0.25 {
+                                    TextAlign::Left
+                                } else {
+                                    TextAlign::Center
+                                }
+                            } else {
+                                TextAlign::Left
+                            }
+                        });
+                        let eff_va = clip_va.unwrap_or(TextVAlign::Center);
+                        let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
+                        let font_stack = theme.font_family_stack();
+                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled_for_mode(
+                            p_tail[0],
+                            p_tail[1],
+                            p_tip[0],
+                            p_tip[1],
+                            ctext,
                             font_size.unwrap_or(theme.font_size),
-                            FontWeight::Normal,
+                            *clip_bold,
+                            *clip_italic,
+                            *clip_linespacing,
+                            clip_rotation_deg.unwrap_or(0.0),
+                            eff_ha,
+                            eff_va,
+                            eff_pad,
+                            font_stack.as_ref(),
+                            crate::font::active_pdf_text_mode().into(),
+                        );
+                        let max_move = (base[0] - p_tail[0]).hypot(base[1] - p_tail[1]);
+                        if (nx - p_tail[0]).hypot(ny - p_tail[1]) < max_move {
+                            tail = [nx, ny];
+                        } else {
+                            tail = base;
+                        }
+                    }
+                    if (base[0] - tail[0]).hypot(base[1] - tail[1]) > 0.25 {
+                        stroke_line(
+                            surface,
+                            tail[0],
+                            tail[1],
+                            base[0],
+                            base[1],
                             *color,
-                            align,
-                            0.0,
+                            lw,
+                            &[],
+                            LineCap::Butt,
                         );
                     }
                 }
+            } else {
+                draw_arrowhead(
+                    surface,
+                    p_tail,
+                    p_tip,
+                    *color,
+                    head_length.max(1.5),
+                    head_width.max(1.5),
+                    f64::INFINITY,
+                );
+            }
+            if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
+                let dx = p_tip[0] - p_tail[0];
+                let dy = p_tip[1] - p_tail[1];
+                let len = dx.hypot(dy).max(1.0);
+                let ux = dx / len;
+                let uy = dy / len;
+                let align = if ux > 0.25 {
+                    TextAlign::Right
+                } else if ux < -0.25 {
+                    TextAlign::Left
+                } else {
+                    TextAlign::Center
+                };
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    txt,
+                    p_tail[0] - ux * 3.0,
+                    p_tail[1] - uy * 3.0,
+                    font_size.unwrap_or(theme.font_size),
+                    FontWeight::Normal,
+                    *color,
+                    align,
+                    0.0,
+                );
             }
         }
     }
@@ -622,12 +366,10 @@ pub(super) fn render_wcs_overlays(
                 .grid_color_hex
                 .as_deref()
                 .and_then(|h| Color::from_hex(h).ok())
-                .unwrap_or_else(|| {
-                    if has_img {
-                        Color::WHITE
-                    } else {
-                        theme.grid_color
-                    }
+                .unwrap_or(if has_img {
+                    Color::WHITE
+                } else {
+                    theme.grid_color
                 });
             let gcol = base_col.with_alpha((base_col.a * wcs.grid_alpha).clamp(0.0, 1.0));
             let glw = if wcs.grid_linewidth.is_finite() && wcs.grid_linewidth > 0.0 {
@@ -815,12 +557,10 @@ pub(super) fn render_wcs_overlays(
             .edgecolor_hex
             .as_deref()
             .and_then(|h| Color::from_hex(h).ok())
-            .unwrap_or_else(|| {
-                if has_img && !beam.frame {
-                    Color::WHITE
-                } else {
-                    theme.axes_edgecolor
-                }
+            .unwrap_or(if has_img && !beam.frame {
+                Color::WHITE
+            } else {
+                theme.axes_edgecolor
             });
 
         const STEPS: usize = 48;
@@ -861,12 +601,10 @@ pub(super) fn render_wcs_overlays(
             .color_hex
             .as_deref()
             .and_then(|h| Color::from_hex(h).ok())
-            .unwrap_or_else(|| {
-                if has_img && !sb.frame {
-                    Color::WHITE
-                } else {
-                    theme.axes_edgecolor
-                }
+            .unwrap_or(if has_img && !sb.frame {
+                Color::WHITE
+            } else {
+                theme.axes_edgecolor
             });
 
         let pad_pt = (sb.pad_frac.clamp(0.01, 0.25) * pb.width.min(pb.height)).max(4.0);
