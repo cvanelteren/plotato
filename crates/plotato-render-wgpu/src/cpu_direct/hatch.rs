@@ -132,7 +132,6 @@ fn build_hatch_tile(
 }
 
 /// Overlay a repeating `HatchPattern` inside `path`.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn fill_path_with_hatch(
     pixmap: &mut Pixmap,
     path: &Path,
@@ -162,25 +161,22 @@ pub(super) fn fill_path_with_hatch(
     pixmap.fill_path(path, &paint, FillRule::Winding, Transform::identity(), mask);
 }
 
-/// Overlay a repeating `HatchPattern` inside an axis-aligned rectangle `(x, y, w, h)` in pixels.
-#[allow(clippy::too_many_arguments)]
+/// Overlay a repeating `HatchPattern` inside an axis-aligned rectangle `[x, y, w, h]` in pixels.
 pub(super) fn fill_rect_with_hatch(
     pixmap: &mut Pixmap,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+    rect: [f32; 4],
     hatch: HatchPattern,
     hatch_color: Color,
     alpha: f32,
     scale: f32,
     mask: Option<&Mask>,
 ) {
+    let [x, y, w, h] = rect;
     if hatch.is_none() || w <= 0.0 || h <= 0.0 {
         return;
     }
-    if let Some(rect) = SkiaRect::from_xywh(x, y, w, h) {
-        let path = PathBuilder::from_rect(rect);
+    if let Some(skia_rect) = SkiaRect::from_xywh(x, y, w, h) {
+        let path = PathBuilder::from_rect(skia_rect);
         fill_path_with_hatch(pixmap, &path, hatch, hatch_color, alpha, scale, mask);
     }
 }

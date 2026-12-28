@@ -19,9 +19,10 @@ use resvg::tiny_skia::{
 use crate::WgpuError;
 use crate::text::TextLabel;
 
+use super::RenderCtx;
 use super::hatch::{fill_path_with_hatch, resolve_hatch_color};
 use super::primitives::{
-    draw_marker_px, flush_labels_to_pixmap, make_stroke, make_stroke_custom, push_positioned_label,
+    DashSpec, MarkerStyle, draw_marker_px, make_stroke, make_stroke_custom, push_positioned_label,
     series_zorder, solid_paint, stroke_segment,
 };
 
@@ -111,7 +112,6 @@ pub(super) fn is_polar_series_supported(
     cpu_polar_series_supported(spec, theme, series)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_polar_direct(
     pixmap: &mut Pixmap,
     clip_mask: &mut Mask,
@@ -119,13 +119,9 @@ pub(super) fn render_axes_polar_direct(
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
+    ctx: &RenderCtx<'_>,
 ) -> Result<(), WgpuError> {
+    let (theme, sx, sy, scale) = (ctx.theme, ctx.sx, ctx.sy, ctx.scale);
     let pb = al.plot_box;
     let frame = PolarFrame::from_axes_svg([pb.x, pb.y, pb.width, pb.height], al.y_bounds, ax);
     let polar = &ax.config.polar;
@@ -277,7 +273,6 @@ pub(super) fn render_axes_polar_direct(
         push_positioned_label(labels, abc);
     }
 
-    let _ = (dpi, font_stack, flush_labels_to_pixmap);
     Ok(())
 }
 
@@ -402,10 +397,12 @@ impl PolarSink for CpuPolarSink<'_> {
                 (style.linewidth as f32) * self.scale,
                 skia_cap,
                 LineJoin::Round,
-                style.linestyle,
-                style.linewidth,
-                style.dash_pattern,
-                style.dash_offset,
+                DashSpec {
+                    linestyle: style.linestyle,
+                    linewidth_pt: style.linewidth,
+                    pattern: style.dash_pattern,
+                    offset: style.dash_offset,
+                },
                 self.scale,
             );
             self.pixmap.stroke_path(
@@ -435,10 +432,8 @@ impl PolarSink for CpuPolarSink<'_> {
         };
         stroke_segment(
             self.pixmap,
-            x0,
-            y0,
-            x1,
-            y1,
+            (x0, y0),
+            (x1, y1),
             color,
             alpha,
             &st,
@@ -459,19 +454,15 @@ impl PolarSink for CpuPolarSink<'_> {
     ) {
         let ew_px = (edgewidth as f32) * self.scale;
         for &(x, y, diam, col) in pts {
-            let (px, py) = self.to_px((x, y));
-            draw_marker_px(
-                self.pixmap,
-                marker,
-                px,
-                py,
-                (diam as f32) * self.scale,
-                col,
+            let pos = self.to_px((x, y));
+            let style = MarkerStyle {
+                size_px: (diam as f32) * self.scale,
+                fill: col,
                 edgecolor,
-                ew_px,
+                edgewidth_px: ew_px,
                 alpha,
-                Some(self.clip_mask),
-            );
+            };
+            draw_marker_px(self.pixmap, marker, pos, style, Some(self.clip_mask));
         }
     }
 

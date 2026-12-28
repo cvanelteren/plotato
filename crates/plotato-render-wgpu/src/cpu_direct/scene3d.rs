@@ -23,6 +23,7 @@ use resvg::tiny_skia::{
 use crate::WgpuError;
 use crate::text::TextLabel;
 
+use super::RenderCtx;
 use super::primitives::{push_positioned_label, solid_paint, stroke_segment};
 
 /// Premultiplied RGBA8 pixel blend (`src_straight` over `dst_premul`).
@@ -420,7 +421,6 @@ pub(super) fn is_3d_series_supported(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_3d_direct(
     pixmap: &mut Pixmap,
     labels: &mut Vec<TextLabel>,
@@ -428,11 +428,9 @@ pub(super) fn render_axes_3d_direct(
     ax: &AxesSpec,
     al: &AxesLayout,
     cam: &Camera3D,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
-    scale: f32,
+    ctx: &RenderCtx<'_>,
 ) -> Result<(), WgpuError> {
+    let (theme, sx, sy, scale) = (ctx.theme, ctx.sx, ctx.sy, ctx.scale);
     let pb = al.plot_box;
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let pb_x_px = (pb.x * sx) as f32;
@@ -497,7 +495,15 @@ pub(super) fn render_axes_3d_direct(
         |pixmap: &mut Pixmap, a: Vec3, b: Vec3, col: Color, alpha: f32, st: &Stroke| {
             let pa = project_px(a);
             let pb_p = project_px(b);
-            stroke_segment(pixmap, pa[0], pa[1], pb_p[0], pb_p[1], col, alpha, st, None);
+            stroke_segment(
+                pixmap,
+                (pa[0], pa[1]),
+                (pb_p[0], pb_p[1]),
+                col,
+                alpha,
+                st,
+                None,
+            );
         };
     let x_vals: Vec<f64> = al.x_ticks.major.iter().map(|t| t.value).collect();
     let y_vals: Vec<f64> = al.y_ticks.major.iter().map(|t| t.value).collect();
@@ -520,7 +526,7 @@ pub(super) fn render_axes_3d_direct(
 
     // 3. Software Depth32Float Z-buffer rasterization inside plot_box pixel rect
     if super::scene3d_layers::has_layer_series(ax) {
-        super::scene3d_layers::render_axes_3d_layers(pixmap, spec, ax, al, cam, theme, sx, sy)?;
+        super::scene3d_layers::render_axes_3d_layers(pixmap, spec, ax, al, cam, ctx)?;
     } else {
         let img_w = pixmap.width() as usize;
         let img_h = pixmap.height() as usize;
@@ -628,10 +634,8 @@ pub(super) fn render_axes_3d_direct(
     for (mark, lbl) in ticks_layout.ticks {
         stroke_segment(
             pixmap,
-            (mark.a[0] * sx) as f32,
-            (mark.a[1] * sy) as f32,
-            (mark.b[0] * sx) as f32,
-            (mark.b[1] * sy) as f32,
+            ((mark.a[0] * sx) as f32, (mark.a[1] * sy) as f32),
+            ((mark.b[0] * sx) as f32, (mark.b[1] * sy) as f32),
             theme.tick_color,
             1.0,
             &tick_stroke,

@@ -11,8 +11,9 @@ use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::flatten::lower_axes_3d_content;
 use plotato_core::{AxesSpec, Camera3D, FigureSpec, LayerSpec, SeriesSpec};
 use plotato_layout::AxesLayout;
-use plotato_style::Theme;
 use resvg::tiny_skia::Pixmap;
+
+use super::RenderCtx;
 
 /// Return `true` when `ax` contains at least one [`SeriesSpec::Layer`].
 #[inline]
@@ -35,17 +36,15 @@ pub(super) fn is_layer_3d_supported(spec: &FigureSpec, layer: &LayerSpec) -> boo
 
 /// Lower and rasterize all 3D layers in `ax` directly at native output pixel resolution and
 /// composite straight-alpha RGBA8 pixels onto premultiplied `pixmap`.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_3d_layers(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     cam: &Camera3D,
-    theme: &Theme,
-    sx: f64,
-    sy: f64,
+    ctx: &RenderCtx<'_>,
 ) -> Result<(), WgpuError> {
+    let (theme, sx, sy) = (ctx.theme, ctx.sx, ctx.sy);
     let pb = al.plot_box;
     let z_bounds = al.z_bounds.unwrap_or((0.0, 1.0));
     let frame = Frame3D::from_axes_bounds(

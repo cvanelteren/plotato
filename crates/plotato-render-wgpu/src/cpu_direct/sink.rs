@@ -2,13 +2,14 @@
 
 use super::hatch::{fill_path_with_hatch, fill_rect_with_hatch, resolve_hatch_color};
 use super::primitives::{
-    DirectMapper, MarkerStamp, blit_stamped_markers, build_ellipse_path, draw_marker_px,
-    fill_and_stroke_rect_px, make_stroke, solid_paint, stroke_segment,
+    DirectMapper, MarkerStamp, MarkerStyle, RectPaint, blit_stamped_markers, build_ellipse_path,
+    draw_marker_px, fill_and_stroke_rect_px, make_stroke, solid_paint, stroke_segment,
 };
-use super::series_1d::{render_line_direct, render_line_stroke_direct};
+use super::series_1d::{LineStroke, render_line_stroke};
 use super::series_2d::{
-    render_geo_raster_rgba_direct, render_image_direct, render_quadmesh_direct,
+    GeoRasterDraw, render_geo_raster_rgba_direct, render_image_direct, render_quadmesh_direct,
 };
+use super::{ClipCtx, RenderCtx};
 use crate::WgpuError;
 use crate::text::TextLabel;
 use plotato_core::marks::{
@@ -18,50 +19,32 @@ use plotato_core::marks::{
 };
 use plotato_core::{ColorNorm, CoreError, DisplayList, FigureSpec, StepMode};
 use plotato_style::{
-    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextMetricsMode, Theme,
+    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextMetricsMode,
 };
-use resvg::tiny_skia::{
-    FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform,
-};
+use resvg::tiny_skia::{FillRule, LineCap, LineJoin, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 pub(super) struct CpuSink<'a, 'm> {
     pixmap: &'a mut Pixmap,
     mapper: &'a DirectMapper<'m>,
-    theme: &'a Theme,
-    scale: f32,
-    dpi: f64,
-    font_stack: &'a str,
-    clip_box: (f32, f32, f32, f32),
-    mask: &'a Mask,
-    decimate: bool,
+    ctx: &'a RenderCtx<'a>,
+    clip: ClipCtx<'a>,
     batch: [Option<(PathBuilder, Ink)>; 2],
     contour_pb: Option<(PathBuilder, bool)>,
     last_error: Option<WgpuError>,
 }
 
 impl<'a, 'm> CpuSink<'a, 'm> {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         pixmap: &'a mut Pixmap,
         mapper: &'a DirectMapper<'m>,
-        theme: &'a Theme,
-        scale: f32,
-        dpi: f64,
-        font_stack: &'a str,
-        clip_box: (f32, f32, f32, f32),
-        mask: &'a Mask,
-        decimate: bool,
+        ctx: &'a RenderCtx<'a>,
+        clip: ClipCtx<'a>,
     ) -> Self {
         Self {
             pixmap,
             mapper,
-            theme,
-            scale,
-            dpi,
-            font_stack,
-            clip_box,
-            mask,
-            decimate,
+            ctx,
+            clip,
             batch: [None, None],
             contour_pb: None,
             last_error: None,
@@ -93,19 +76,19 @@ impl<'a, 'm> CpuSink<'a, 'm> {
                 &paint,
                 FillRule::Winding,
                 Transform::identity(),
-                Some(self.mask),
+                Some(self.clip.mask),
             );
         }
         if !style.hatch.is_none() {
-            let hc = resolve_hatch_color(style.fill, fa, style.edge_color(), self.theme);
+            let hc = resolve_hatch_color(style.fill, fa, style.edge_color(), self.ctx.theme);
             fill_path_with_hatch(
                 self.pixmap,
                 path,
                 style.hatch,
                 hc,
                 style.alpha,
-                self.scale,
-                Some(self.mask),
+                self.ctx.scale,
+                Some(self.clip.mask),
             );
         }
         if let Some((ec, ew)) = style.edge {
@@ -126,7 +109,7 @@ impl<'a, 'm> CpuSink<'a, 'm> {
                     &paint,
                     &stroke,
                     Transform::identity(),
-                    Some(self.mask),
+                    Some(self.clip.mask),
                 );
             }
         }
@@ -203,33 +186,23 @@ impl MarkSink for CpuSink<'_, '_> {
     }
 
     fn len(&self, pt: f64) -> f32 {
-        (pt as f32) * self.scale
+        (pt as f32) * self.ctx.scale
     }
 
     fn data_line(&mut self, x: &[f64], y: &[f64], ink: Ink) {
-        render_line_direct(
-            self.pixmap,
+        let line = LineStroke {
             x,
             y,
-            ink.color,
-            ink.width_pt,
-            LineStyle::Solid,
-            None,
-            None,
-            None,
-            MarkerShape::None,
-            0.0,
-            None,
-            None,
-            None,
-            ink.alpha,
-            StepMode::None,
-            self.mapper,
-            self.scale,
-            self.clip_box,
-            self.mask,
-            self.decimate,
-        );
+            color: ink.color,
+            linewidth: ink.width_pt,
+            linestyle: LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
+            alpha: ink.alpha,
+            step: StepMode::None,
+        };
+        render_line_stroke(self.pixmap, &line, self.mapper, self.ctx, self.clip);
     }
 
     fn segment(&mut self, role: Role, a: (f32, f32), b: (f32, f32), ink: Ink) {
@@ -237,14 +210,12 @@ impl MarkSink for CpuSink<'_, '_> {
             let stroke = self.round_stroke(ink.width_pt);
             stroke_segment(
                 self.pixmap,
-                a.0,
-                a.1,
-                b.0,
-                b.1,
+                a,
+                b,
                 ink.color,
                 ink.alpha,
                 &stroke,
-                Some(self.mask),
+                Some(self.clip.mask),
             );
             return;
         }
@@ -266,7 +237,7 @@ impl MarkSink for CpuSink<'_, '_> {
                     &paint,
                     &stroke,
                     Transform::identity(),
-                    Some(self.mask),
+                    Some(self.clip.mask),
                 );
             }
         }
@@ -282,68 +253,58 @@ impl MarkSink for CpuSink<'_, '_> {
         alpha: f32,
     ) {
         let (ec, ew) = edge.unzip();
-        let (size, ew) = (self.len(size), self.len(ew.unwrap_or(0.0)));
-        draw_marker_px(
-            self.pixmap,
-            s,
-            c.0,
-            c.1,
-            size,
+        let style = MarkerStyle {
+            size_px: self.len(size),
             fill,
-            ec,
-            ew,
+            edgecolor: ec,
+            edgewidth_px: self.len(ew.unwrap_or(0.0)),
             alpha,
-            Some(self.mask),
-        );
+        };
+        draw_marker_px(self.pixmap, s, c, style, Some(self.clip.mask));
     }
 
     fn hatched_rect(&mut self, r: [f32; 4], style: ShapeStyle) {
-        let ([x, y, rw, rh], m) = (r, Some(self.mask));
+        let m = Some(self.clip.mask);
         let fa = (style.fill.a * style.alpha).clamp(0.0, 1.0);
         let (ec, ew) = style.edge.unzip();
         let w = self.len(ew.unwrap_or(0.0));
         fill_and_stroke_rect_px(
             self.pixmap,
-            x,
-            y,
-            rw,
-            rh,
-            style.fill,
-            fa,
-            None,
-            0.0,
-            style.alpha,
-            true,
+            r,
+            RectPaint {
+                fill: style.fill,
+                fill_alpha: fa,
+                edgecolor: None,
+                edgewidth_px: 0.0,
+                alpha: style.alpha,
+                anti_alias: true,
+            },
             m,
         );
         if !style.hatch.is_none() {
-            let col = resolve_hatch_color(style.fill, fa, ec, self.theme);
+            let col = resolve_hatch_color(style.fill, fa, ec, self.ctx.theme);
             fill_rect_with_hatch(
                 self.pixmap,
-                x,
-                y,
-                rw,
-                rh,
+                r,
                 style.hatch,
                 col,
                 style.alpha,
-                self.scale,
+                self.ctx.scale,
                 m,
             );
         }
         if ec.is_some() && w > 0.0 {
             fill_and_stroke_rect_px(
                 self.pixmap,
-                x,
-                y,
-                rw,
-                rh,
-                Color::TRANSPARENT,
-                0.0,
-                ec,
-                w,
-                style.alpha,
-                true,
+                r,
+                RectPaint {
+                    fill: Color::TRANSPARENT,
+                    fill_alpha: 0.0,
+                    edgecolor: ec,
+                    edgewidth_px: w,
+                    alpha: style.alpha,
+                    anti_alias: true,
+                },
                 m,
             );
         }
@@ -399,18 +360,16 @@ impl MarkSink for CpuSink<'_, '_> {
             LineJoin::Miter,
             style,
             ink.width_pt,
-            self.scale,
+            self.ctx.scale,
         );
         stroke_segment(
             self.pixmap,
-            a.0,
-            a.1,
-            b.0,
-            b.1,
+            a,
+            b,
             ink.color,
             ink.alpha,
             &stroke,
-            Some(self.mask),
+            Some(self.clip.mask),
         );
     }
 
@@ -446,9 +405,9 @@ impl MarkSink for CpuSink<'_, '_> {
             w,
             h,
             &[arrow_label],
-            self.dpi,
-            self.font_stack,
-            Some(self.mask.data()),
+            self.ctx.dpi,
+            self.ctx.font_stack,
+            Some(self.clip.mask.data()),
         ) {
             self.last_error = Some(err);
         }
@@ -458,14 +417,12 @@ impl MarkSink for CpuSink<'_, '_> {
         let stroke = self.round_stroke(ink.width_pt);
         stroke_segment(
             self.pixmap,
-            (a.0 * self.mapper.sx) as f32,
-            (a.1 * self.mapper.sy) as f32,
-            (b.0 * self.mapper.sx) as f32,
-            (b.1 * self.mapper.sy) as f32,
+            ((a.0 * self.mapper.sx) as f32, (a.1 * self.mapper.sy) as f32),
+            ((b.0 * self.mapper.sx) as f32, (b.1 * self.mapper.sy) as f32),
             ink.color,
             1.0,
             &stroke,
-            Some(self.mask),
+            Some(self.clip.mask),
         );
     }
 
@@ -483,21 +440,14 @@ impl MarkSink for CpuSink<'_, '_> {
                 &paint,
                 FillRule::Winding,
                 Transform::identity(),
-                Some(self.mask),
+                Some(self.clip.mask),
             );
         }
     }
 
     fn try_line_stroke_fast(&mut self, m: &LineMark<'_>) -> bool {
-        render_line_stroke_direct(
-            self.pixmap,
-            m,
-            self.mapper,
-            self.scale,
-            self.clip_box,
-            self.mask,
-            self.decimate,
-        );
+        let line = LineStroke::from(m);
+        render_line_stroke(self.pixmap, &line, self.mapper, self.ctx, self.clip);
         true
     }
 
@@ -512,18 +462,16 @@ impl MarkSink for CpuSink<'_, '_> {
         if n < 8 {
             return false;
         }
-        let size_px = self.len(m.markersize);
-        let mew_px = self.len(mew);
-        if let Some(stamp) = MarkerStamp::build(m.marker, size_px, mfc, mec, mew_px, m.alpha) {
+        let style = MarkerStyle {
+            size_px: self.len(m.markersize),
+            fill: mfc,
+            edgecolor: mec,
+            edgewidth_px: self.len(mew),
+            alpha: m.alpha,
+        };
+        if let Some(stamp) = MarkerStamp::build(m.marker, style) {
             let (xs_px, ys_px) = self.mapper.project_soa_px(m.x, m.y, n);
-            blit_stamped_markers(
-                self.pixmap,
-                &stamp,
-                &xs_px,
-                &ys_px,
-                self.clip_box,
-                self.mask,
-            );
+            blit_stamped_markers(self.pixmap, &stamp, &xs_px, &ys_px, self.clip);
             return true;
         }
         false
@@ -542,26 +490,17 @@ impl MarkSink for CpuSink<'_, '_> {
         if !area.is_finite() || area <= 0.0 {
             return true;
         }
-        let diam_px = (area.sqrt() as f32) * self.scale;
-        let edgewidth_px = self.len(m.edgewidth);
-        if let Some(stamp) = MarkerStamp::build(
-            m.marker,
-            diam_px,
-            m.color,
-            m.edgecolor,
-            edgewidth_px,
-            m.alpha,
-        ) {
+        let style = MarkerStyle {
+            size_px: (area.sqrt() as f32) * self.ctx.scale,
+            fill: m.color,
+            edgecolor: m.edgecolor,
+            edgewidth_px: self.len(m.edgewidth),
+            alpha: m.alpha,
+        };
+        if let Some(stamp) = MarkerStamp::build(m.marker, style) {
             let n = m.x.len().min(m.y.len());
             let (xs_px, ys_px) = self.mapper.project_soa_px(m.x, m.y, n);
-            blit_stamped_markers(
-                self.pixmap,
-                &stamp,
-                &xs_px,
-                &ys_px,
-                self.clip_box,
-                self.mask,
-            );
+            blit_stamped_markers(self.pixmap, &stamp, &xs_px, &ys_px, self.clip);
             return true;
         }
         false
@@ -600,16 +539,21 @@ impl MarkSink for CpuSink<'_, '_> {
             &paint,
             FillRule::Winding,
             Transform::identity(),
-            Some(self.mask),
+            Some(self.clip.mask),
         );
         if alpha >= 0.99 {
             let st = Stroke {
-                width: (0.35 * self.scale).max(0.35),
+                width: (0.35 * self.ctx.scale).max(0.35),
                 line_join: LineJoin::Round,
                 ..Stroke::default()
             };
-            self.pixmap
-                .stroke_path(&path, &paint, &st, Transform::identity(), Some(self.mask));
+            self.pixmap.stroke_path(
+                &path,
+                &paint,
+                &st,
+                Transform::identity(),
+                Some(self.clip.mask),
+            );
         }
     }
 
@@ -639,14 +583,14 @@ impl MarkSink for CpuSink<'_, '_> {
                 LineJoin::Round,
                 ls,
                 ink.width_pt,
-                self.scale,
+                self.ctx.scale,
             );
             self.pixmap.stroke_path(
                 &path,
                 &paint,
                 &stroke,
                 Transform::identity(),
-                Some(self.mask),
+                Some(self.clip.mask),
             );
         }
     }
@@ -661,12 +605,8 @@ impl MarkSink for CpuSink<'_, '_> {
             dl,
             axes_hatch,
             self.mapper,
-            self.theme,
-            self.scale,
-            self.dpi,
-            self.font_stack,
-            self.clip_box,
-            self.mask,
+            self.ctx,
+            self.clip,
         ) {
             self.last_error = Some(err);
         }
@@ -679,22 +619,7 @@ impl MarkSink for CpuSink<'_, '_> {
         spec: &FigureSpec,
         _color_norm: &ColorNorm,
     ) -> Result<bool, CoreError> {
-        if let Err(err) = render_image_direct(
-            self.pixmap,
-            spec,
-            m.data,
-            m.nrows,
-            m.ncols,
-            m.extent,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            m.origin_lower,
-            m.interpolation,
-            m.alpha,
-            self.mapper,
-            self.mask,
-        ) {
+        if let Err(err) = render_image_direct(self.pixmap, spec, m, self.mapper, self.clip.mask) {
             self.last_error = Some(err);
         }
         Ok(true)
@@ -709,18 +634,18 @@ impl MarkSink for CpuSink<'_, '_> {
         let Some(buf) = m.rgba else {
             return Ok(false);
         };
-        if let Err(err) = render_geo_raster_rgba_direct(
-            self.pixmap,
+        let draw = GeoRasterDraw {
             buf,
-            m.nrows,
-            m.ncols,
-            m.x_bounds,
-            m.y_bounds,
-            m.interpolation,
-            m.alpha,
-            self.mapper,
-            self.mask,
-        ) {
+            nrows: m.nrows,
+            ncols: m.ncols,
+            x_bounds: m.x_bounds,
+            y_bounds: m.y_bounds,
+            interpolation: m.interpolation,
+            alpha: m.alpha,
+        };
+        if let Err(err) =
+            render_geo_raster_rgba_direct(self.pixmap, draw, self.mapper, self.clip.mask)
+        {
             self.last_error = Some(err);
         }
         Ok(true)
@@ -735,20 +660,10 @@ impl MarkSink for CpuSink<'_, '_> {
         if let Err(err) = render_quadmesh_direct(
             self.pixmap,
             spec,
-            m.x_edges,
-            m.y_edges,
-            m.z,
-            m.nrows,
-            m.ncols,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            m.alpha,
-            m.edgecolor,
-            m.linewidth,
-            self.scale,
+            m,
+            self.ctx.scale,
             self.mapper,
-            self.mask,
+            self.clip.mask,
         ) {
             self.last_error = Some(err);
         }

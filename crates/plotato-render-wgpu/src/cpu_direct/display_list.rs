@@ -1,15 +1,11 @@
 //! Direct `tiny-skia` + `fontdue` CPU painter for backend-agnostic
-//! [`plotato_core::DisplayList`] commands.
-//!
-//! Callable from both 2D Cartesian axes (via [`paint_display_list`]) and 3D / plot-rect-only
-//! axes (via [`paint_display_list_in_rect`]).
+//! [`plotato_core::DisplayList`] commands within a 2D Cartesian axes viewport.
 
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
     DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, LineJoin as DlLineJoin,
     MappedRect, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle, walk_display_list,
 };
-use plotato_layout::Rect;
 use plotato_style::{HatchPattern, LineCap as StyleLineCap, Theme};
 use resvg::tiny_skia::{
     BlendMode, ColorU8, FillRule, FilterQuality, LineCap, LineJoin, Mask, PathBuilder, Pixmap,
@@ -21,6 +17,7 @@ use crate::text::TextLabel;
 
 use super::hatch::{fill_path_with_hatch, resolve_hatch, resolve_hatch_color};
 use super::primitives::{DirectMapper, build_ellipse_path, solid_paint};
+use super::{ClipCtx, RenderCtx};
 
 #[inline]
 fn to_skia_cap(cap: StyleLineCap) -> LineCap {
@@ -118,18 +115,13 @@ fn push_points_px(
 }
 
 /// Paint a [`DisplayList`] within a 2D Cartesian axes viewport.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn paint_display_list(
     pixmap: &mut Pixmap,
     dl: &DisplayList,
     axes_hatch: HatchPattern,
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
+    ctx: &RenderCtx<'_>,
+    clip: ClipCtx<'_>,
 ) -> Result<(), WgpuError> {
     let pb = mapper.plot_box;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
@@ -140,50 +132,12 @@ pub(super) fn paint_display_list(
         sx: mapper.sx,
         sy: mapper.sy,
         axes_hatch,
-        theme,
-        scale,
-        dpi,
-        font_stack,
-        base_clip_box: clip_box_px,
-        base_clip_mask: clip_mask,
-        clip_stack: Vec::new(),
-    };
-    walk_display_list(dl, &vp, &mut painter)
-}
-
-/// Paint a [`DisplayList`] using only a plot rect (for 3D axes or `AxesFraction` overlays).
-#[allow(dead_code, clippy::too_many_arguments)]
-pub(super) fn paint_display_list_in_rect(
-    pixmap: &mut Pixmap,
-    dl: &DisplayList,
-    plot_box: Rect,
-    sx: f64,
-    sy: f64,
-    axes_hatch: HatchPattern,
-    theme: &Theme,
-    scale: f32,
-    dpi: f64,
-    font_stack: &str,
-    clip_box_px: (f32, f32, f32, f32),
-    clip_mask: &Mask,
-) -> Result<(), WgpuError> {
-    let vp = DisplayListViewport::plot_rect_only(
-        plot_box.x,
-        plot_box.y,
-        plot_box.width,
-        plot_box.height,
-    );
-    let mut painter = CpuDisplayPainter {
-        pixmap,
-        sx,
-        sy,
-        axes_hatch,
-        theme,
-        scale,
-        dpi,
-        font_stack,
-        base_clip_box: clip_box_px,
-        base_clip_mask: clip_mask,
+        theme: ctx.theme,
+        scale: ctx.scale,
+        dpi: ctx.dpi,
+        font_stack: ctx.font_stack,
+        base_clip_box: clip.box_px,
+        base_clip_mask: clip.mask,
         clip_stack: Vec::new(),
     };
     walk_display_list(dl, &vp, &mut painter)
