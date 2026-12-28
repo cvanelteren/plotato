@@ -28,6 +28,7 @@ pub mod label_placement;
 pub mod marks;
 pub mod norm;
 pub mod patch;
+pub mod polar_marks;
 pub mod raster3d;
 pub mod reactive;
 #[doc(hidden)]
