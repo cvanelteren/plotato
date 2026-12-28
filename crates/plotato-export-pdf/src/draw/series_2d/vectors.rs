@@ -1,4 +1,4 @@
-//! Vector fields, hexbin, stem, pie, streamplot, and wind-barb rendering for PDF.
+//! Vector fields, stem, pie, and streamplot rendering for PDF.
 
 use super::super::prelude::*;
 use super::super::primitives::*;
@@ -78,53 +78,6 @@ pub(super) fn render(
                         &[],
                         LineCap::Butt,
                     );
-                }
-            }
-        }
-
-        SeriesSpec::HexBin {
-            x,
-            y,
-            gridsize,
-            colormap,
-            vmin,
-            vmax,
-            norm,
-            alpha,
-            ..
-        } => {
-            let cells = compute_hexbin(x, y, *gridsize);
-            if cells.is_empty() {
-                return Ok(());
-            }
-            let mut dmin = f64::INFINITY;
-            let mut dmax = f64::NEG_INFINITY;
-            for cell in &cells {
-                let c = cell.count as f64;
-                dmin = dmin.min(c);
-                dmax = dmax.max(c);
-            }
-            let lo = vmin.unwrap_or(dmin);
-            let hi = vmax.unwrap_or(dmax);
-            let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
-            let a_mul = alpha.clamp(0.0, 1.0);
-
-            for cell in &cells {
-                let t = norm.normalize(cell.count as f64, lo, hi);
-                let col = cmap.sample(t);
-                let fill = col.with_alpha(col.a * a_mul);
-                let mut pts = [[0.0_f64; 2]; 6];
-                let mut valid = true;
-                for (k, v) in cell.vertices.iter().enumerate() {
-                    if let Some(p) = mapper.map_point(v[0], v[1]) {
-                        pts[k] = p;
-                    } else {
-                        valid = false;
-                        break;
-                    }
-                }
-                if valid {
-                    fill_stroke_polygon(surface, &pts, Some(fill), Some((fill, 0.2)));
                 }
             }
         }
@@ -400,95 +353,6 @@ pub(super) fn render(
                     let uy = dy / seg_len;
                     let tip = [p_curr[0] + ux * 0.5 * hl, p_curr[1] + uy * 0.5 * hl];
                     draw_arrowhead(surface, p_prev, tip, arrow_col, hl, hw, 0.95);
-                }
-            }
-        }
-
-        SeriesSpec::Barbs {
-            x,
-            y,
-            u,
-            v,
-            color,
-            length_pt,
-            linewidth,
-            alpha,
-            increments,
-            flip_barb,
-            c_values,
-            colormap,
-            vmin,
-            vmax,
-            ..
-        } => {
-            let n = x.len().min(y.len()).min(u.len()).min(v.len());
-            if n == 0 {
-                return Ok(());
-            }
-            let cmap = colormap
-                .as_deref()
-                .map(|name| resolve_colormap(spec, name, &theme.cmap_sequential));
-            let (cmin, cmax) = if cmap.is_some() {
-                resolve_barb_scalar_bounds(&u[..n], &v[..n], c_values.as_deref(), *vmin, *vmax)
-            } else {
-                (0.0, 1.0)
-            };
-            let inc = increments.unwrap_or_default();
-            let lw = linewidth.max(0.5);
-            let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
-            let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
-
-            for i in 0..n {
-                let (xi, yi, ui, vi) = (x[i], y[i], u[i], v[i]);
-                if !xi.is_finite() || !yi.is_finite() || !ui.is_finite() || !vi.is_finite() {
-                    continue;
-                }
-                let Some(p0) = mapper.map_point(xi, yi) else {
-                    continue;
-                };
-                let spd = ui.hypot(vi);
-                if !spd.is_finite() {
-                    continue;
-                }
-                let pt_col = if let Some(ref cm) = cmap {
-                    let scalar = c_values
-                        .as_deref()
-                        .and_then(|cv| cv.get(i).copied())
-                        .unwrap_or(spd);
-                    if !scalar.is_finite() {
-                        continue;
-                    }
-                    cm.sample(color_norm.normalize(scalar, cmin, cmax))
-                } else {
-                    *color
-                };
-                let c = pt_col.with_alpha((pt_col.a * *alpha).clamp(0.0, 1.0));
-                if c.a <= 0.0 {
-                    continue;
-                }
-                let flip = resolve_barb_flip(flip_barb.as_ref(), i, false, yi);
-                let geom = build_barb_geometry(
-                    p0[0],
-                    p0[1],
-                    ui * sx_dir,
-                    vi * sy_dir,
-                    spd,
-                    *length_pt,
-                    flip,
-                    inc,
-                );
-                if let Some(r) = geom.calm_radius {
-                    fill_stroke_ellipse(surface, p0[0], p0[1], r, r, None, Some((c, lw)));
-                    continue;
-                }
-                if let Some((a, b)) = geom.shaft {
-                    stroke_line(surface, a[0], a[1], b[0], b[1], c, lw, &[], LineCap::Round);
-                }
-                for tri in &geom.flags {
-                    fill_stroke_polygon(surface, tri, Some(c), None);
-                }
-                for &(a, b) in &geom.barbs {
-                    stroke_line(surface, a[0], a[1], b[0], b[1], c, lw, &[], LineCap::Round);
                 }
             }
         }

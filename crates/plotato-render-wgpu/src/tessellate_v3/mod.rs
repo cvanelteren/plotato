@@ -7,7 +7,7 @@ mod orthographic;
 mod secondary;
 mod taylor;
 
-pub(crate) use fields::{tessellate_barbs, tessellate_tricolor, tessellate_tricontour};
+pub(crate) use fields::{tessellate_tricolor, tessellate_tricontour};
 pub(crate) use hatch::{effective_hatch, push_hatch_polygon, push_hatch_rect, resolve_hatch_color};
 pub(crate) use orthographic::{orthographic_clip_polygon, orthographic_clip_polyline};
 pub(crate) use secondary::tessellate_secondary_axes;

@@ -91,6 +91,10 @@ impl MarkSink for SvgSink<'_, '_> {
         self.mapper.plot_box.y + (1.0 - frac) * self.mapper.plot_box.height
     }
 
+    fn axis_invert(&self) -> (bool, bool) {
+        (self.mapper.invert_x, self.mapper.invert_y)
+    }
+
     fn map_baseline_x(&self, v: f64) -> Option<f64> {
         self.map_x(v).or_else(|| {
             (v == 0.0).then_some(if self.mapper.invert_x {

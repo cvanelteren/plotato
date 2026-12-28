@@ -3,9 +3,7 @@ use crate::SvgError;
 use crate::markers::push_marker;
 use crate::util::{DataMapper2D, push_opacity_attr, resolve_vmin_vmax};
 use plotato_core::{
-    BarbFlip, BarbIncrements, ColorNorm, FigureSpec, build_barb_geometry, compute_hexbin,
-    compute_streamlines, resolve_barb_flip, resolve_barb_scalar_bounds,
-    resolve_stream_segment_linewidth, sample_regular_grid_2d,
+    FigureSpec, compute_streamlines, resolve_stream_segment_linewidth, sample_regular_grid_2d,
 };
 use plotato_style::{Color, MarkerShape, Theme};
 use std::fmt::Write as _;
@@ -173,76 +171,6 @@ pub(super) fn render_quiver(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn render_hexbin(
-    out: &mut String,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    gridsize: usize,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    norm: &ColorNorm,
-    alpha: f32,
-    mapper: &DataMapper2D<'_>,
-) -> Result<(), SvgError> {
-    let cells = compute_hexbin(x, y, gridsize);
-    if cells.is_empty() {
-        return Ok(());
-    }
-    let cmap = spec.resolve_colormap(colormap)?;
-    let counts: Vec<f64> = cells.iter().map(|c| c.count as f64).collect();
-    let (lo, hi) = resolve_vmin_vmax(&counts, vmin, vmax);
-    let eff_alpha = alpha.clamp(0.0, 1.0);
-
-    out.push_str("<g shape-rendering=\"crispEdges\">\n");
-    for cell in &cells {
-        let t = norm.normalize(cell.count as f64, lo, hi);
-        let col = cmap.sample(t);
-        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
-        if fill_alpha <= 0.0 {
-            continue;
-        }
-        let mut pts = [(0.0, 0.0); 6];
-        let mut ok = true;
-        for (idx, &[vx, vy]) in cell.vertices.iter().enumerate() {
-            if let Some(mp) = mapper.map_point(vx, vy) {
-                pts[idx] = mp;
-            } else {
-                ok = false;
-                break;
-            }
-        }
-        if !ok {
-            continue;
-        }
-        let rgb = col.to_svg_rgb();
-        let _ = write!(
-            out,
-            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
-            pts[0].0,
-            pts[0].1,
-            pts[1].0,
-            pts[1].1,
-            pts[2].0,
-            pts[2].1,
-            pts[3].0,
-            pts[3].1,
-            pts[4].0,
-            pts[4].1,
-            pts[5].0,
-            pts[5].1,
-        );
-        push_opacity_attr(out, "fill-opacity", fill_alpha);
-        let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.35\"");
-        push_opacity_attr(out, "stroke-opacity", fill_alpha);
-        out.push_str("/>\n");
-    }
-    out.push_str("</g>\n");
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_streamplot(
     out: &mut String,
     spec: &FigureSpec,
@@ -399,110 +327,6 @@ pub(super) fn render_streamplot(
                     out.push_str("/>\n");
                 }
             }
-        }
-    }
-
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn render_barbs(
-    out: &mut String,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    u: &[f64],
-    v: &[f64],
-    color: Color,
-    length_pt: f64,
-    linewidth: f64,
-    alpha: f32,
-    increments: Option<BarbIncrements>,
-    flip_barb: Option<&BarbFlip>,
-    c_values: Option<&[f64]>,
-    colormap: Option<&str>,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    mapper: &DataMapper2D<'_>,
-) -> Result<(), SvgError> {
-    let n = x.len().min(y.len()).min(u.len()).min(v.len());
-    if n == 0 {
-        return Ok(());
-    }
-    let cmap = match colormap {
-        Some(name) => Some(spec.resolve_colormap(name)?),
-        None => None,
-    };
-    let (cmin, cmax) = if cmap.is_some() {
-        resolve_barb_scalar_bounds(&u[..n], &v[..n], c_values, vmin, vmax)
-    } else {
-        (0.0, 1.0)
-    };
-    let inc = increments.unwrap_or_default();
-    let lw = linewidth.max(0.5);
-    let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
-    let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
-
-    for i in 0..n {
-        if !u[i].is_finite() || !v[i].is_finite() {
-            continue;
-        }
-        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
-            continue;
-        };
-        let speed = u[i].hypot(v[i]);
-        if !speed.is_finite() {
-            continue;
-        }
-        let pt_col = if let Some(ref cm) = cmap {
-            let scalar = c_values.and_then(|cv| cv.get(i).copied()).unwrap_or(speed);
-            if !scalar.is_finite() {
-                continue;
-            }
-            cm.sample(mapper.color_norm.normalize(scalar, cmin, cmax))
-        } else {
-            color
-        };
-        let eff_alpha = (pt_col.a * alpha).clamp(0.0, 1.0);
-        if eff_alpha <= 0.0 {
-            continue;
-        }
-        let rgb = pt_col.to_svg_rgb();
-        let flip = resolve_barb_flip(flip_barb, i, false, y[i]);
-        let geom = build_barb_geometry(
-            px,
-            py,
-            u[i] * sx_dir,
-            v[i] * sy_dir,
-            speed,
-            length_pt,
-            flip,
-            inc,
-        );
-
-        if let Some(r) = geom.calm_radius {
-            let _ = write!(
-                out,
-                "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"{r:.2}\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"{lw:.2}\""
-            );
-            push_opacity_attr(out, "stroke-opacity", eff_alpha);
-            out.push_str("/>\n");
-            continue;
-        }
-        if let Some((a, b)) = geom.shaft {
-            push_simple_line(out, a[0], a[1], b[0], b[1], pt_col, lw, eff_alpha);
-        }
-        for tri in &geom.flags {
-            let _ = write!(
-                out,
-                "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
-                tri[0][0], tri[0][1], tri[1][0], tri[1][1], tri[2][0], tri[2][1]
-            );
-            push_opacity_attr(out, "fill-opacity", eff_alpha);
-            out.push_str("/>\n");
-        }
-        for &(a, b) in &geom.barbs {
-            push_simple_line(out, a[0], a[1], b[0], b[1], pt_col, lw, eff_alpha);
         }
     }
 

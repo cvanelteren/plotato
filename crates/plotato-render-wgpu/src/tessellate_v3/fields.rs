@@ -1,4 +1,4 @@
-//! Wind barbs, TriColor, and TriContour GPU tessellation.
+//! TriColor and TriContour GPU tessellation.
 
 use std::collections::HashSet;
 
@@ -12,106 +12,6 @@ use crate::WgpuError;
 use crate::tessellate::{
     DataMapper2D, MeshBuilder2D, color_to_arr, resolve_cmap, resolve_vmin_vmax,
 };
-
-/// Tessellate meteorological wind barbs (`SeriesSpec::Barbs`).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn tessellate_barbs(
-    b2: &mut MeshBuilder2D,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    u: &[f64],
-    v: &[f64],
-    color: Color,
-    length_pt: f64,
-    linewidth: f64,
-    alpha: f32,
-    increments: Option<plotato_core::BarbIncrements>,
-    flip_barb: Option<&plotato_core::BarbFlip>,
-    c_values: Option<&[f64]>,
-    colormap: Option<&str>,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    norm: &ColorNorm,
-    mapper: &DataMapper2D<'_>,
-) {
-    let n = x.len().min(y.len()).min(u.len()).min(v.len());
-    if n == 0 {
-        return;
-    }
-    let cmap = colormap.map(|name| resolve_cmap(spec, name));
-    let (cmin, cmax) = if cmap.is_some() {
-        plotato_core::resolve_barb_scalar_bounds(&u[..n], &v[..n], c_values, vmin, vmax)
-    } else {
-        (0.0, 1.0)
-    };
-    let inc = increments.unwrap_or_default();
-    let lw = if linewidth.is_finite() && linewidth > 0.0 {
-        linewidth
-    } else {
-        0.8
-    };
-    let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
-    let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
-
-    for i in 0..n {
-        let (ui, vi) = (u[i], v[i]);
-        if !ui.is_finite() || !vi.is_finite() {
-            continue;
-        }
-        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
-            continue;
-        };
-        let speed = ui.hypot(vi);
-        if !speed.is_finite() {
-            continue;
-        }
-        let pt_col = if let Some(ref cm) = cmap {
-            let scalar = c_values.and_then(|cv| cv.get(i).copied()).unwrap_or(speed);
-            if !scalar.is_finite() {
-                continue;
-            }
-            cm.sample(norm.normalize(scalar, cmin, cmax))
-        } else {
-            color
-        };
-        let col = color_to_arr(pt_col, alpha);
-        if col[3] <= 0.0 {
-            continue;
-        }
-        let flip = plotato_core::resolve_barb_flip(flip_barb, i, false, y[i]);
-        let geom = plotato_core::build_barb_geometry(
-            px,
-            py,
-            ui * sx_dir,
-            vi * sy_dir,
-            speed,
-            length_pt,
-            flip,
-            inc,
-        );
-        if let Some(r) = geom.calm_radius {
-            crate::tessellate_v2::push_circle_outline(b2, px, py, r, 24, lw, col);
-            continue;
-        }
-        if let Some((a, b)) = geom.shaft {
-            b2.push_line_segment(a[0], a[1], b[0], b[1], lw, col);
-        }
-        for tri in &geom.flags {
-            b2.push_convex_poly(
-                &[
-                    (tri[0][0], tri[0][1]),
-                    (tri[1][0], tri[1][1]),
-                    (tri[2][0], tri[2][1]),
-                ],
-                col,
-            );
-        }
-        for &(a, b) in &geom.barbs {
-            b2.push_line_segment(a[0], a[1], b[0], b[1], lw, col);
-        }
-    }
-}
 
 /// Tessellate unstructured vertex-colored triangle mesh (`SeriesSpec::TriColor`).
 #[allow(clippy::too_many_arguments)]

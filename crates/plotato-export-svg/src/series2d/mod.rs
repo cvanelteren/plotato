@@ -7,21 +7,19 @@ mod points_and_vectors;
 mod sink;
 
 use crate::SvgError;
-use crate::hatch::{HatchRegistry, resolve_hatch};
+use crate::hatch::HatchRegistry;
 use crate::util::{DataMapper2D, push_opacity_attr};
-use distributions::{render_bar, render_histogram, render_pie, render_violinplot};
+use distributions::render_pie;
 pub(crate) use fields::{clip_tri_to_band, render_geo_raster};
 use fields::{
     render_contour, render_geo_mesh_cartesian, render_image, render_quadmesh, render_tricolor,
     render_tricontour,
 };
-use lines::{render_fill_between, render_line, render_stem};
-use plotato_core::marks::lower_series;
+use lines::{render_line, render_stem};
+use plotato_core::marks::lower_series_with_context;
 use plotato_core::{FigureSpec, SeriesSpec};
 use plotato_style::{Color, HatchPattern, Theme};
-use points_and_vectors::{
-    render_barbs, render_hexbin, render_quiver, render_scatter, render_streamplot,
-};
+use points_and_vectors::{render_quiver, render_scatter, render_streamplot};
 pub(crate) use sink::SvgSink;
 use std::fmt::Write as _;
 
@@ -34,6 +32,16 @@ pub fn render_series_2d(
     ax_hatch: HatchPattern,
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
+    let mut sink = SvgSink {
+        out,
+        mapper,
+        theme,
+        hatches,
+        hatch_id: None,
+    };
+    if lower_series_with_context(series, spec, mapper.color_norm, ax_hatch, theme, &mut sink)? {
+        return Ok(());
+    }
     match series {
         SeriesSpec::Line {
             x,
@@ -106,135 +114,6 @@ pub fn render_series_2d(
                 mapper,
                 theme,
             )?;
-        }
-        SeriesSpec::Bar {
-            positions,
-            heights,
-            bottoms,
-            width,
-            horizontal,
-            color,
-            edgecolor,
-            edgewidth,
-            alpha,
-            hatch,
-            ..
-        } => {
-            render_bar(
-                out,
-                positions,
-                heights,
-                bottoms.as_deref(),
-                *width,
-                *horizontal,
-                *color,
-                *edgecolor,
-                *edgewidth,
-                *alpha,
-                resolve_hatch(*hatch, ax_hatch),
-                mapper,
-                theme,
-                hatches,
-            );
-        }
-        SeriesSpec::Histogram {
-            values,
-            bins,
-            range,
-            density,
-            cumulative,
-            horizontal,
-            color,
-            edgecolor,
-            alpha,
-            hatch,
-            ..
-        } => {
-            render_histogram(
-                out,
-                values,
-                *bins,
-                *range,
-                *density,
-                *cumulative,
-                *horizontal,
-                *color,
-                *edgecolor,
-                *alpha,
-                resolve_hatch(*hatch, ax_hatch),
-                mapper,
-                theme,
-                hatches,
-            );
-        }
-        SeriesSpec::ViolinPlot {
-            groups,
-            positions,
-            width,
-            horizontal,
-            side,
-            show_box,
-            show_median,
-            color,
-            edgecolor,
-            alpha,
-            ..
-        } => {
-            render_violinplot(
-                out,
-                groups,
-                positions,
-                *width,
-                *horizontal,
-                *side,
-                *show_box,
-                *show_median,
-                *color,
-                *edgecolor,
-                *alpha,
-                mapper,
-                theme,
-            );
-        }
-        SeriesSpec::FillBetween {
-            x,
-            y1,
-            y2,
-            color,
-            alpha,
-            edgecolor,
-            edgewidth,
-            hatch,
-            ..
-        } => {
-            render_fill_between(
-                out,
-                x,
-                y1,
-                y2,
-                *color,
-                *alpha,
-                *edgecolor,
-                *edgewidth,
-                resolve_hatch(*hatch, ax_hatch),
-                mapper,
-                theme,
-                hatches,
-            );
-        }
-        SeriesSpec::ErrorBar { .. } | SeriesSpec::BoxPlot { .. } => {
-            lower_series(
-                series,
-                ax_hatch,
-                theme,
-                &mut SvgSink {
-                    out,
-                    mapper,
-                    theme,
-                    hatches,
-                    hatch_id: None,
-                },
-            );
         }
         SeriesSpec::Image {
             data,
@@ -409,21 +288,6 @@ pub fn render_series_2d(
                 mapper,
             );
         }
-        SeriesSpec::HexBin {
-            x,
-            y,
-            gridsize,
-            colormap,
-            vmin,
-            vmax,
-            norm,
-            alpha,
-            ..
-        } => {
-            render_hexbin(
-                out, spec, x, y, *gridsize, colormap, *vmin, *vmax, norm, *alpha, mapper,
-            )?;
-        }
         SeriesSpec::Stem {
             x,
             y,
@@ -513,43 +377,6 @@ pub fn render_series_2d(
                 theme,
             )?;
         }
-        SeriesSpec::Barbs {
-            x,
-            y,
-            u,
-            v,
-            color,
-            length_pt,
-            linewidth,
-            alpha,
-            increments,
-            flip_barb,
-            c_values,
-            colormap,
-            vmin,
-            vmax,
-            ..
-        } => {
-            render_barbs(
-                out,
-                spec,
-                x,
-                y,
-                u,
-                v,
-                *color,
-                *length_pt,
-                *linewidth,
-                *alpha,
-                *increments,
-                flip_barb.as_ref(),
-                c_values.as_deref(),
-                colormap.as_deref(),
-                *vmin,
-                *vmax,
-                mapper,
-            )?;
-        }
         SeriesSpec::TriColor {
             x,
             y,
@@ -631,6 +458,7 @@ pub fn render_series_2d(
         | SeriesSpec::Mesh3D { .. } => {
             // 3D series are handled by the 3D scene renderer when projection is ThreeD.
         }
+        _ => {}
     }
     Ok(())
 }

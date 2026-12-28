@@ -1,7 +1,6 @@
 //! 2D series rendering (1D, distributions, 2D grids/contours, vectors, triangles, pies).
 
 mod contours;
-mod distributions;
 mod lines;
 mod raster;
 mod sink;
@@ -21,7 +20,6 @@ pub(super) struct Series2DContext<'a, 'b> {
     pub(super) spec: &'a FigureSpec,
     pub(super) mapper: &'a DataMapper2D<'b>,
     pub(super) color_norm: &'a ColorNorm,
-    pub(super) axes_hatch: HatchPattern,
     pub(super) theme: &'a Theme,
     pub(super) fonts: &'a FontPack,
 }
@@ -42,37 +40,33 @@ pub(super) fn render_series_2d(
         mapper,
         theme,
     };
-    if plotato_core::marks::lower_series(series, axes_hatch, theme, &mut sink) {
+    if plotato_core::marks::lower_series_with_context(
+        series, spec, color_norm, axes_hatch, theme, &mut sink,
+    )
+    .map_err(|e| PdfError::Generation(e.to_string()))?
+    {
         return Ok(());
     }
     let ctx = Series2DContext {
         spec,
         mapper,
         color_norm,
-        axes_hatch,
         theme,
         fonts,
     };
     match series {
-        SeriesSpec::Line { .. }
-        | SeriesSpec::Scatter { .. }
-        | SeriesSpec::FillBetween { .. }
-        | SeriesSpec::ErrorBar { .. } => lines::render(surface, &ctx, series),
-        SeriesSpec::Bar { .. }
-        | SeriesSpec::Histogram { .. }
-        | SeriesSpec::BoxPlot { .. }
-        | SeriesSpec::ViolinPlot { .. } => distributions::render(surface, &ctx, series),
+        SeriesSpec::Line { .. } | SeriesSpec::Scatter { .. } => {
+            lines::render(surface, &ctx, series)
+        }
         SeriesSpec::Image { .. }
         | SeriesSpec::GeoRaster { .. }
         | SeriesSpec::QuadMesh { .. }
         | SeriesSpec::GeoMesh { .. } => raster::render(surface, &ctx, series),
         SeriesSpec::Contour { .. } => contours::render(surface, &ctx, series),
         SeriesSpec::Quiver { .. }
-        | SeriesSpec::HexBin { .. }
         | SeriesSpec::Stem { .. }
         | SeriesSpec::Pie { .. }
-        | SeriesSpec::StreamPlot { .. }
-        | SeriesSpec::Barbs { .. } => vectors::render(surface, &ctx, series),
+        | SeriesSpec::StreamPlot { .. } => vectors::render(surface, &ctx, series),
         SeriesSpec::TriColor { .. } | SeriesSpec::TriContour { .. } => {
             triangles::render(surface, &ctx, series)
         }
@@ -91,6 +85,7 @@ pub(super) fn render_series_2d(
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
         | SeriesSpec::Mesh3D { .. } => Ok(()),
+        _ => Ok(()),
     }
 }
 
