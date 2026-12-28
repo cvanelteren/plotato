@@ -322,8 +322,7 @@ fn render_svg_with_layout_and_mode(
             cb,
             spec,
             theme,
-            layout.figure_width_pt,
-            layout.figure_height_pt,
+            (layout.figure_width_pt, layout.figure_height_pt),
             roles,
         );
     }

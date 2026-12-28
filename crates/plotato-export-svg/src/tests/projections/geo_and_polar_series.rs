@@ -525,7 +525,7 @@ fn geo_cyclic_0_360_grids_shifted_center_lon_and_polar_cap_polygons_render_clean
     for &clon in &[0.0, 180.0, 65.0] {
         let mut fig = FigureSpec::subplots(1, 2);
         fig.size_in = Some((10.0, 4.2));
-        for idx in 0..2 {
+        for ax in fig.axes.iter_mut().take(2) {
             let mut p = geo_proj_default(
                 GeoProjection::Robinson,
                 true,
@@ -541,7 +541,7 @@ fn geo_cyclic_0_360_grids_shifted_center_lon_and_polar_cap_polygons_render_clean
             {
                 *center_lon = clon;
             }
-            fig.axes[idx].projection = p;
+            ax.projection = p;
         }
         fig.axes[0].add_series(SeriesSpec::QuadMesh {
             x_edges: x_edges.clone(),

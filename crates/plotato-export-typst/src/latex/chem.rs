@@ -183,8 +183,9 @@ pub(super) fn translate_chem_to_typst_math(expr: &str) -> String {
                 }
                 if i < len && matches!(bytes[i], b'+' | b'-') {
                     i += 1;
-                } else if i == start && i < len {
-                    let ch = s[i..].chars().next().unwrap();
+                } else if i == start
+                    && let Some(ch) = s[i..].chars().next()
+                {
                     i += ch.len_utf8();
                 }
                 let raw = &s[start..i];
@@ -299,7 +300,9 @@ pub(super) fn translate_chem_to_typst_math(expr: &str) -> String {
         }
 
         // Any other character
-        let ch = s[i..].chars().next().unwrap();
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
         emit_sep(&mut out, &mut pending_space);
         match ch {
             '#' => out.push_str("equiv"),
@@ -329,14 +332,15 @@ fn format_chem_script_inner(raw: &str) -> String {
                 i += 1;
             }
             out.push_str(&typst_quoted_text(&trimmed[start..i]));
-        } else {
-            let ch = trimmed[i..].chars().next().unwrap();
+        } else if let Some(ch) = trimmed[i..].chars().next() {
             match ch {
                 '"' => out.push_str(r#"\""#),
                 '#' => out.push_str(r"\#"),
                 _ => out.push(ch),
             }
             i += ch.len_utf8();
+        } else {
+            break;
         }
     }
     out

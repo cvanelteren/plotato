@@ -1,7 +1,9 @@
 use super::taylor_diagram_geometry;
 use crate::geo::globe_disc_rect;
 use crate::polar::PolarMapper;
-use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, text_anchor_str};
+use crate::util::{
+    DataMapper2D, SvgTextStyle, push_dash_attr, push_opacity_attr, push_text, text_anchor_str,
+};
 use plotato_core::{AxesProjection, AxesSpec, ScaleKind, SeriesSpec, TwinKind};
 use plotato_geo::{GeoProjection, WcsGridOverlay, WcsSpec, project_lonlat, project_lonlat_shifted};
 use plotato_layout::AxesLayout;
@@ -15,113 +17,82 @@ pub(super) fn render_annotations(
     theme: &Theme,
     clip_id: &str,
 ) {
-    render_axes_annotations_with_transform(
-        out,
-        ax,
-        al,
-        al.x_bounds,
-        al.y_bounds,
-        &ax.config.xscale,
-        &ax.config.yscale,
-        ax.config.invert_x,
-        ax.config.invert_y,
-        theme,
-        clip_id,
-    );
+    let host_mapper = DataMapper2D {
+        plot_box: al.plot_box,
+        x_bounds: al.x_bounds,
+        y_bounds: al.y_bounds,
+        xscale: &ax.config.xscale,
+        yscale: &ax.config.yscale,
+        invert_x: ax.config.invert_x,
+        invert_y: ax.config.invert_y,
+        color_norm: &ax.config.color_norm,
+    };
+    render_axes_annotations_with_transform(out, ax, al, &host_mapper, theme, clip_id);
     if let (Some(tx), Some(tl)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
-        render_axes_annotations_with_transform(
-            out,
-            tx,
-            al,
-            al.x_bounds,
-            tl.bounds,
-            &ax.config.xscale,
-            &tx.config.yscale,
-            ax.config.invert_x,
-            tx.config.invert_y,
-            theme,
-            clip_id,
-        );
+        let twin_mapper = DataMapper2D {
+            plot_box: al.plot_box,
+            x_bounds: al.x_bounds,
+            y_bounds: tl.bounds,
+            xscale: &ax.config.xscale,
+            yscale: &tx.config.yscale,
+            invert_x: ax.config.invert_x,
+            invert_y: tx.config.invert_y,
+            color_norm: &tx.config.color_norm,
+        };
+        render_axes_annotations_with_transform(out, tx, al, &twin_mapper, theme, clip_id);
     }
     if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
-        render_axes_annotations_with_transform(
-            out,
-            ty,
-            al,
-            tl.bounds,
-            al.y_bounds,
-            &ty.config.xscale,
-            &ax.config.yscale,
-            ty.config.invert_x,
-            ax.config.invert_y,
-            theme,
-            clip_id,
-        );
+        let twin_mapper = DataMapper2D {
+            plot_box: al.plot_box,
+            x_bounds: tl.bounds,
+            y_bounds: al.y_bounds,
+            xscale: &ty.config.xscale,
+            yscale: &ax.config.yscale,
+            invert_x: ty.config.invert_x,
+            invert_y: ax.config.invert_y,
+            color_norm: &ty.config.color_norm,
+        };
+        render_axes_annotations_with_transform(out, ty, al, &twin_mapper, theme, clip_id);
     }
     for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
         let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
-        match kind {
-            TwinKind::TwinX => {
-                render_axes_annotations_with_transform(
-                    out,
-                    twin,
-                    al,
-                    al.x_bounds,
-                    tl.bounds,
-                    &ax.config.xscale,
-                    &twin.config.yscale,
-                    ax.config.invert_x,
-                    twin.config.invert_y,
-                    theme,
-                    clip_id,
-                );
-            }
-            TwinKind::TwinY => {
-                render_axes_annotations_with_transform(
-                    out,
-                    twin,
-                    al,
-                    tl.bounds,
-                    al.y_bounds,
-                    &twin.config.xscale,
-                    &ax.config.yscale,
-                    twin.config.invert_x,
-                    ax.config.invert_y,
-                    theme,
-                    clip_id,
-                );
-            }
-        }
+        let twin_mapper = match kind {
+            TwinKind::TwinX => DataMapper2D {
+                plot_box: al.plot_box,
+                x_bounds: al.x_bounds,
+                y_bounds: tl.bounds,
+                xscale: &ax.config.xscale,
+                yscale: &twin.config.yscale,
+                invert_x: ax.config.invert_x,
+                invert_y: twin.config.invert_y,
+                color_norm: &twin.config.color_norm,
+            },
+            TwinKind::TwinY => DataMapper2D {
+                plot_box: al.plot_box,
+                x_bounds: tl.bounds,
+                y_bounds: al.y_bounds,
+                xscale: &twin.config.xscale,
+                yscale: &ax.config.yscale,
+                invert_x: twin.config.invert_x,
+                invert_y: ax.config.invert_y,
+                color_norm: &twin.config.color_norm,
+            },
+        };
+        render_axes_annotations_with_transform(out, twin, al, &twin_mapper, theme, clip_id);
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_axes_annotations_with_transform(
     out: &mut String,
     ax: &AxesSpec,
     al: &AxesLayout,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    xscale: &ScaleKind,
-    yscale: &ScaleKind,
-    invert_x: bool,
-    invert_y: bool,
+    cart_mapper: &DataMapper2D<'_>,
     theme: &Theme,
     clip_id: &str,
 ) {
     if ax.annotations.is_empty() {
         return;
     }
-    let cart_mapper = DataMapper2D {
-        plot_box: al.plot_box,
-        x_bounds,
-        y_bounds,
-        xscale,
-        yscale,
-        invert_x,
-        invert_y,
-        color_norm: &ax.config.color_norm,
-    };
     let polar_mapper =
         matches!(ax.projection, AxesProjection::Polar).then(|| PolarMapper::from_axes(ax, al));
 
@@ -306,49 +277,37 @@ pub(crate) fn render_single_annotation(
         out.push_str("/>\n");
     }
 
+    let ann_style = SvgTextStyle::plain(fs, ann.font_weight, col, ann.align, rot)
+        .with_italic(ann.italic)
+        .with_linespacing(ann.linespacing);
+
     if crate::util::svg_has_rich_mathtext(&ann.text) {
         let halo = ann
             .border_color
             .filter(|bc| bc.a > 0.0 && ann.border_width > 0.0)
             .map(|bc| (bc, ann.border_width));
-        crate::util::push_rich_mathtext_svg_with_pivot_styled(
+        crate::util::push_rich_mathtext_svg(
             out,
             &ann.text,
-            px,
-            cy,
-            px,
-            py,
-            fs,
-            ann.font_weight,
-            ann.italic,
-            col,
-            ann.align,
-            rot,
-            ann.linespacing,
-            halo,
-            font_stack.as_ref(),
+            (px, cy),
+            (px, py),
+            ann_style
+                .with_halo(halo)
+                .with_font_family(font_stack.as_ref()),
         );
     } else if crate::util::svg_text_needs_chunk_isolation(&ann.text) {
         let halo = ann
             .border_color
             .filter(|bc| bc.a > 0.0 && ann.border_width > 0.0)
             .map(|bc| (bc, ann.border_width));
-        crate::util::push_chunk_isolated_text_with_pivot_styled(
+        crate::util::push_chunk_isolated_text(
             out,
             &ann.text,
-            px,
-            cy,
-            px,
-            py,
-            fs,
-            ann.font_weight,
-            ann.italic,
-            col,
-            ann.align,
-            rot,
-            ann.linespacing,
-            halo,
-            font_stack.as_ref(),
+            (px, cy),
+            (px, py),
+            ann_style
+                .with_halo(halo)
+                .with_font_family(font_stack.as_ref()),
         );
     } else if let Some(bc) = ann.border_color
         && ann.border_width > 0.0
@@ -418,17 +377,11 @@ pub(crate) fn render_single_annotation(
         );
         out.push_str("</text>\n");
     } else {
-        crate::util::push_text_styled(
+        push_text(
             out,
             &ann.text,
-            px,
-            cy,
-            fs,
-            ann.font_weight,
-            ann.italic,
-            col,
-            ann.align,
-            rot,
+            (px, cy),
+            SvgTextStyle::plain(fs, ann.font_weight, col, ann.align, rot).with_italic(ann.italic),
         );
     }
 }
@@ -510,12 +463,10 @@ pub(super) fn render_wcs_overlays(
             .grid_color_hex
             .as_deref()
             .and_then(|h| Color::from_hex(h).ok())
-            .unwrap_or_else(|| {
-                if has_img {
-                    Color::WHITE
-                } else {
-                    theme.grid_color
-                }
+            .unwrap_or(if has_img {
+                Color::WHITE
+            } else {
+                theme.grid_color
             });
         let grid_col = base_col.to_svg_rgb();
         let grid_alpha = (base_col.a * wcs.grid_alpha).clamp(0.0, 1.0);
@@ -721,12 +672,10 @@ pub(super) fn render_wcs_overlays(
             .color_hex
             .as_deref()
             .and_then(|h| Color::from_hex(h).ok())
-            .unwrap_or_else(|| {
-                if sb.frame || !has_img {
-                    theme.axes_edgecolor
-                } else {
-                    Color::WHITE
-                }
+            .unwrap_or(if sb.frame || !has_img {
+                theme.axes_edgecolor
+            } else {
+                Color::WHITE
             });
 
         if sb.frame {
@@ -751,13 +700,8 @@ pub(super) fn render_wcs_overlays(
         push_text(
             out,
             &lbl,
-            bx + 0.5 * box_w,
-            by + inner_pad + 0.5 * th,
-            font_sz,
-            FontWeight::Normal,
-            col,
-            TextAlign::Center,
-            0.0,
+            (bx + 0.5 * box_w, by + inner_pad + 0.5 * th),
+            SvgTextStyle::plain(font_sz, FontWeight::Normal, col, TextAlign::Center, 0.0),
         );
     }
 

@@ -1,28 +1,31 @@
-use super::distributions::emit_rect;
+use super::distributions::{RectStyle, emit_rect};
 use crate::SvgError;
 use crate::util::{DataMapper2D, push_opacity_attr, resolve_vmin_vmax};
 use base64::Engine as _;
-use plotato_core::marks::{rasterize_rgba_grid, rasterize_scalar_grid_rgba};
+use plotato_core::marks::{
+    ImageMark, QuadMeshMark, rasterize_rgba_grid, rasterize_scalar_grid_rgba,
+};
 use plotato_core::{FigureSpec, Interpolation};
-use plotato_style::Color;
 use std::fmt::Write as _;
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_image(
     out: &mut String,
     spec: &FigureSpec,
-    data: &[f64],
-    nrows: usize,
-    ncols: usize,
-    extent: Option<[f64; 4]>,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    origin_lower: bool,
-    interpolation: Interpolation,
-    alpha: f32,
+    m: &ImageMark<'_>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
+    let ImageMark {
+        data,
+        nrows,
+        ncols,
+        extent,
+        colormap,
+        vmin,
+        vmax,
+        origin_lower,
+        interpolation,
+        alpha,
+    } = *m;
     if nrows == 0 || ncols == 0 || data.len() != nrows * ncols {
         return Ok(());
     }
@@ -89,25 +92,41 @@ pub(super) fn render_image(
     Ok(())
 }
 
+pub(crate) struct GeoRasterParams<'a> {
+    pub values: &'a [f64],
+    pub src_rgba: Option<&'a [u8]>,
+    pub nrows: usize,
+    pub ncols: usize,
+    pub x_bounds: (f64, f64),
+    pub y_bounds: (f64, f64),
+    pub colormap: &'a str,
+    pub vmin: Option<f64>,
+    pub vmax: Option<f64>,
+    pub interpolation: Interpolation,
+    pub alpha: f32,
+}
+
 /// Render a pre-reprojected [`plotato_core::SeriesSpec::GeoRaster`] in projected coordinates
 /// as an embedded RGBA PNG `<image>` where `NaN` / out-of-domain pixels are 100% transparent.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_geo_raster(
     out: &mut String,
     spec: &FigureSpec,
-    values: &[f64],
-    src_rgba: Option<&[u8]>,
-    nrows: usize,
-    ncols: usize,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    interpolation: Interpolation,
-    alpha: f32,
+    r: &GeoRasterParams<'_>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
+    let GeoRasterParams {
+        values,
+        src_rgba,
+        nrows,
+        ncols,
+        x_bounds,
+        y_bounds,
+        colormap,
+        vmin,
+        vmax,
+        interpolation,
+        alpha,
+    } = *r;
     if nrows == 0 || ncols == 0 {
         return Ok(());
     }
@@ -185,23 +204,25 @@ pub(crate) fn render_geo_raster(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_quadmesh(
     out: &mut String,
     spec: &FigureSpec,
-    x_edges: &[f64],
-    y_edges: &[f64],
-    z: &[f64],
-    nrows: usize,
-    ncols: usize,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    alpha: f32,
-    edgecolor: Option<Color>,
-    linewidth: Option<f64>,
+    m: &QuadMeshMark<'_>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
+    let QuadMeshMark {
+        x_edges,
+        y_edges,
+        z,
+        nrows,
+        ncols,
+        colormap,
+        vmin,
+        vmax,
+        alpha,
+        edgecolor,
+        linewidth,
+    } = *m;
     if nrows == 0 || ncols == 0 || z.len() != nrows * ncols {
         return Ok(());
     }
@@ -291,7 +312,17 @@ pub(super) fn render_quadmesh(
             let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
             let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
             if fill_alpha > 0.0 {
-                emit_rect(out, rx, ry, rw, rh, col, fill_alpha, None, 0.0, eff_alpha);
+                emit_rect(
+                    out,
+                    [rx, ry, rw, rh],
+                    RectStyle {
+                        color: col,
+                        fill_alpha,
+                        edgecolor: None,
+                        edgewidth: 0.0,
+                        alpha: eff_alpha,
+                    },
+                );
             }
         }
     }
@@ -335,11 +366,4 @@ pub(super) fn render_quadmesh(
         }
     }
     Ok(())
-}
-
-/// Clip a triangle of `(point, value)` pairs to the scalar interval `[blo, bhi]`.
-pub(crate) fn clip_tri_to_band(tri: &[([f64; 2], f64); 3], blo: f64, bhi: f64) -> Vec<(f64, f64)> {
-    let mut buf = [(0.0_f64, 0.0_f64); 8];
-    let n = plotato_core::render_math::clip_tri_to_band_stack(tri, blo, bhi, &mut buf);
-    buf[..n].to_vec()
 }

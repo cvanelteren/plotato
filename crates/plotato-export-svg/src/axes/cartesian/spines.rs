@@ -33,18 +33,27 @@ pub(super) struct SpineGeometry {
     pub(super) y_tick_label_col: Color,
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy)]
+pub(super) struct SpineFlags {
+    pub(super) is_inset: bool,
+    pub(super) has_twin_x: bool,
+    pub(super) has_twin_y: bool,
+}
+
 pub(super) fn render_spines(
     out: &mut String,
     ax: &AxesSpec,
     al: &AxesLayout,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
-    is_inset: bool,
-    has_twin_x: bool,
-    has_twin_y: bool,
+    flags: SpineFlags,
     chrome: &CartesianChromeFlags,
 ) -> SpineGeometry {
+    let SpineFlags {
+        is_inset,
+        has_twin_x,
+        has_twin_y,
+    } = flags;
     let pb = al.plot_box;
     let default_spines = if is_inset {
         SpineVisibility {

@@ -597,7 +597,9 @@ impl<'a> MathParser<'a> {
                     continue;
                 }
             }
-            let ch = rest.chars().next().unwrap();
+            let Some(ch) = rest.chars().next() else {
+                break;
+            };
             self.pos += ch.len_utf8();
         }
         &self.src[start..self.pos]

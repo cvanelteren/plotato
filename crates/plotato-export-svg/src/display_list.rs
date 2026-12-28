@@ -5,7 +5,7 @@
 
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch, resolve_hatch_color};
-use crate::util::{DataMapper2D, push_opacity_attr, push_text_styled, write_escaped_xml};
+use crate::util::{DataMapper2D, SvgTextStyle, push_opacity_attr, push_text, write_escaped_xml};
 use base64::Engine as _;
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
@@ -55,7 +55,6 @@ pub(crate) fn paint_display_list(
 }
 
 /// Paint a [`DisplayList`] using only a plot rect (for 3D axes or `AxesFraction` overlays).
-#[allow(dead_code)]
 pub(crate) fn paint_display_list_in_rect(
     out: &mut String,
     dl: &DisplayList,
@@ -273,17 +272,18 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
     }
 
     fn text(&mut self, t: ResolvedText<'a>) -> Result<(), Self::Error> {
-        push_text_styled(
+        push_text(
             self.out,
             t.text,
-            t.x,
-            t.center_y(),
-            t.style.font_size_pt,
-            t.style.font_weight(),
-            t.style.italic,
-            t.style.effective_color(),
-            t.style.ha,
-            t.rotation_deg,
+            (t.x, t.center_y()),
+            SvgTextStyle::plain(
+                t.style.font_size_pt,
+                t.style.font_weight(),
+                t.style.effective_color(),
+                t.style.ha,
+                t.rotation_deg,
+            )
+            .with_italic(t.style.italic),
         );
         Ok(())
     }

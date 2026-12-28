@@ -2,38 +2,33 @@ use crate::util::push_opacity_attr;
 use plotato_style::Color;
 use std::fmt::Write as _;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn emit_rect(
-    out: &mut String,
-    rx: f64,
-    ry: f64,
-    rw: f64,
-    rh: f64,
-    color: Color,
-    fill_alpha: f32,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    alpha: f32,
-) {
-    emit_hatched_rect(
-        out, rx, ry, rw, rh, color, fill_alpha, edgecolor, edgewidth, alpha, None,
-    );
+#[derive(Clone, Copy)]
+pub(super) struct RectStyle {
+    pub color: Color,
+    pub fill_alpha: f32,
+    pub edgecolor: Option<Color>,
+    pub edgewidth: f64,
+    pub alpha: f32,
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) fn emit_rect(out: &mut String, rect: [f64; 4], style: RectStyle) {
+    emit_hatched_rect(out, rect, style, None);
+}
+
 pub(super) fn emit_hatched_rect(
     out: &mut String,
-    rx: f64,
-    ry: f64,
-    rw: f64,
-    rh: f64,
-    color: Color,
-    fill_alpha: f32,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    alpha: f32,
+    rect: [f64; 4],
+    style: RectStyle,
     hatch_id: Option<&str>,
 ) {
+    let [rx, ry, rw, rh] = rect;
+    let RectStyle {
+        color,
+        fill_alpha,
+        edgecolor,
+        edgewidth,
+        alpha,
+    } = style;
     if let Some(pat_id) = hatch_id {
         if fill_alpha > 0.0 {
             let _ = write!(

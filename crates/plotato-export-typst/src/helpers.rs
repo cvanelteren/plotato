@@ -157,10 +157,11 @@ fn format_typst_verbatim_content(input: &str) -> String {
                 in_line_comment = false;
                 out.push('\n');
                 i += 1;
-            } else {
-                let ch = clean[i..].chars().next().unwrap();
+            } else if let Some(ch) = clean[i..].chars().next() {
                 out.push(ch);
                 i += ch.len_utf8();
+            } else {
+                break;
             }
             continue;
         }
@@ -174,10 +175,11 @@ fn format_typst_verbatim_content(input: &str) -> String {
                 block_comment_depth -= 1;
                 out.push_str("*/");
                 i += 2;
-            } else {
-                let ch = clean[i..].chars().next().unwrap();
+            } else if let Some(ch) = clean[i..].chars().next() {
                 out.push(ch);
                 i += ch.len_utf8();
+            } else {
+                break;
             }
             continue;
         }
@@ -195,7 +197,9 @@ fn format_typst_verbatim_content(input: &str) -> String {
                 }
                 continue;
             }
-            let ch = clean[i..].chars().next().unwrap();
+            let Some(ch) = clean[i..].chars().next() else {
+                break;
+            };
             out.push(ch);
             i += ch.len_utf8();
             continue;
@@ -205,8 +209,7 @@ fn format_typst_verbatim_content(input: &str) -> String {
             if b == b'\\' {
                 out.push('\\');
                 i += 1;
-                if i < len {
-                    let ch = clean[i..].chars().next().unwrap();
+                if let Some(ch) = clean[i..].chars().next() {
                     out.push(ch);
                     i += ch.len_utf8();
                 }
@@ -215,7 +218,9 @@ fn format_typst_verbatim_content(input: &str) -> String {
             if b == b'"' {
                 in_string = false;
             }
-            let ch = clean[i..].chars().next().unwrap();
+            let Some(ch) = clean[i..].chars().next() else {
+                break;
+            };
             out.push(ch);
             i += ch.len_utf8();
             continue;
@@ -226,8 +231,7 @@ fn format_typst_verbatim_content(input: &str) -> String {
             after_hash = false;
             out.push('\\');
             i += 1;
-            if i < len {
-                let ch = clean[i..].chars().next().unwrap();
+            if let Some(ch) = clean[i..].chars().next() {
                 out.push(ch);
                 i += ch.len_utf8();
             }
@@ -332,7 +336,9 @@ fn format_typst_verbatim_content(input: &str) -> String {
             continue;
         }
 
-        let ch = clean[i..].chars().next().unwrap();
+        let Some(ch) = clean[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }

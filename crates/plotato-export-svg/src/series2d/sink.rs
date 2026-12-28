@@ -2,19 +2,19 @@
 
 use std::fmt::Write as _;
 
-use super::distributions::emit_hatched_rect;
-use super::fields::{render_geo_raster, render_image, render_quadmesh};
-use super::lines::{render_line, render_line_stroke_svg};
+use super::distributions::{RectStyle, emit_hatched_rect};
+use super::fields::{GeoRasterParams, render_geo_raster, render_image, render_quadmesh};
+use super::lines::{SvgLineStyle, render_line, render_line_stroke_svg};
 use super::push_simple_line;
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch_color};
-use crate::markers::push_marker;
-use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text};
+use crate::markers::{MarkerStyle, push_marker};
+use crate::util::{DataMapper2D, SvgTextStyle, push_dash_attr, push_opacity_attr, push_text};
 use plotato_core::marks::{
     ContourLineStyle, GeoRasterMark, ImageMark, Ink, LineMark, MarkSink, QuadMeshMark, Role,
     ShapeStyle, StrokeJoin, resolve_baseline_coord,
 };
-use plotato_core::{ColorNorm, CoreError, DisplayList, FigureSpec, StepMode};
+use plotato_core::{ColorNorm, CoreError, DisplayList, FigureSpec};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextMetricsMode, Theme,
 };
@@ -158,26 +158,14 @@ impl MarkSink for SvgSink<'_, '_> {
             self.out,
             x,
             y,
-            ink.color,
-            ink.width_pt,
-            LineStyle::Solid,
-            None,
-            None,
-            None,
-            MarkerShape::None,
-            0.0,
-            None,
-            None,
-            None,
-            ink.alpha,
-            StepMode::None,
+            SvgLineStyle::solid(ink.color, ink.width_pt, ink.alpha),
             self.mapper,
         );
     }
 
     fn segment(&mut self, _: Role, a: (f64, f64), b: (f64, f64), ink: Ink) {
         let alpha = eff(ink.color, ink.alpha);
-        push_simple_line(self.out, a.0, a.1, b.0, b.1, ink.color, ink.width_pt, alpha);
+        push_simple_line(self.out, a, b, ink.color, ink.width_pt, alpha);
     }
 
     fn marker(
@@ -193,13 +181,14 @@ impl MarkSink for SvgSink<'_, '_> {
         push_marker(
             self.out,
             s,
-            c.0,
-            c.1,
-            size,
-            fill,
-            ec,
-            ew.unwrap_or(0.0),
-            alpha,
+            c,
+            MarkerStyle {
+                size_pt: size,
+                fill,
+                edgecolor: ec,
+                edgewidth: ew.unwrap_or(0.0),
+                alpha,
+            },
         );
     }
 
@@ -213,15 +202,14 @@ impl MarkSink for SvgSink<'_, '_> {
         let (ec, ew) = style.edge.unzip();
         emit_hatched_rect(
             self.out,
-            r[0],
-            r[1],
-            r[2],
-            r[3],
-            style.fill,
-            eff(style.fill, style.alpha),
-            ec,
-            ew.unwrap_or(0.0),
-            style.alpha,
+            r,
+            RectStyle {
+                color: style.fill,
+                fill_alpha: eff(style.fill, style.alpha),
+                edgecolor: ec,
+                edgewidth: ew.unwrap_or(0.0),
+                alpha: style.alpha,
+            },
             pat_id.as_deref(),
         );
     }
@@ -391,7 +379,10 @@ impl MarkSink for SvgSink<'_, '_> {
         align: TextAlign,
     ) {
         push_text(
-            self.out, text, x_pt, y_pt, font_size, weight, color, align, 0.0,
+            self.out,
+            text,
+            (x_pt, y_pt),
+            SvgTextStyle::plain(font_size, weight, color, align, 0.0),
         );
     }
 
@@ -640,21 +631,7 @@ impl MarkSink for SvgSink<'_, '_> {
         spec: &FigureSpec,
         _color_norm: &ColorNorm,
     ) -> Result<bool, CoreError> {
-        if let Err(err) = render_image(
-            self.out,
-            spec,
-            m.data,
-            m.nrows,
-            m.ncols,
-            m.extent,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            m.origin_lower,
-            m.interpolation,
-            m.alpha,
-            self.mapper,
-        ) {
+        if let Err(err) = render_image(self.out, spec, m, self.mapper) {
             self.last_error = Some(err);
         }
         Ok(true)
@@ -669,17 +646,19 @@ impl MarkSink for SvgSink<'_, '_> {
         if let Err(err) = render_geo_raster(
             self.out,
             spec,
-            m.values,
-            m.rgba,
-            m.nrows,
-            m.ncols,
-            m.x_bounds,
-            m.y_bounds,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            m.interpolation,
-            m.alpha,
+            &GeoRasterParams {
+                values: m.values,
+                src_rgba: m.rgba,
+                nrows: m.nrows,
+                ncols: m.ncols,
+                x_bounds: m.x_bounds,
+                y_bounds: m.y_bounds,
+                colormap: m.colormap,
+                vmin: m.vmin,
+                vmax: m.vmax,
+                interpolation: m.interpolation,
+                alpha: m.alpha,
+            },
             self.mapper,
         ) {
             self.last_error = Some(err);
@@ -693,22 +672,7 @@ impl MarkSink for SvgSink<'_, '_> {
         spec: &FigureSpec,
         _color_norm: &ColorNorm,
     ) -> Result<bool, CoreError> {
-        if let Err(err) = render_quadmesh(
-            self.out,
-            spec,
-            m.x_edges,
-            m.y_edges,
-            m.z,
-            m.nrows,
-            m.ncols,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            m.alpha,
-            m.edgecolor,
-            m.linewidth,
-            self.mapper,
-        ) {
+        if let Err(err) = render_quadmesh(self.out, spec, m, self.mapper) {
             self.last_error = Some(err);
         }
         Ok(true)

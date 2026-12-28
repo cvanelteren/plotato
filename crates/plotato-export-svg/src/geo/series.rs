@@ -3,7 +3,7 @@
 use super::paths::{append_closed_ring, append_mapped_polyline, ensure_geo_hatch_pattern};
 use crate::SvgError;
 use crate::hatch::{resolve_hatch, resolve_hatch_color};
-use crate::markers::push_marker;
+use crate::markers::{MarkerStyle, push_marker};
 use crate::polar::push_polar_simple_line as push_geo_simple_line;
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr};
 use plotato_core::geo_plots::marks::{
@@ -151,7 +151,16 @@ impl GeoSink for SvgGeoSink<'_> {
             None => (None, 0.0),
         };
         push_marker(
-            self.out, shape, pos[0], pos[1], diam_pt, fill, mec, mew, alpha,
+            self.out,
+            shape,
+            (pos[0], pos[1]),
+            MarkerStyle {
+                size_pt: diam_pt,
+                fill,
+                edgecolor: mec,
+                edgewidth: mew,
+                alpha,
+            },
         );
     }
 
@@ -166,7 +175,16 @@ impl GeoSink for SvgGeoSink<'_> {
     ) {
         for &(pos, diam, col) in points {
             push_marker(
-                self.out, marker, pos[0], pos[1], diam, col, edgecolor, edgewidth, alpha,
+                self.out,
+                marker,
+                (pos[0], pos[1]),
+                MarkerStyle {
+                    size_pt: diam,
+                    fill: col,
+                    edgecolor,
+                    edgewidth,
+                    alpha,
+                },
             );
         }
     }
@@ -379,17 +397,19 @@ impl GeoSink for SvgGeoSink<'_> {
         crate::series2d::render_geo_raster(
             self.out,
             self.spec,
-            r.values,
-            r.rgba,
-            r.nrows,
-            r.ncols,
-            r.x_bounds,
-            r.y_bounds,
-            r.colormap,
-            r.vmin,
-            r.vmax,
-            r.interpolation,
-            r.alpha,
+            &crate::series2d::GeoRasterParams {
+                values: r.values,
+                src_rgba: r.rgba,
+                nrows: r.nrows,
+                ncols: r.ncols,
+                x_bounds: r.x_bounds,
+                y_bounds: r.y_bounds,
+                colormap: r.colormap,
+                vmin: r.vmin,
+                vmax: r.vmax,
+                interpolation: r.interpolation,
+                alpha: r.alpha,
+            },
             self.mapper,
         )
         .map_err(|e| CoreError::InvalidSpec(e.to_string()))
@@ -575,7 +595,12 @@ impl GeoSink for SvgGeoSink<'_> {
     fn barb_segment(&mut self, a: [f64; 2], b: [f64; 2], color: Color, linewidth: f64, alpha: f32) {
         let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
         push_geo_simple_line(
-            self.out, a[0], a[1], b[0], b[1], color, linewidth, eff_alpha,
+            self.out,
+            (a[0], a[1]),
+            (b[0], b[1]),
+            color,
+            linewidth,
+            eff_alpha,
         );
     }
 
@@ -605,7 +630,7 @@ impl GeoSink for SvgGeoSink<'_> {
         alpha: f32,
     ) {
         let sa = (color.a * alpha).clamp(0.0, 1.0);
-        push_geo_simple_line(self.out, a[0], a[1], b[0], b[1], color, linewidth, sa);
+        push_geo_simple_line(self.out, (a[0], a[1]), (b[0], b[1]), color, linewidth, sa);
     }
 
     fn stream_polyline(&mut self, pts: &[[f64; 2]], color: Color, linewidth: f64, alpha: f32) {

@@ -35,20 +35,19 @@ pub fn render_axes(
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
     let clip_id = format!("clip-ax-{}", al.axes_id);
-    render_axes_with_clip(out, spec, ax, al, theme, &clip_id, false, hatches)
+    render_axes_with_clip(out, spec, ax, al, theme, (&clip_id, false), hatches)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn render_axes_with_clip(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     theme: &Theme,
-    clip_id: &str,
-    is_inset: bool,
+    clip: (&str, bool),
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
+    let (clip_id, is_inset) = clip;
     // Inset axes sit on top of their host's plot area: their chrome is inner content,
     // so suspend adaptive chrome tagging (no-op unless an adaptive embed render is active).
     let _inset_chrome_guard =
@@ -60,12 +59,9 @@ pub fn render_axes_with_clip(
         AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
             render_axes_2d(
                 out,
-                spec,
-                ax,
-                al,
+                (spec, ax, al),
                 theme,
-                clip_id,
-                is_inset,
+                (clip_id, is_inset),
                 &series_order,
                 hatches,
             )?;
@@ -74,7 +70,7 @@ pub fn render_axes_with_clip(
             render_axes_3d(out, spec, ax, al, cam, theme, clip_id)?;
         }
         AxesProjection::Polar => {
-            render_axes_polar(out, spec, ax, al, theme, clip_id, &series_order, hatches)?;
+            render_axes_polar(out, spec, ax, al, theme, (clip_id, &series_order), hatches)?;
         }
         AxesProjection::Geo {
             projection,
@@ -129,60 +125,21 @@ pub fn render_axes_with_clip(
                 show_innerborders: *show_innerborders,
                 innerborders_color: *innerborders_color,
             };
-            render_axes_geo(out, spec, ax, al, &geo_opts, theme, clip_id, &series_order)?;
-        }
-        AxesProjection::Globe3D {
-            camera,
-            show_coastlines,
-            show_graticules,
-            show_borders,
-            show_rivers,
-            ocean_color,
-            land_color,
-        } => {
-            render_axes_globe_3d(
+            render_axes_geo(
                 out,
                 spec,
                 ax,
                 al,
-                camera,
-                *show_coastlines,
-                *show_graticules,
-                *show_borders,
-                *show_rivers,
-                *ocean_color,
-                *land_color,
+                &geo_opts,
                 theme,
-                clip_id,
-                &series_order,
+                (clip_id, &series_order),
             )?;
         }
-        AxesProjection::Taylor {
-            quadrant,
-            std_max,
-            ref_std,
-            show_rmsd,
-            corr_ticks,
-            theta_unit,
-            corr_label,
-        } => {
-            render_axes_taylor(
-                out,
-                spec,
-                ax,
-                al,
-                *quadrant,
-                *std_max,
-                *ref_std,
-                *show_rmsd,
-                corr_ticks,
-                theta_unit.as_deref(),
-                corr_label.as_deref(),
-                theme,
-                clip_id,
-                &series_order,
-                hatches,
-            )?;
+        AxesProjection::Globe3D { .. } => {
+            render_axes_globe_3d(out, spec, ax, al, theme, (clip_id, &series_order))?;
+        }
+        AxesProjection::Taylor { .. } => {
+            render_axes_taylor(out, spec, ax, al, theme, (clip_id, &series_order), hatches)?;
         }
     }
 
@@ -310,8 +267,7 @@ pub fn render_axes_with_clip(
             &panel_spec.axes,
             &panel_layout.axes,
             theme,
-            &panel_clip,
-            false,
+            (&panel_clip, false),
             hatches,
         )?;
     }
@@ -336,7 +292,6 @@ pub fn render_axes_with_clip(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_single_inset_svg(
     out: &mut String,
     spec: &FigureSpec,
@@ -352,31 +307,31 @@ fn render_single_inset_svg(
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(0.9);
     let ind_fc = inset_spec.indicator_facecolor.filter(|fc| fc.a > 0.0);
-    if let Some(ind) = inset_layout.indicator_rect {
-        if ind_fc.is_some() || ind_col.a > 0.0 {
+    if let Some(ind) = inset_layout.indicator_rect
+        && (ind_fc.is_some() || ind_col.a > 0.0)
+    {
+        let _ = write!(
+            out,
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+            ind.x, ind.y, ind.width, ind.height
+        );
+        if let Some(fc) = ind_fc {
+            let _ = write!(out, " fill=\"{}\"", fc.to_svg_rgb());
+            push_opacity_attr(out, "fill-opacity", fc.a);
+        } else {
+            out.push_str(" fill=\"none\"");
+        }
+        if ind_col.a > 0.0 {
             let _ = write!(
                 out,
-                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
-                ind.x, ind.y, ind.width, ind.height
+                " stroke=\"{}\" stroke-width=\"{ind_lw:.2}\"",
+                ind_col.to_svg_rgb()
             );
-            if let Some(fc) = ind_fc {
-                let _ = write!(out, " fill=\"{}\"", fc.to_svg_rgb());
-                push_opacity_attr(out, "fill-opacity", fc.a);
-            } else {
-                out.push_str(" fill=\"none\"");
-            }
-            if ind_col.a > 0.0 {
-                let _ = write!(
-                    out,
-                    " stroke=\"{}\" stroke-width=\"{ind_lw:.2}\"",
-                    ind_col.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", ind_col.a);
-            } else {
-                out.push_str(" stroke=\"none\"");
-            }
-            out.push_str("/>\n");
+            push_opacity_attr(out, "stroke-opacity", ind_col.a);
+        } else {
+            out.push_str(" stroke=\"none\"");
         }
+        out.push_str("/>\n");
     }
     if ind_col.a > 0.0 {
         for &(p0, p1) in &inset_layout.connectors {
@@ -402,8 +357,7 @@ fn render_single_inset_svg(
         &inset_spec.axes,
         &inset_layout.axes,
         theme,
-        inset_clip,
-        true,
+        (inset_clip, true),
         hatches,
     )
 }
