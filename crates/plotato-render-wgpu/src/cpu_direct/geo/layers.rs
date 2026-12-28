@@ -1,9 +1,12 @@
 //! Geographic base layers, vector features, graticules, and boundary labels for `cpu_direct`.
 
+use std::sync::Arc;
+
 use plotato_core::GeoProjection;
 use plotato_core::geo_plots::marks::GeoCtx;
 use plotato_geo::geo_marks::{
     project_geo_coastline_strokes, project_geo_feature_lines, project_geo_polygon,
+    project_geo_polyline,
 };
 use plotato_geo::{
     graticule_lines_with_explicit, has_non_meridian_seam, minor_graticule_lines_with_explicit,
@@ -11,15 +14,16 @@ use plotato_geo::{
 };
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, LineStyle};
-use resvg::tiny_skia::{
-    FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform,
-};
+use resvg::tiny_skia::{LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 use crate::cpu_direct::RenderCtx;
 use crate::cpu_direct::primitives::{DashSpec, DirectMapper, make_stroke_custom, solid_paint};
 use crate::text::TextLabel;
 
 use super::GeoDirectOptions;
+use super::cache::{CachedFillLayer, CachedStrokeLayer, CpuGratKey, GeoCpuLayers};
+
+type GeoArcList = Arc<Vec<Vec<[f64; 2]>>>;
 
 pub(super) struct GeoDrawCtx<'a> {
     pub(super) geo: GeoCtx,
@@ -120,236 +124,136 @@ pub(super) fn append_projected_rings_to_pb(
     added
 }
 
-fn render_geo_feature_lines_direct(
-    pixmap: &mut Pixmap,
-    lines: &[&[(f64, f64)]],
-    style: (Color, f64),
-    gctx: &GeoDrawCtx<'_>,
-) {
-    let (color, lw_pt) = style;
-    if color.a <= 0.0 || lw_pt <= 0.0 {
-        return;
+fn round_stroke(width_px: f32) -> Stroke {
+    Stroke {
+        width: width_px,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Stroke::default()
     }
+}
+
+fn build_polylines_path(
+    segs: &[Vec<[f64; 2]>],
+    mapper: &DirectMapper<'_>,
+    max_jump_px: f32,
+) -> Option<Path> {
     let mut pb = PathBuilder::new();
     let mut has_any = false;
-    for seg in project_geo_feature_lines(lines, gctx.geo.projection, gctx.geo.center_lon, None) {
-        if append_mapped_polyline(&mut pb, &seg, gctx.mapper, gctx.max_jump_px) {
+    for seg in segs {
+        if append_mapped_polyline(&mut pb, seg, mapper, max_jump_px) {
             has_any = true;
         }
     }
-    if has_any && let Some(path) = pb.finish() {
-        let paint = solid_paint(color, 1.0, true);
-        let stroke = Stroke {
-            width: (lw_pt as f32) * gctx.ctx.scale,
-            line_cap: LineCap::Round,
-            line_join: LineJoin::Round,
-            ..Stroke::default()
-        };
-        pixmap.stroke_path(
-            &path,
-            &paint,
-            &stroke,
-            Transform::identity(),
-            Some(gctx.clip_mask),
-        );
-    }
+    if has_any { pb.finish() } else { None }
 }
 
-pub(super) fn render_geo_land_and_lakes(
-    pixmap: &mut Pixmap,
-    bg: Color,
-    ocean: Color,
+fn build_land_layer(
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DirectMapper<'_>,
+    max_jump_px: f32,
+    wh: (u32, u32),
+) -> (CachedFillLayer, Option<GeoArcList>) {
+    let mut pb = PathBuilder::new();
+    let mut has_land = false;
+    let is_ortho = matches!(projection, GeoProjection::Orthographic { .. });
+    let mut ortho_arcs = if is_ortho { Some(Vec::new()) } else { None };
+    for poly in world_coastlines() {
+        let projected = project_geo_polygon(poly, projection, center_lon, None, true);
+        if append_projected_rings_to_pb(&mut pb, &projected.fills, projection, mapper, max_jump_px)
+        {
+            has_land = true;
+        }
+        if let Some(ref mut arcs) = ortho_arcs {
+            arcs.extend(projected.ortho_arcs);
+        }
+    }
+    let path_opt = if has_land { pb.finish() } else { None };
+    (
+        CachedFillLayer::from_path_opt(path_opt, wh.0, wh.1),
+        ortho_arcs.map(Arc::new),
+    )
+}
+
+fn build_lakes_layer(
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DirectMapper<'_>,
+    max_jump_px: f32,
+    wh: (u32, u32),
+) -> CachedFillLayer {
+    let mut pb = PathBuilder::new();
+    let mut has_lakes = false;
+    for lake in world_lakes() {
+        let projected = project_geo_polygon(lake, projection, center_lon, None, true);
+        if append_projected_rings_to_pb(&mut pb, &projected.fills, projection, mapper, max_jump_px)
+        {
+            has_lakes = true;
+        }
+    }
+    let path_opt = if has_lakes { pb.finish() } else { None };
+    CachedFillLayer::from_path_opt(path_opt, wh.0, wh.1)
+}
+
+fn build_feature_stroke_layer(
+    lines: &[&[(f64, f64)]],
+    lw_pt: f64,
     gctx: &GeoDrawCtx<'_>,
-) {
-    let opts = gctx.opts;
+    wh: (u32, u32),
+) -> CachedStrokeLayer {
+    let segs = project_geo_feature_lines(lines, gctx.geo.projection, gctx.geo.center_lon, None);
+    let path_opt = build_polylines_path(&segs, gctx.mapper, gctx.max_jump_px);
+    let stroke = round_stroke((lw_pt as f32) * gctx.ctx.scale);
+    CachedStrokeLayer::from_path_opt(path_opt, &stroke, wh.0, wh.1)
+}
+
+fn build_coastline_stroke_layer(
+    gctx: &GeoDrawCtx<'_>,
+    ortho_arcs: Option<&[Vec<[f64; 2]>]>,
+    wh: (u32, u32),
+) -> CachedStrokeLayer {
     let projection = gctx.geo.projection;
     let center_lon = gctx.geo.center_lon;
-    let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-
-    if opts.land_color.is_some() || opts.show_coastlines {
-        let land = opts.land_color.unwrap_or_else(|| {
-            if bg_lum < 0.35 {
-                bg.lerp(Color::WHITE, 0.35)
-            } else {
-                Color::BLACK
-            }
-        });
-        if land.a > 0.0 {
-            let mut pb = PathBuilder::new();
-            let mut has_land = false;
-            for poly in world_coastlines() {
-                let projected = project_geo_polygon(poly, projection, center_lon, None, true);
-                if append_projected_rings_to_pb(
-                    &mut pb,
-                    &projected.fills,
-                    projection,
-                    gctx.mapper,
-                    gctx.max_jump_px,
-                ) {
-                    has_land = true;
-                }
-            }
-            if has_land && let Some(path) = pb.finish() {
-                let paint = solid_paint(land, 1.0, true);
-                pixmap.fill_path(
-                    &path,
-                    &paint,
-                    FillRule::Winding,
-                    Transform::identity(),
-                    Some(gctx.clip_mask),
-                );
-            }
-        }
-    }
-
-    if opts.show_lakes {
-        let lake_col = opts.lake_color.unwrap_or(ocean);
-        if lake_col.a > 0.0 {
-            let mut pb = PathBuilder::new();
-            let mut has_lakes = false;
-            for lake in world_lakes() {
-                let projected = project_geo_polygon(lake, projection, center_lon, None, true);
-                if append_projected_rings_to_pb(
-                    &mut pb,
-                    &projected.fills,
-                    projection,
-                    gctx.mapper,
-                    gctx.max_jump_px,
-                ) {
-                    has_lakes = true;
-                }
-            }
-            if has_lakes && let Some(path) = pb.finish() {
-                let paint = solid_paint(lake_col, 1.0, true);
-                pixmap.fill_path(
-                    &path,
-                    &paint,
-                    FillRule::Winding,
-                    Transform::identity(),
-                    Some(gctx.clip_mask),
-                );
-            }
-        }
-    }
-}
-
-pub(super) fn render_geo_vector_features(pixmap: &mut Pixmap, gctx: &GeoDrawCtx<'_>) {
-    let opts = gctx.opts;
-    if opts.show_rivers {
-        let river_col = opts
-            .river_color
-            .unwrap_or_else(|| Color::from_rgba8(0x4a, 0x90, 0xd9, 255));
-        render_geo_feature_lines_direct(pixmap, world_rivers(), (river_col, 0.50), gctx);
-    }
-    if opts.show_borders {
-        let border_col = opts
-            .border_color
-            .unwrap_or_else(|| Color::from_rgba8(0x64, 0x74, 0x8b, 255));
-        render_geo_feature_lines_direct(pixmap, world_borders(), (border_col, 0.40), gctx);
-    }
-    if opts.show_innerborders {
-        let inner_col = opts
-            .innerborders_color
-            .unwrap_or_else(|| Color::from_rgba8(0x80, 0x80, 0x80, 255));
-        render_geo_feature_lines_direct(pixmap, world_innerborders(), (inner_col, 0.45), gctx);
-    }
-    if opts.show_coastlines {
-        let coast_col = opts.coast_color.unwrap_or(gctx.ctx.theme.axes_edgecolor);
-        let coast_alpha = if opts.coast_color.is_some() {
-            coast_col.a
-        } else {
-            (coast_col.a * 0.78).clamp(0.0, 1.0)
-        };
-        if coast_alpha > 0.0 {
-            let mut pb = PathBuilder::new();
-            let mut has_any = false;
-            for seg in project_geo_coastline_strokes(
-                gctx.geo.projection,
-                gctx.geo.center_lon,
-                opts.show_lakes,
-                None,
-            ) {
-                if append_mapped_polyline(&mut pb, &seg, gctx.mapper, gctx.max_jump_px) {
-                    has_any = true;
-                }
-            }
-            if has_any && let Some(path) = pb.finish() {
-                let mut cc = coast_col;
-                cc.a = coast_alpha;
-                let paint = solid_paint(cc, 1.0, true);
-                let stroke = Stroke {
-                    width: 0.55 * gctx.ctx.scale,
-                    line_cap: LineCap::Round,
-                    line_join: LineJoin::Round,
-                    ..Stroke::default()
-                };
-                pixmap.stroke_path(
-                    &path,
-                    &paint,
-                    &stroke,
-                    Transform::identity(),
-                    Some(gctx.clip_mask),
-                );
-            }
-        }
-    }
-}
-
-pub(super) fn render_geo_graticules(
-    pixmap: &mut Pixmap,
-    lon_step: f64,
-    lat_step: f64,
-    gctx: &GeoDrawCtx<'_>,
-) {
-    let opts = gctx.opts;
-    if !opts.show_graticules {
-        return;
-    }
-    let projection = gctx.geo.projection;
-    let center_lon = gctx.geo.center_lon;
-    let theme = gctx.ctx.theme;
-    let scale = gctx.ctx.scale;
-
-    if opts.show_minor_graticules.unwrap_or(true) {
-        let minor_grat = minor_graticule_lines_with_explicit(
-            projection,
-            center_lon,
-            lon_step,
-            lat_step,
-            opts.lon_lines,
-            opts.lat_lines,
-            opts.lonlim,
-            opts.latlim,
-            opts.boundinglat,
-        );
+    let show_lakes = gctx.opts.show_lakes;
+    let path_opt = if let Some(arcs) = ortho_arcs
+        && matches!(projection, GeoProjection::Orthographic { .. })
+    {
         let mut pb = PathBuilder::new();
         let mut has_any = false;
-        for seg in &minor_grat {
+        for seg in arcs {
             if append_mapped_polyline(&mut pb, seg, gctx.mapper, gctx.max_jump_px) {
                 has_any = true;
             }
         }
-        if has_any && let Some(path) = pb.finish() {
-            let mut gc = theme.grid_color;
-            gc.a = 0.14;
-            let paint = solid_paint(gc, 1.0, true);
-            let stroke = Stroke {
-                width: 0.4 * scale,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(
-                &path,
-                &paint,
-                &stroke,
-                Transform::identity(),
-                Some(gctx.clip_mask),
-            );
+        if show_lakes {
+            for &lake in world_lakes() {
+                for seg in project_geo_polyline(lake, projection, center_lon) {
+                    if append_mapped_polyline(&mut pb, &seg, gctx.mapper, gctx.max_jump_px) {
+                        has_any = true;
+                    }
+                }
+            }
         }
-    }
+        if has_any { pb.finish() } else { None }
+    } else {
+        let segs = project_geo_coastline_strokes(projection, center_lon, show_lakes, None);
+        build_polylines_path(&segs, gctx.mapper, gctx.max_jump_px)
+    };
+    let stroke = round_stroke(0.55 * gctx.ctx.scale);
+    CachedStrokeLayer::from_path_opt(path_opt, &stroke, wh.0, wh.1)
+}
 
-    let grat = graticule_lines_with_explicit(
-        projection,
-        center_lon,
+fn build_minor_grat_layer(
+    lon_step: f64,
+    lat_step: f64,
+    gctx: &GeoDrawCtx<'_>,
+    wh: (u32, u32),
+) -> CachedStrokeLayer {
+    let opts = gctx.opts;
+    let minor_grat = minor_graticule_lines_with_explicit(
+        gctx.geo.projection,
+        gctx.geo.center_lon,
         lon_step,
         lat_step,
         opts.lon_lines,
@@ -358,38 +262,447 @@ pub(super) fn render_geo_graticules(
         opts.latlim,
         opts.boundinglat,
     );
-    let mut pb = PathBuilder::new();
-    let mut has_any = false;
-    for seg in &grat {
-        if append_mapped_polyline(&mut pb, seg, gctx.mapper, gctx.max_jump_px) {
-            has_any = true;
+    let path_opt = build_polylines_path(&minor_grat, gctx.mapper, gctx.max_jump_px);
+    let stroke = Stroke {
+        width: 0.4 * gctx.ctx.scale,
+        ..Stroke::default()
+    };
+    CachedStrokeLayer::from_path_opt(path_opt, &stroke, wh.0, wh.1)
+}
+
+fn build_major_grat_layer(
+    lon_step: f64,
+    lat_step: f64,
+    gctx: &GeoDrawCtx<'_>,
+    wh: (u32, u32),
+) -> CachedStrokeLayer {
+    let opts = gctx.opts;
+    let grat = graticule_lines_with_explicit(
+        gctx.geo.projection,
+        gctx.geo.center_lon,
+        lon_step,
+        lat_step,
+        opts.lon_lines,
+        opts.lat_lines,
+        opts.lonlim,
+        opts.latlim,
+        opts.boundinglat,
+    );
+    let path_opt = build_polylines_path(&grat, gctx.mapper, gctx.max_jump_px);
+    let stroke = make_stroke_custom(
+        0.45 * gctx.ctx.scale,
+        LineCap::Butt,
+        LineJoin::Miter,
+        DashSpec {
+            linestyle: LineStyle::Dashed,
+            linewidth_pt: 0.45,
+            pattern: Some(&[2.0, 2.0]),
+            offset: None,
+        },
+        gctx.ctx.scale,
+    );
+    CachedStrokeLayer::from_path_opt(path_opt, &stroke, wh.0, wh.1)
+}
+
+fn resolve_land_color(bg: Color, opts: &GeoDirectOptions<'_>) -> Color {
+    let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+    opts.land_color.unwrap_or_else(|| {
+        if bg_lum < 0.35 {
+            bg.lerp(Color::WHITE, 0.35)
+        } else {
+            Color::BLACK
+        }
+    })
+}
+
+fn resolve_coast_color(gctx: &GeoDrawCtx<'_>) -> Option<Color> {
+    let opts = gctx.opts;
+    let coast_col = opts.coast_color.unwrap_or(gctx.ctx.theme.axes_edgecolor);
+    let coast_alpha = if opts.coast_color.is_some() {
+        coast_col.a
+    } else {
+        (coast_col.a * 0.78).clamp(0.0, 1.0)
+    };
+    if coast_alpha > 0.0 {
+        let mut cc = coast_col;
+        cc.a = coast_alpha;
+        Some(cc)
+    } else {
+        None
+    }
+}
+
+fn make_grat_key(lon_step: f64, lat_step: f64, gctx: &GeoDrawCtx<'_>) -> CpuGratKey {
+    CpuGratKey {
+        lon_step: lon_step.to_bits(),
+        lat_step: lat_step.to_bits(),
+        lon_lines: gctx
+            .opts
+            .lon_lines
+            .map(|s| s.iter().copied().map(f64::to_bits).collect()),
+        lat_lines: gctx
+            .opts
+            .lat_lines
+            .map(|s| s.iter().copied().map(f64::to_bits).collect()),
+        scale_bits: gctx.ctx.scale.to_bits(),
+    }
+}
+
+/// Populate any cache-missing static geo layers (in parallel on native targets when 2+ layers miss)
+/// and composite land, lakes, vector features, and graticules in exact painter's order.
+pub(super) fn render_geo_static_layers(
+    pixmap: &mut Pixmap,
+    base_colors: (Color, Color),
+    grat_steps: (f64, f64),
+    gctx: &GeoDrawCtx<'_>,
+    layers: &mut GeoCpuLayers,
+    dirty: &mut bool,
+) {
+    let (bg, ocean) = base_colors;
+    let (lon_step, lat_step) = grat_steps;
+    let opts = gctx.opts;
+    let wh = (pixmap.width(), pixmap.height());
+    let scale = gctx.ctx.scale;
+    let scale_bits = scale.to_bits();
+
+    let land_col = if opts.land_color.is_some() || opts.show_coastlines {
+        let c = resolve_land_color(bg, opts);
+        (c.a > 0.0).then_some(c)
+    } else {
+        None
+    };
+    let lake_col = if opts.show_lakes {
+        let c = opts.lake_color.unwrap_or(ocean);
+        (c.a > 0.0).then_some(c)
+    } else {
+        None
+    };
+    let river_col = if opts.show_rivers {
+        let c = opts
+            .river_color
+            .unwrap_or_else(|| Color::from_rgba8(0x4a, 0x90, 0xd9, 255));
+        (c.a > 0.0).then_some(c)
+    } else {
+        None
+    };
+    let border_col = if opts.show_borders {
+        let c = opts
+            .border_color
+            .unwrap_or_else(|| Color::from_rgba8(0x64, 0x74, 0x8b, 255));
+        (c.a > 0.0).then_some(c)
+    } else {
+        None
+    };
+    let inner_col = if opts.show_innerborders {
+        let c = opts
+            .innerborders_color
+            .unwrap_or_else(|| Color::from_rgba8(0x80, 0x80, 0x80, 255));
+        (c.a > 0.0).then_some(c)
+    } else {
+        None
+    };
+    let coast_col = if opts.show_coastlines {
+        resolve_coast_color(gctx)
+    } else {
+        None
+    };
+    let grat_key = opts
+        .show_graticules
+        .then(|| make_grat_key(lon_step, lat_step, gctx));
+    let need_minor_grat = opts.show_graticules && opts.show_minor_graticules.unwrap_or(true);
+    let need_major_grat = opts.show_graticules;
+
+    let miss_land = land_col.is_some() && layers.land.is_none();
+    let miss_lakes = lake_col.is_some() && layers.lakes.is_none();
+    let miss_rivers = river_col.is_some()
+        && !layers
+            .rivers
+            .as_ref()
+            .is_some_and(|(s, _)| *s == scale_bits);
+    let miss_borders = border_col.is_some()
+        && !layers
+            .borders
+            .as_ref()
+            .is_some_and(|(s, _)| *s == scale_bits);
+    let miss_inner = inner_col.is_some()
+        && !layers
+            .innerborders
+            .as_ref()
+            .is_some_and(|(s, _)| *s == scale_bits);
+    let miss_coast = coast_col.is_some()
+        && !layers
+            .coastlines
+            .as_ref()
+            .is_some_and(|(lakes, s, _)| *lakes == opts.show_lakes && *s == scale_bits);
+    let miss_minor_grat = need_minor_grat
+        && grat_key
+            .as_ref()
+            .is_some_and(|gk| !layers.minor_grat.as_ref().is_some_and(|(k, _)| k == gk));
+    let miss_major_grat = need_major_grat
+        && grat_key
+            .as_ref()
+            .is_some_and(|gk| !layers.major_grat.as_ref().is_some_and(|(k, _)| k == gk));
+
+    let missing_count = usize::from(miss_land)
+        + usize::from(miss_lakes)
+        + usize::from(miss_rivers)
+        + usize::from(miss_borders)
+        + usize::from(miss_inner)
+        + usize::from(miss_coast)
+        + usize::from(miss_minor_grat)
+        + usize::from(miss_major_grat);
+
+    if missing_count > 0 {
+        *dirty = true;
+        let mut built_land: Option<(CachedFillLayer, Option<GeoArcList>)> = None;
+        let mut built_lakes: Option<CachedFillLayer> = None;
+        let mut built_rivers: Option<CachedStrokeLayer> = None;
+        let mut built_borders: Option<CachedStrokeLayer> = None;
+        let mut built_inner: Option<CachedStrokeLayer> = None;
+        let mut built_coast: Option<CachedStrokeLayer> = None;
+        let mut built_minor_grat: Option<CachedStrokeLayer> = None;
+        let mut built_major_grat: Option<CachedStrokeLayer> = None;
+        let existing_ortho = layers.ortho_coast_arcs.as_deref().map(Vec::as_slice);
+        let is_ortho = matches!(gctx.geo.projection, GeoProjection::Orthographic { .. });
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let run_parallel = missing_count >= 2;
+        #[cfg(target_arch = "wasm32")]
+        let run_parallel = false;
+
+        if run_parallel {
+            #[cfg(not(target_arch = "wasm32"))]
+            rayon::scope(|s| {
+                if is_ortho {
+                    if miss_land || miss_coast {
+                        let out_land = &mut built_land;
+                        let out_coast = &mut built_coast;
+                        s.spawn(move |_| {
+                            if miss_land {
+                                *out_land = Some(build_land_layer(
+                                    gctx.geo.projection,
+                                    gctx.geo.center_lon,
+                                    gctx.mapper,
+                                    gctx.max_jump_px,
+                                    wh,
+                                ));
+                            }
+                            if miss_coast {
+                                let arcs = out_land
+                                    .as_ref()
+                                    .and_then(|(_, a)| a.as_deref().map(Vec::as_slice))
+                                    .or(existing_ortho);
+                                *out_coast = Some(build_coastline_stroke_layer(gctx, arcs, wh));
+                            }
+                        });
+                    }
+                } else {
+                    if miss_coast {
+                        let out_coast = &mut built_coast;
+                        s.spawn(move |_| {
+                            *out_coast = Some(build_coastline_stroke_layer(gctx, None, wh));
+                        });
+                    }
+                    if miss_land {
+                        let out_land = &mut built_land;
+                        s.spawn(move |_| {
+                            *out_land = Some(build_land_layer(
+                                gctx.geo.projection,
+                                gctx.geo.center_lon,
+                                gctx.mapper,
+                                gctx.max_jump_px,
+                                wh,
+                            ));
+                        });
+                    }
+                }
+                if miss_lakes || miss_rivers || miss_borders || miss_inner {
+                    let out_lakes = &mut built_lakes;
+                    let out_rivers = &mut built_rivers;
+                    let out_borders = &mut built_borders;
+                    let out_inner = &mut built_inner;
+                    s.spawn(move |_| {
+                        if miss_lakes {
+                            *out_lakes = Some(build_lakes_layer(
+                                gctx.geo.projection,
+                                gctx.geo.center_lon,
+                                gctx.mapper,
+                                gctx.max_jump_px,
+                                wh,
+                            ));
+                        }
+                        if miss_rivers {
+                            *out_rivers =
+                                Some(build_feature_stroke_layer(world_rivers(), 0.50, gctx, wh));
+                        }
+                        if miss_borders {
+                            *out_borders =
+                                Some(build_feature_stroke_layer(world_borders(), 0.40, gctx, wh));
+                        }
+                        if miss_inner {
+                            *out_inner = Some(build_feature_stroke_layer(
+                                world_innerborders(),
+                                0.45,
+                                gctx,
+                                wh,
+                            ));
+                        }
+                    });
+                }
+                if miss_minor_grat || miss_major_grat {
+                    let out_minor = &mut built_minor_grat;
+                    let out_major = &mut built_major_grat;
+                    s.spawn(move |_| {
+                        if miss_minor_grat {
+                            *out_minor = Some(build_minor_grat_layer(lon_step, lat_step, gctx, wh));
+                        }
+                        if miss_major_grat {
+                            *out_major = Some(build_major_grat_layer(lon_step, lat_step, gctx, wh));
+                        }
+                    });
+                }
+            });
+        } else {
+            if miss_land {
+                built_land = Some(build_land_layer(
+                    gctx.geo.projection,
+                    gctx.geo.center_lon,
+                    gctx.mapper,
+                    gctx.max_jump_px,
+                    wh,
+                ));
+            }
+            if miss_lakes {
+                built_lakes = Some(build_lakes_layer(
+                    gctx.geo.projection,
+                    gctx.geo.center_lon,
+                    gctx.mapper,
+                    gctx.max_jump_px,
+                    wh,
+                ));
+            }
+            if miss_rivers {
+                built_rivers = Some(build_feature_stroke_layer(world_rivers(), 0.50, gctx, wh));
+            }
+            if miss_borders {
+                built_borders = Some(build_feature_stroke_layer(world_borders(), 0.40, gctx, wh));
+            }
+            if miss_inner {
+                built_inner = Some(build_feature_stroke_layer(
+                    world_innerborders(),
+                    0.45,
+                    gctx,
+                    wh,
+                ));
+            }
+            if miss_coast {
+                let arcs = if is_ortho {
+                    built_land
+                        .as_ref()
+                        .and_then(|(_, a)| a.as_deref().map(Vec::as_slice))
+                        .or(existing_ortho)
+                } else {
+                    None
+                };
+                built_coast = Some(build_coastline_stroke_layer(gctx, arcs, wh));
+            }
+            if miss_minor_grat {
+                built_minor_grat = Some(build_minor_grat_layer(lon_step, lat_step, gctx, wh));
+            }
+            if miss_major_grat {
+                built_major_grat = Some(build_major_grat_layer(lon_step, lat_step, gctx, wh));
+            }
+        }
+
+        if let Some((land_layer, ortho_arcs)) = built_land {
+            layers.land = Some(land_layer);
+            if let Some(a) = ortho_arcs {
+                layers.ortho_coast_arcs = Some(a);
+            }
+        }
+        if let Some(l) = built_lakes {
+            layers.lakes = Some(l);
+        }
+        if let Some(r) = built_rivers {
+            layers.rivers = Some((scale_bits, r));
+        }
+        if let Some(b) = built_borders {
+            layers.borders = Some((scale_bits, b));
+        }
+        if let Some(ib) = built_inner {
+            layers.innerborders = Some((scale_bits, ib));
+        }
+        if let Some(c) = built_coast {
+            layers.coastlines = Some((opts.show_lakes, scale_bits, c));
+        }
+        if let (Some(gk), Some(mg)) = (grat_key.as_ref(), built_minor_grat) {
+            layers.minor_grat = Some((gk.clone(), mg));
+        }
+        if let (Some(gk), Some(mg)) = (grat_key, built_major_grat) {
+            layers.major_grat = Some((gk, mg));
         }
     }
-    if has_any && let Some(path) = pb.finish() {
-        let gcol = theme.grid_color;
+
+    // Composite all static layers in exact painter's order.
+    if let (Some(col), Some(layer)) = (land_col, layers.land.as_ref()) {
+        layer.draw_masked(pixmap, gctx.clip_mask, col);
+    }
+    if let (Some(col), Some(layer)) = (lake_col, layers.lakes.as_ref()) {
+        layer.draw_masked(pixmap, gctx.clip_mask, col);
+    }
+    if let (Some(col), Some((_, layer))) = (river_col, layers.rivers.as_ref()) {
+        layer.draw(
+            pixmap,
+            Some(gctx.clip_mask),
+            col,
+            &round_stroke(0.50 * scale),
+        );
+    }
+    if let (Some(col), Some((_, layer))) = (border_col, layers.borders.as_ref()) {
+        layer.draw(
+            pixmap,
+            Some(gctx.clip_mask),
+            col,
+            &round_stroke(0.40 * scale),
+        );
+    }
+    if let (Some(col), Some((_, layer))) = (inner_col, layers.innerborders.as_ref()) {
+        layer.draw(
+            pixmap,
+            Some(gctx.clip_mask),
+            col,
+            &round_stroke(0.45 * scale),
+        );
+    }
+    if let (Some(col), Some((_, _, layer))) = (coast_col, layers.coastlines.as_ref()) {
+        layer.draw(
+            pixmap,
+            Some(gctx.clip_mask),
+            col,
+            &round_stroke(0.55 * scale),
+        );
+    }
+    if need_minor_grat && let Some((_, layer)) = layers.minor_grat.as_ref() {
+        let mut gc = gctx.ctx.theme.grid_color;
+        gc.a = 0.14;
+        let stroke = Stroke {
+            width: 0.4 * scale,
+            ..Stroke::default()
+        };
+        layer.draw(pixmap, Some(gctx.clip_mask), gc, &stroke);
+    }
+    if need_major_grat && let Some((_, layer)) = layers.major_grat.as_ref() {
+        let gcol = gctx.ctx.theme.grid_color;
         let galpha = (gcol.a * 0.24).clamp(0.05, 0.45);
         let mut gc = gcol;
         gc.a = galpha;
-        let paint = solid_paint(gc, 1.0, true);
-        let stroke = make_stroke_custom(
-            0.45 * scale,
-            LineCap::Butt,
-            LineJoin::Miter,
-            DashSpec {
-                linestyle: LineStyle::Dashed,
-                linewidth_pt: 0.45,
-                pattern: Some(&[2.0, 2.0]),
-                offset: None,
-            },
-            scale,
-        );
-        pixmap.stroke_path(
-            &path,
-            &paint,
-            &stroke,
-            Transform::identity(),
-            Some(gctx.clip_mask),
-        );
+        let stroke = Stroke {
+            width: 0.45 * scale,
+            line_cap: LineCap::Butt,
+            line_join: LineJoin::Miter,
+            ..Stroke::default()
+        };
+        layer.draw(pixmap, Some(gctx.clip_mask), gc, &stroke);
     }
 }
 
