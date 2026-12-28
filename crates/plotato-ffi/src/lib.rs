@@ -5,6 +5,7 @@
 
 mod ffi_advanced_geo;
 mod ffi_bio;
+mod ffi_display_list;
 mod ffi_export_compose_cvd;
 mod ffi_format_guides;
 mod ffi_grammar;
@@ -19,6 +20,7 @@ mod tests;
 
 pub use ffi_advanced_geo::*;
 pub use ffi_bio::*;
+pub use ffi_display_list::*;
 pub use ffi_export_compose_cvd::*;
 pub use ffi_format_guides::*;
 pub use ffi_grammar::*;
@@ -113,17 +115,13 @@ thread_local! {
 }
 
 pub(crate) fn clear_last_error() {
-    LAST_ERROR.with(|slot| {
-        *slot.borrow_mut() = None;
-    });
+    LAST_ERROR.with(|slot| *slot.borrow_mut() = None);
 }
 
 pub(crate) fn set_last_error(msg: impl AsRef<str>) {
     let sanitized = msg.as_ref().replace('\0', " ");
     let cstr = CString::new(sanitized).unwrap_or_else(|_| c"plotato error".to_owned());
-    LAST_ERROR.with(|slot| {
-        *slot.borrow_mut() = Some(cstr);
-    });
+    LAST_ERROR.with(|slot| *slot.borrow_mut() = Some(cstr));
 }
 
 pub(crate) fn panic_payload_to_string(payload: Box<dyn std::any::Any + Send>) -> String {

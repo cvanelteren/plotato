@@ -1559,36 +1559,27 @@ def _apply_axes_projection(
         ibc = kw.get("innerborders_color", kw.get("innerborderscolor"))
         if ibc is not None:
             geo_extra["innerborders_color"] = _coerce_color_arg(ibc)
-        if kw.get("pole_lon") is not None:
-            geo_extra["pole_lon"] = float(kw["pole_lon"])
-        if kw.get("pole_lat") is not None:
-            geo_extra["pole_lat"] = float(kw["pole_lat"])
-        if kw.get("central_rotated_lon") is not None:
-            geo_extra["central_rotated_lon"] = float(kw["central_rotated_lon"])
-        if kw.get("zone") is not None:
-            geo_extra["zone"] = int(kw["zone"])
-        if kw.get("southern") is not None:
-            geo_extra["southern"] = bool(kw["southern"])
-        if kw.get("std_parallel") is not None:
-            geo_extra["std_parallel"] = float(kw["std_parallel"])
-        if kw.get("azimuth_deg") is not None:
-            geo_extra["azimuth_deg"] = float(kw["azimuth_deg"])
-        if kw.get("lon1") is not None:
-            geo_extra["lon1"] = float(kw["lon1"])
-        if kw.get("lat1") is not None:
-            geo_extra["lat1"] = float(kw["lat1"])
-        if kw.get("lon2") is not None:
-            geo_extra["lon2"] = float(kw["lon2"])
-        if kw.get("lat2") is not None:
-            geo_extra["lat2"] = float(kw["lat2"])
+        for k_in, cast in (
+            ("pole_lon", float),
+            ("pole_lat", float),
+            ("central_rotated_lon", float),
+            ("zone", int),
+            ("southern", bool),
+            ("std_parallel", float),
+            ("azimuth_deg", float),
+            ("lon1", float),
+            ("lat1", float),
+            ("lon2", float),
+            ("lat2", float),
+        ):
+            if kw.get(k_in) is not None:
+                geo_extra[k_in] = cast(kw[k_in])
 
         center_lon_val = kw.get(
-            "center_lon",
-            kw.get("lon_0", kw.get("lon0", kw.get("central_longitude"))),
+            "center_lon", kw.get("lon_0", kw.get("lon0", kw.get("central_longitude")))
         )
         center_lat_val = kw.get(
-            "center_lat",
-            kw.get("lat_0", kw.get("lat0", kw.get("central_latitude"))),
+            "center_lat", kw.get("lat_0", kw.get("lat0", kw.get("central_latitude")))
         )
         handle.set_axes_projection_geo(
             ax._id,
@@ -1603,6 +1594,15 @@ def _apply_axes_projection(
             show_rivers=_opt_bool(kw.get("show_rivers", kw.get("rivers"))),
             **geo_extra,
         )
+        return
+    from .plugins import _resolve_custom_projection
+
+    if (custom_proj := _resolve_custom_projection(p)) is not None:
+        handler, default_aspect = custom_proj
+        ax._custom_projection = p  # type: ignore[attr-defined]
+        if default_aspect is not None:
+            ax.format(aspect=default_aspect)
+        handler(ax, **kw)
         return
     from .rosti import rosti_error as _rosti_error
 

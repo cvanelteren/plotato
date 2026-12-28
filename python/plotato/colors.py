@@ -15,19 +15,13 @@ import numpy as np
 from . import hsluv as _hsluv
 
 try:
-    from ._plotato import colormap_lut as _rust_colormap_lut
+    from ._plotato import (
+        colormap_lut as _rust_colormap_lut,
+        cycle_colors as _rust_cycle_colors,
+        named_color_rgba8 as _rust_named_color_rgba8,
+    )
 except Exception:
-    _rust_colormap_lut = None
-
-try:
-    from ._plotato import cycle_colors as _rust_cycle_colors
-except Exception:
-    _rust_cycle_colors = None
-
-try:
-    from ._plotato import named_color_rgba8 as _rust_named_color_rgba8
-except Exception:
-    _rust_named_color_rgba8 = None
+    _rust_colormap_lut = _rust_cycle_colors = _rust_named_color_rgba8 = None
 
 # Exact built-in colormap stops matching `crates/plotato-style/src/colormap.rs`.
 _BUILTIN_COLORMAPS: dict[str, tuple[str, list[str]]] = {
@@ -1586,36 +1580,42 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
                     out = out.shifted(180.0)
                 return out
     if _lookup_builtin_stops(raw_base) is None:
+        from .plugins import _ensure_default_plugins_loaded
+
+        _ensure_default_plugins_loaded()
+        for key, cmap in _CUSTOM_CMAPS.items():
+            if key.lower() == low:
+                return cmap
+        if rev or shifted:
+            base_low = raw_base.lower()
+            for key, cmap in _CUSTOM_CMAPS.items():
+                if key.lower() == base_low:
+                    out = cmap.reversed() if rev else cmap.copy()
+                    return out.shifted(180.0) if shifted else out
         if (resolved_cyc := _resolve_cycle_colors(raw_base)) is not None:
             canon, hexes = resolved_cyc
             out_cyc: Colormap = DiscreteColormap(hexes, name=canon, reverse=rev)
-            if shifted:
-                out_cyc = out_cyc.shifted(180.0)
-            return out_cyc
+            return out_cyc.shifted(180.0) if shifted else out_cyc
         try:
             from matplotlib import colormaps as mpl_cmaps
 
             mpl_cm = mpl_cmaps[raw_base]
             stops = [
-                tuple(float(v) for v in mpl_cm(u))  # type: ignore[misc]
-                for u in np.linspace(0.0, 1.0, 256)
-            ]
+                tuple(float(v) for v in mpl_cm(u)) for u in np.linspace(0.0, 1.0, 256)
+            ]  # type: ignore[misc]
             out_mpl = _make_colormap_from_stops(
                 stops, raw_base, reverse=rev, is_builtin=False
             )
-            if shifted:
-                out_mpl = out_mpl.shifted(180.0)
-            return out_mpl
+            return out_mpl.shifted(180.0) if shifted else out_mpl
         except Exception:
             pass
         if raw_base.strip().lower() not in ("none", "transparent"):
             try:
-                mono_rgba = parse_color_rgba(raw_base)
-                mono = PerceptualColormap.from_color(raw_base, mono_rgba)
+                mono = PerceptualColormap.from_color(
+                    raw_base, parse_color_rgba(raw_base)
+                )
                 out_mono = mono.reversed() if rev else mono
-                if shifted:
-                    out_mono = out_mono.shifted(180.0)
-                return out_mono
+                return out_mono.shifted(180.0) if shifted else out_mono
             except (ValueError, TypeError):
                 pass
     return None

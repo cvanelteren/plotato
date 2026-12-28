@@ -3610,6 +3610,44 @@ int32_t plotato_add_layer(
     size_t n_buffers
 );
 
+/**
+ * Attach a backend-agnostic 2D `DisplayList` decoded from UTF-8 JSON onto `axes_id`.
+ *
+ * Validates balanced clip push/pop commands, finite geometry coordinates, positive
+ * text font sizes, and exact RGBA8 raster byte lengths before attaching the layer so
+ * custom recipes render identically across SVG, PDF, Typst, CPU/WGPU raster, and HTML.
+ * Pass `INT32_MIN` for `zorder` to use the default insertion-order z-order.
+ *
+ * @code
+ * #include <stdint.h>
+ * #include "plotato.h"
+ *
+ * PlotatoFigure *fig = plotato_figure_new(1, 1, 5.5, 4.0, 120.0);
+ * const char *dl =
+ *     "{\"commands\":[{\"Rect\":{\"rect\":{\"x\":1.0,\"y\":1.0,\"width\":3.0,\"height\":2.0},"
+ *     "\"fill\":{\"color\":{\"r\":0.15,\"g\":0.39,\"b\":0.92,\"a\":1.0},\"alpha\":0.8},"
+ *     "\"stroke\":{\"color\":{\"r\":0.1,\"g\":0.1,\"b\":0.1,\"a\":1.0},\"width_pt\":1.0}}}]}";
+ * plotato_add_display_list_json(fig, 0, dl, "Custom Recipe", "#2563eb", INT32_MIN);
+ * plotato_figure_free(fig);
+ * @endcode
+ *
+ * @param fig Target mutable figure handle created by `plotato_figure_new`.
+ * @param axes_id Zero-based target axes identifier within `fig`.
+ * @param display_list_json Non-NULL borrowed NUL-terminated UTF-8 JSON `DisplayList` payload.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (may be `NULL`).
+ * @param legend_color Optional borrowed NUL-terminated UTF-8 hex/named legend swatch color (may be `NULL`).
+ * @param zorder Explicit drawing z-order, or `INT32_MIN` for automatic insertion order.
+ * @return `0` on success, or `-1` on validation/decoding error (inspect via `plotato_last_error`).
+ */
+int32_t plotato_add_display_list_json(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *display_list_json,
+    const char *label,
+    const char *legend_color,
+    int32_t zorder
+);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

@@ -588,6 +588,16 @@ class FigureHandle:
         cmap: str | None = None,
         label: str | None = None,
     ) -> None: ...
+    def add_custom_control(
+        self,
+        id: str,
+        label: str,
+        plugin_kind: str,
+        value_json: str = "null",
+        config_json: str = "{}",
+        bindings_json: str | None = None,
+        host_callback: bool = False,
+    ) -> None: ...
     def add_cyclic_voltammetry(
         self,
         axes_id: int,
@@ -721,6 +731,31 @@ class FigureHandle:
         metric: str = "euclidean",
         method: str = "ward",
     ) -> list[int]: ...
+    def add_display_list_json(
+        self,
+        axes_id: int,
+        display_list_json: str,
+        label: str | None = None,
+        legend_color: str | None = None,
+        zorder: int | None = None,
+    ) -> int: ...
+    def add_display_list_raster(
+        self,
+        axes_id: int,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        rgba: ArrayLike,
+        space: str = "data",
+        anchor_x: float = 0.0,
+        anchor_y: float = 0.0,
+        alpha: float = 1.0,
+        interpolation: str = "bilinear",
+        label: str | None = None,
+        legend_color: str | None = None,
+        zorder: int | None = None,
+    ) -> int: ...
     def add_dose_response(
         self,
         axes_id: int,
