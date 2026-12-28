@@ -79,7 +79,6 @@ pub(crate) fn paint_display_list(
 }
 
 /// Paint a [`DisplayList`] using only a plot rect (for 3D axes or `AxesFraction` overlays).
-#[allow(dead_code)]
 pub(crate) fn paint_display_list_in_rect(
     surface: &mut Surface<'_>,
     dl: &DisplayList,
@@ -270,25 +269,26 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
         draw_annotation_styled(
             self.surface,
             self.fonts,
-            t.text,
-            t.x,
-            t.y,
-            t.style.font_size_pt,
-            t.style.font_weight(),
-            t.style.italic,
-            t.style.effective_color(),
-            t.style.ha,
-            t.style.va,
-            None,
-            t.rotation_deg,
-            None,
-            0.0,
-            None,
-            None,
-            0.0,
-            None,
-            None,
-            self.theme.axes_linewidth,
+            &StyledAnnotation {
+                text: t.text,
+                pos: [t.x, t.y],
+                font_size: t.style.font_size_pt,
+                weight: t.style.font_weight(),
+                italic: t.style.italic,
+                color: t.style.effective_color(),
+                align: t.style.ha,
+                valign: t.style.va,
+                linespacing: None,
+                rotation_deg: t.rotation_deg,
+                border_color: None,
+                border_width: 0.0,
+                bbox_facecolor: None,
+                bbox_edgecolor: None,
+                bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
+                axes_linewidth: self.theme.axes_linewidth,
+            },
         );
         Ok(())
     }
