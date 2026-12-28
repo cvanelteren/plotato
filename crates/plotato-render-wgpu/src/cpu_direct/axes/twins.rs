@@ -1,8 +1,11 @@
 //! Direct CPU rasterization of twin-X, twin-Y, and extra twin axes series, chrome, and annotations.
 
+use plotato_core::axes_chrome::twins::{HostSpinesDrawn, resolve_twin_chrome};
+use plotato_core::axes_chrome::{TickLabelPlacement, place_x_tick_label, place_y_tick_label};
+use plotato_core::display_list::DisplayRect;
 use plotato_core::{AxesSpec, FigureSpec, Side, TwinKind};
-use plotato_layout::{AxesLayout, TwinAxisLayout, resolve_spine_coord};
-use plotato_style::{FontWeight, TextAlign, TickDirection, estimate_text_size};
+use plotato_layout::{AxesLayout, TwinAxisLayout};
+use plotato_style::{Color, FontWeight};
 use resvg::tiny_skia::{LineCap, PathBuilder, Pixmap, Stroke, Transform};
 
 use crate::WgpuError;
@@ -17,13 +20,7 @@ use crate::text::TextLabel;
 
 use super::tick_endpoints;
 
-#[derive(Clone, Copy)]
-pub(super) struct HostSpines {
-    pub(super) left: bool,
-    pub(super) right: bool,
-    pub(super) top: bool,
-    pub(super) bottom: bool,
-}
+pub(super) type HostSpines = HostSpinesDrawn;
 
 struct TwinTarget<'a> {
     host_ax: &'a AxesSpec,
@@ -85,6 +82,37 @@ pub(super) fn render_twin_series_and_patches(
     Ok(())
 }
 
+fn stroke_tick_batch(
+    pixmap: &mut Pixmap,
+    vertical: bool,
+    span_px: (f32, f32),
+    positions_px: impl Iterator<Item = f32>,
+    col: Color,
+    width_pt: f64,
+    ctx: &RenderCtx<'_>,
+) {
+    let mut tpb = PathBuilder::new();
+    let mut has_ticks = false;
+    for pos in positions_px {
+        if vertical {
+            tpb.move_to(pos, span_px.0);
+            tpb.line_to(pos, span_px.1);
+        } else {
+            tpb.move_to(span_px.0, pos);
+            tpb.line_to(span_px.1, pos);
+        }
+        has_ticks = true;
+    }
+    if has_ticks && let Some(path) = tpb.finish() {
+        let paint = solid_paint(col, 1.0, true);
+        let stroke = Stroke {
+            width: (width_pt as f32) * ctx.scale,
+            ..Stroke::default()
+        };
+        pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+    }
+}
+
 fn render_twin_x_chrome(
     pixmap: &mut Pixmap,
     labels: &mut Vec<TextLabel>,
@@ -96,40 +124,18 @@ fn render_twin_x_chrome(
     let twin = target.twin;
     let tl = target.tl;
     let twin_mapper = build_twin_mapper(target.host_ax, target.al, twin, tl, TwinKind::TwinX, ctx);
+    let r = resolve_twin_chrome(
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        twin,
+        TwinKind::TwinX,
+        tl.side,
+        tl.spine_pos_pt,
+        target.host_spines,
+        theme,
+    );
+    let is_left = r.side == Side::Left;
 
-    let side = tl.side.unwrap_or(Side::Right);
-    let is_left = side == Side::Left;
-    let default_x = if is_left { pb.x } else { pb.right() };
-    let spine_x = tl
-        .spine_pos_pt
-        .unwrap_or_else(|| resolve_spine_coord(pb, side, &twin.config.spine_offsets));
-    let is_offset = (spine_x - default_x).abs() > 1e-6;
-    let draw_spine = twin
-        .config
-        .spines
-        .map(|s| if is_left { s.left } else { s.right })
-        .unwrap_or(true);
-    let host_drew_same = if is_left {
-        target.host_spines.left
-    } else {
-        target.host_spines.right
-    };
-    let side_spine_ov = if is_left {
-        twin.config.spine_color_left
-    } else {
-        twin.config.spine_color_right
-    };
-    let spine_col = side_spine_ov
-        .or(twin.config.y_color)
-        .unwrap_or(theme.axes_edgecolor);
-    if draw_spine
-        && (is_offset
-            || side_spine_ov.is_some()
-            || twin.config.y_color.is_some()
-            || !host_drew_same)
-        && theme.axes_linewidth > 0.0
-        && spine_col.a > 0.0
-    {
+    if r.draw_spine_respecting_host {
         let st = Stroke {
             width: (theme.axes_linewidth as f32) * ctx.scale,
             line_cap: LineCap::Square,
@@ -137,84 +143,31 @@ fn render_twin_x_chrome(
         };
         stroke_segment(
             pixmap,
-            ((spine_x * ctx.sx) as f32, (pb.y * ctx.sy) as f32),
-            ((spine_x * ctx.sx) as f32, (pb.bottom() * ctx.sy) as f32),
-            spine_col,
+            ((r.spine_pos * ctx.sx) as f32, (pb.y * ctx.sy) as f32),
+            ((r.spine_pos * ctx.sx) as f32, (pb.bottom() * ctx.sy) as f32),
+            r.spine_col,
             1.0,
             &st,
             None,
         );
     }
 
-    let tick_col = twin
-        .config
-        .tick_color_y
-        .or(twin.config.y_color)
-        .unwrap_or(theme.tick_color);
-    let minor_tick_col = twin.config.tick_minor_color_y.unwrap_or(tick_col);
-    let tick_label_col = twin
-        .config
-        .tick_label_color_y
-        .or(twin.config.y_color)
-        .unwrap_or(theme.tick_color);
-    let tick_dir = twin.config.tick_dir_y.unwrap_or(theme.tick_direction);
-    let major_len = twin
-        .config
-        .ytick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let major_w = twin
-        .config
-        .ytick_width_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_width);
-    let minor_len = if let Some(v) = twin.config.ytick_minor_len_pt.filter(|v| v.is_finite()) {
-        v.max(0.0)
-    } else if twin.config.ytick_len_pt.is_some() {
-        major_len * 0.6
-    } else {
-        theme.tick_minor_size
-    };
-    let minor_w = if twin.config.ytick_width_pt.is_some() {
-        (major_w * 0.75).max(0.25)
-    } else {
-        theme.tick_minor_width
-    };
-    let tick_out = match tick_dir {
-        TickDirection::Out | TickDirection::InOut => major_len,
-        TickDirection::In => 0.0,
-    };
-    let tick_fs = twin
-        .config
-        .tick_label_size_y
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .unwrap_or(theme.tick_label_size);
-    let positive_outward = !is_left;
-
-    if major_len > 0.0 && major_w > 0.0 && tick_col.a > 0.0 {
-        let (x1, x2) = tick_endpoints(spine_x, major_len, tick_dir, positive_outward);
-        let x1_px = (x1 * ctx.sx) as f32;
-        let x2_px = (x2 * ctx.sx) as f32;
-        let mut tpb = PathBuilder::new();
-        let mut has_ticks = false;
-        for t in &tl.ticks.major {
-            let py_pt = twin_mapper.map_y_pt(t.value);
-            if !py_pt.is_finite() || py_pt < pb.y - 0.5 || py_pt > pb.bottom() + 0.5 {
-                continue;
-            }
-            let py = (py_pt * ctx.sy) as f32;
-            tpb.move_to(x1_px, py);
-            tpb.line_to(x2_px, py);
-            has_ticks = true;
-        }
-        if has_ticks && let Some(path) = tpb.finish() {
-            let paint = solid_paint(tick_col, 1.0, true);
-            let stroke = Stroke {
-                width: (major_w as f32) * ctx.scale,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-        }
+    if r.major_len > 0.0 && r.major_w > 0.0 && r.tick_col.a > 0.0 {
+        let (x1, x2) = tick_endpoints(r.spine_pos, r.major_len, r.tick_dir, r.positive_outward);
+        let ys = tl.ticks.major.iter().filter_map(|t| {
+            let py = twin_mapper.map_y_pt(t.value);
+            (py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5)
+                .then_some((py * ctx.sy) as f32)
+        });
+        stroke_tick_batch(
+            pixmap,
+            false,
+            ((x1 * ctx.sx) as f32, (x2 * ctx.sx) as f32),
+            ys,
+            r.tick_col,
+            r.major_w,
+            ctx,
+        );
     }
 
     for t in &tl.ticks.major {
@@ -226,43 +179,25 @@ fn render_twin_x_chrome(
         {
             continue;
         }
-        let rot_y = if twin.config.tick_rotation_y.is_finite() {
-            -twin.config.tick_rotation_y
-        } else {
-            0.0
-        };
-        let (_, th) = estimate_text_size(&t.label, tick_fs, false);
-        let sin_t = rot_y.to_radians().sin().abs();
-        let (label_x, align) = if is_left {
-            if (rot_y.abs() - 90.0).abs() < 1.0 {
-                (
-                    spine_x - tick_out - theme.tick_major_pad - 0.5 * th,
-                    TextAlign::Center,
-                )
-            } else {
-                (
-                    spine_x - tick_out - theme.tick_major_pad - 0.5 * th * sin_t,
-                    TextAlign::Right,
-                )
-            }
-        } else if (rot_y.abs() - 90.0).abs() < 1.0 {
-            (
-                spine_x + tick_out + theme.tick_major_pad + 0.5 * th,
-                TextAlign::Center,
-            )
-        } else {
-            (
-                spine_x + tick_out + theme.tick_major_pad + 0.5 * th * sin_t,
-                TextAlign::Left,
-            )
-        };
+        let (label_x, align, rot_y) = place_y_tick_label(
+            &t.label,
+            r.spine_pos,
+            TickLabelPlacement {
+                out_off: r.tick_out,
+                tick_pad: theme.tick_major_pad,
+                font_size: r.tick_fs,
+                bold: false,
+                rotation_deg: r.tick_rotation_deg,
+            },
+            is_left,
+        );
         labels.push(TextLabel {
             text: t.label.clone(),
             x_pt: label_x,
             y_pt: py_pt,
-            font_size_pt: tick_fs,
+            font_size_pt: r.tick_fs,
             weight: FontWeight::Normal,
-            color: tick_label_col,
+            color: r.tick_label_col,
             align,
             rotation_deg: rot_y,
             border_color: None,
@@ -273,37 +208,22 @@ fn render_twin_x_chrome(
         });
     }
 
-    if twin
-        .config
-        .minor_ticks_y
-        .unwrap_or(theme.tick_minor_visible)
-        && minor_len > 0.0
-        && minor_w > 0.0
-        && minor_tick_col.a > 0.0
-    {
-        let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
-        let x1_px = (x1 * ctx.sx) as f32;
-        let x2_px = (x2 * ctx.sx) as f32;
-        let mut tpb = PathBuilder::new();
-        let mut has_ticks = false;
-        for &mv in &tl.ticks.minor {
-            let py_pt = twin_mapper.map_y_pt(mv);
-            if !py_pt.is_finite() || py_pt < pb.y - 0.5 || py_pt > pb.bottom() + 0.5 {
-                continue;
-            }
-            let py = (py_pt * ctx.sy) as f32;
-            tpb.move_to(x1_px, py);
-            tpb.line_to(x2_px, py);
-            has_ticks = true;
-        }
-        if has_ticks && let Some(path) = tpb.finish() {
-            let paint = solid_paint(minor_tick_col, 1.0, true);
-            let stroke = Stroke {
-                width: (minor_w as f32) * ctx.scale,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-        }
+    if r.minor_ticks_enabled && r.minor_len > 0.0 && r.minor_w > 0.0 && r.minor_tick_col.a > 0.0 {
+        let (x1, x2) = tick_endpoints(r.spine_pos, r.minor_len, r.tick_dir, r.positive_outward);
+        let ys = tl.ticks.minor.iter().filter_map(|&mv| {
+            let py = twin_mapper.map_y_pt(mv);
+            (py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5)
+                .then_some((py * ctx.sy) as f32)
+        });
+        stroke_tick_batch(
+            pixmap,
+            false,
+            ((x1 * ctx.sx) as f32, (x2 * ctx.sx) as f32),
+            ys,
+            r.minor_tick_col,
+            r.minor_w,
+            ctx,
+        );
     }
 
     if let Some(lbl) = &tl.label {
@@ -322,40 +242,18 @@ fn render_twin_y_chrome(
     let twin = target.twin;
     let tl = target.tl;
     let twin_mapper = build_twin_mapper(target.host_ax, target.al, twin, tl, TwinKind::TwinY, ctx);
+    let r = resolve_twin_chrome(
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        twin,
+        TwinKind::TwinY,
+        tl.side,
+        tl.spine_pos_pt,
+        target.host_spines,
+        theme,
+    );
+    let is_bottom = r.side == Side::Bottom;
 
-    let side = tl.side.unwrap_or(Side::Top);
-    let is_bottom = side == Side::Bottom;
-    let default_y = if is_bottom { pb.bottom() } else { pb.y };
-    let spine_y = tl
-        .spine_pos_pt
-        .unwrap_or_else(|| resolve_spine_coord(pb, side, &twin.config.spine_offsets));
-    let is_offset = (spine_y - default_y).abs() > 1e-6;
-    let draw_spine = twin
-        .config
-        .spines
-        .map(|s| if is_bottom { s.bottom } else { s.top })
-        .unwrap_or(true);
-    let host_drew_same = if is_bottom {
-        target.host_spines.bottom
-    } else {
-        target.host_spines.top
-    };
-    let side_spine_ov = if is_bottom {
-        twin.config.spine_color_bottom
-    } else {
-        twin.config.spine_color_top
-    };
-    let spine_col = side_spine_ov
-        .or(twin.config.x_color)
-        .unwrap_or(theme.axes_edgecolor);
-    if draw_spine
-        && (is_offset
-            || side_spine_ov.is_some()
-            || twin.config.x_color.is_some()
-            || !host_drew_same)
-        && theme.axes_linewidth > 0.0
-        && spine_col.a > 0.0
-    {
+    if r.draw_spine_respecting_host {
         let st = Stroke {
             width: (theme.axes_linewidth as f32) * ctx.scale,
             line_cap: LineCap::Square,
@@ -363,84 +261,31 @@ fn render_twin_y_chrome(
         };
         stroke_segment(
             pixmap,
-            ((pb.x * ctx.sx) as f32, (spine_y * ctx.sy) as f32),
-            ((pb.right() * ctx.sx) as f32, (spine_y * ctx.sy) as f32),
-            spine_col,
+            ((pb.x * ctx.sx) as f32, (r.spine_pos * ctx.sy) as f32),
+            ((pb.right() * ctx.sx) as f32, (r.spine_pos * ctx.sy) as f32),
+            r.spine_col,
             1.0,
             &st,
             None,
         );
     }
 
-    let tick_col = twin
-        .config
-        .tick_color_x
-        .or(twin.config.x_color)
-        .unwrap_or(theme.tick_color);
-    let minor_tick_col = twin.config.tick_minor_color_x.unwrap_or(tick_col);
-    let tick_label_col = twin
-        .config
-        .tick_label_color_x
-        .or(twin.config.x_color)
-        .unwrap_or(theme.tick_color);
-    let tick_dir = twin.config.tick_dir_x.unwrap_or(theme.tick_direction);
-    let major_len = twin
-        .config
-        .xtick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let major_w = twin
-        .config
-        .xtick_width_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_width);
-    let minor_len = if let Some(v) = twin.config.xtick_minor_len_pt.filter(|v| v.is_finite()) {
-        v.max(0.0)
-    } else if twin.config.xtick_len_pt.is_some() {
-        major_len * 0.6
-    } else {
-        theme.tick_minor_size
-    };
-    let minor_w = if twin.config.xtick_width_pt.is_some() {
-        (major_w * 0.75).max(0.25)
-    } else {
-        theme.tick_minor_width
-    };
-    let tick_out = match tick_dir {
-        TickDirection::Out | TickDirection::InOut => major_len,
-        TickDirection::In => 0.0,
-    };
-    let tick_fs = twin
-        .config
-        .tick_label_size_x
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .unwrap_or(theme.tick_label_size);
-    let positive_outward = is_bottom;
-
-    if major_len > 0.0 && major_w > 0.0 && tick_col.a > 0.0 {
-        let (y1, y2) = tick_endpoints(spine_y, major_len, tick_dir, positive_outward);
-        let y1_px = (y1 * ctx.sy) as f32;
-        let y2_px = (y2 * ctx.sy) as f32;
-        let mut tpb = PathBuilder::new();
-        let mut has_ticks = false;
-        for t in &tl.ticks.major {
-            let px_pt = twin_mapper.map_x_pt(t.value);
-            if !px_pt.is_finite() || px_pt < pb.x - 0.5 || px_pt > pb.right() + 0.5 {
-                continue;
-            }
-            let px = (px_pt * ctx.sx) as f32;
-            tpb.move_to(px, y1_px);
-            tpb.line_to(px, y2_px);
-            has_ticks = true;
-        }
-        if has_ticks && let Some(path) = tpb.finish() {
-            let paint = solid_paint(tick_col, 1.0, true);
-            let stroke = Stroke {
-                width: (major_w as f32) * ctx.scale,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-        }
+    if r.major_len > 0.0 && r.major_w > 0.0 && r.tick_col.a > 0.0 {
+        let (y1, y2) = tick_endpoints(r.spine_pos, r.major_len, r.tick_dir, r.positive_outward);
+        let xs = tl.ticks.major.iter().filter_map(|t| {
+            let px = twin_mapper.map_x_pt(t.value);
+            (px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5)
+                .then_some((px * ctx.sx) as f32)
+        });
+        stroke_tick_batch(
+            pixmap,
+            true,
+            ((y1 * ctx.sy) as f32, (y2 * ctx.sy) as f32),
+            xs,
+            r.tick_col,
+            r.major_w,
+            ctx,
+        );
     }
 
     for t in &tl.ticks.major {
@@ -452,41 +297,25 @@ fn render_twin_y_chrome(
         {
             continue;
         }
-        let rot_x = if twin.config.tick_rotation_x.is_finite() {
-            -twin.config.tick_rotation_x
-        } else {
-            0.0
-        };
-        let (_, th) = estimate_text_size(&t.label, tick_fs, false);
-        let cos_t = rot_x.to_radians().cos().abs();
-        let (anchor_y, align) = if is_bottom {
-            let ay = spine_y + tick_out + theme.tick_major_pad + 0.5 * th * cos_t;
-            let aln = if rot_x > 1e-6 {
-                TextAlign::Left
-            } else if rot_x < -1e-6 {
-                TextAlign::Right
-            } else {
-                TextAlign::Center
-            };
-            (ay, aln)
-        } else {
-            let ay = spine_y - tick_out - theme.tick_major_pad - 0.5 * th * cos_t;
-            let aln = if rot_x > 1e-6 {
-                TextAlign::Right
-            } else if rot_x < -1e-6 {
-                TextAlign::Left
-            } else {
-                TextAlign::Center
-            };
-            (ay, aln)
-        };
+        let (anchor_y, align, rot_x) = place_x_tick_label(
+            &t.label,
+            r.spine_pos,
+            TickLabelPlacement {
+                out_off: r.tick_out,
+                tick_pad: theme.tick_major_pad,
+                font_size: r.tick_fs,
+                bold: false,
+                rotation_deg: r.tick_rotation_deg,
+            },
+            is_bottom,
+        );
         labels.push(TextLabel {
             text: t.label.clone(),
             x_pt: px_pt,
             y_pt: anchor_y,
-            font_size_pt: tick_fs,
+            font_size_pt: r.tick_fs,
             weight: FontWeight::Normal,
-            color: tick_label_col,
+            color: r.tick_label_col,
             align,
             rotation_deg: rot_x,
             border_color: None,
@@ -497,37 +326,22 @@ fn render_twin_y_chrome(
         });
     }
 
-    if twin
-        .config
-        .minor_ticks_x
-        .unwrap_or(theme.tick_minor_visible)
-        && minor_len > 0.0
-        && minor_w > 0.0
-        && minor_tick_col.a > 0.0
-    {
-        let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
-        let y1_px = (y1 * ctx.sy) as f32;
-        let y2_px = (y2 * ctx.sy) as f32;
-        let mut tpb = PathBuilder::new();
-        let mut has_ticks = false;
-        for &mv in &tl.ticks.minor {
-            let px_pt = twin_mapper.map_x_pt(mv);
-            if !px_pt.is_finite() || px_pt < pb.x - 0.5 || px_pt > pb.right() + 0.5 {
-                continue;
-            }
-            let px = (px_pt * ctx.sx) as f32;
-            tpb.move_to(px, y1_px);
-            tpb.line_to(px, y2_px);
-            has_ticks = true;
-        }
-        if has_ticks && let Some(path) = tpb.finish() {
-            let paint = solid_paint(minor_tick_col, 1.0, true);
-            let stroke = Stroke {
-                width: (minor_w as f32) * ctx.scale,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-        }
+    if r.minor_ticks_enabled && r.minor_len > 0.0 && r.minor_w > 0.0 && r.minor_tick_col.a > 0.0 {
+        let (y1, y2) = tick_endpoints(r.spine_pos, r.minor_len, r.tick_dir, r.positive_outward);
+        let xs = tl.ticks.minor.iter().filter_map(|&mv| {
+            let px = twin_mapper.map_x_pt(mv);
+            (px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5)
+                .then_some((px * ctx.sx) as f32)
+        });
+        stroke_tick_batch(
+            pixmap,
+            true,
+            ((y1 * ctx.sy) as f32, (y2 * ctx.sy) as f32),
+            xs,
+            r.minor_tick_col,
+            r.minor_w,
+            ctx,
+        );
     }
 
     if let Some(lbl) = &tl.label {

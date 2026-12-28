@@ -117,14 +117,51 @@ pub struct GeoRasterRef<'a> {
     pub affine: Option<[f64; 6]>,
 }
 
+/// Projected axis bounds and inversion flags used by [`GeoSink::screen_scale`].
+#[derive(Debug, Clone, Copy)]
+pub struct GeoAxisBounds {
+    pub x_bounds: (f64, f64),
+    pub y_bounds: (f64, f64),
+    pub invert_x: bool,
+    pub invert_y: bool,
+}
+
+impl GeoAxisBounds {
+    /// Construct projected axis bounds from `(x_bounds, y_bounds)` and `(invert_x, invert_y)`.
+    #[inline]
+    pub const fn new(
+        x_bounds: (f64, f64),
+        y_bounds: (f64, f64),
+        invert_x: bool,
+        invert_y: bool,
+    ) -> Self {
+        Self {
+            x_bounds,
+            y_bounds,
+            invert_x,
+            invert_y,
+        }
+    }
+}
+
 /// Backend drawing sink for shared geographic series and patch lowering.
 pub trait GeoSink {
     const PROFILE: GeoProfile;
 
     fn map_proj(&self, px: f64, py: f64) -> Option<[f64; 2]>;
 
+    /// Projected axis bounds used by the default [`GeoSink::screen_scale`] implementation.
+    fn geo_axis_bounds(&self) -> Option<GeoAxisBounds> {
+        None
+    }
+
     fn screen_scale(&self) -> (f64, f64, f64, f64) {
-        (1.0, 1.0, 1.0, -1.0)
+        if let Some(b) = self.geo_axis_bounds() {
+            let (w, h) = self.plot_size_pt();
+            geo_screen_scale(w, h, b.x_bounds, b.y_bounds, b.invert_x, b.invert_y)
+        } else {
+            (1.0, 1.0, 1.0, -1.0)
+        }
     }
 
     fn plot_size_pt(&self) -> (f64, f64) {

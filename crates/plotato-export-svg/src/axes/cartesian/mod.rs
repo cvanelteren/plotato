@@ -14,18 +14,10 @@ use crate::SvgError;
 use crate::hatch::HatchRegistry;
 use crate::series2d::render_series_2d;
 use crate::util::{DataMapper2D, adaptive_chrome_ctx, push_opacity_attr};
-use plotato_core::{AxesProjection, AxesSpec, AxisBelow, FigureSpec, SeriesSpec, TwinKind};
+use plotato_core::{AxesProjection, AxesSpec, AxisBelow, FigureSpec, TwinKind};
 use plotato_layout::AxesLayout;
 use plotato_style::Theme;
 use std::fmt::Write as _;
-
-fn is_pie_only(ax: &AxesSpec) -> bool {
-    !ax.series.is_empty()
-        && ax
-            .series
-            .iter()
-            .all(|s| matches!(s, SeriesSpec::Pie { .. }))
-}
 
 pub(super) fn render_axes_2d(
     out: &mut String,
@@ -38,7 +30,7 @@ pub(super) fn render_axes_2d(
     let (spec, ax, al) = target;
     let (clip_id, is_inset) = clip;
     let pb = al.plot_box;
-    let pie_only = is_pie_only(ax);
+    let pie_only = ax.is_pie_only();
     let mapper = DataMapper2D {
         plot_box: pb,
         x_bounds: al.x_bounds,

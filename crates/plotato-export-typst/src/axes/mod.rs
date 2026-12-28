@@ -11,7 +11,7 @@ use super::projections::{
     collect_axes_taylor_labels,
 };
 use cartesian::collect_axes_2d_labels;
-use plotato_core::{AxesProjection, AxesSpec, FigureSpec, FormatterSpec, GuideSpec, SeriesSpec};
+use plotato_core::{AxesProjection, AxesSpec, FigureSpec, FormatterSpec, GuideSpec};
 use plotato_layout::{AxesLayout, LayoutResult};
 use plotato_style::Theme;
 use secondary::collect_secondary_axes_labels;
@@ -147,9 +147,5 @@ fn collect_axes_labels<'a>(
 }
 
 pub(super) fn is_pie_only(ax: &AxesSpec) -> bool {
-    !ax.series.is_empty()
-        && ax
-            .series
-            .iter()
-            .all(|s| matches!(s, SeriesSpec::Pie { .. }))
+    ax.is_pie_only()
 }

@@ -232,34 +232,8 @@ impl<'a> DataMapper2D<'a> {
 
     #[inline]
     pub fn map_point(&self, x: f64, y: f64) -> Option<(f64, f64)> {
-        let px = self.map_x(x);
-        let py = self.map_y(y);
-        if px.is_finite() && py.is_finite() {
-            Some((px, py))
-        } else {
-            None
-        }
+        plotato_core::render_math::finite_point_2d(self.map_x(x), self.map_y(y))
     }
 }
 
-pub fn resolve_vmin_vmax(values: &[f64], vmin: Option<f64>, vmax: Option<f64>) -> (f64, f64) {
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &v in values {
-        if v.is_finite() {
-            if v < lo {
-                lo = v;
-            }
-            if v > hi {
-                hi = v;
-            }
-        }
-    }
-    if !lo.is_finite() || !hi.is_finite() {
-        lo = 0.0;
-        hi = 1.0;
-    }
-    let resolved_min = vmin.filter(|v| v.is_finite()).unwrap_or(lo);
-    let resolved_max = vmax.filter(|v| v.is_finite()).unwrap_or(hi);
-    (resolved_min, resolved_max)
-}
+pub use plotato_core::marks::resolve_vmin_vmax;

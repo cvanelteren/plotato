@@ -1,5 +1,7 @@
 //! Plotato core: typed scene graph (`FigureSpec`), scales, ticks, statistical transforms, and 3D camera.
 
+#[doc(hidden)]
+pub mod axes_chrome;
 pub mod backend;
 pub mod bio;
 pub mod bivariate;

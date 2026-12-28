@@ -4,7 +4,7 @@ mod annotations;
 mod ticks_grid;
 mod wcs;
 
-use plotato_core::{AxesProjection, AxesSpec, SeriesSpec, Side, TwinKind};
+use plotato_core::{AxesProjection, AxesSpec, Side, TwinKind};
 use plotato_layout::{AxesLayout, Rect, resolve_spine_coord};
 
 use crate::WgpuError;
@@ -34,21 +34,7 @@ fn tessellate_interleaved_series_and_patches_2d_with_grid<F>(
 where
     F: FnMut(&mut SceneBuilder<'_>),
 {
-    let max_bg_raster_z = ax
-        .series
-        .iter()
-        .filter(|s| {
-            matches!(
-                s,
-                SeriesSpec::Image { .. }
-                    | SeriesSpec::QuadMesh { .. }
-                    | SeriesSpec::GeoMesh { .. }
-                    | SeriesSpec::GeoRaster { .. }
-                    | SeriesSpec::Contour { filled: true, .. }
-            ) && series_zorder(s) <= 1
-        })
-        .map(series_zorder)
-        .max();
+    let max_bg_raster_z = ax.max_bg_raster_zorder();
     if !ax.patches.is_empty() {
         if max_bg_raster_z.is_some() {
             tessellate_v2::tessellate_span_reference_patches_2d(
@@ -141,11 +127,7 @@ pub(super) fn tessellate_axes_2d(
 ) -> Result<(), WgpuError> {
     let pb = al.plot_box;
     let theme = sb.theme;
-    let is_pie_only = !ax.series.is_empty()
-        && ax
-            .series
-            .iter()
-            .all(|s| matches!(s, SeriesSpec::Pie { .. }));
+    let is_pie_only = ax.is_pie_only();
 
     let mapper = DataMapper2D {
         plot_box: pb,
@@ -233,15 +215,7 @@ pub(super) fn tessellate_axes_2d(
     }
 
     if let AxesProjection::Wcs(wcs) = &ax.projection {
-        let has_img = ax.series.iter().any(|s| {
-            matches!(
-                s,
-                SeriesSpec::Image { .. }
-                    | SeriesSpec::GeoRaster { .. }
-                    | SeriesSpec::QuadMesh { .. }
-                    | SeriesSpec::GeoMesh { .. }
-            )
-        });
+        let has_img = ax.has_raster_backdrop();
         if (wcs.show_grid && wcs.grid_alpha > 0.0)
             || wcs
                 .overlays

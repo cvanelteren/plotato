@@ -582,41 +582,13 @@ impl<'a> DataMapper2D<'a> {
 
     #[inline]
     pub(crate) fn map_point(&self, x: f64, y: f64) -> Option<(f64, f64)> {
-        let px = self.map_x(x);
-        let py = self.map_y(y);
-        if px.is_finite() && py.is_finite() {
-            Some((px, py))
-        } else {
-            None
-        }
+        plotato_core::render_math::finite_point_2d(self.map_x(x), self.map_y(y))
     }
 }
 
 /// Unified 3D coordinate frame alias retained for `tessellate/mod.rs` re-export compatibility.
+pub(crate) use plotato_core::marks::resolve_vmin_vmax;
 pub(crate) use plotato_core::scene3d::Frame3D as Mapper3D;
-
-pub(crate) fn resolve_vmin_vmax(
-    values: &[f64],
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-) -> (f64, f64) {
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &v in values {
-        if v.is_finite() {
-            lo = lo.min(v);
-            hi = hi.max(v);
-        }
-    }
-    if !lo.is_finite() || !hi.is_finite() {
-        lo = 0.0;
-        hi = 1.0;
-    }
-    (
-        vmin.filter(|v| v.is_finite()).unwrap_or(lo),
-        vmax.filter(|v| v.is_finite()).unwrap_or(hi),
-    )
-}
 
 /// Liang-Barsky segment clipping against `(xmin, ymin, xmax, ymax)`.
 fn clip_segment_to_box(

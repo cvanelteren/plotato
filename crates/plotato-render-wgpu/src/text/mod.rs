@@ -19,6 +19,7 @@ use crate::WgpuError;
 #[cfg(feature = "wgpu")]
 use fonts::measure_runs_width_px_styled;
 use fonts::{MAX_GLYPH_CACHE_ENTRIES, global_glyph_cache, load_fonts_for_family};
+pub(crate) use layout_runs::push_positioned_label;
 use layout_runs::{PlacedLabel, place_plain_lines_label, place_rich_mathtext_label};
 use raster::{
     BlendTarget, InkColor, MaskView, PixelSurface, RoundedBoxGeom, blit_glyph_unrotated,
