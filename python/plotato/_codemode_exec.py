@@ -188,6 +188,14 @@ def _render_spec_in_process(
             "size_bytes": len(text.encode("utf-8")),
             "text": text,
         }
+    elif output_format == "tiff":
+        raw = fig.to_tiff(dpi=dpi)
+        rendered = {
+            "output_format": "tiff",
+            "mime_type": "image/tiff",
+            "size_bytes": len(raw),
+            "data_base64": base64.b64encode(raw).decode("ascii"),
+        }
     elif output_format == "json":
         text = fig.to_json()
         rendered = {
@@ -204,36 +212,137 @@ def _render_spec_in_process(
     return rendered, canonical_spec_doc, layout_doc
 
 
+def _apply_rust_patch(
+    spec: str | dict[str, object],
+    patch: str | list[dict[str, object]] | dict[str, object],
+) -> tuple[str, int]:
+    from plotato._plotato import mcp_apply_patch_json
+
+    if isinstance(spec, dict):
+        spec_str = json.dumps(spec, separators=(",", ":"))
+    elif isinstance(spec, str):
+        spec_str = spec
+    else:
+        raise TypeError(
+            f"spec must be a JSON string or dict, got {type(spec).__name__}"
+        )
+
+    if isinstance(patch, str):
+        decoded = json.loads(patch)
+        patch_str = patch
+    elif isinstance(patch, (list, dict)):
+        decoded = patch
+        patch_str = json.dumps(patch, separators=(",", ":"))
+    else:
+        raise TypeError(
+            f"patch must be an RFC 6902 list, op dict, or JSON string, got {type(patch).__name__}"
+        )
+
+    op_count = len(decoded) if isinstance(decoded, list) else 1
+    patched_spec_str = mcp_apply_patch_json(spec_str, patch_str)
+    return patched_spec_str, op_count
+
+
+def _build_spec_via_rust_exec(
+    *,
+    spec: str | dict[str, object] | None = None,
+    grammar: str | dict[str, object] | None = None,
+    data: dict[str, object] | None = None,
+    display_list: str | dict[str, object] | None = None,
+    axes_id: int = 0,
+    display_list_label: str | None = None,
+    compose: object = None,
+    patch: str | list[dict[str, object]] | dict[str, object] | None = None,
+) -> tuple[str, dict[str, object]]:
+    """Compile grammar/display_list/compose/patch directly via Rust `plotato-mcp`."""
+    from plotato._plotato import mcp_exec_json
+
+    exec_args: dict[str, object] = {"fmt": "json", "return_content": True}
+    if spec is not None:
+        exec_args["spec"] = spec
+    if grammar is not None:
+        exec_args["grammar"] = grammar
+        if data is not None:
+            exec_args["data"] = data
+    if display_list is not None:
+        exec_args["display_list"] = display_list
+        exec_args["axes_id"] = int(axes_id)
+        if display_list_label is not None:
+            exec_args["display_list_label"] = display_list_label
+    if compose is not None:
+        exec_args["compose"] = compose
+    if patch is not None:
+        exec_args["patch"] = patch
+
+    envelope = json.loads(mcp_exec_json(json.dumps(exec_args, separators=(",", ":"))))
+    spec_json = envelope.get("spec_json")
+    content = envelope.get("content") or []
+    meta = json.loads(content[0]["text"]) if content else {}
+    if not isinstance(spec_json, str):
+        spec_json = meta.get("text", "")
+    if not isinstance(spec_json, str) or not spec_json:
+        raise RuntimeError("Rust plotato_exec did not produce a FigureSpec.")
+    return spec_json, meta
+
+
 def _execute_plot(
     code: str | None = None,
     *,
-    spec: str | dict[str, Any] | None = None,
-    output_format: Literal["png", "svg", "pdf", "html", "typst", "json"] = "png",
+    spec: str | dict[str, object] | None = None,
+    patch: str | list[dict[str, object]] | dict[str, object] | None = None,
+    grammar: str | dict[str, object] | None = None,
+    display_list: str | dict[str, object] | None = None,
+    axes_id: int = 0,
+    display_list_label: str | None = None,
+    compose: object = None,
+    output_format: Literal[
+        "png", "svg", "pdf", "html", "typst", "tiff", "json"
+    ] = "png",
+    fmt: str | None = None,
     dpi: float = 150.0,
     backend: str | None = None,
     output_path: str | os.PathLike[str] | None = None,
     return_base64: bool = True,
     include_inspect: bool = True,
     include_spec: bool = False,
+    include_qa: bool = False,
+    journal: str | None = None,
+    strict: bool = False,
+    cvd: bool = True,
     timeout_s: float = 15.0,
     allow_unsafe: bool = False,
-    data: dict[str, Any] | None = None,
+    data: dict[str, object] | None = None,
     allowed_output_dir: str | os.PathLike[str] | None = None,
     allow_file_write: bool = True,
 ) -> tuple[dict[str, Any], _CachedFigure]:
     t0 = time.perf_counter()
 
-    if (code is None) == (spec is None):
-        raise ValueError("Provide exactly one of `code` or `spec`.")
-
-    if not isinstance(output_format, str):
-        raise TypeError(
-            f"output_format must be a string, got {type(output_format).__name__}"
-        )
-    fmt = output_format.strip().lower()
-    if fmt not in _VALID_OUTPUT_FORMATS:
+    has_rust_declarative = (
+        spec is not None
+        or grammar is not None
+        or display_list is not None
+        or compose is not None
+    )
+    if code is not None and has_rust_declarative:
         raise ValueError(
-            f"Unsupported output_format {output_format!r}; expected one of {sorted(_VALID_OUTPUT_FORMATS)}."
+            "Provide either `code` or a declarative Rust input (`spec`, `grammar`, `display_list`, `compose`), not both."
+        )
+    if code is None and not has_rust_declarative:
+        raise ValueError(
+            "Provide exactly one of `code`, `spec`, `grammar`, `display_list`, or `compose`."
+        )
+    if patch is not None and code is not None:
+        raise ValueError(
+            "`patch` cannot be combined with `code`; use `spec` or `figure_id`."
+        )
+
+    raw_fmt = fmt if fmt is not None else output_format
+    if not isinstance(raw_fmt, str):
+        raise TypeError(f"output_format must be a string, got {type(raw_fmt).__name__}")
+    eff_fmt = raw_fmt.strip().lower()
+    if eff_fmt not in _VALID_OUTPUT_FORMATS:
+        raise ValueError(
+            f"Unsupported output_format {raw_fmt!r}; expected one of {sorted(_VALID_OUTPUT_FORMATS)}."
         )
 
     if (
@@ -258,6 +367,10 @@ def _execute_plot(
     ret_b64 = _require_bool(return_base64, "return_base64")
     inc_inspect = _require_bool(include_inspect, "include_inspect")
     inc_spec = _require_bool(include_spec, "include_spec")
+    inc_qa = _require_bool(include_qa, "include_qa")
+    strict_flag = _require_bool(strict, "strict")
+    cvd_flag = _require_bool(cvd, "cvd")
+    journal_str = _require_str_or_none(journal, "journal")
     unsafe_flag = _require_bool(allow_unsafe, "allow_unsafe")
     file_write_flag = _require_bool(allow_file_write, "allow_file_write")
     data_dict = _require_dict_or_none(data, "data")
@@ -276,11 +389,34 @@ def _execute_plot(
 
     stdout_text = ""
     stderr_text = ""
+    patch_ops_applied: int | None = None
 
-    if spec is not None:
+    if has_rust_declarative:
+        if grammar is not None or display_list is not None or compose is not None:
+            resolved_spec_str, rust_meta = _build_spec_via_rust_exec(
+                spec=spec,
+                grammar=grammar,
+                data=data_dict,
+                display_list=display_list,
+                axes_id=axes_id,
+                display_list_label=display_list_label,
+                compose=compose,
+                patch=patch,
+            )
+            if "patch_ops" in rust_meta and isinstance(
+                rust_meta["patch_ops"], (int, float)
+            ):
+                patch_ops_applied = int(rust_meta["patch_ops"])
+            target_spec: str | dict[str, object] = resolved_spec_str
+        elif patch is not None:
+            assert spec is not None
+            target_spec, patch_ops_applied = _apply_rust_patch(spec, patch)
+        else:
+            assert spec is not None
+            target_spec = spec
         rendered, spec_doc, layout_doc = _render_spec_in_process(
-            spec,
-            output_format=fmt,
+            target_spec,
+            output_format=eff_fmt,
             dpi=dpi_f,
             backend=backend_str,
         )
@@ -295,7 +431,7 @@ def _execute_plot(
 
         worker_payload = {
             "code": code,
-            "output_format": fmt,
+            "output_format": eff_fmt,
             "dpi": dpi_f,
             "backend": backend_str,
             "allow_unsafe": unsafe_flag,
@@ -385,7 +521,7 @@ def _execute_plot(
             allow_file_write=file_write_flag,
         )
 
-    render_dpi = dpi_f if fmt == "png" else None
+    render_dpi = dpi_f if eff_fmt in ("png", "tiff") else None
     result: dict[str, Any] = {
         "ok": True,
         "output_format": rendered["output_format"],
@@ -393,6 +529,8 @@ def _execute_plot(
         "size_bytes": rendered["size_bytes"],
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
     }
+    if patch_ops_applied is not None:
+        result["patch_ops"] = patch_ops_applied
     if "width_px" in rendered:
         result["width_px"] = rendered["width_px"]
     if "height_px" in rendered:
@@ -416,6 +554,17 @@ def _execute_plot(
             check_overlaps=True,
             render_dpi=render_dpi,
         )
+    if inc_qa or journal_str is not None or strict_flag:
+        from plotato._plotato import mcp_inspect_spec_json
+
+        qa_raw = mcp_inspect_spec_json(
+            json.dumps(spec_doc, separators=(",", ":")),
+            cvd=cvd_flag,
+            journal=journal_str,
+            strict=strict_flag,
+            compact=True,
+        )
+        result["qa"] = json.loads(qa_raw)
     return result, _CachedFigure(
         spec_doc=spec_doc, layout_doc=layout_doc, render_dpi=render_dpi
     )
@@ -424,36 +573,63 @@ def _execute_plot(
 def plotato_exec(
     code: str | None = None,
     *,
-    spec: str | dict[str, Any] | None = None,
-    output_format: Literal["png", "svg", "pdf", "html", "typst", "json"] = "png",
+    spec: str | dict[str, object] | None = None,
+    patch: str | list[dict[str, object]] | dict[str, object] | None = None,
+    grammar: str | dict[str, object] | None = None,
+    display_list: str | dict[str, object] | None = None,
+    axes_id: int = 0,
+    display_list_label: str | None = None,
+    compose: object = None,
+    output_format: Literal[
+        "png", "svg", "pdf", "html", "typst", "tiff", "json"
+    ] = "png",
+    fmt: str | None = None,
     dpi: float = 150.0,
     backend: str | None = None,
     output_path: str | os.PathLike[str] | None = None,
     return_base64: bool = True,
     include_inspect: bool = True,
     include_spec: bool = False,
+    include_qa: bool = False,
+    journal: str | None = None,
+    strict: bool = False,
+    cvd: bool = True,
     timeout_s: float = 15.0,
     allow_unsafe: bool = False,
-    data: dict[str, Any] | None = None,
+    data: dict[str, object] | None = None,
     allowed_output_dir: str | os.PathLike[str] | None = None,
     allow_file_write: bool = True,
 ) -> dict[str, Any]:
-    """Execute a Plotato script or declarative ``FigureSpec`` and render output.
+    """Execute a Plotato script or declarative Rust figure workflow and render output.
 
     Parameters
     ----------
     code : str, optional
         Python plotting snippet. Pre-bound globals include ``plt`` (``plotato``),
         ``np`` (``numpy``), ``math``, and ``data`` (when passed). Mutually
-        exclusive with ``spec``.
+        exclusive with declarative Rust inputs.
     spec : str or dict, optional
         Declarative ``FigureSpec`` JSON string or dict rendered directly via
-        Rust ``Figure.from_json`` without invoking Python ``exec``. Mutually
-        exclusive with ``code``.
-    output_format : {"png", "svg", "pdf", "html", "typst", "json"}, default "png"
+        Rust without invoking Python ``exec``.
+    patch : list of dict, dict, or str, optional
+        RFC 6902 JSON Patch ops applied to ``spec`` (or to a cached ``figure_id``
+        when called through :class:`CodeModeServer`) via Rust ``plotato-mcp``.
+    grammar : str or dict, optional
+        Declarative ``GrammarSpec`` JSON compiled via Rust ``plotato-grammar``.
+    display_list : str or dict, optional
+        Backend-agnostic ``DisplayList`` JSON appended onto ``axes_id``.
+    axes_id : int, default 0
+        Target axes index when attaching ``display_list``.
+    display_list_label : str, optional
+        Optional legend label for an attached ``display_list``.
+    compose : list or dict, optional
+        Patchwork composition layout delegated directly to Rust ``plotato-mcp``.
+    output_format : {"png", "svg", "pdf", "html", "typst", "tiff", "json"}, default "png"
         Output artifact format.
+    fmt : str, optional
+        Compact alias for ``output_format``.
     dpi : float, default 150.0
-        Raster resolution for PNG output (must be in ``(0, 1200]``).
+        Raster resolution for PNG/TIFF output (must be in ``(0, 1200]``).
     backend : str, optional
         Backend override (e.g. ``"cpu"``, ``"wgpu"``, ``"typst"``). Defaults to
         ``"cpu"`` for headless PNG unless the figure uses ``text_mode="typst"``.
@@ -467,13 +643,22 @@ def plotato_exec(
         Include layout diagnostics from :func:`plotato_inspect`.
     include_spec : bool, default False
         Include the compact serialized ``spec_json`` string in the result.
+    include_qa : bool, default False
+        Include a concise Rust publication/CVD QA summary under ``"qa"``.
+    journal : str, optional
+        Optional target journal preset when QA checking is enabled.
+    strict : bool, default False
+        When True, QA warnings also fail ``qa["ok"]``.
+    cvd : bool, default True
+        Include CVD checks when QA checking is enabled.
     timeout_s : float, default 15.0
         Hard subprocess wall-clock timeout in seconds (``0 < timeout_s <= 300``).
     allow_unsafe : bool, default False
         Disable AST and builtin restrictions in the subprocess worker. Keep
         False unless executing trusted code.
     data : dict, optional
-        JSON-serializable dictionary injected into script globals as ``data``.
+        JSON-serializable dictionary injected as ``data`` in Python snippets or
+        passed as columnar table data for ``grammar``.
     allowed_output_dir : str or PathLike, optional
         If set, restricts ``output_path`` writes to files inside this directory.
     allow_file_write : bool, default True
@@ -483,8 +668,8 @@ def plotato_exec(
     -------
     dict of str to Any
         Execution result containing ``output_format``, encoded payload (``data_base64``
-        or text), output dimensions, optional ``output_path``, and optional ``inspect``
-        and ``spec_json`` diagnostics.
+        or text), output dimensions, optional ``output_path``, and optional ``inspect``,
+        ``qa``, and ``spec_json`` diagnostics.
 
     Examples
     --------
@@ -500,13 +685,24 @@ def plotato_exec(
     result, _ = _execute_plot(
         code=code,
         spec=spec,
+        patch=patch,
+        grammar=grammar,
+        display_list=display_list,
+        axes_id=axes_id,
+        display_list_label=display_list_label,
+        compose=compose,
         output_format=output_format,
+        fmt=fmt,
         dpi=dpi,
         backend=backend,
         output_path=output_path,
         return_base64=return_base64,
         include_inspect=include_inspect,
         include_spec=include_spec,
+        include_qa=include_qa,
+        journal=journal,
+        strict=strict,
+        cvd=cvd,
         timeout_s=timeout_s,
         allow_unsafe=allow_unsafe,
         data=data,

@@ -7,6 +7,7 @@ pub(crate) mod errors;
 pub mod figure;
 mod geo_io;
 pub mod grammar_bindings;
+mod mcp_bridge;
 pub mod numpy_extract;
 pub mod parse;
 mod raster_crs;
@@ -453,6 +454,7 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check_palette_cvd_py, m)?)?;
     sci_bindings::register_sci_functions(m)?;
     grammar_bindings::register_grammar_functions(m)?;
+    mcp_bridge::register_mcp_functions(m)?;
     Ok(())
 }
 

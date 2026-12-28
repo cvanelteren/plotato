@@ -1,4 +1,7 @@
 use super::BUILTIN_THEME_NAMES;
+use super::derived::{
+    LAYER_VARIANTS, SCALE_VARIANTS, SERIES_VARIANTS, derived_geo_projection_names,
+};
 use plotato::{BasemapPreset, GeoProjection};
 use plotato_core::{
     AxesProjection, BarbFlip, BarbIncrements, Camera3D, FIGURE_SPEC_SCHEMA_VERSION, FigureSpec,
@@ -15,49 +18,42 @@ use plotato_style::{
 use serde_json::{Value, json};
 
 pub(super) fn topic_series() -> Value {
+    let layer_kinds: Vec<Value> = LAYER_VARIANTS
+        .iter()
+        .map(|lv| {
+            json!({
+                "kind": lv.name,
+                "fields": lv.key_fields,
+                "summary": lv.summary
+            })
+        })
+        .collect();
+    let variants: Vec<Value> = SERIES_VARIANTS
+        .iter()
+        .map(|v| {
+            if v.name == "Layer" {
+                json!({
+                    "name": v.name,
+                    "key_fields": v.key_fields,
+                    "summary": v.summary,
+                    "layer_kinds": layer_kinds,
+                    "notes": "Unified 3D and multidimensional layer specification (mesh, points, volume, isosurface, cube). Large float/index arrays serialize as base64 little-endian f32/u32 or JSON number/null arrays."
+                })
+            } else {
+                json!({
+                    "name": v.name,
+                    "key_fields": v.key_fields,
+                    "summary": v.summary
+                })
+            }
+        })
+        .collect();
+
     json!({
         "topic": "series",
         "schema_version": FIGURE_SPEC_SCHEMA_VERSION,
         "encoding": "Externally-tagged serde enum: { \"<Variant>\": { ...fields } }",
-        "variants": [
-            {"name": "Line", "key_fields": ["x", "y", "label", "color", "linewidth", "linestyle", "dash_pattern", "dash_offset", "capstyle", "marker", "markersize", "markerfacecolor", "markeredgecolor", "markeredgewidth", "alpha", "step", "zorder", "bounds_override", "exclude_from_bounds"]},
-            {"name": "Scatter", "key_fields": ["x", "y", "sizes", "color", "c_values", "colormap", "vmin", "vmax", "marker", "edgecolor", "edgewidth", "alpha", "label", "zorder"]},
-            {"name": "Bar", "key_fields": ["positions", "heights", "bottoms", "width", "horizontal", "color", "edgecolor", "edgewidth", "alpha", "label", "category_labels", "hatch", "zorder"]},
-            {"name": "Histogram", "key_fields": ["values", "bins", "range", "density", "cumulative", "horizontal", "color", "edgecolor", "alpha", "label", "hatch", "zorder"]},
-            {"name": "BoxPlot", "key_fields": ["groups", "positions", "width", "horizontal", "show_fliers", "show_means", "color", "edgecolor", "alpha", "label", "hatch", "zorder"]},
-            {"name": "ViolinPlot", "key_fields": ["groups", "positions", "width", "horizontal", "side", "show_box", "show_median", "color", "edgecolor", "alpha", "label", "zorder"]},
-            {"name": "FillBetween", "key_fields": ["x", "y1", "y2", "color", "alpha", "edgecolor", "edgewidth", "label", "hatch", "zorder"]},
-            {"name": "ErrorBar", "key_fields": ["x", "y", "xerr", "yerr", "xerr_low", "yerr_low", "color", "ecolor", "linewidth", "elinewidth", "capsize", "capthick", "marker", "markersize", "alpha", "label", "zorder"]},
-            {"name": "Image", "key_fields": ["data", "nrows", "ncols", "extent", "colormap", "vmin", "vmax", "origin_lower", "interpolation", "alpha", "label", "zorder"]},
-            {"name": "GeoRaster", "key_fields": ["values", "rgba", "nrows", "ncols", "x_bounds", "y_bounds", "colormap", "vmin", "vmax", "interpolation", "alpha", "label", "zorder", "source_crs", "affine"]},
-            {"name": "QuadMesh", "key_fields": ["x_edges", "y_edges", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "alpha", "edgecolor", "linewidth", "label", "zorder"]},
-            {"name": "GeoMesh", "key_fields": ["lons", "lats", "cell_offsets", "values", "colormap", "vmin", "vmax", "alpha", "edgecolor", "linewidth", "label", "zorder"]},
-            {"name": "Contour", "key_fields": ["x", "y", "z", "nrows", "ncols", "levels", "filled", "extend", "colormap", "vmin", "vmax", "linewidth", "linestyles", "alpha", "label", "zorder"]},
-            {"name": "Quiver", "key_fields": ["x", "y", "u", "v", "color", "scale", "linewidth", "head_length", "head_width", "alpha", "label", "zorder"]},
-            {"name": "Surface3D", "key_fields": ["x", "y", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "wireframe", "alpha", "label", "vertex_colors"]},
-            {"name": "Scatter3D", "key_fields": ["x", "y", "z", "sizes", "color", "c_values", "colormap", "vmin", "vmax", "alpha", "label"]},
-            {"name": "Line3D", "key_fields": ["x", "y", "z", "color", "linewidth", "alpha", "label"]},
-            {"name": "Mesh3D", "key_fields": ["vertices", "indices", "vertex_colors", "face_color", "alpha", "label"]},
-            {"name": "HexBin", "key_fields": ["x", "y", "gridsize", "colormap", "vmin", "vmax", "norm", "alpha", "label", "zorder"]},
-            {"name": "Stem", "key_fields": ["x", "y", "baseline", "line_color", "marker_color", "linewidth", "markersize", "alpha", "label", "zorder"]},
-            {"name": "Pie", "key_fields": ["values", "labels", "colors", "explode", "start_angle_deg", "show_pct", "alpha", "zorder"]},
-            {"name": "StreamPlot", "key_fields": ["x", "y", "u", "v", "nrows", "ncols", "density", "color", "colormap", "linewidth", "arrow_size", "alpha", "label", "zorder", "vmin", "vmax", "linewidth_range", "linewidth_field"]},
-            {"name": "Barbs", "key_fields": ["x", "y", "u", "v", "color", "length_pt", "linewidth", "alpha", "label", "zorder", "increments", "flip_barb", "c_values", "colormap", "vmin", "vmax"]},
-            {"name": "TriColor", "key_fields": ["x", "y", "z", "triangles", "colormap", "vmin", "vmax", "edgecolor", "edgewidth", "alpha", "label", "zorder"]},
-            {"name": "TriContour", "key_fields": ["x", "y", "z", "triangles", "levels", "filled", "colormap", "vmin", "vmax", "linewidth", "alpha", "label", "zorder"]},
-            {
-                "name": "Layer",
-                "key_fields": ["kind", "positions", "indices", "normals", "color", "shading", "wireframe", "common"],
-                "layer_kinds": [
-                    {"kind": "mesh", "fields": ["positions", "indices", "normals", "color", "shading", "wireframe", "common"]},
-                    {"kind": "points", "fields": ["positions", "color", "radius_pt", "radii_pt", "common"]},
-                    {"kind": "volume", "fields": ["data", "map", "opacity", "mode", "quality", "common"]},
-                    {"kind": "isosurface", "fields": ["data", "levels", "color", "shading", "common"]},
-                    {"kind": "cube", "fields": ["data", "dims", "extent", "view", "map", "interpolation", "common"]}
-                ],
-                "notes": "Unified v0.8.0 3D and multidimensional layer specification (Mesh, Points, Volume3D, Isosurface3D, ImageCube). Large float/index arrays serialize as base64 little-endian f32/u32 or JSON number/null arrays."
-            }
-        ],
+        "variants": variants,
         "marker_shapes": [
             {"json": "None", "aliases": ["", "none"], "stroke_only": false},
             {"json": "Circle", "aliases": ["o", "circle"], "stroke_only": false},
@@ -90,24 +86,40 @@ pub(super) fn topic_series() -> Value {
 }
 
 pub(super) fn topic_scales() -> Value {
+    let example_json = |name: &str| -> Value {
+        match name {
+            "Linear" => json!("Linear"),
+            "Log" => json!({"Log": {"base": 10.0}}),
+            "Symlog" => json!({"Symlog": {"linthresh": 1.0, "linscale": 1.0, "base": 10.0}}),
+            "Categorical" => json!({"Categorical": ["A", "B", "C"]}),
+            "DateTime" => json!("DateTime"),
+            "Logit" => json!("Logit"),
+            "Power" => json!({"Power": {"gamma": 0.5, "inverse": false}}),
+            "Inverse" => json!("Inverse"),
+            "SineLat" => json!("SineLat"),
+            "MercatorLat" => json!({"MercatorLat": {"thresh": 85.0}}),
+            "Exp" => {
+                json!({"Exp": {"a": std::f64::consts::E, "b": 1.0, "c": 1.0, "inverse": false}})
+            }
+            "Cutoff" => json!({"Cutoff": {"thresholds": [10.0, 100.0], "scales": [1.0, 0.2, 1.0]}}),
+            "Asinh" => json!({"Asinh": {"linear_width": 1.0}}),
+            "Logicle" => json!({"Logicle": {"t": 262144.0, "w": 0.5, "m": 4.5, "a": 0.0}}),
+            other => json!(other),
+        }
+    };
+    let variants: Vec<Value> = SCALE_VARIANTS
+        .iter()
+        .map(|s| {
+            json!({
+                "name": s.name,
+                "json": example_json(s.name),
+                "domain": s.domain
+            })
+        })
+        .collect();
     json!({
         "topic": "scales",
-        "variants": [
-            {"name": "Linear", "json": "Linear", "domain": "(-inf, +inf)"},
-            {"name": "Log", "json": {"Log": {"base": 10.0}}, "domain": "(0, +inf)"},
-            {"name": "Symlog", "json": {"Symlog": {"linthresh": 1.0, "linscale": 1.0, "base": 10.0}}, "domain": "(-inf, +inf)"},
-            {"name": "Categorical", "json": {"Categorical": ["A", "B", "C"]}, "domain": "discrete"},
-            {"name": "DateTime", "json": "DateTime", "domain": "Unix timestamps in UTC seconds"},
-            {"name": "Logit", "json": "Logit", "domain": "(0, 1)"},
-            {"name": "Power", "json": {"Power": {"gamma": 0.5, "inverse": false}}, "domain": "(-inf, +inf)"},
-            {"name": "Inverse", "json": "Inverse", "domain": "(0, +inf)"},
-            {"name": "SineLat", "json": "SineLat", "domain": "[-90, 90] deg"},
-            {"name": "MercatorLat", "json": {"MercatorLat": {"thresh": 85.0}}, "domain": "(-thresh, +thresh) deg"},
-            {"name": "Exp", "json": {"Exp": {"a": std::f64::consts::E, "b": 1.0, "c": 1.0, "inverse": false}}, "domain": "(-inf, +inf)"},
-            {"name": "Cutoff", "json": {"Cutoff": {"thresholds": [10.0, 100.0], "scales": [1.0, 0.2, 1.0]}}, "domain": "piecewise"},
-            {"name": "Asinh", "json": {"Asinh": {"linear_width": 1.0}}, "domain": "(-inf, +inf)"},
-            {"name": "Logicle", "json": {"Logicle": {"t": 262144.0, "w": 0.5, "m": 4.5, "a": 0.0}}, "domain": "biexponential flow cytometry"}
-        ]
+        "variants": variants
     })
 }
 
@@ -404,17 +416,7 @@ pub(super) fn topic_geo() -> Value {
 
     json!({
         "topic": "geo",
-        "projections": [
-            "PlateCarree", "Mercator", "Robinson", "Mollweide", "Orthographic",
-            "EqualEarth", "Hammer", "Aitoff", "Sinusoidal", "EckertI", "EckertII",
-            "EckertIII", "EckertIV", "KavrayskiyVII", "WinkelTripel",
-            "NorthPolarStereo", "SouthPolarStereo", "NorthPolarAeqd", "SouthPolarAeqd",
-            "NorthPolarLaea", "SouthPolarLaea", "NorthPolarGnomonic", "SouthPolarGnomonic",
-            "LambertConformal", "AlbersEqualArea", "LambertAzimuthalEqualArea",
-            "AzimuthalEquidistant", "Stereographic", "Gnomonic", "TransverseMercator",
-            "Miller", "EquidistantConic", "Geostationary", "RotatedPole",
-            "InterruptedGoodeHomolosine", "UTM", "NearsidePerspective", "Spilhaus"
-        ],
+        "projections": derived_geo_projection_names(),
         "basemap_presets": basemaps,
         "input_crs": ["Geographic", "WebMercator", "Utm { zone, south }", "PolarStereographic { south, central_meridian, standard_parallel }"],
         "capabilities": {

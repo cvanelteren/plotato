@@ -35,13 +35,24 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                     "type": "string",
                     "description": (
                         "Topic name (figure, axes, 1d, 2d, stats, dynamical, geo, 3d, "
-                        "bio, chem, sci_proj, formatting, guides, colormaps, themes, "
-                        "backends, animation, rc, spec) or exact symbol like Axes.plot."
+                        "grammar, interactive, extensibility, bio, chem, sci_proj, "
+                        "formatting, guides, colormaps, themes, backends, animation, "
+                        "accessibility, rc, spec, series, layers, controls, display_list, "
+                        "lint) or exact symbol like Axes.plot."
                     ),
                 },
                 "query": {
                     "type": "string",
-                    "description": "Keyword search across public Plotato symbols, rc keys, and colormaps.",
+                    "description": "Keyword search across live public Plotato symbols, rc keys, and colormaps.",
+                },
+                "search": {
+                    "type": "string",
+                    "description": "Alias for `query`; auto-scans live plt.__all__, Figure, and Axes.",
+                },
+                "lang": {
+                    "type": "string",
+                    "enum": ["json", "python", "rust", "julia", "r", "ts"],
+                    "description": "Optional target language for compact idioms derived from Plotato's Rust core.",
                 },
                 "detail": {
                     "type": "string",
@@ -69,16 +80,46 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
             "properties": {
                 "code": {
                     "type": "string",
-                    "description": "Python snippet using plt (plotato) and np (numpy). Mutually exclusive with spec.",
+                    "description": "Python snippet using plt (plotato) and np (numpy). Mutually exclusive with declarative inputs.",
                 },
                 "spec": {
                     "oneOf": [{"type": "string"}, {"type": "object"}],
-                    "description": "Declarative FigureSpec JSON string or object. Mutually exclusive with code.",
+                    "description": "Declarative FigureSpec JSON string or object rendered directly in Rust.",
+                },
+                "figure_id": {
+                    "type": "string",
+                    "description": "Cached figure_id to re-render or incrementally update with `patch` or `display_list`.",
+                },
+                "patch": {
+                    "oneOf": [
+                        {"type": "array"},
+                        {"type": "object"},
+                        {"type": "string"},
+                    ],
+                    "description": "RFC 6902 JSON Patch ops applied to `figure_id` or `spec` in Rust.",
+                },
+                "grammar": {
+                    "oneOf": [{"type": "string"}, {"type": "object"}],
+                    "description": "Declarative GrammarSpec JSON compiled directly via Rust plotato-grammar.",
+                },
+                "display_list": {
+                    "oneOf": [{"type": "string"}, {"type": "object"}],
+                    "description": "DisplayList JSON appended onto `axes_id`.",
+                },
+                "axes_id": {"type": "integer", "minimum": 0, "default": 0},
+                "display_list_label": {"type": ["string", "null"]},
+                "compose": {
+                    "description": "Patchwork compose layout of cached figure_ids / inline specs."
                 },
                 "output_format": {
                     "type": "string",
-                    "enum": ["png", "svg", "pdf", "html", "typst", "json"],
+                    "enum": ["png", "svg", "pdf", "html", "typst", "tiff", "json"],
                     "default": "png",
+                },
+                "fmt": {
+                    "type": "string",
+                    "enum": ["png", "svg", "pdf", "html", "typst", "tiff", "json"],
+                    "description": "Compact alias for `output_format`.",
                 },
                 "dpi": {
                     "type": "number",
@@ -97,6 +138,10 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 "return_base64": {"type": "boolean", "default": True},
                 "include_inspect": {"type": "boolean", "default": True},
                 "include_spec": {"type": "boolean", "default": False},
+                "include_qa": {"type": "boolean", "default": False},
+                "journal": {"type": ["string", "null"]},
+                "strict": {"type": "boolean", "default": False},
+                "cvd": {"type": "boolean", "default": True},
                 "timeout_s": {
                     "type": "number",
                     "minimum": 0.1,
@@ -143,6 +188,12 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                         "Optional target journal preset name (e.g. 'nature', 'science', 'pnas', "
                         "'cell', 'ieee', 'aps', 'elsevier', 'agu') for width and font size checks."
                     ),
+                },
+                "strict": {"type": "boolean", "default": False},
+                "compact": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "When true, return the concise token-efficient Rust inspection payload.",
                 },
             },
             "additionalProperties": False,
@@ -253,6 +304,19 @@ class CodeModeServer:
         self._figures.move_to_end(figure_id)
         return self._figures[figure_id]
 
+    def _resolve_compose_refs(self, node: object) -> object:
+        if isinstance(node, str) and node in self._figures:
+            return self._get_cached_figure(node).spec_doc
+        if isinstance(node, list):
+            return [self._resolve_compose_refs(item) for item in node]
+        if isinstance(node, dict):
+            if set(node.keys()) == {"figure_id"} and isinstance(
+                node.get("figure_id"), str
+            ):
+                return self._get_cached_figure(node["figure_id"]).spec_doc
+            return {k: self._resolve_compose_refs(v) for k, v in node.items()}
+        return node
+
     def call_tool(
         self, name: str, arguments: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -275,7 +339,7 @@ class CodeModeServer:
             raise TypeError("Tool arguments must be a JSON object.")
 
         if name == "plotato_schema":
-            allowed = {"topic", "query", "detail", "limit"}
+            allowed = {"topic", "query", "search", "lang", "detail", "limit"}
             extra = set(args) - allowed
             if extra:
                 raise ValueError(
@@ -292,6 +356,8 @@ class CodeModeServer:
             return plotato_schema(
                 topic=args.get("topic"),
                 query=args.get("query"),
+                search=args.get("search"),
+                lang=args.get("lang"),
                 detail="compact" if detail is None else detail,
                 limit=25 if limit is None else limit,
             )
@@ -300,13 +366,25 @@ class CodeModeServer:
             allowed = {
                 "code",
                 "spec",
+                "figure_id",
+                "patch",
+                "grammar",
+                "display_list",
+                "axes_id",
+                "display_list_label",
+                "compose",
                 "output_format",
+                "fmt",
                 "dpi",
                 "backend",
                 "output_path",
                 "return_base64",
                 "include_inspect",
                 "include_spec",
+                "include_qa",
+                "journal",
+                "strict",
+                "cvd",
                 "timeout_s",
                 "data",
             }
@@ -322,14 +400,55 @@ class CodeModeServer:
                 else _require_bool(raw_inc_spec, "include_spec")
             )
             out_fmt = args.get("output_format")
+            fmt_alias = args.get("fmt")
             dpi = args.get("dpi")
             ret_b64 = args.get("return_base64")
             inc_insp = args.get("include_inspect")
+            inc_qa = args.get("include_qa")
+            strict_raw = args.get("strict")
+            cvd_raw = args.get("cvd")
             timeout_s = args.get("timeout_s")
+            figure_id = _require_str_or_none(args.get("figure_id"), "figure_id")
+            spec_arg = args.get("spec")
+            patch_arg = args.get("patch")
+            display_list_arg = args.get("display_list")
+            compose_arg = args.get("compose")
+
+            parent_fid: str | None = None
+            reuse_existing_id = False
+            if figure_id is not None:
+                if (
+                    spec_arg is not None
+                    or args.get("code") is not None
+                    or args.get("grammar") is not None
+                    or compose_arg is not None
+                ):
+                    raise ValueError(
+                        "`figure_id` cannot be combined with `code`, `spec`, `grammar`, or `compose`."
+                    )
+                cached_src = self._get_cached_figure(figure_id)
+                spec_arg = cached_src.spec_doc
+                if patch_arg is None and display_list_arg is None:
+                    reuse_existing_id = True
+                else:
+                    parent_fid = figure_id
+
+            if compose_arg is not None:
+                compose_arg = self._resolve_compose_refs(compose_arg)
+
             res, cached = _execute_plot(
                 code=args.get("code"),
-                spec=args.get("spec"),
+                spec=spec_arg,
+                patch=patch_arg,
+                grammar=args.get("grammar"),
+                display_list=display_list_arg,
+                axes_id=0 if args.get("axes_id") is None else int(args["axes_id"]),
+                display_list_label=_require_str_or_none(
+                    args.get("display_list_label"), "display_list_label"
+                ),
+                compose=compose_arg,
                 output_format="png" if out_fmt is None else out_fmt,
+                fmt=fmt_alias,
                 dpi=150.0 if dpi is None else dpi,
                 backend=args.get("backend"),
                 output_path=args.get("output_path"),
@@ -342,17 +461,38 @@ class CodeModeServer:
                     else _require_bool(inc_insp, "include_inspect")
                 ),
                 include_spec=user_wants_spec,
+                include_qa=(
+                    False if inc_qa is None else _require_bool(inc_qa, "include_qa")
+                ),
+                journal=_require_str_or_none(args.get("journal"), "journal"),
+                strict=(
+                    False if strict_raw is None else _require_bool(strict_raw, "strict")
+                ),
+                cvd=True if cvd_raw is None else _require_bool(cvd_raw, "cvd"),
                 timeout_s=self.default_timeout_s if timeout_s is None else timeout_s,
                 allow_unsafe=self.allow_unsafe,
                 data=args.get("data"),
                 allowed_output_dir=self.allowed_output_dir,
                 allow_file_write=self.allow_file_write,
             )
-            res["figure_id"] = self._cache_figure(cached)
+            if reuse_existing_id and figure_id is not None:
+                res["figure_id"] = figure_id
+            else:
+                res["figure_id"] = self._cache_figure(cached)
+                if parent_fid is not None:
+                    res["parent_figure_id"] = parent_fid
             return res
 
         if name == "plotato_inspect":
-            allowed = {"spec", "figure_id", "check_overlaps", "cvd", "journal"}
+            allowed = {
+                "spec",
+                "figure_id",
+                "check_overlaps",
+                "cvd",
+                "journal",
+                "strict",
+                "compact",
+            }
             extra = set(args) - allowed
             if extra:
                 raise ValueError(
@@ -365,20 +505,44 @@ class CodeModeServer:
             chk_raw = args.get("check_overlaps")
             chk = True if chk_raw is None else _require_bool(chk_raw, "check_overlaps")
             cvd_flag = _require_bool(args["cvd"], "cvd") if "cvd" in args else False
+            strict_flag = (
+                _require_bool(args["strict"], "strict") if "strict" in args else False
+            )
+            compact_flag = (
+                _require_bool(args["compact"], "compact")
+                if "compact" in args
+                else False
+            )
             journal_name = _require_str_or_none(args.get("journal"), "journal")
             if figure_id is not None:
                 cached = self._get_cached_figure(figure_id)
+                if compact_flag:
+                    from plotato._plotato import mcp_inspect_spec_json
+
+                    out = json.loads(
+                        mcp_inspect_spec_json(
+                            json.dumps(cached.spec_doc, separators=(",", ":")),
+                            cvd=cvd_flag,
+                            journal=journal_name,
+                            strict=strict_flag,
+                            compact=True,
+                        )
+                    )
+                    out["figure_id"] = figure_id
+                    return out
                 out = _inspect_from_docs(
                     cached.spec_doc,
                     cached.layout_doc,
                     check_overlaps=chk,
                     render_dpi=cached.render_dpi,
                 )
-                if cvd_flag or journal_name is not None:
+                if cvd_flag or journal_name is not None or strict_flag:
                     fig_cached = Figure.from_json(
                         json.dumps(cached.spec_doc, separators=(",", ":"))
                     )
-                    report = fig_cached.check(journal=journal_name, cvd=cvd_flag)
+                    report = fig_cached.check(
+                        journal=journal_name, cvd=cvd_flag, strict=strict_flag
+                    )
                     out["check"] = report.to_dict()
                     if not report.ok:
                         out["ok"] = False
@@ -397,6 +561,8 @@ class CodeModeServer:
                 check_overlaps=chk,
                 cvd=cvd_flag,
                 journal=journal_name,
+                strict=strict_flag,
+                compact=compact_flag,
             )
 
         raise _UnknownToolError(f"Unknown tool: {name!r}")

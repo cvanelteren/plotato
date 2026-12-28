@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cache::FigureCache;
 use crate::cli::ServerConfig;
-use crate::tools::{ToolError, call_tool, tool_definitions};
+use crate::tools::{ToolError, call_tool, tool_definitions, tool_definitions_compact};
 
 /// Supported MCP protocol versions, newest preferred first.
 pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -191,7 +191,11 @@ impl McpServer {
                             "name": "plotato-mcp",
                             "version": env!("CARGO_PKG_VERSION")
                         },
-                        "instructions": "Use plotato_schema or list_journal_presets to inspect FigureSpec 1.0 fields, Next-Gen Geo features, declarative grammar specs, curated palettes, colormaps, themes, journal/page presets, and QA rules; validate_figure_spec to verify FigureSpec 1.0 JSON; check_figure_qa or plotato_inspect to run publication QA and CVD checks; plotato_render_grammar to compile declarative grammar specs with columnar JSON tables; render_figure_svg or plotato_render to render figures; and plotato_compose to assemble multi-panel plates."
+                        "instructions": if self.config.compact_tools {
+                            "Compact 3-tool mode: use plotato_schema (with optional lang) to discover FigureSpec/grammar/layer/control/display_list fields, plotato_exec to render spec/grammar/display_list/compose or apply incremental RFC 6902 patch ops to a cached figure_id, and plotato_inspect for concise layout + publication/CVD QA."
+                        } else {
+                            "Use plotato_schema (with optional lang) or list_journal_presets to inspect FigureSpec 1.0 fields, layers, controls, display lists, geo projections, grammar specs, palettes, and QA rules; plotato_exec to render spec/grammar/display_list/compose or incrementally patch a cached figure_id; plotato_inspect or check_figure_qa for publication QA and CVD checks; and plotato_render/plotato_compose/plotato_render_grammar for dedicated workflows."
+                        }
                     }
                 }))
             }
@@ -204,7 +208,11 @@ impl McpServer {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "tools": tool_definitions()
+                    "tools": if self.config.compact_tools {
+                        tool_definitions_compact()
+                    } else {
+                        tool_definitions()
+                    }
                 }
             })),
             "tools/call" => {

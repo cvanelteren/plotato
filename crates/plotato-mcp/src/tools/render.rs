@@ -4,7 +4,7 @@ use std::time::Instant;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use plotato::Figure;
-use plotato_core::FigureSpec;
+use plotato_core::{FigureSpec, TiffCompression, TiffEncodeOptions, encode_rgba_tiff_bytes};
 use plotato_layout::solve_layout;
 use plotato_style::Color;
 use serde_json::{Map, Value, json};
@@ -16,7 +16,7 @@ use super::{
 };
 use crate::cache::FigureCache;
 use crate::sandbox::write_sandboxed_file;
-use crate::schema::query_schema;
+use crate::schema::query_schema_with_lang;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum OutputFormat {
@@ -26,10 +26,27 @@ pub(super) enum OutputFormat {
     Html,
     Embed,
     Typst,
+    Tiff,
     Json,
 }
 
 impl OutputFormat {
+    pub(super) fn parse_str(raw: &str) -> Result<Self, ToolError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "png" => Ok(Self::Png),
+            "svg" => Ok(Self::Svg),
+            "pdf" => Ok(Self::Pdf),
+            "html" => Ok(Self::Html),
+            "embed" | "embed_html" => Ok(Self::Embed),
+            "typst" | "typ" => Ok(Self::Typst),
+            "tiff" | "tif" => Ok(Self::Tiff),
+            "json" => Ok(Self::Json),
+            other => Err(ToolError::validation(format!(
+                "Unsupported format {other:?}; expected one of: png, svg, pdf, html, embed, typst, tiff, json"
+            ))),
+        }
+    }
+
     pub(super) fn parse(args: &Map<String, Value>) -> Result<Self, ToolError> {
         let raw = match args.get("format") {
             None => "png",
@@ -41,18 +58,29 @@ impl OutputFormat {
                 )));
             }
         };
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "png" => Ok(Self::Png),
-            "svg" => Ok(Self::Svg),
-            "pdf" => Ok(Self::Pdf),
-            "html" => Ok(Self::Html),
-            "embed" | "embed_html" => Ok(Self::Embed),
-            "typst" | "typ" => Ok(Self::Typst),
-            "json" => Ok(Self::Json),
-            other => Err(ToolError::validation(format!(
-                "Unsupported format {other:?}; expected one of: png, svg, pdf, html, embed, typst, json"
-            ))),
+        Self::parse_str(raw)
+    }
+
+    pub(super) fn parse_fmt_or_format(args: &Map<String, Value>) -> Result<Self, ToolError> {
+        let fmt_val = args.get("fmt").filter(|v| !v.is_null());
+        let format_val = args.get("format").filter(|v| !v.is_null());
+        if fmt_val.is_some() && format_val.is_some() {
+            return Err(ToolError::validation(
+                "Provide at most one of `fmt` or `format`, not both.",
+            ));
         }
+        let chosen = fmt_val.or(format_val);
+        let raw = match chosen {
+            None => "png",
+            Some(Value::String(s)) => s.as_str(),
+            Some(other) => {
+                return Err(ToolError::validation(format!(
+                    "fmt must be a string, got {}",
+                    json_type_name(other)
+                )));
+            }
+        };
+        Self::parse_str(raw)
     }
 
     pub(super) fn as_str(self) -> &'static str {
@@ -63,6 +91,7 @@ impl OutputFormat {
             Self::Html => "html",
             Self::Embed => "embed",
             Self::Typst => "typst",
+            Self::Tiff => "tiff",
             Self::Json => "json",
         }
     }
@@ -74,6 +103,7 @@ impl OutputFormat {
             Self::Pdf => "application/pdf",
             Self::Html | Self::Embed => "text/html",
             Self::Typst => "text/plain",
+            Self::Tiff => "image/tiff",
             Self::Json => "application/json",
         }
     }
@@ -149,12 +179,13 @@ pub(super) fn apply_transparent_background(spec: &mut FigureSpec) {
 // ---------------------------------------------------------------------------
 
 pub(super) fn handle_schema(args: &Map<String, Value>) -> Result<ToolOutput, ToolError> {
-    reject_unknown_keys(args, &["topic", "query", "limit"], "plotato_schema")?;
+    reject_unknown_keys(args, &["topic", "query", "limit", "lang"], "plotato_schema")?;
     let topic = require_optional_str(args, "topic")?;
     let query = require_optional_str(args, "query")?;
     let limit = require_usize_default(args, "limit", 50, 1, 200)?;
+    let lang = require_optional_str(args, "lang")?;
 
-    let doc = query_schema(topic, query, limit).map_err(ToolError::validation)?;
+    let doc = query_schema_with_lang(topic, query, limit, lang).map_err(ToolError::validation)?;
     Ok(ToolOutput {
         content: vec![json!({
             "type": "text",
@@ -199,7 +230,12 @@ pub(super) fn render_and_package(
             width_px: u32,
             height_px: u32,
         },
-        Pdf(Vec<u8>),
+        Binary {
+            bytes: Vec<u8>,
+            label: &'static str,
+            width_px: Option<u32>,
+            height_px: Option<u32>,
+        },
         Text(String),
     }
 
@@ -225,7 +261,12 @@ pub(super) fn render_and_package(
             let pdf = fig
                 .to_pdf()
                 .map_err(|e| ToolError::runtime(format!("PDF render failed: {e}")))?;
-            RenderedPayload::Pdf(pdf)
+            RenderedPayload::Binary {
+                bytes: pdf,
+                label: "PDF",
+                width_px: None,
+                height_px: None,
+            }
         }
         OutputFormat::Html => {
             let html = fig
@@ -250,6 +291,29 @@ pub(super) fn render_and_package(
                 .map_err(|e| ToolError::runtime(format!("Typst render failed: {e}")))?;
             RenderedPayload::Text(typst)
         }
+        OutputFormat::Tiff => {
+            let rgba = fig
+                .to_rgba_cpu(dpi)
+                .map_err(|e| ToolError::runtime(format!("TIFF rasterization failed: {e}")))?;
+            let tiff_opts = TiffEncodeOptions {
+                dpi,
+                compression: TiffCompression::Deflate,
+                include_alpha: transparent,
+            };
+            let tiff = encode_rgba_tiff_bytes(
+                &rgba.pixels,
+                rgba.width as usize,
+                rgba.height as usize,
+                tiff_opts,
+            )
+            .map_err(|e| ToolError::runtime(format!("TIFF encoding failed: {e}")))?;
+            RenderedPayload::Binary {
+                bytes: tiff,
+                label: "TIFF",
+                width_px: Some(rgba.width),
+                height_px: Some(rgba.height),
+            }
+        }
         OutputFormat::Json => {
             let json_text = fig
                 .to_json()
@@ -259,7 +323,9 @@ pub(super) fn render_and_package(
     };
 
     let raw_bytes: &[u8] = match &payload {
-        RenderedPayload::Png { bytes, .. } | RenderedPayload::Pdf(bytes) => bytes.as_slice(),
+        RenderedPayload::Png { bytes, .. } | RenderedPayload::Binary { bytes, .. } => {
+            bytes.as_slice()
+        }
         RenderedPayload::Text(s) => s.as_bytes(),
     };
     let byte_len = raw_bytes.len();
@@ -318,7 +384,18 @@ pub(super) fn render_and_package(
                 }));
             }
         }
-        RenderedPayload::Pdf(bytes) => {
+        RenderedPayload::Binary {
+            bytes,
+            label,
+            width_px,
+            height_px,
+        } => {
+            if let Some(w) = width_px {
+                meta.insert("width_px".to_string(), json!(w));
+            }
+            if let Some(h) = height_px {
+                meta.insert("height_px".to_string(), json!(h));
+            }
             if return_content {
                 if bytes.len() <= MAX_INLINE_TEXT_BYTES {
                     meta.insert("data_base64".to_string(), json!(BASE64_STD.encode(&bytes)));
@@ -327,7 +404,7 @@ pub(super) fn render_and_package(
                     meta.insert(
                         "truncation_note".to_string(),
                         json!(format!(
-                            "PDF output ({} bytes) exceeded inline limit ({MAX_INLINE_TEXT_BYTES} bytes); pass output_path with --allow-output-dir to write full file.",
+                            "{label} output ({} bytes) exceeded inline limit ({MAX_INLINE_TEXT_BYTES} bytes); pass output_path with --allow-output-dir to write full file.",
                             bytes.len()
                         )),
                     );
