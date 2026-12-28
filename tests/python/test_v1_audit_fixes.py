@@ -89,11 +89,11 @@ class TestBackendsAuditFixes:
         try:
             # 1. Alias in rc["backend"] (e.g., "MPL") is normalized when unregistering "matplotlib"
             rc["backend"] = "  MPL  "
-            fig_mod._CURRENT_BACKEND = "matplotlib"
+            assert fig_mod.get_backend is backends.get_backend
             backends.unregister_backend("matplotlib")
             assert backends.get_backend() == "wgpu"
             assert rc["backend"] == "wgpu"
-            assert fig_mod._CURRENT_BACKEND == "wgpu"
+            assert fig_mod.get_backend() == "wgpu"
         finally:
             if "matplotlib" not in backends.list_backends():
                 backends.register_backend(

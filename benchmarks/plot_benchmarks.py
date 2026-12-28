@@ -31,8 +31,8 @@ def _write_markdown(history: dict, out_path: Path) -> None:
         f"Latest snapshot: **`{latest['label']}`** (`plotato {latest['plotato_version']}`, "
         f"commit `{latest['git']['commit']}`, {latest['timestamp_utc']})",
         "",
-        f"Environment: Python {env['python']} · NumPy {env['numpy']} · "
-        f"Matplotlib {env['matplotlib']} · UltraPlot {env.get('ultraplot', 'N/A')} · "
+        f"Environment: Python {env['python']} | NumPy {env['numpy']} | "
+        f"Matplotlib {env['matplotlib']} | UltraPlot {env.get('ultraplot', 'N/A')} | "
         f"{env['cpu_count']} CPUs (`{env['platform']}`)",
         "",
         "![Plotato Benchmarks](./benchmark_latest.svg)",
@@ -291,7 +291,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
 
     fig.suptitle(
         f"Plotato Performance Benchmark — {latest['label']} "
-        f"(Python {latest['environment']['python']} · wgpu + Rust Core)"
+        f"(Python {latest['environment']['python']} | wgpu + Rust Core)"
     )
 
     out_png = ROOT / "benchmark_latest.png"

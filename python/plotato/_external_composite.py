@@ -8,8 +8,7 @@ import re
 from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ._typing_protocols import _AxesMixinHost
-    from .axes import Axes
+    pass
 
 import numpy as np
 from PIL import Image

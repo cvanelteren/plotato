@@ -13,16 +13,18 @@ from ._figure_grid import AxesGrid
 from ._figure_helpers import (
     _VALID_EXTEND,
 )
-from .axes import (
+from ._axes_helpers import (
     _INSET_COLORBAR_LOCS,
-    Axes,
-    Mappable,
-    _ArtistHandle,
     _coerce_colorbar_length,
     _coerce_colorbar_width_pt,
     _coerce_fontsize_pt,
     _coerce_unit_pt,
     _normalize_guide_loc,
+)
+from .axes import (
+    Axes,
+    Mappable,
+    _ArtistHandle,
 )
 from .colors import Colormap, resolve_cmap_name, to_hex
 from .legends import (

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plotato Performance Benchmark — v0.3.0 (Python 3.13.0 · wgpu + Rust Core)</title>
+<title>Plotato Performance Benchmark — v0.3.0 (Python 3.13.0 | wgpu + Rust Core)</title>
 </head>
 <body style="margin:0;padding:12px;background:#ffffff;">
 <div id="mp-fig-1-dbd972a8" class="mp-root" data-mp-root="1" style="max-width:1113.6px;">
@@ -132,7 +132,7 @@
   vector-effect: non-scaling-stroke;
 }
 </style>
-<div class="mp-toolbar"><span class="mp-status" data-mp-status="1">Hover: inspect · Scroll: zoom · Drag: pan · Double-click: reset</span><div class="mp-actions"><button type="button" class="mp-btn" data-mp-action="reset">Reset View</button><button type="button" class="mp-btn" data-mp-action="crosshair" aria-pressed="true">Crosshair</button><button type="button" class="mp-btn" data-mp-action="download-svg">Download SVG</button></div></div>
+<div class="mp-toolbar"><span class="mp-status" data-mp-status="1">Hover: inspect | Scroll: zoom | Drag: pan | Double-click: reset</span><div class="mp-actions"><button type="button" class="mp-btn" data-mp-action="reset">Reset View</button><button type="button" class="mp-btn" data-mp-action="crosshair" aria-pressed="true">Crosshair</button><button type="button" class="mp-btn" data-mp-action="download-svg">Download SVG</button></div></div>
 <div class="mp-stage" data-mp-stage="1">
 <svg xmlns="http://www.w3.org/2000/svg" width="835.20pt" height="313.20pt" viewBox="0 0 835.20 313.20" data-mp-svg="1" style="width:100%;height:auto;display:block;">
 <defs>
@@ -383,7 +383,7 @@
 <circle cx="719.26" cy="299.53" r="2.00" fill="#7a8288"/>
 <text x="731.26" y="299.53" font-size="7.00" fill="#22252a" text-anchor="start" dominant-baseline="central">3D 180x180 (PNG)</text>
 </g>
-<text x="448.40" y="10.84" font-size="10.56" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">Plotato Performance Benchmark — v0.3.0 (Python 3.13.0 · wgpu + Rust Core)</text>
+<text x="448.40" y="10.84" font-size="10.56" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">Plotato Performance Benchmark — v0.3.0 (Python 3.13.0 | wgpu + Rust Core)</text>
 </g>
 </svg>
 <div class="mp-crosshair-v" data-mp-xhair-v="1"></div><div class="mp-crosshair-h" data-mp-xhair-h="1"></div><div class="mp-tooltip" data-mp-tooltip="1"></div></div>
@@ -1170,7 +1170,7 @@
       state.elev = Math.max(-89.9, Math.min(89.9, drag3d.elev + dy * 0.45));
       scheduleRender3d();
       if (statusEl) {
-        statusEl.textContent = (ax.is_globe ? "Globe Orbit" : "3D Orbit") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+        statusEl.textContent = (ax.is_globe ? "Globe Orbit" : "3D Orbit") + " - elev: " + state.elev.toFixed(1) + "\u00b0, azim: " + state.azim.toFixed(1) + "\u00b0, dist: " + state.dist.toFixed(2);
       }
     });
     canvas.addEventListener("pointerup", function(e) {
@@ -1183,7 +1183,7 @@
       state.dist = Math.max(1.0, Math.min(8.0, state.dist * factor));
       scheduleRender3d();
       if (statusEl) {
-        statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+        statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " - elev: " + state.elev.toFixed(1) + "\u00b0, azim: " + state.azim.toFixed(1) + "\u00b0, dist: " + state.dist.toFixed(2);
       }
     }, { passive: false });
     canvas.addEventListener("dblclick", function() {

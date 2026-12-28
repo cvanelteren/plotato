@@ -18,7 +18,8 @@ import numpy as np
 
 from .._bridge import axes_bridge
 from .._plotato import split_xy_segments
-from ..axes import Axes, _coerce_single_color, _to_float_array
+from .._axes_helpers import _coerce_single_color, _to_float_array
+from ..axes import Axes
 from ..colors import rgba_to_hex
 from ..data import (
     extract_1d_values,

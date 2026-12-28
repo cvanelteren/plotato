@@ -225,12 +225,12 @@ def test_cyclic_shift_suffix_colormap_and_rendering() -> None:
     assert hsv_rs.to_lut(256) == hsv_sr.to_lut(256)
 
     # phase_s, BuRd_s, and double-shift cancellation
-    assert pt.resolve_cmap_name("twilight_s") == "twilight_s"
-    assert pt.resolve_cmap_name("phase_s") == "phase_s"
-    assert pt.resolve_cmap_name("hsv_r_s") == "hsv_r_s"
-    assert pt.resolve_cmap_name("hsv_s_r") == "hsv_r_s"
-    assert pt.resolve_cmap_name("BuRd_s") == "BuRd_s"
-    assert pt.resolve_cmap_name("twilight_s_s") == "twilight"
+    assert pt.colors.resolve_cmap_name("twilight_s") == "twilight_s"
+    assert pt.colors.resolve_cmap_name("phase_s") == "phase_s"
+    assert pt.colors.resolve_cmap_name("hsv_r_s") == "hsv_r_s"
+    assert pt.colors.resolve_cmap_name("hsv_s_r") == "hsv_r_s"
+    assert pt.colors.resolve_cmap_name("BuRd_s") == "BuRd_s"
+    assert pt.colors.resolve_cmap_name("twilight_s_s") == "twilight"
 
     burd = pt.Colormap("BuRd")
     burd_s = pt.Colormap("BuRd_s")

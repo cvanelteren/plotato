@@ -373,7 +373,7 @@ def _axes_resolve_call_cycle_entries(
         and "samples" not in build_kw
     ):
         try:
-            base_c = Cycle(cycle)
+            Cycle(cycle)
             # Discrete palette cycles (e.g. '538', 'colorblind') keep their fixed colors;
             # continuous/monochromatic colormaps (e.g. 'black', 'Blues', 'viridis') sample N evenly.
             mp_palettes = getattr(_colors_mod, "_PALETTES", None)

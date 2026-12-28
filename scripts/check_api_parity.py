@@ -204,11 +204,7 @@ R_UNSUPPORTED_EXEMPT: frozenset[str] = frozenset(
 )
 
 # C99 FFI foundation entrypoints whose Julia wrappers land in a follow-up PR.
-JULIA_PENDING_EXEMPT: frozenset[str] = frozenset(
-    {
-        "plotato_add_layer",
-    }
-)
+JULIA_PENDING_EXEMPT: frozenset[str] = frozenset()
 
 
 def _count_params(arg_list: str, *, is_c: bool) -> int:
@@ -784,6 +780,10 @@ def main() -> int:
 
     # Ensure every C99 FFI export also has a Julia caller (strip comments first).
     julia_no_comments = re.sub(r"#[^\n]*", "", julia_jl)
+    julia_called_fns = {
+        m.group(1)
+        for m in re.finditer(r"\b(plotato_[a-zA-Z0-9_]+)\b", julia_no_comments)
+    } & ffi_fns
     ffi_checked_fns = sorted(
         f
         for f in ffi_fns
@@ -792,8 +792,16 @@ def main() -> int:
         and f not in JULIA_PENDING_EXEMPT
     )
     for c_fn in ffi_checked_fns:
-        if not re.search(rf"\b{re.escape(c_fn)}\b", julia_no_comments):
+        if c_fn not in julia_called_fns:
             errors.append(f"C99 FFI `{c_fn}` is never called in julia/src/")
+    for c_fn in sorted(JULIA_PENDING_EXEMPT & julia_called_fns):
+        errors.append(
+            f"C99 FFI `{c_fn}` is now called in julia/src/; remove it from JULIA_PENDING_EXEMPT"
+        )
+    for c_fn in sorted(JULIA_PENDING_EXEMPT - ffi_fns):
+        errors.append(
+            f"Stale entry `{c_fn}` in JULIA_PENDING_EXEMPT is not exported by crates/plotato-ffi/src/"
+        )
 
     # Ensure every C99 FFI export is either called in R (`r/src/plotato_r.c`) or
     # explicitly tracked in `R_UNSUPPORTED_EXEMPT` so coverage gaps remain deliberate.

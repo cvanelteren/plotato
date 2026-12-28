@@ -289,8 +289,8 @@ def test_format_extra_kwargs_have_effect_and_unknown_kwargs_warn() -> None:
     ):
         assert dead_key not in declared
 
-    # Unknown kwargs emit PlotatoDeprecationWarning for one release instead of silent ignore
-    with pytest.warns(PlotatoDeprecationWarning, match="xtikcs"):
+    # Unknown kwargs raise TypeError with a close-match suggestion instead of silent ignore
+    with pytest.raises(TypeError, match=r"xticks.*xtikcs|xtikcs.*xticks"):
         ax.format(xtikcs=[0, 1, 2])
-    with pytest.warns(PlotatoDeprecationWarning, match="unknown_format_flag"):
+    with pytest.raises(TypeError, match="unknown_format_flag"):
         fig.format(unknown_format_flag=True)

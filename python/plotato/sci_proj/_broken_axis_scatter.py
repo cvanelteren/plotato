@@ -18,7 +18,8 @@ from .._typing import (
 import numpy as np
 
 from .._bridge import axes_bridge
-from ..axes import Mappable, _ArtistHandle, _coerce_single_color, _to_float_array
+from .._axes_helpers import _ArtistHandle, _coerce_single_color, _to_float_array
+from ..axes import Mappable
 from ..data import (
     extract_1d_values,
     extract_grouped_hue,

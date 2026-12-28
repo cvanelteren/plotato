@@ -13,7 +13,7 @@ import numpy as np
 
 from ._extra_helpers import _pick_colors
 from .axes import Mappable
-from .colors import contrasting_text_color, resolve_cmap_name
+from .colors import resolve_cmap_name
 
 
 def bxp(
@@ -104,7 +104,6 @@ def bxp(
         cap_half = 0.25 * w
         box_span = max(1e-9, abs(q3 - q1))
         box_lo = min(q1, q3)
-        med_col = contrasting_text_color(col)
 
         med_thick = max(1e-6, 0.012 * box_span)
         if vert:

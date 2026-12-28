@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import numbers
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
 
@@ -76,6 +78,22 @@ def _is_diverging_cmap(raw_cmap: object, resolved_cmap: str) -> bool:
         if key in _DIVERGING_CMAP_NAMES:
             return True
     return False
+
+
+def _coerce_zorder(zorder: object) -> int | None:
+    """Normalize a Matplotlib-style numeric ``zorder`` to an ``int`` (or ``None``)."""
+    if zorder is None:
+        return None
+    if isinstance(zorder, bool):
+        raise TypeError("zorder must be a finite real number, not bool")
+    if isinstance(zorder, numbers.Integral):
+        return int(zorder)
+    if isinstance(zorder, numbers.Real):
+        zf = float(zorder)
+        if not math.isfinite(zf):
+            raise ValueError(f"zorder must be finite, got {zorder!r}")
+        return round(zf)
+    raise TypeError(f"zorder must be a finite real number, got {type(zorder).__name__}")
 
 
 def _coerce_unit_pt(value: Any) -> float | None:

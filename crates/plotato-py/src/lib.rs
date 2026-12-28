@@ -55,17 +55,6 @@ fn figure_spec_schema_version() -> u32 {
     plotato_core::FIGURE_SPEC_SCHEMA_VERSION
 }
 
-/// Return the semantic ``FigureSpec`` specification version string (e.g. ``"1.0"``).
-///
-/// Returns
-/// -------
-/// str
-///     Canonical ``FigureSpec`` version identifier.
-#[pyfunction]
-fn figure_spec_version() -> &'static str {
-    plotato_core::FIGURE_SPEC_VERSION
-}
-
 /// Export the Draft 2020-12 JSON Schema for ``FigureSpec`` as pretty-printed JSON.
 ///
 /// Returns
@@ -368,7 +357,6 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FigureHandle>()?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
     m.add_function(wrap_pyfunction!(figure_spec_schema_version, m)?)?;
-    m.add_function(wrap_pyfunction!(figure_spec_version, m)?)?;
     m.add_function(wrap_pyfunction!(figure_spec_json_schema, m)?)?;
     m.add_function(wrap_pyfunction!(validate_figure_spec_json, m)?)?;
     m.add_function(wrap_pyfunction!(list_journal_qa_presets_json, m)?)?;
@@ -378,7 +366,6 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(save_animation_native, m)?)?;
     m.add_function(wrap_pyfunction!(encode_rgba_apng, m)?)?;
     m.add_function(wrap_pyfunction!(encode_rgba_gif, m)?)?;
-    m.add_function(wrap_pyfunction!(save_rgba_ffmpeg, m)?)?;
     m.add_function(wrap_pyfunction!(available_colormaps, m)?)?;
     m.add_function(wrap_pyfunction!(available_cycles, m)?)?;
     m.add_function(wrap_pyfunction!(available_palettes, m)?)?;
@@ -412,12 +399,10 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(builtin_countries, m)?)?;
     m.add_function(wrap_pyfunction!(topojson_to_geojson, m)?)?;
     m.add_function(wrap_pyfunction!(topojson_object_names, m)?)?;
-    m.add_function(wrap_pyfunction!(parse_wkb_geojson, m)?)?;
     m.add_function(wrap_pyfunction!(parse_wkb_batch_geojson, m)?)?;
     m.add_function(wrap_pyfunction!(read_shapefile, m)?)?;
     m.add_function(wrap_pyfunction!(read_shapefile_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(read_geopackage, m)?)?;
-    m.add_function(wrap_pyfunction!(read_geopackage_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(list_geopackage_layers, m)?)?;
     m.add_function(wrap_pyfunction!(list_geopackage_layers_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(read_geotiff_rust, m)?)?;
@@ -441,7 +426,6 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compute_beeswarm_offsets, m)?)?;
     m.add_function(wrap_pyfunction!(compute_beeswarm_offsets_elliptical, m)?)?;
     m.add_function(wrap_pyfunction!(compute_dodged_offsets, m)?)?;
-    m.add_function(wrap_pyfunction!(compute_dodged_positions, m)?)?;
     m.add_function(wrap_pyfunction!(squarify_treemap, m)?)?;
     m.add_function(wrap_pyfunction!(compute_sankey_layout, m)?)?;
     m.add_function(wrap_pyfunction!(compute_curved_quiver, m)?)?;
@@ -452,7 +436,6 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(simulate_cvd_array_py, m)?)?;
     m.add_function(wrap_pyfunction!(simulate_cvd_float_array_py, m)?)?;
     m.add_function(wrap_pyfunction!(canonical_cvd_name_py, m)?)?;
-    m.add_function(wrap_pyfunction!(wcag_contrast_ratio_py, m)?)?;
     m.add_function(wrap_pyfunction!(wcag_contrast_ratio_rgba_py, m)?)?;
     m.add_function(wrap_pyfunction!(perceptual_delta_e_py, m)?)?;
     m.add_function(wrap_pyfunction!(check_palette_cvd_py, m)?)?;

@@ -11,6 +11,7 @@ from . import plot_types as _plot_types
 from ._axes_helpers import (
     Mappable,
     _coerce_single_color,
+    _coerce_zorder,
 )
 from .colors import Cycle, rgba_to_hex
 from .data import (
@@ -48,7 +49,7 @@ class _AxesBarsSpansMixin(_MixinBase):
         lw: float | None = None,
         label: str | None = None,
         hatch: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         clip_on: bool | None = None,
         **extra_kwargs: object,
     ) -> Axes:
@@ -133,7 +134,7 @@ class _AxesBarsSpansMixin(_MixinBase):
             linewidth=None if eff_lw is None else float(eff_lw),
             label=label,
             hatch=hatch,
-            zorder=None if zorder is None else int(round(float(zorder))),
+            zorder=_coerce_zorder(zorder),
         )
         return cast("Axes", self)
 
@@ -154,7 +155,7 @@ class _AxesBarsSpansMixin(_MixinBase):
         lw: float | None = None,
         label: str | None = None,
         hatch: str | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         clip_on: bool | None = None,
         **extra_kwargs: object,
     ) -> Axes:
@@ -239,7 +240,7 @@ class _AxesBarsSpansMixin(_MixinBase):
             linewidth=None if eff_lw is None else float(eff_lw),
             label=label,
             hatch=hatch,
-            zorder=None if zorder is None else int(round(float(zorder))),
+            zorder=_coerce_zorder(zorder),
         )
         return cast("Axes", self)
 

@@ -250,26 +250,6 @@ impl FigureHandle {
         Ok(())
     }
 
-    /// Remove any existing `GuideSpec::Legend` attached to `GuideTarget::Axes(axes_id)`
-    /// at the given location string without roundtripping the full spec through JSON.
-    pub fn remove_axes_legend_at(&mut self, axes_id: usize, loc: &str) -> PyResult<bool> {
-        let Ok(want_loc) = parse_legend_location(loc) else {
-            return Ok(false);
-        };
-        let before = self.spec.guides.len();
-        self.spec.guides.retain(|g| {
-            !matches!(
-                g,
-                GuideSpec::Legend {
-                    target: GuideTarget::Axes(id),
-                    loc,
-                    ..
-                } if *id == axes_id && *loc == want_loc
-            )
-        });
-        Ok(self.spec.guides.len() != before)
-    }
-
     /// Remove annotations at the given 0-based indices on `axes_id` in place.
     pub fn remove_axes_annotations_at(
         &mut self,

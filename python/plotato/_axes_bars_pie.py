@@ -453,7 +453,6 @@ class _AxesBarsPieMixin(_MixinBase):
         elif base_mode == "sym":
             first_line = -0.5 * np.sum(y_stack, axis=0)
         elif base_mode == "wiggle":
-            total = np.sum(y_stack, axis=0)
             m = n_layers
             weighted = np.zeros(n_pts, dtype=np.float64)
             for i in range(m):

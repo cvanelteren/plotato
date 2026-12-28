@@ -132,13 +132,18 @@ from ._figure_helpers import (
     _format_figure_facecolor_rgba,
     _normalize_figure_facecolor,
 )
-from ._plotato import FigureHandle, available_backends
+from ._plotato import FigureHandle
 from ._typing import (
-    BackendName,
     ColorLike,
 )
 from .axes import (
     Axes,
+)
+from .backends import (
+    _normalize_backend as _normalize_backend,
+    get_backend as get_backend,
+    set_backend as set_backend,
+    switch_backend as switch_backend,
 )
 from .legends import (
     _build_legend_entries,
@@ -182,43 +187,6 @@ _INTERACTIVE_MODE: bool = False
 
 
 _CURRENT_FIGURE: Figure | None = None
-
-
-_BACKEND_ALIASES: dict[str, str] = {
-    "auto": "auto",
-    "wgpu-fast": "wgpu-fast",
-    "wgpu_fast": "wgpu-fast",
-    "fast": "wgpu-fast",
-    "gpu-fast": "wgpu-fast",
-    "gpu_fast": "wgpu-fast",
-    "wgpu-quality": "wgpu-quality",
-    "wgpu_quality": "wgpu-quality",
-    "quality": "wgpu-quality",
-    "gpu": "wgpu-quality",
-    "wgpu": "wgpu-quality",
-    "cpu": "cpu",
-    "cpu-raster": "cpu",
-    "cpu_raster": "cpu",
-    "tiny-skia": "cpu",
-    "tiny_skia": "cpu",
-    "skia": "cpu",
-    "resvg": "cpu",
-    "svg": "svg",
-    "pdf": "pdf",
-    "html": "html",
-    "typst": "typst",
-    "typ": "typst",
-    "latex": "typst",
-}
-
-
-_CURRENT_BACKEND: str = "auto"
-
-
-if rc.is_explicit("backend"):
-    _rc_backend = rc.get("backend")
-    if isinstance(_rc_backend, str) and _rc_backend.strip():
-        _CURRENT_BACKEND = _rc_backend.strip()
 
 
 _NOTEBOOK_FORMATS: frozenset[str] = frozenset({"auto", "png", "svg", "html", "pdf"})
@@ -337,69 +305,6 @@ def _is_zmq_notebook_kernel() -> bool:
     if ip is None:
         return False
     return "ZMQ" in type(ip).__name__
-
-
-def _normalize_backend(name: str) -> str:
-    if not isinstance(name, str):
-        raise TypeError(f"backend name must be a str, got {type(name).__name__}")
-    key = name.strip().lower()
-    if key not in _BACKEND_ALIASES:
-        from .rosti import rosti_error as _rosti_error
-
-        raise ValueError(
-            _rosti_error(
-                "backend",
-                f"Unknown backend {name!r}; expected one of {available_backends()}",
-                value=name,
-                candidates=available_backends(),
-            )
-        )
-    return _BACKEND_ALIASES[key]
-
-
-def set_backend(name: BackendName | str) -> str:
-    """Set the global default Plotato rendering backend.
-
-    Parameters
-    ----------
-    name : BackendName or str
-        Backend identifier (``"auto"``, ``"wgpu"``, ``"wgpu-fast"``, ``"wgpu-quality"``,
-        ``"cpu"``, ``"svg"``, ``"pdf"``, ``"html"``, or ``"typst"``).
-
-    Returns
-    -------
-    str
-        Canonical normalized active backend name.
-    """
-    global _CURRENT_BACKEND
-    _CURRENT_BACKEND = _normalize_backend(name)
-    try:
-        from . import backends as _backends_mod
-
-        mapped = (
-            "wgpu"
-            if _CURRENT_BACKEND in ("auto", "wgpu-fast", "wgpu-quality")
-            else _CURRENT_BACKEND
-        )
-        if mapped in _backends_mod._REGISTRY:
-            _backends_mod._ACTIVE_BACKEND = mapped
-            rc["backend"] = mapped
-    except (ImportError, AttributeError, KeyError, TypeError, ValueError) as _exc:
-        _LOGGER.debug(
-            "figure.set_backend: suppressed %s: %s", type(_exc).__name__, _exc
-        )
-    return _CURRENT_BACKEND
-
-
-def get_backend() -> str:
-    """Return the currently active global Plotato rendering backend.
-
-    Returns
-    -------
-    str
-        Canonical name of the currently active global backend.
-    """
-    return _CURRENT_BACKEND
 
 
 class Figure(
@@ -751,6 +656,3 @@ def isinteractive() -> bool:
         ``True`` when interactive non-blocking mode is active, else ``False``.
     """
     return _INTERACTIVE_MODE
-
-
-switch_backend = set_backend

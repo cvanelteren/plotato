@@ -200,7 +200,7 @@ def test_tier1_cross_cutting_plotting_stats_negpos_stacked_legends_and_text() ->
     # 2. Split-sign bar + stacked bar + bar_label
     vals = np.array([1.2, -0.8, 1.5, -0.4, 0.9])
     axs[0, 1].bar(np.arange(5), vals, negpos=True)
-    mp.bar_label(axs[0, 1], np.arange(5), vals)
+    axs[0, 1].bar_label(np.arange(5), vals)
 
     # 3. 2D robust + symmetric + vcenter + on-the-fly colorbar
     Z = rng.normal(0.0, 1.0, size=(16, 16))
@@ -212,8 +212,8 @@ def test_tier1_cross_cutting_plotting_stats_negpos_stacked_legends_and_text() ->
     # 4. fill_between(where=, negpos=), stairs, ecdf, legend ordering & sizelegend(area=True)
     y = np.sin(x)
     axs[1, 1].fill_between(x, y, 0.0, where=y > -0.5, negpos=True)
-    mp.stairs(axs[1, 1], [0.2, 0.6, 0.4, 0.8], [0, 1.5, 3.0, 4.5, 6.0])
-    mp.ecdf(axs[1, 1], rng.normal(3.0, 1.0, 40), label="ECDF")
+    axs[1, 1].stairs([0.2, 0.6, 0.4, 0.8], [0, 1.5, 3.0, 4.5, 6.0])
+    axs[1, 1].ecdf(rng.normal(3.0, 1.0, 40), label="ECDF")
     axs[1, 1].sizelegend([10, 40, 90], area=True, loc="ll")
     axs[1, 1].legend(order="F", center=True, alphabetize=True, facecolor="#f8f9fa")
 

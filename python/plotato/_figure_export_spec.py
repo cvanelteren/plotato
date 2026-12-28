@@ -100,16 +100,6 @@ class _FigureExportSpecMixin(_MixinBase):
         self._flush_guide_queue()
         return self._handle.to_json()
 
-    def to_spec_json(self) -> str:
-        """Serialize this figure to canonical ``FigureSpec`` 1.0 JSON.
-
-        Returns
-        -------
-        str
-            Canonical JSON string conforming to the ``FigureSpec`` 1.0 schema.
-        """
-        return self.to_json()
-
     @classmethod
     def from_spec_json(cls, json_str: str) -> Figure:
         """Deserialize and validate a :class:`Figure` from a ``FigureSpec`` 1.0 JSON string.
@@ -117,7 +107,7 @@ class _FigureExportSpecMixin(_MixinBase):
         Parameters
         ----------
         json_str : str
-            JSON string serialized by :meth:`to_spec_json` or :meth:`to_json`.
+            JSON string serialized by :meth:`to_json`.
 
         Returns
         -------

@@ -531,7 +531,7 @@ class _FigureExportQaMixin(_MixinBase):
         Parameters
         ----------
         json_str : str
-            JSON string serialized by :meth:`to_json` or :meth:`to_spec_json`.
+            JSON string serialized by :meth:`to_json`.
 
         Returns
         -------

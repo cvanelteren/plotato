@@ -45,7 +45,7 @@
           scheduleRender3d();
           emitCamera3d(false);
           if (statusEl) {
-            statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+            statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " - elev: " + state.elev.toFixed(1) + "\u00b0, azim: " + state.azim.toFixed(1) + "\u00b0, dist: " + state.dist.toFixed(2);
           }
         }
         return;
@@ -61,7 +61,7 @@
       scheduleRender3d();
       emitCamera3d(false);
       if (statusEl) {
-        statusEl.textContent = (ax.is_globe ? "Globe Orbit" : "3D Orbit") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+        statusEl.textContent = (ax.is_globe ? "Globe Orbit" : "3D Orbit") + " - elev: " + state.elev.toFixed(1) + "\u00b0, azim: " + state.azim.toFixed(1) + "\u00b0, dist: " + state.dist.toFixed(2);
       }
     });
     canvas.addEventListener("pointerup", function(e) {
@@ -115,7 +115,7 @@
       scheduleRender3d();
       emitCamera3d(false);
       if (statusEl) {
-        statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+        statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " - elev: " + state.elev.toFixed(1) + "\u00b0, azim: " + state.azim.toFixed(1) + "\u00b0, dist: " + state.dist.toFixed(2);
       }
     }, { passive: false });
     canvas.addEventListener("dblclick", function() {

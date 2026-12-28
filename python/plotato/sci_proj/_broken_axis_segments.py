@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 import numpy as np
 
 from .._bridge import figure_bridge
-from ..axes import _ArtistHandle, _ArtistList
+from .._axes_helpers import _ArtistHandle, _ArtistList
 from ..colors import rgba_to_hex
 from ..data import coerce_coord_scalar, finite_runs, is_datetime_scalar
 from ..figure import Figure

@@ -8,6 +8,7 @@ import numpy as np
 from ._axes_1d_emit import _plot_fast_1d_numpy
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _ArtistHandle,
     _ArtistList,
     _normalize_linestyle_and_dashes,
@@ -255,8 +256,7 @@ class _Axes1DPlotMixin(_MixinBase):
         >>> ax.legend(loc="ur")
         >>> fig.save("plot_damped_modes.svg")
         """
-        if zorder is not None and not isinstance(zorder, bool):
-            zorder = round(float(zorder))
+        zorder = _coerce_zorder(zorder)
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
         if rasterize:

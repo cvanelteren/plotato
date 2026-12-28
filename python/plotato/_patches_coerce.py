@@ -7,7 +7,7 @@ import logging
 import math
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING
-from ._typing import LineStyleLike, MarkerLike, TransformLike
+from ._typing import TransformLike
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost

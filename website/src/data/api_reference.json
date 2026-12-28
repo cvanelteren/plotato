@@ -1,160 +1,19 @@
 {
   "counts": {
-    "python_top": 495,
-    "python_figure": 86,
+    "python_top": 454,
+    "python_figure": 84,
     "python_axes": 331,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1093,
+    "python_total": 1050,
     "rust": 454,
     "julia": 189,
     "r": 177,
     "c_abi": 159,
-    "all": 2072
+    "all": 2029
   },
   "python": {
     "top_level": [
-      {
-        "slug": "plt-aes",
-        "symbol": "plt.Aes",
-        "name": "Aes",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "class",
-        "signature": "plt.Aes(x=None, y=None, color=None, fill=None, size=None, shape=None, alpha=None, group=None, ymi, ...)",
-        "full_signature": "plt.Aes(x=None, y=None, color=None, fill=None, size=None, shape=None, alpha=None, group=None, ymin=None, ymax=None, label=None)",
-        "desc": "Immutable aesthetic mapping returned by `aes`.",
-        "full_desc": "Immutable aesthetic mapping returned by `aes`.\n\nMaps column names to visual channels (`x`, `y`, `color`, `fill`, `size`, `shape`, `alpha`, `group`, `ymin`, `ymax`, `label`). Can be passed to `ggplot(data, aes(...))`, to individual `geom_*(aes(...))` layers, or added directly via `ggplot(data) + aes(...)`.",
-        "params": [
-          {
-            "name": "x",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name mapped to horizontal position."
-          },
-          {
-            "name": "y",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name mapped to vertical position."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name mapped to stroke/fill color."
-          },
-          {
-            "name": "fill",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name mapped to area/bar fill color."
-          },
-          {
-            "name": "size",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name mapped to marker area."
-          },
-          {
-            "name": "shape",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name mapped to marker symbol."
-          },
-          {
-            "name": "alpha",
-            "type": "str | float | None",
-            "default": "None",
-            "desc": "Column name or constant opacity in `[0, 1]` mapped to transparency."
-          },
-          {
-            "name": "group",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name grouping observations into distinct paths."
-          },
-          {
-            "name": "ymin",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Lower bound column name for ribbon layers."
-          },
-          {
-            "name": "ymax",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Upper bound column name for ribbon layers."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Column name mapped to point text annotations."
-          }
-        ],
-        "returns": "None",
-        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 5.0, 40)\nmapping = plt.aes(x=\"time\", y=\"flux\", color=\"run\")\nassert mapping.to_dict()[\"x\"] == \"time\"\ndata = {\"time\": np.concatenate([x, x]), \"flux\": np.concatenate([np.exp(-x), np.exp(-0.5 * x)]), \"run\": [\"A\"] * 40 + [\"B\"] * 40}\nfig = (plt.ggplot(data, mapping) + plt.geom_line()).render()\nassert len(fig.to_svg()) > 0",
-        "icon": "",
-        "attributes": [
-          {
-            "name": "x",
-            "type": "str | None",
-            "desc": "Column name mapped to horizontal position."
-          },
-          {
-            "name": "y",
-            "type": "str | None",
-            "desc": "Column name mapped to vertical position."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "desc": "Column name mapped to stroke/fill color."
-          },
-          {
-            "name": "fill",
-            "type": "str | None",
-            "desc": "Column name mapped to area/bar fill color."
-          },
-          {
-            "name": "size",
-            "type": "str | None",
-            "desc": "Column name mapped to marker area."
-          },
-          {
-            "name": "shape",
-            "type": "str | None",
-            "desc": "Column name mapped to marker symbol."
-          },
-          {
-            "name": "alpha",
-            "type": "str | float | None",
-            "desc": "Column name or constant opacity in `[0, 1]` mapped to transparency."
-          },
-          {
-            "name": "group",
-            "type": "str | None",
-            "desc": "Column name grouping observations into distinct paths."
-          },
-          {
-            "name": "ymin",
-            "type": "str | None",
-            "desc": "Lower bound column name for ribbon layers."
-          },
-          {
-            "name": "ymax",
-            "type": "str | None",
-            "desc": "Upper bound column name for ribbon layers."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "desc": "Column name mapped to point text annotations."
-          }
-        ]
-      },
       {
         "slug": "plt-albersequalarea",
         "symbol": "plt.AlbersEqualArea",
@@ -3379,70 +3238,6 @@
         ]
       },
       {
-        "slug": "plt-geomlayer",
-        "symbol": "plt.GeomLayer",
-        "name": "GeomLayer",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "class",
-        "signature": "plt.GeomLayer(kind, params=<factory>, mapping=None, label=None)",
-        "full_signature": "plt.GeomLayer(kind, params=<factory>, mapping=None, label=None)",
-        "desc": "Immutable geometric mark layer added to a `ggplot` via `+`.",
-        "full_desc": "Immutable geometric mark layer added to a `ggplot` via `+`.",
-        "params": [
-          {
-            "name": "kind",
-            "type": "str",
-            "default": "",
-            "desc": "Geometric mark identifier (`\"point\"`, `\"line\"`, `\"bar\"`, `\"col\"`, `\"area\"`, `\"ribbon\"`, `\"histogram\"`, `\"density\"`, `\"boxplot\"`, `\"violin\"`, `\"smooth\"`, `\"hline\"`, `\"vline\"`)."
-          },
-          {
-            "name": "params",
-            "type": "dict[str, Any]",
-            "default": "<factory>",
-            "desc": "Fixed styling and statistical parameters for this layer."
-          },
-          {
-            "name": "mapping",
-            "type": "Aes | None",
-            "default": "None",
-            "desc": "Optional per-layer aesthetic mapping overrides."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Optional legend label for ungrouped layers."
-          }
-        ],
-        "returns": "None",
-        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 5.0, 40)\nlayer = plt.geom_point(size=24.0, alpha=0.8, color=\"#2563eb\")\nassert isinstance(layer, plt.GeomLayer) and layer.kind == \"point\"\nfig = (plt.ggplot({\"x\": x, \"y\": np.sin(x)}, plt.aes(\"x\", \"y\")) + layer).render()\nassert len(fig.to_svg()) > 0",
-        "icon": "",
-        "attributes": [
-          {
-            "name": "kind",
-            "type": "str",
-            "desc": "Geometric mark identifier (`\"point\"`, `\"line\"`, `\"bar\"`, `\"col\"`, `\"area\"`, `\"ribbon\"`, `\"histogram\"`, `\"density\"`, `\"boxplot\"`, `\"violin\"`, `\"smooth\"`, `\"hline\"`, `\"vline\"`)."
-          },
-          {
-            "name": "params",
-            "type": "dict[str, Any]",
-            "desc": "Fixed styling and statistical parameters for this layer."
-          },
-          {
-            "name": "mapping",
-            "type": "Aes | None",
-            "desc": "Optional per-layer aesthetic mapping overrides."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "desc": "Optional legend label for ungrouped layers."
-          }
-        ]
-      },
-      {
         "slug": "plt-geostationary",
         "symbol": "plt.Geostationary",
         "name": "Geostationary",
@@ -3572,23 +3367,6 @@
         ],
         "returns": "None",
         "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(7)\nx = np.linspace(0.0, 10.0, 60)\ndata = {\n    \"time\": np.concatenate([x, x]),\n    \"signal\": np.concatenate([np.sin(x) + 0.1 * rng.normal(size=60), np.cos(x) + 0.1 * rng.normal(size=60)]),\n    \"channel\": [\"Alpha\"] * 60 + [\"Beta\"] * 60,\n}\ng = plt.Grammar(data, x=\"time\", y=\"signal\", color=\"channel\").geom_line().labs(xlabel=\"Time ($t$, s)\", ylabel=\"Signal ($V$)\")\nfig = g.render()\nassert len(fig.to_svg()) > 0",
-        "icon": ""
-      },
-      {
-        "slug": "plt-grammarcomponent",
-        "symbol": "plt.GrammarComponent",
-        "name": "GrammarComponent",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Config & rc",
-        "kind": "class",
-        "signature": "plt.GrammarComponent()",
-        "full_signature": "plt.GrammarComponent()",
-        "desc": "Base class for immutable additive `+` Grammar of Graphics components.",
-        "full_desc": "Base class for immutable additive `+` Grammar of Graphics components.",
-        "params": [],
-        "returns": "",
-        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 6.0, 40)\nlayer = plt.geom_line(color=\"#2563eb\")\nassert isinstance(layer, plt.GrammarComponent)\nfig = (plt.ggplot({\"x\": x, \"y\": np.sin(x)}, plt.aes(\"x\", \"y\")) + layer).render()\nassert len(fig.to_svg()) > 0",
         "icon": ""
       },
       {
@@ -5623,7 +5401,7 @@
         "full_desc": "Warning category for deprecated Plotato APIs, arguments, and behaviors.\n\nSubclasses Python's built-in `DeprecationWarning` so callers can filter Plotato deprecation notices independently of third-party libraries.",
         "params": [],
         "returns": "",
-        "example": "import warnings\nimport plotato as plt\nwith warnings.catch_warnings(record=True) as caught:\n    warnings.simplefilter(\"always\", plt.PlotatoDeprecationWarning)\n    plt.warn_deprecated(\"old_param\", new=\"new_param\", since=\"0.7.0\")\n    assert len(caught) == 1\n    assert issubclass(caught[0].category, plt.PlotatoDeprecationWarning)",
+        "example": "import warnings\nimport plotato as plt\nwith warnings.catch_warnings(record=True) as caught:\n    warnings.simplefilter(\"always\", plt.PlotatoDeprecationWarning)\n    warnings.warn(\"legacy option\", plt.PlotatoDeprecationWarning)\n    assert len(caught) == 1\n    assert issubclass(caught[0].category, plt.PlotatoDeprecationWarning)",
         "icon": ""
       },
       {
@@ -6136,244 +5914,6 @@
         "returns": "None",
         "example": "import plotato as plt\nproj = plt.Proj(\"robinson\", central_longitude=15.0)\nfig, ax = plt.subplots(proj=proj)\nax.format(coast=True, title=\"Robinson Projection\")\nassert proj.to_dict()[\"name\"] == \"robinson\"",
         "icon": ""
-      },
-      {
-        "slug": "plt-qaissue",
-        "symbol": "plt.QaIssue",
-        "name": "QaIssue",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "class",
-        "signature": "plt.QaIssue(code, severity, category, message, axes_index=None, element=None, metric=None, suggestion, ...)",
-        "full_signature": "plt.QaIssue(code, severity, category, message, axes_index=None, element=None, metric=None, suggestion=None, details=<factory>)",
-        "desc": "Single publication or accessibility finding emitted by `Figure.check`.",
-        "full_desc": "Single publication or accessibility finding emitted by `Figure.check`.",
-        "params": [
-          {
-            "name": "code",
-            "type": "str",
-            "default": "",
-            "desc": "Stable machine-readable rule identifier (for example `\"CVD_COLLAPSE\"` or `\"FONT_TOO_SMALL\"`)."
-          },
-          {
-            "name": "severity",
-            "type": "str",
-            "default": "",
-            "desc": "Severity tier of the finding."
-          },
-          {
-            "name": "category",
-            "type": "str",
-            "default": "",
-            "desc": "QA domain category (such as `\"accessibility\"`, `\"typography\"`, or `\"layout\"`)."
-          },
-          {
-            "name": "message",
-            "type": "str",
-            "default": "",
-            "desc": "Human-readable explanation of the detected issue."
-          },
-          {
-            "name": "axes_index",
-            "type": "int | None",
-            "default": "None",
-            "desc": "0-based index of the affected subplot, or `None` for figure-level findings."
-          },
-          {
-            "name": "element",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Specific plot element or artist identifier associated with the finding."
-          },
-          {
-            "name": "metric",
-            "type": "Any",
-            "default": "None",
-            "desc": "Measured numeric or structured diagnostic metric (for example contrast ratio or font size in pt)."
-          },
-          {
-            "name": "suggestion",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Actionable recommendation for resolving the finding."
-          },
-          {
-            "name": "details",
-            "type": "dict[str, object]",
-            "default": "<factory>",
-            "desc": "Additional structured diagnostic metadata dictionary."
-          }
-        ],
-        "returns": "None",
-        "example": "import plotato as plt\nfinding = plt.CheckFinding(\n    code=\"CONTRAST_LOW\", severity=\"warning\", category=\"accessibility\",\n    message=\"Axis label contrast below 4.5:1\", suggestion=\"Darken label ink.\",\n)\nassert finding.to_dict()[\"code\"] == \"CONTRAST_LOW\"",
-        "icon": "",
-        "attributes": [
-          {
-            "name": "code",
-            "type": "str",
-            "desc": "Stable machine-readable rule identifier (for example `\"CVD_COLLAPSE\"` or `\"FONT_TOO_SMALL\"`)."
-          },
-          {
-            "name": "severity",
-            "type": "str",
-            "desc": "Severity tier of the finding."
-          },
-          {
-            "name": "category",
-            "type": "str",
-            "desc": "QA domain category (such as `\"accessibility\"`, `\"typography\"`, or `\"layout\"`)."
-          },
-          {
-            "name": "message",
-            "type": "str",
-            "desc": "Human-readable explanation of the detected issue."
-          },
-          {
-            "name": "axes_index",
-            "type": "int | None",
-            "desc": "0-based index of the affected subplot, or `None` for figure-level findings."
-          },
-          {
-            "name": "element",
-            "type": "str | None",
-            "desc": "Specific plot element or artist identifier associated with the finding."
-          },
-          {
-            "name": "metric",
-            "type": "object",
-            "desc": "Measured numeric or structured diagnostic metric (for example contrast ratio or font size in pt)."
-          },
-          {
-            "name": "suggestion",
-            "type": "str | None",
-            "desc": "Actionable recommendation for resolving the finding."
-          },
-          {
-            "name": "details",
-            "type": "dict[str, object]",
-            "desc": "Additional structured diagnostic metadata dictionary."
-          }
-        ]
-      },
-      {
-        "slug": "plt-qareport",
-        "symbol": "plt.QaReport",
-        "name": "QaReport",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "class",
-        "signature": "plt.QaReport(ok, score, error_count, warning_count, info_count, journal, findings, summary, strict=False)",
-        "full_signature": "plt.QaReport(ok, score, error_count, warning_count, info_count, journal, findings, summary, strict=False)",
-        "desc": "Structured publication & accessibility audit report returned by `Figure.check`.",
-        "full_desc": "Structured publication & accessibility audit report returned by `Figure.check`.",
-        "params": [
-          {
-            "name": "ok",
-            "type": "bool",
-            "default": "",
-            "desc": "`True` when the figure passes all active QA checks (no errors, and no warnings when `strict=True`)."
-          },
-          {
-            "name": "score",
-            "type": "int",
-            "default": "",
-            "desc": "Composite publication quality score on a `0..100` scale."
-          },
-          {
-            "name": "error_count",
-            "type": "int",
-            "default": "",
-            "desc": "Total number of `\"error\"` findings."
-          },
-          {
-            "name": "warning_count",
-            "type": "int",
-            "default": "",
-            "desc": "Total number of `\"warning\"` findings."
-          },
-          {
-            "name": "info_count",
-            "type": "int",
-            "default": "",
-            "desc": "Total number of `\"info\"` findings."
-          },
-          {
-            "name": "journal",
-            "type": "str | None",
-            "default": "",
-            "desc": "Name of the journal preset audited against, or `None` if generic checks ran."
-          },
-          {
-            "name": "findings",
-            "type": "list[CheckFinding]",
-            "default": "",
-            "desc": "Ordered list of all individual audit findings."
-          },
-          {
-            "name": "summary",
-            "type": "dict[str, object]",
-            "default": "",
-            "desc": "Aggregate check statistics and threshold metadata dictionary."
-          },
-          {
-            "name": "strict",
-            "type": "bool",
-            "default": "False",
-            "desc": "Whether warnings were treated as failing conditions during the audit."
-          }
-        ],
-        "returns": "None",
-        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 5.0, 40)\nfig, ax = plt.subplots()\nax.plot(x, np.sin(x), color=\"#0072b2\")\nax.format(xlabel=\"Time ($t$, s)\", ylabel=\"Amplitude ($A$)\")\nreport = fig.check(journal=\"nature\")\nassert isinstance(report, plt.CheckReport) and 0 <= report.score <= 100",
-        "icon": "",
-        "attributes": [
-          {
-            "name": "ok",
-            "type": "bool",
-            "desc": "`True` when the figure passes all active QA checks (no errors, and no warnings when `strict=True`)."
-          },
-          {
-            "name": "score",
-            "type": "int",
-            "desc": "Composite publication quality score on a `0..100` scale."
-          },
-          {
-            "name": "error_count",
-            "type": "int",
-            "desc": "Total number of `\"error\"` findings."
-          },
-          {
-            "name": "warning_count",
-            "type": "int",
-            "desc": "Total number of `\"warning\"` findings."
-          },
-          {
-            "name": "info_count",
-            "type": "int",
-            "desc": "Total number of `\"info\"` findings."
-          },
-          {
-            "name": "journal",
-            "type": "str | None",
-            "desc": "Name of the journal preset audited against, or `None` if generic checks ran."
-          },
-          {
-            "name": "findings",
-            "type": "list[CheckFinding]",
-            "desc": "Ordered list of all individual audit findings."
-          },
-          {
-            "name": "summary",
-            "type": "dict[str, object]",
-            "desc": "Aggregate check statistics and threshold metadata dictionary."
-          },
-          {
-            "name": "strict",
-            "type": "bool",
-            "desc": "Whether warnings were treated as failing conditions during the audit."
-          }
-        ]
       },
       {
         "slug": "plt-quartoembed",
@@ -7784,78 +7324,6 @@
         "icon": "/generated/plot_types/proj_robin.svg"
       },
       {
-        "slug": "plt-acorr",
-        "symbol": "plt.acorr",
-        "name": "acorr",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.acorr(ax, x, normed=True, detrend=None, usevlines=True, maxlags=10, color=None, linewidth=None, ...)",
-        "full_signature": "plt.acorr(ax, x, normed=True, detrend=None, usevlines=True, maxlags=10, color=None, linewidth=None, label=None)",
-        "desc": "Plot the autocorrelation function of `x` across lags `[-maxlags, +maxlags]`.",
-        "full_desc": "Plot the autocorrelation function of `x` across lags `[-maxlags, +maxlags]`.\n\nEvaluates discrete lag correlation of `x` with itself (optionally detrended and normalized so lag `0` equals `1.0`) and renders stems or a continuous line.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the autocorrelation."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Real-valued 1D input sequence (flattened internally to float64)."
-          },
-          {
-            "name": "normed",
-            "type": "bool",
-            "default": "True",
-            "desc": "If `True`, normalize by total energy `sum(x^2)` so zero-lag autocorrelation equals `1.0`."
-          },
-          {
-            "name": "detrend",
-            "type": "{'mean'}, callable, or None",
-            "default": "None",
-            "desc": "Detrending operation applied prior to correlation: `'mean'` subtracts the sample mean, or pass a callable `(arr) -> arr`."
-          },
-          {
-            "name": "usevlines",
-            "type": "bool",
-            "default": "True",
-            "desc": "If `True`, draw vertical stems with tip markers and a zero reference line; otherwise draw a connected polyline."
-          },
-          {
-            "name": "maxlags",
-            "type": "int | None",
-            "default": "10",
-            "desc": "Maximum positive/negative lag to display (`None` shows all `len(x) - 1` lags)."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Stem and marker stroke color."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Stem or line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the autocorrelation series."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted autocorrelation.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(6)\nn = 200\nar1 = np.zeros(n)\nfor i in range(1, n):\n    ar1[i] = 0.78 * ar1[i - 1] + rng.normal()\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.acorr(ax, ar1, detrend=\"mean\", maxlags=15, color=\"#0f766e\")\nax.format(xlabel=\"Lag ($k$)\", ylabel=\"Autocorrelation ($r_k$)\")\nfig.save(\"acorr_ar1_process.svg\")",
-        "icon": "/generated/plot_types/acorr.svg"
-      },
-      {
         "slug": "plt-add_cyclic",
         "symbol": "plt.add_cyclic",
         "name": "add_cyclic",
@@ -7953,7 +7421,7 @@
         "notes": "Top-level convenience helper forwarding to `ax.adjust_text(x, y, labels, **kwargs)`."
       },
       {
-        "slug": "plt-aes-2",
+        "slug": "plt-aes",
         "symbol": "plt.aes",
         "name": "aes",
         "lang": "python",
@@ -8049,168 +7517,6 @@
         "icon": ""
       },
       {
-        "slug": "plt-align_text",
-        "symbol": "plt.align_text",
-        "name": "align_text",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.align_text(ax, texts_or_points=None, x=None, y=None, labels=None, max_iter=60, pad=0.03, arrow=True, ...)",
-        "full_signature": "plt.align_text(ax, texts_or_points=None, x=None, y=None, labels=None, max_iter=60, pad=0.03, arrow=True, fontsize=8.0, color='#22252A')",
-        "desc": "Iteratively repel overlapping text labels and draw subtle leader arrows to anchor points.",
-        "full_desc": "Iteratively repel overlapping text labels and draw subtle leader arrows to anchor points.\n\nRuns a deterministic box-repulsion and anchor-tether relaxation loop in normalized axes coordinates to separate crowded labels, then renders the repositioned text and optional thin leader segments back to each data anchor.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes onto which non-overlapping labels are placed."
-          },
-          {
-            "name": "texts_or_points",
-            "type": "Sequence[Any] | None",
-            "default": "None",
-            "desc": "Label anchor specifications as `(x, y, text)` 3-tuples, dicts with `'x'`, `'y'`, and `'text'`/`'label'` keys, or `(x, y)` pairs when `labels` is also supplied. Omit to pass `x`, `y`, and `labels`."
-          },
-          {
-            "name": "x",
-            "type": "Sequence[float] | np.ndarray | None",
-            "default": "None",
-            "desc": "1D anchor x-coordinates used together with `y` and `labels` when `texts_or_points` is `None`."
-          },
-          {
-            "name": "y",
-            "type": "Sequence[float] | np.ndarray | None",
-            "default": "None",
-            "desc": "1D anchor y-coordinates aligned with `x`."
-          },
-          {
-            "name": "labels",
-            "type": "Sequence[str] | None",
-            "default": "None",
-            "desc": "Text strings aligned with `(x, y)` coordinates or 2-tuple entries in `texts_or_points`."
-          },
-          {
-            "name": "max_iter",
-            "type": "int",
-            "default": "60",
-            "desc": "Maximum number of pairwise label-repulsion iterations to run."
-          },
-          {
-            "name": "pad",
-            "type": "float",
-            "default": "0.03",
-            "desc": "Extra collision padding around each estimated label bounding box in normalized axes-fraction units."
-          },
-          {
-            "name": "arrow",
-            "type": "bool",
-            "default": "True",
-            "desc": "Whether to draw thin leader lines connecting displaced labels back to their original anchor coordinates."
-          },
-          {
-            "name": "fontsize",
-            "type": "float",
-            "default": "8.0",
-            "desc": "Font size in points for placed labels (also scales bounding-box widths)."
-          },
-          {
-            "name": "color",
-            "type": "str",
-            "default": "'#22252A'",
-            "desc": "Text color (hex string or named CSS color)."
-          }
-        ],
-        "returns": "Axes The target axes with repelled text labels and optional leader lines added.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(19)\nlog2fc = np.array([-2.4, -2.25, -2.1, 1.9, 2.05, 2.2]) + rng.normal(0.0, 0.02, 6)\nneglogp = np.array([6.2, 6.4, 6.0, 5.8, 6.05, 5.9])\ngenes = [\"BRCA1\", \"TP53\", \"RB1\", \"MYC\", \"EGFR\", \"CDK4\"]\nfig, ax = plt.subplots(figsize=(5.4, 3.8))\nax.scatter(log2fc, neglogp, s=36.0, color=\"#0072B2\")\nplt.align_text(ax, x=log2fc, y=neglogp, labels=genes, fontsize=8.5, pad=0.04)\nax.format(title=\"Repelled Hit Labels\", xlabel=r\"Fold change ($\\log_2 \\mathrm{FC}$)\", ylabel=r\"Significance ($-\\log_{10} p$)\")\nfig.save(\"aligned_labels.svg\")",
-        "icon": "",
-        "raises": [
-          {
-            "type": "ValueError",
-            "desc": "If `x`/`y`/`labels` lengths mismatch or `labels` is omitted when required."
-          }
-        ]
-      },
-      {
-        "slug": "plt-angle_spectrum",
-        "symbol": "plt.angle_spectrum",
-        "name": "angle_spectrum",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.angle_spectrum(ax, x, Fs=2.0, window=None, pad_to=None, sides='default', color=None, linewidth=None, lab, ...)",
-        "full_signature": "plt.angle_spectrum(ax, x, Fs=2.0, window=None, pad_to=None, sides='default', color=None, linewidth=None, label=None, **kwargs)",
-        "desc": "Plot the wrapped FFT phase angle spectrum (radians in `[-pi, pi]`) of `x`.",
-        "full_desc": "Plot the wrapped FFT phase angle spectrum (radians in `[-pi, pi]`) of `x`.\n\nComputes the windowed FFT of `x` and plots `np.angle(X(f))` without phase unwrapping versus frequency.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the angle spectrum."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Real-valued 1D time-series samples (flattened internally to float64)."
-          },
-          {
-            "name": "Fs",
-            "type": "float",
-            "default": "2.0",
-            "desc": "Sampling frequency in Hz."
-          },
-          {
-            "name": "window",
-            "type": "array-like, callable, or None",
-            "default": "None",
-            "desc": "Window array matching `len(x)` or callable `(N) -> ndarray`; defaults to a Hann window."
-          },
-          {
-            "name": "pad_to",
-            "type": "int | None",
-            "default": "None",
-            "desc": "Optional FFT length for zero-padding."
-          },
-          {
-            "name": "sides",
-            "type": "str",
-            "default": "'default'",
-            "desc": "Whether to show one-sided or two-sided frequencies."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line stroke color string."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the angle spectrum curve."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional keyword arguments forwarded to `ax.plot()`."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted angle spectrum.",
-        "example": "import numpy as np\nimport plotato as plt\nfs = 200.0\nt = np.arange(0.0, 1.5, 1.0 / fs)\npulse = np.exp(-15.0 * (t - 0.25) ** 2) * np.sin(2.0 * np.pi * 18.0 * t)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.angle_spectrum(ax, pulse, Fs=fs, color=\"#b45309\")\nax.format(xlabel=\"Frequency ($f$, Hz)\", ylabel=\"Angle ($\\\\theta$, rad)\")\nfig.save(\"angle_spectrum_pulse.svg\")",
-        "icon": "/generated/plot_types/psd.svg"
-      },
-      {
         "slug": "plt-animation_runtime_js",
         "symbol": "plt.animation_runtime_js",
         "name": "animation_runtime_js",
@@ -8286,90 +7592,6 @@
             "desc": "If `step` is zero."
           }
         ]
-      },
-      {
-        "slug": "plt-arrow",
-        "symbol": "plt.arrow",
-        "name": "arrow",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.arrow(ax, x, y, dx, dy, color=None, width=None, head_width=None, head_length=None, alpha=1.0, l, ...)",
-        "full_signature": "plt.arrow(ax, x, y, dx, dy, color=None, width=None, head_width=None, head_length=None, alpha=1.0, label=None)",
-        "desc": "Draw a vector arrow from `(x, y)` to `(x + dx, y + dy)`.",
-        "full_desc": "Draw a vector arrow from `(x, y)` to `(x + dx, y + dy)`.\n\nAdds a native Plotato arrow annotation starting at `(x, y)` and pointing by displacement `(dx, dy)` in data coordinates.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the arrow."
-          },
-          {
-            "name": "x",
-            "type": "float",
-            "default": "",
-            "desc": "Tail x-coordinate in data units."
-          },
-          {
-            "name": "y",
-            "type": "float",
-            "default": "",
-            "desc": "Tail y-coordinate in data units."
-          },
-          {
-            "name": "dx",
-            "type": "float",
-            "default": "",
-            "desc": "Horizontal displacement from tail to tip in data units."
-          },
-          {
-            "name": "dy",
-            "type": "float",
-            "default": "",
-            "desc": "Vertical displacement from tail to tip in data units."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Stroke and arrowhead fill color; defaults to the first color in the active cycle."
-          },
-          {
-            "name": "width",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Arrow shaft width in points (defaults to `1.5`)."
-          },
-          {
-            "name": "head_width",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Arrowhead base width in points (defaults to `4.5`)."
-          },
-          {
-            "name": "head_length",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Arrowhead length in points (defaults to `6.5`)."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Opacity in `[0, 1]` applied when registering an optional legend entry."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Optional legend label for the arrow."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered arrow.",
-        "example": "import numpy as np\nimport plotato as plt\ntheta = np.linspace(0.0, 2.0 * np.pi, 100)\nfig, ax = plt.subplots(refwidth=3.6, refheight=3.6)\nax.plot(np.cos(theta), np.sin(theta), color=\"#94a3b8\", linestyle=\"--\")\nplt.extra_plots.arrow(ax, 0.0, 0.0, 0.85, 0.45, color=\"#dc2626\", width=2.0, label=\"Force\")\nplt.extra_plots.arrow(ax, 0.0, 0.0, -0.45, 0.85, color=\"#2563eb\", width=2.0, label=\"Normal\")\nax.format(xlabel=\"Component ($F_x$, N)\", ylabel=\"Component ($F_y$, N)\", aspect=\"equal\")\nax.legend(loc=\"ll\")\nfig.save(\"arrow_force_vectors.svg\")",
-        "icon": "/generated/plot_types/annotate.svg"
       },
       {
         "slug": "plt-available_backends",
@@ -8527,78 +7749,6 @@
         "icon": ""
       },
       {
-        "slug": "plt-axline",
-        "symbol": "plt.axline",
-        "name": "axline",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.axline(ax, xy1, xy2=None, slope=None, color=None, linewidth=None, linestyle=None, alpha=1.0, lab, ...)",
-        "full_signature": "plt.axline(ax, xy1, xy2=None, slope=None, color=None, linewidth=None, linestyle=None, alpha=1.0, label=None)",
-        "desc": "Add an infinitely extended straight reference line through `xy1` and `xy2` or with `slope`.",
-        "full_desc": "Add an infinitely extended straight reference line through `xy1` and `xy2` or with `slope`.\n\nExtends a straight line across the current axes bounds using either two distinct points `(xy1, xy2)` or one anchor point `xy1` plus a finite `slope` (emitting native vertical/horizontal reference lines when the line is axis-aligned).",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the reference line."
-          },
-          {
-            "name": "xy1",
-            "type": "Sequence[float]",
-            "default": "",
-            "desc": "First point `(x1, y1)` in data coordinates that the line passes through."
-          },
-          {
-            "name": "xy2",
-            "type": "Sequence[float] | None",
-            "default": "None",
-            "desc": "Second point `(x2, y2)` defining the line direction. Mutually exclusive with `slope`."
-          },
-          {
-            "name": "slope",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line slope `dy / dx` at `xy1`. Mutually exclusive with `xy2`."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line stroke color string."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line stroke width in points."
-          },
-          {
-            "name": "linestyle",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line dash style (e.g. `'--'`, `':'`, `'-.'`)."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Line opacity in `[0, 1]`."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the reference line."
-          }
-        ],
-        "returns": "Axes The target axes returned by the underlying line primitive.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(17)\nobs = np.linspace(1.0, 10.0, 40)\npred = obs + rng.normal(0.0, 0.45, size=obs.size)\nfig, ax = plt.subplots(refwidth=3.8, refheight=3.2)\nax.scatter(obs, pred, s=28.0, color=\"#0f766e\", label=\"Predictions\")\nplt.extra_plots.axline(ax, (1.0, 1.0), slope=1.0, linestyle=\"--\", color=\"#dc2626\", label=\"1:1\")\nax.format(xlabel=\"Observed ($y$)\", ylabel=\"Predicted ($\\\\hat{y}$)\")\nax.legend(loc=\"ul\")\nfig.save(\"axline_parity.svg\")",
-        "icon": "/generated/plot_types/axhline.svg"
-      },
-      {
         "slug": "plt-backend_context",
         "symbol": "plt.backend_context",
         "name": "backend_context",
@@ -8639,174 +7789,6 @@
         "returns": "Backend registry object managing available Plotato renderers.",
         "example": "import plotato as plt\n\nregistry = plt.backends\nprint(registry)\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 1, 4])",
         "icon": ""
-      },
-      {
-        "slug": "plt-bar3d",
-        "symbol": "plt.bar3d",
-        "name": "bar3d",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.bar3d(ax, x, y, z, dx, dy, dz, color=None, shade=True, alpha=1.0, cmap=None, vmin=None, vmax=No, ...)",
-        "full_signature": "plt.bar3d(ax, x, y, z, dx, dy, dz, color=None, shade=True, alpha=1.0, cmap=None, vmin=None, vmax=None, label=None)",
-        "desc": "Render 3D rectangular bars (12 triangles per watertight prism) via `ax.plot_trisurf`.",
-        "full_desc": "Render 3D rectangular bars (12 triangles per watertight prism) via `ax.plot_trisurf`.\n\nConstructs axis-aligned 3D prisms from anchor corners `(x, y, z)` and extents `(dx, dy, dz)`, applies directional Lambertian face shading when `shade=True`, and submits a single batched triangle mesh to Plotato's native 3D engine.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato `Axes` instance (automatically promoted to 3D mode if not already configured with `projection='3d'`)."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Anchor x-coordinate(s) of the bar bases. Broadcastable with `y`, `z`, `dx`, `dy`, and `dz` (scalar, 1D, or 2D grid)."
-          },
-          {
-            "name": "y",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Anchor y-coordinate(s) of the bar bases. Broadcastable with `x`, `z`, `dx`, `dy`, and `dz`."
-          },
-          {
-            "name": "z",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Anchor z-coordinate(s) of the bar bases (commonly `0.0`). Broadcastable with `x`, `y`, `dx`, `dy`, and `dz`."
-          },
-          {
-            "name": "dx",
-            "type": "float or array-like",
-            "default": "",
-            "desc": "Bar width(s) along the x-axis (scalar or array broadcastable with `x`). Negative extents are flipped automatically."
-          },
-          {
-            "name": "dy",
-            "type": "float or array-like",
-            "default": "",
-            "desc": "Bar depth(s) along the y-axis (scalar or array broadcastable with `y`). Negative extents are flipped automatically."
-          },
-          {
-            "name": "dz",
-            "type": "float or array-like",
-            "default": "",
-            "desc": "Bar height(s) along the z-axis (scalar or array broadcastable with `z`). Also serves as the default scalar field when `cmap` is set."
-          },
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Single CSS/hex/RGB/RGBA color for all bars, an `(N, 3)`/`(N, 4)` array or sequence of per-bar colors, or a 1D numeric scalar array of length `N` mapped through `cmap` (or the default colormap)."
-          },
-          {
-            "name": "shade",
-            "type": "bool",
-            "default": "True",
-            "desc": "Whether to apply directional diffuse Lambertian shading per box face for clear 3D depth perception."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Opacity in `[0, 1]` for all bar faces."
-          },
-          {
-            "name": "cmap",
-            "type": "ColormapLike | None",
-            "default": "None",
-            "desc": "Colormap name or `Colormap` instance used to color bars by `dz` (or numeric `color` values) and return a `Mappable` compatible with `ax.colorbar()`."
-          },
-          {
-            "name": "vmin",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Lower normalization bound for colormapping. Defaults to the minimum finite colormapped value."
-          },
-          {
-            "name": "vmax",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Upper normalization bound for colormapping. Defaults to the maximum finite colormapped value."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Optional legend label for the 3D bar collection."
-          }
-        ],
-        "returns": "Mappable or Axes A `Mappable` when colormapping is active (for `colorbar`), otherwise the target `Axes` instance.",
-        "example": "import numpy as np\nimport plotato as plt\nfrom plotato.plot3d import bar3d\nrng = np.random.default_rng(42)\ngx, gy = np.meshgrid(np.arange(5, dtype=float), np.arange(4, dtype=float))\nheights = 1.5 + 3.0 * np.exp(-0.25 * ((gx - 2.0) ** 2 + (gy - 1.5) ** 2)) + rng.uniform(0.0, 0.5, gx.shape)\nfig, ax = plt.subplots(refwidth=4.2, projection=\"3d\")\nm = bar3d(ax, gx, gy, 0.0, 0.72, 0.72, heights, cmap=\"viridis\", shade=True)\nax.format(xlabel=\"Channel ($x$)\", ylabel=\"Band ($y$)\", zlabel=\"Power ($P$, dB)\")\nfig.save(\"plot3d_bar3d.svg\")",
-        "icon": "/generated/plot_types/bar3d.svg"
-      },
-      {
-        "slug": "plt-bar_label",
-        "symbol": "plt.bar_label",
-        "name": "bar_label",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.bar_label(ax, xs, heights, fmt=None, padding=None, fontsize=7.5, color=None, horizontal=False)",
-        "full_signature": "plt.bar_label(ax, xs, heights, fmt=None, padding=None, fontsize=7.5, color=None, horizontal=False)",
-        "desc": "Place formatted numeric value labels just outside each vertical or horizontal bar.",
-        "full_desc": "Place formatted numeric value labels just outside each vertical or horizontal bar.\n\nAnnotates bar centers `xs` and heights `heights` with clean formatted value strings offset outward from each bar tip (handling both positive and negative bars).",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes containing the plotted bars."
-          },
-          {
-            "name": "xs",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Bar center positions along the category axis (x for vertical bars, y for horizontal bars)."
-          },
-          {
-            "name": "heights",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Bar lengths/heights corresponding to each position in `xs`."
-          },
-          {
-            "name": "fmt",
-            "type": "str, callable, or None",
-            "default": "None",
-            "desc": "Value formatter: a Python format string (`'{:.1f}'` or `'%.1f'`), a callable `(val) -> str`, or `None` for adaptive compact formatting."
-          },
-          {
-            "name": "padding",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Data-unit gap between each bar tip and its label text. Automatically scaled to the data span when `None`."
-          },
-          {
-            "name": "fontsize",
-            "type": "float",
-            "default": "7.5",
-            "desc": "Font size in points for bar annotations."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Text color string; defaults to dark ink `'#22252A'`."
-          },
-          {
-            "name": "horizontal",
-            "type": "bool",
-            "default": "False",
-            "desc": "Set `True` when annotating horizontal bars created by `ax.barh()`."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered bar value annotations.",
-        "example": "import numpy as np\nimport plotato as plt\nmethods = [\"SVD\", \"QR\", \"LU\", \"Cholesky\", \"FFT\"]\nxpos = np.arange(len(methods), dtype=float)\ngflops = np.array([48.2, 61.5, 74.0, 92.8, 118.4])\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nax.bar(xpos, gflops, color=\"#0f766e\")\nplt.extra_plots.bar_label(ax, xpos, gflops, fmt=\"{:.1f}\", fontsize=8.0)\nax.format(xticks=xpos, xticklabels=methods, ylabel=\"Throughput ($R$, GFLOP/s)\")\nfig.save(\"bar_label_throughput.svg\")",
-        "icon": "/generated/plot_types/bar.svg"
       },
       {
         "slug": "plt-barycentric_to_cartesian",
@@ -9263,78 +8245,6 @@
         ]
       },
       {
-        "slug": "plt-broken_barh",
-        "symbol": "plt.broken_barh",
-        "name": "broken_barh",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.broken_barh(ax, xranges, yrange, facecolors=None, color=None, edgecolor='none', alpha=0.9, label=None, ...)",
-        "full_signature": "plt.broken_barh(ax, xranges, yrange, facecolors=None, color=None, edgecolor='none', alpha=0.9, label=None, **kwargs)",
-        "desc": "Plot a horizontal sequence of filled rectangles across `(x_start, x_width)` intervals.",
-        "full_desc": "Plot a horizontal sequence of filled rectangles across `(x_start, x_width)` intervals.\n\nUseful for Gantt timelines, operating-state schedules, and exon/domain interval tracks along a shared horizontal coordinate.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the interval rectangles."
-          },
-          {
-            "name": "xranges",
-            "type": "Sequence[tuple[float, float]]",
-            "default": "",
-            "desc": "Sequence of `(xmin, xwidth)` pairs defining each horizontal bar's left start coordinate and positive extent."
-          },
-          {
-            "name": "yrange",
-            "type": "tuple[float, float]",
-            "default": "",
-            "desc": "Two-tuple `(ymin, yheight)` specifying the vertical bottom edge and height shared by all bars in the row."
-          },
-          {
-            "name": "facecolors",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Single fill color or per-interval color sequence. Takes precedence over `color` when provided."
-          },
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Fallback fill color or sequence when `facecolors` is `None`."
-          },
-          {
-            "name": "edgecolor",
-            "type": "str",
-            "default": "'none'",
-            "desc": "Border stroke color around each rectangle."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "0.9",
-            "desc": "Fill opacity in `[0, 1]`."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label attached to the bar series."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional rectangle styling keyword arguments (such as `edgewidth`, `linewidth`, or `hatch`)."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered horizontal interval bars.",
-        "example": "import plotato as plt\nfig, ax = plt.subplots(refwidth=4.6, refheight=2.4)\nplt.extra_plots.broken_barh(\n    ax, [(0.0, 3.5), (5.0, 4.2), (11.0, 2.8)], (0.6, 0.6),\n    facecolors=\"#0f766e\", label=\"Acquire\",\n)\nplt.extra_plots.broken_barh(\n    ax, [(2.0, 4.0), (8.5, 5.0)], (1.6, 0.6),\n    facecolors=\"#d97706\", label=\"Calibrate\",\n)\nax.format(xlabel=\"Elapsed time ($t$, h)\", yticks=[0.9, 1.9], yticklabels=[\"Node A\", \"Node B\"])\nax.legend(loc=\"ur\")\nfig.save(\"broken_barh_schedule.svg\")",
-        "icon": "/generated/plot_types/broken_barh.svg"
-      },
-      {
         "slug": "plt-builtin_countries",
         "symbol": "plt.builtin_countries",
         "name": "builtin_countries",
@@ -9749,84 +8659,6 @@
         "icon": ""
       },
       {
-        "slug": "plt-clabel",
-        "symbol": "plt.clabel",
-        "name": "clabel",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.clabel(ax, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, color=N, ...)",
-        "full_signature": "plt.clabel(ax, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, color=None, inline_spacing=5.0, border=True)",
-        "desc": "Place crisp haloed inline contour labels along computed contour isolines.",
-        "full_desc": "Place crisp haloed inline contour labels along computed contour isolines.\n\nTraces isolines on a contour mappable or `(X, Y, Z)` tuple and places readable level annotations along interior segments with an optional contrasting halo border.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes containing the contour plot."
-          },
-          {
-            "name": "cs_or_data",
-            "type": "Mappable, tuple of (X, Y, Z), or None",
-            "default": "None",
-            "desc": "Contour mappable returned by `ax.contour()` / `ax.contourf()`, an explicit `(X, Y, Z)` tuple of grid arrays, or `None` to label the most recent contour mappable on `ax`."
-          },
-          {
-            "name": "levels",
-            "type": "LevelsLike | None",
-            "default": "None",
-            "desc": "Subset of contour level values to annotate; defaults to all levels on the contour mappable."
-          },
-          {
-            "name": "fmt",
-            "type": "str, callable, or None",
-            "default": "None",
-            "desc": "Label formatter: a format string (e.g. `'{:.1f}'` or `'%.2f'`), a callable `(level) -> str`, or `None` for compact numeric display."
-          },
-          {
-            "name": "fontsize",
-            "type": "float | str",
-            "default": "7.5",
-            "desc": "Font size in points or named size string (e.g. `'small'`)."
-          },
-          {
-            "name": "size",
-            "type": "float | str | None",
-            "default": "None",
-            "desc": "Alias overriding `fontsize` when provided."
-          },
-          {
-            "name": "colors",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Text color or per-level color sequence; defaults to `color` or dark ink."
-          },
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Single text color string used when `colors` is `None`."
-          },
-          {
-            "name": "inline_spacing",
-            "type": "float",
-            "default": "5.0",
-            "desc": "Clearance padding in points around each inline contour label."
-          },
-          {
-            "name": "border",
-            "type": "bool",
-            "default": "True",
-            "desc": "Whether to draw a crisp background halo around each contour label for legibility over contour lines and fills."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered contour labels.",
-        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(-3.0, 3.0, 48)\ny = np.linspace(-3.0, 3.0, 48)\nX, Y = np.meshgrid(x, y)\nZ = np.exp(-0.4 * (X ** 2 + Y ** 2)) * np.cos(X)\nfig, ax = plt.subplots(refwidth=3.8, refheight=3.4)\ncs = ax.contour(X, Y, Z, levels=7, cmap=\"viridis\")\nplt.extra_plots.clabel(ax, cs, fmt=\"{:.2f}\", fontsize=7.5)\nax.format(xlabel=\"Position ($x$, m)\", ylabel=\"Position ($y$, m)\")\nfig.save(\"clabel_potential.svg\")",
-        "icon": "/generated/plot_types/contour.svg"
-      },
-      {
         "slug": "plt-close",
         "symbol": "plt.close",
         "name": "close",
@@ -10163,90 +8995,6 @@
         ]
       },
       {
-        "slug": "plt-cohere",
-        "symbol": "plt.cohere",
-        "name": "cohere",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.cohere(ax, x, y, NFFT=256, Fs=2.0, noverlap=0, window=None, color=None, linewidth=None, label=No, ...)",
-        "full_signature": "plt.cohere(ax, x, y, NFFT=256, Fs=2.0, noverlap=0, window=None, color=None, linewidth=None, label=None, **kwargs)",
-        "desc": "Plot the magnitude-squared coherence between two 1D signals `x` and `y`.",
-        "full_desc": "Plot the magnitude-squared coherence between two 1D signals `x` and `y`.\n\nEstimates `C_xy(f) = |P_xy(f)|^2 / (P_xx(f) * P_yy(f))` in `[0, 1]` using Welch's averaged cross- and auto-spectra.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the coherence spectrum."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "First real-valued 1D time-series signal."
-          },
-          {
-            "name": "y",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Second real-valued 1D time-series signal aligned with `x`."
-          },
-          {
-            "name": "NFFT",
-            "type": "int",
-            "default": "256",
-            "desc": "Segment length in samples per Welch FFT block (automatically capped so at least multiple segments are averaged when possible)."
-          },
-          {
-            "name": "Fs",
-            "type": "float",
-            "default": "2.0",
-            "desc": "Sampling frequency in Hz."
-          },
-          {
-            "name": "noverlap",
-            "type": "int",
-            "default": "0",
-            "desc": "Number of overlapping samples between consecutive Welch blocks."
-          },
-          {
-            "name": "window",
-            "type": "array-like, callable, or None",
-            "default": "None",
-            "desc": "Window weights of length `NFFT` or callable `(NFFT) -> ndarray`; defaults to a Hann window."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line stroke color string."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the coherence curve."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional keyword arguments forwarded to `ax.plot()`."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted coherence curve.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(21)\nfs = 256.0\nt = np.arange(0.0, 6.0, 1.0 / fs)\nshared = np.sin(2.0 * np.pi * 30.0 * t)\nch1 = shared + 0.5 * rng.normal(size=t.size)\nch2 = np.roll(shared, 4) + 0.5 * rng.normal(size=t.size)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.cohere(ax, ch1, ch2, NFFT=128, Fs=fs, noverlap=64, color=\"#7c3aed\")\nax.format(xlabel=\"Frequency ($f$, Hz)\", ylabel=\"Coherence ($C_{xy}$)\")\nfig.save(\"cohere_two_channels.svg\")",
-        "icon": "/generated/plot_types/psd.svg"
-      },
-      {
         "slug": "plt-colormaps",
         "symbol": "plt.colormaps",
         "name": "colormaps",
@@ -10363,354 +9111,6 @@
         ],
         "returns": "Figure A new unified `Figure` ready for rendering, styling, or `apply_journal`.",
         "example": "import numpy as np\nimport plotato as plt\nt = np.linspace(0.0, 10.0, 80)\nfig_a, ax_a = plt.subplots(); ax_a.plot(t, np.exp(-0.2 * t) * np.cos(2.0 * t), label=\"Damped\")\nax_a.format(xlabel=\"Time ($t$, s)\", ylabel=\"Response ($y$)\")\nfig_b, ax_b = plt.subplots(); ax_b.plot(t, np.exp(-0.2 * t), label=\"Envelope\")\nax_b.format(xlabel=\"Time ($t$, s)\", ylabel=\"Envelope ($E$)\")\nplate = plt.compose([[fig_a, fig_b]], width_ratios=[1.4, 1.0], abc=\"(a)\", collect_legends=\"b\")\nassert len(plate.to_svg()) > 0",
-        "icon": ""
-      },
-      {
-        "slug": "plt-contour3d",
-        "symbol": "plt.contour3d",
-        "name": "contour3d",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.contour3d(ax, X, Y, Z, levels=10, cmap=None, vmin=None, vmax=None, linewidth=1.2, alpha=1.0, zdir=', ...)",
-        "full_signature": "plt.contour3d(ax, X, Y, Z, levels=10, cmap=None, vmin=None, vmax=None, linewidth=1.2, alpha=1.0, zdir='z', offset=None)",
-        "desc": "Compute 2D marching-squares contour polylines and render them in 3D via `ax.plot3d`.",
-        "full_desc": "Compute 2D marching-squares contour polylines and render them in 3D via `ax.plot3d`.\n\nExtracts stitched iso-contour curves from a 2D scalar surface `Z(X, Y)` and places each contour level either at its own elevation or projected onto a constant plane perpendicular to `zdir` at `offset`.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato `Axes` instance (automatically promoted to 3D mode if not already configured with `projection='3d'`)."
-          },
-          {
-            "name": "X",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "1D x-axis coordinates of length `nx` or 2D meshgrid array matching `Z` shape `(ny, nx)`."
-          },
-          {
-            "name": "Y",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "1D y-axis coordinates of length `ny` or 2D meshgrid array matching `Z` shape `(ny, nx)`."
-          },
-          {
-            "name": "Z",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "2D scalar height/field array of shape `(ny, nx)` with `ny >= 2` and `nx >= 2`. Non-finite cells are skipped gracefully."
-          },
-          {
-            "name": "levels",
-            "type": "int | Sequence[float]",
-            "default": "10",
-            "desc": "Number of evenly spaced interior contour levels (when an `int`) or explicit sorted/unsorted sequence of scalar contour values."
-          },
-          {
-            "name": "cmap",
-            "type": "ColormapLike | None",
-            "default": "None",
-            "desc": "Colormap name or `Colormap` used to color each contour level by its scalar value. Defaults to `rc['cmap']`."
-          },
-          {
-            "name": "vmin",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Lower normalization bound for colormapping contour levels."
-          },
-          {
-            "name": "vmax",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Upper normalization bound for colormapping contour levels."
-          },
-          {
-            "name": "linewidth",
-            "type": "float",
-            "default": "1.2",
-            "desc": "Contour polyline stroke width in points."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Contour stroke opacity in `[0, 1]`."
-          },
-          {
-            "name": "zdir",
-            "type": "str",
-            "default": "'z'",
-            "desc": "Axis perpendicular to the contour planes: `'z'` places contours in horizontal xy-planes; `'x'` or `'y'` projects them onto side walls."
-          },
-          {
-            "name": "offset",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Constant coordinate along `zdir` onto which all contour levels are projected (useful for floor/wall shadow contours below a 3D surface). When `None`, each level is drawn at its own value along `zdir`."
-          }
-        ],
-        "returns": "Mappable `Mappable` encoding the contour colormap, normalization bounds, and extracted level list for `ax.colorbar()`.",
-        "example": "import numpy as np\nimport plotato as plt\nfrom plotato.plot3d import contour3d\nxs = np.linspace(-3.0, 3.0, 50)\nys = np.linspace(-3.0, 3.0, 50)\nX, Y = np.meshgrid(xs, ys)\nR = np.sqrt(X**2 + Y**2)\nZ = np.cos(1.6 * R) * np.exp(-0.22 * R**2)\nfig, ax = plt.subplots(refwidth=4.2, projection=\"3d\")\nm = contour3d(ax, X, Y, Z, levels=12, cmap=\"plasma\", linewidth=1.3)\nax.format(xlabel=\"Coordinate ($x$)\", ylabel=\"Coordinate ($y$)\", zlabel=\"Potential ($V$)\")\nfig.save(\"plot3d_contour3d.svg\")",
-        "icon": "/generated/plot_types/contour3d.svg",
-        "raises": [
-          {
-            "type": "ValueError",
-            "desc": "If `Z` is not a 2D array of shape `>= (2, 2)`, if `X`/`Y` shapes do not match `Z`, or if `zdir` is not `'x'`, `'y'`, or `'z'`."
-          }
-        ]
-      },
-      {
-        "slug": "plt-contrasting_text_color",
-        "symbol": "plt.contrasting_text_color",
-        "name": "contrasting_text_color",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Colors & colormaps",
-        "kind": "function",
-        "signature": "plt.contrasting_text_color(color)",
-        "full_signature": "plt.contrasting_text_color(color)",
-        "desc": "Return `'#000000'` or `'#ffffff'` for maximum WCAG contrast over `color`.",
-        "full_desc": "Return `'#000000'` or `'#ffffff'` for maximum WCAG contrast over `color`.",
-        "params": [
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence",
-            "default": "",
-            "desc": "Background color specification (hex string, named color, or RGB/RGBA tuple)."
-          }
-        ],
-        "returns": "str `\"#000000\"` for light backgrounds or `\"#ffffff\"` for dark backgrounds.",
-        "example": "import plotato as plt\n\nbg = \"#1f4e79\"\nfg = plt.contrasting_text_color(bg)\nfig, ax = plt.subplots()\nax.bar([0, 1], [3, 5], color=bg)\nax.text(0, 1.5, \"3\", ha=\"center\", color=fg)",
-        "icon": ""
-      },
-      {
-        "slug": "plt-csd",
-        "symbol": "plt.csd",
-        "name": "csd",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.csd(ax, x, y, NFFT=256, Fs=2.0, noverlap=0, window=None, scale_by_freq=True, color=None, line, ...)",
-        "full_signature": "plt.csd(ax, x, y, NFFT=256, Fs=2.0, noverlap=0, window=None, scale_by_freq=True, color=None, linewidth=None, label=None, **kwargs)",
-        "desc": "Plot the Welch cross-spectral density magnitude (dB) between `x` and `y`.",
-        "full_desc": "Plot the Welch cross-spectral density magnitude (dB) between `x` and `y`.\n\nComputes the one-sided cross-power spectral density `Pxy(f)` via Welch's averaged periodogram method and plots `10 * log10(|Pxy(f)|)` against frequency.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the cross-spectral density."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "First real-valued 1D time-series signal."
-          },
-          {
-            "name": "y",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Second real-valued 1D time-series signal aligned with `x`."
-          },
-          {
-            "name": "NFFT",
-            "type": "int",
-            "default": "256",
-            "desc": "Segment length in samples for each FFT block."
-          },
-          {
-            "name": "Fs",
-            "type": "float",
-            "default": "2.0",
-            "desc": "Sampling frequency in Hz."
-          },
-          {
-            "name": "noverlap",
-            "type": "int",
-            "default": "0",
-            "desc": "Number of overlapping samples between adjacent Welch segments."
-          },
-          {
-            "name": "window",
-            "type": "array-like, callable, or None",
-            "default": "None",
-            "desc": "Window weights of length `NFFT` or callable `(NFFT) -> ndarray`; defaults to a Hann window."
-          },
-          {
-            "name": "scale_by_freq",
-            "type": "bool",
-            "default": "True",
-            "desc": "If `True`, express cross-spectral density per unit frequency (Hz)."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line stroke color string."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the CSD curve."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional keyword arguments forwarded to `ax.plot()`."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted cross-spectral density.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(12)\nfs = 256.0\nt = np.arange(0.0, 4.0, 1.0 / fs)\ncommon = np.sin(2.0 * np.pi * 24.0 * t)\nx = common + 0.35 * rng.normal(size=t.size)\ny = 0.8 * common + 0.35 * rng.normal(size=t.size)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.csd(ax, x, y, NFFT=256, Fs=fs, noverlap=128, color=\"#0f766e\")\nax.format(xlabel=\"Frequency ($f$, Hz)\", ylabel=\"CSD ($|S_{xy}|$, dB/Hz)\")\nfig.save(\"csd_welch_pair.svg\")",
-        "icon": "/generated/plot_types/psd.svg"
-      },
-      {
-        "slug": "plt-curvedtext",
-        "symbol": "plt.curvedtext",
-        "name": "curvedtext",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Legends & annotations",
-        "kind": "function",
-        "signature": "plt.curvedtext(ax, x, y, text, fontsize=8.5, color='#22252A', offset=0.0, upright=True, border=False, bo, ...)",
-        "full_signature": "plt.curvedtext(ax, x, y, text, fontsize=8.5, color='#22252A', offset=0.0, upright=True, border=False, bordercolor='#FFFFFF', borderwidth=1.5, **kwargs)",
-        "desc": "Place tangent-rotated characters spaced by arc length along polyline `(x, y)`.",
-        "full_desc": "Place tangent-rotated characters spaced by arc length along polyline `(x, y)`.\n\nComputes cumulative arc length along the finite vertices of `(x, y)`, centers the text string along the curve, rotates each glyph to match the display-space curve tangent, and optionally offsets glyphs along the curve normal with a contrast halo border.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes onto which the curved text glyphs are placed."
-          },
-          {
-            "name": "x",
-            "type": "array-like of float",
-            "default": "",
-            "desc": "1D sequence or ndarray of x-coordinates defining the guide polyline (at least two finite points required)."
-          },
-          {
-            "name": "y",
-            "type": "array-like of float",
-            "default": "",
-            "desc": "1D sequence or ndarray of y-coordinates aligned with `x`."
-          },
-          {
-            "name": "text",
-            "type": "str",
-            "default": "",
-            "desc": "Label text rendered character-by-character along the polyline."
-          },
-          {
-            "name": "fontsize",
-            "type": "float",
-            "default": "8.5",
-            "desc": "Character font size in points."
-          },
-          {
-            "name": "color",
-            "type": "str",
-            "default": "'#22252A'",
-            "desc": "Text fill color (hex string or named CSS color)."
-          },
-          {
-            "name": "offset",
-            "type": "float",
-            "default": "0.0",
-            "desc": "Normal perpendicular offset in data units shifting text off the curve."
-          },
-          {
-            "name": "upright",
-            "type": "bool",
-            "default": "True",
-            "desc": "When `True`, flip angles outside `[-90, 90]` degrees by 180 degrees so characters remain right-side up."
-          },
-          {
-            "name": "border",
-            "type": "bool",
-            "default": "False",
-            "desc": "Whether to stroke a contrast halo behind each rotated character."
-          },
-          {
-            "name": "bordercolor",
-            "type": "str",
-            "default": "'#FFFFFF'",
-            "desc": "Halo outline color used when `border=True`."
-          },
-          {
-            "name": "borderwidth",
-            "type": "float",
-            "default": "1.5",
-            "desc": "Halo stroke width in points used when `border=True`."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Optional extra keyword arguments; supports `spacing` (float) to set explicit inter-character arc-length spacing in data units."
-          }
-        ],
-        "returns": "Axes The target axes with the rotated character annotations added.",
-        "example": "import numpy as np\nimport plotato as plt\ntheta = np.linspace(0.15 * np.pi, 0.85 * np.pi, 80)\nx = np.cos(theta) * 1.4\ny = np.sin(theta) * 1.4\nfig, ax = plt.subplots(figsize=(5.0, 3.6))\nax.plot(x, y, color=\"#0072B2\", linewidth=1.6)\nax.curvedtext(x, y, \"Isobaric Ridge (1024 hPa)\", fontsize=9.0, offset=0.08, border=True)\nax.format(title=\"Curved Contour Labeling\", xlabel=r\"Position ($x$)\", ylabel=r\"Position ($y$)\")\nfig.save(\"curved_text_ridge.svg\")",
-        "icon": "/generated/plot_types/annotate.svg",
-        "raises": [
-          {
-            "type": "ValueError",
-            "desc": "If `x` and `y` lengths disagree or fewer than 2 finite points exist."
-          }
-        ]
-      },
-      {
-        "slug": "plt-deprecated",
-        "symbol": "plt.deprecated",
-        "name": "deprecated",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.deprecated(since=None, remove_in=None, alternative=None, name=None)",
-        "full_signature": "plt.deprecated(since=None, remove_in=None, alternative=None, name=None)",
-        "desc": "Decorator marking a function or method as deprecated.",
-        "full_desc": "Decorator marking a function or method as deprecated.\n\nPreserves wrapped metadata via `functools.wraps` and emits a `PlotatoDeprecationWarning` each time the wrapped callable is invoked.",
-        "params": [
-          {
-            "name": "since",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Release version in which the decorated callable was deprecated."
-          },
-          {
-            "name": "remove_in",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Release version in which the decorated callable is scheduled for removal."
-          },
-          {
-            "name": "alternative",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Recommended replacement function, method, or workflow name."
-          },
-          {
-            "name": "name",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Explicit display name for the deprecated callable. When `None`, the qualified name (`__qualname__`) or `__name__` of the wrapped function is used automatically."
-          }
-        ],
-        "returns": "Callable[[F], F] A decorator that wraps a callable so each call emits `PlotatoDeprecationWarning` before forwarding arguments unchanged.",
-        "example": "import warnings\nimport plotato as plt\n@plt.deprecated(since=\"0.7.0\", remove_in=\"1.0.0\", alternative=\"compute_flux\")\ndef legacy_flux(intensity, area):\n    return intensity * area\nwith warnings.catch_warnings(record=True) as caught:\n    warnings.simplefilter(\"always\", plt.PlotatoDeprecationWarning)\n    val = legacy_flux(12.5, 4.0)\n    assert val == 50.0 and len(caught) == 1",
         "icon": ""
       },
       {
@@ -10916,66 +9316,6 @@
         "returns": "CardHandle Handle storing the card's logical bounds, resolved data bounds, and text metadata.",
         "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(7)\nt = np.linspace(0.0, 12.0, 80)\ny = 2.4 * np.exp(-0.18 * t) + 0.08 * rng.standard_normal(t.size)\nfig, ax = plt.subplots()\nax.plot(t, y, color=\"#1f77b4\")\nax.format(xlabel=\"Time ($t$, h)\", ylabel=\"Concentration ($C$, mM)\")\ncard = plt.draw_card(ax, 0.52, 0.58, 0.42, 0.34, coords=\"axes\", title=\"Half-life\", body=\"t_1/2 = 3.85 h\", accent=\"#1f77b4\")\nassert card.coords == \"axes\" and len(fig.to_svg()) > 0",
         "icon": ""
-      },
-      {
-        "slug": "plt-ecdf",
-        "symbol": "plt.ecdf",
-        "name": "ecdf",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.ecdf(ax, data, complementary=False, color=None, linewidth=None, label=None, **kwargs)",
-        "full_signature": "plt.ecdf(ax, data, complementary=False, color=None, linewidth=None, label=None, **kwargs)",
-        "desc": "Plot an empirical cumulative distribution function (ECDF) or complementary CCDF.",
-        "full_desc": "Plot an empirical cumulative distribution function (ECDF) or complementary CCDF.\n\nComputes the exact non-parametric step function `F_n(x)` (or `1 - F_n(x)` when `complementary=True`) from finite observations without binning bias.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the ECDF curve."
-          },
-          {
-            "name": "data",
-            "type": "ArrayLike | DataContainer",
-            "default": "",
-            "desc": "1D (or flattenable) numeric sample values. Non-finite entries are ignored before sorting."
-          },
-          {
-            "name": "complementary",
-            "type": "bool",
-            "default": "False",
-            "desc": "If `True`, plot the survival / complementary CDF `1 - F_n(x)` instead of `F_n(x)`."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Curve stroke color string; defaults to the next color in the axes cycle."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Curve stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the ECDF curve."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional line styling keyword arguments forwarded to `ax.plot()` (such as `linestyle`, `alpha`, or `zorder`)."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered ECDF step curve.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(14)\nlatency_a = rng.lognormal(mean=2.4, sigma=0.35, size=180)\nlatency_b = rng.lognormal(mean=2.7, sigma=0.40, size=180)\nfig, ax = plt.subplots(refwidth=4.2, refheight=2.6)\nplt.extra_plots.ecdf(ax, latency_a, label=\"Cache Hit\")\nplt.extra_plots.ecdf(ax, latency_b, label=\"Cache Miss\")\nax.format(xlabel=\"Request latency ($t$, ms)\", ylabel=\"Cumulative probability ($F$)\")\nax.legend(loc=\"lr\")\nfig.save(\"ecdf_request_latency.svg\")",
-        "icon": "/generated/plot_types/ecdf.svg"
       },
       {
         "slug": "plt-edges",
@@ -11304,90 +9644,6 @@
         "returns": "",
         "example": "import plotato as plt\ntry:\n    raise plt.PlotatoSpecError(\"unknown scale name 'hyperbolic'\")\nexcept (plt.PlotatoError, ValueError) as exc:\n    assert isinstance(exc, plt.PlotatoSpecError)\n    assert isinstance(exc, plt.PlotatoError)\n    assert isinstance(exc, ValueError)",
         "icon": ""
-      },
-      {
-        "slug": "plt-eventplot",
-        "symbol": "plt.eventplot",
-        "name": "eventplot",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.eventplot(ax, positions, orientation='horizontal', lineoffsets=1.0, linelengths=1.0, linewidths=1.0, ...)",
-        "full_signature": "plt.eventplot(ax, positions, orientation='horizontal', lineoffsets=1.0, linelengths=1.0, linewidths=1.0, colors=None, color=None, linestyles='solid', alpha=1.0, label=None)",
-        "desc": "Plot parallel tick-like event lines at specified timestamps or coordinates.",
-        "full_desc": "Plot parallel tick-like event lines at specified timestamps or coordinates.\n\nCommonly used for neural spike rasters, seismic event catalogs, and discrete point-process timelines across one or more parallel tracks.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the event raster."
-          },
-          {
-            "name": "positions",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Event coordinates for a single series (1D array) or multiple series (sequence of 1D arrays, one per row/column)."
-          },
-          {
-            "name": "orientation",
-            "type": "str",
-            "default": "'horizontal'",
-            "desc": "`'horizontal'` draws vertical ticks arranged along horizontal rows (standard spike raster); `'vertical'` swaps the axes."
-          },
-          {
-            "name": "lineoffsets",
-            "type": "float | Sequence[float]",
-            "default": "1.0",
-            "desc": "Center position of each series along the perpendicular axis."
-          },
-          {
-            "name": "linelengths",
-            "type": "float | Sequence[float]",
-            "default": "1.0",
-            "desc": "Length of each event tick line per series."
-          },
-          {
-            "name": "linewidths",
-            "type": "float | Sequence[float]",
-            "default": "1.0",
-            "desc": "Stroke width in points for each event tick per series."
-          },
-          {
-            "name": "colors",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Single color or per-series color list (takes precedence over `color`)."
-          },
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Fallback color or per-series color sequence when `colors` is `None`."
-          },
-          {
-            "name": "linestyles",
-            "type": "str | Sequence[str]",
-            "default": "'solid'",
-            "desc": "Line style string or per-series sequence of line styles."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Opacity of event ticks in `[0, 1]`."
-          },
-          {
-            "name": "label",
-            "type": "str | Sequence[str] | None",
-            "default": "None",
-            "desc": "Legend label or per-series sequence of labels."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered event lines.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(4)\nspikes = [np.sort(rng.uniform(0.0, 2.0, size=24)) for _ in range(4)]\nfig, ax = plt.subplots(refwidth=4.6, refheight=2.4)\nplt.extra_plots.eventplot(\n    ax, spikes, lineoffsets=[1.0, 2.0, 3.0, 4.0], linelengths=0.7,\n    colors=[\"#1d4ed8\", \"#0f766e\", \"#b45309\", \"#7c3aed\"],\n)\nax.format(xlabel=\"Time ($t$, s)\", ylabel=\"Neuron ID ($i$)\")\nfig.save(\"eventplot_spike_raster.svg\")",
-        "icon": "/generated/plot_types/eventplot.svg"
       },
       {
         "slug": "plt-extract_cf_metadata",
@@ -12168,90 +10424,6 @@
         "returns": "dict JSON Schema dictionary describing `FigureSpec` 1.0 fields and definitions.",
         "example": "import plotato as plt\nschema = plt.figure_spec_schema()\ntop_props = schema.get(\"properties\", {})\nassert \"$schema\" in schema and \"axes\" in top_props",
         "icon": ""
-      },
-      {
-        "slug": "plt-fill",
-        "symbol": "plt.fill",
-        "name": "fill",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.fill(ax, *args, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, alpha=0.85, labe, ...)",
-        "full_signature": "plt.fill(ax, *args, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, alpha=0.85, label=None, zorder=None, **kwargs)",
-        "desc": "Plot one or more filled polygons from positional `(x, y[, color])` vertex groups.",
-        "full_desc": "Plot one or more filled polygons from positional `(x, y[, color])` vertex groups.\n\nAccepts Matplotlib-style repeating positional groups of vertex arrays `(x1, y1[, color1], x2, y2[, color2], ...)` and renders each polygon with optional outline stroke, hatching, and explicit layer ordering.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the filled polygon(s)."
-          },
-          {
-            "name": "*args",
-            "type": "Any",
-            "default": "",
-            "desc": "Positional polygon vertex groups `(x, y)` or `(x, y, color_str)` where `x` and `y` are 1D numeric sequences of equal length (>= 3) and optional `color_str` overrides the fill color for that polygon."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Default uniform fill color when neither `facecolor` nor `fc` is specified."
-          },
-          {
-            "name": "facecolor",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Explicit polygon interior fill color overriding `color` and positional color strings."
-          },
-          {
-            "name": "fc",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Short alias for `facecolor` specifying polygon interior fill color."
-          },
-          {
-            "name": "edgecolor",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Polygon outline stroke color (defaults to `'none'` for borderless fills)."
-          },
-          {
-            "name": "ec",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Short alias for `edgecolor` specifying polygon outline stroke color."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "0.85",
-            "desc": "Polygon fill and outline opacity in `[0, 1]`."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label attached to the first rendered polygon group."
-          },
-          {
-            "name": "zorder",
-            "type": "int | float | None",
-            "default": "None",
-            "desc": "Drawing layer order forwarded to the polygon patch and legend proxy."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional polygon styling keyword arguments (such as `linewidth`, `lw`, `edgewidth`, or `hatch`)."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered polygon(s).",
-        "example": "import numpy as np\nimport plotato as plt\nt = np.linspace(0.0, 2.0 * np.pi, 7, endpoint=False)\nhx, hy = np.cos(t), np.sin(t)\nfig, ax = plt.subplots(refwidth=3.6, refheight=3.4)\nplt.extra_plots.fill(\n    ax, hx, hy, \"#0f766e\", 0.55 * hx, 0.55 * hy, \"#f59e0b\",\n    edgecolor=\"#1e293b\", alpha=0.65,\n)\nax.format(xlabel=\"Lattice ($x$, nm)\", ylabel=\"Lattice ($y$, nm)\", aspect=\"equal\")\nfig.save(\"fill_concentric_polygons.svg\")",
-        "icon": "/generated/plot_types/fill.svg"
       },
       {
         "slug": "plt-format_cf_label",
@@ -13421,10 +11593,10 @@
         "kind": "function",
         "signature": "plt.get_backend()",
         "full_signature": "plt.get_backend()",
-        "desc": "Return the currently active global Plotato rendering backend.",
-        "full_desc": "Return the currently active global Plotato rendering backend.",
+        "desc": "Return the currently active rendering backend name.",
+        "full_desc": "Return the currently active rendering backend name.\n\nChecks `rc['backend']` first (resolving aliases such as `\"gpu\"` or `\"tiny-skia\"`) and falls back to the module-level active backend.",
         "params": [],
-        "returns": "str Canonical name of the currently active global backend.",
+        "returns": "str Canonical lowercase name of the active rendering backend.",
         "example": "import plotato as plt\n\nbackend = plt.get_backend()\nprint(\"Active backend:\", backend)\nfig, ax = plt.subplots(figsize=(4, 3))\nax.plot([0, 1, 2], [1, 3, 2])\nfig.savefig(\"backend_check.png\")",
         "icon": ""
       },
@@ -14380,31 +12552,6 @@
         "icon": ""
       },
       {
-        "slug": "plt-load_plotatorc",
-        "symbol": "plt.load_plotatorc",
-        "name": "load_plotatorc",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Config & rc",
-        "kind": "function",
-        "signature": "plt.load_plotatorc(path=None)",
-        "full_signature": "plt.load_plotatorc(path=None)",
-        "desc": "Explicitly load a `plotatorc` file into the global `rc` configurator.",
-        "full_desc": "Explicitly load a `plotatorc` file into the global `rc` configurator.",
-        "params": [
-          {
-            "name": "path",
-            "type": "str | os.PathLike[str] | None",
-            "default": "None",
-            "desc": "Path to the `plotatorc` file. Searches default locations when `None`."
-          }
-        ],
-        "returns": "The global RcConfigurator instance.",
-        "example": "import plotato as plt\n\n# Save current modified defaults to ~/.plotatorc\nplt.rc[\"font.size\"] = 9.5\nplt.rc[\"cmap\"] = \"IceFire\"\nplt.rc.save(\"~/.plotatorc\")\n\n# Or load a project-specific style file explicitly\nplt.load_plotatorc(\"./paper.plotatorc\")",
-        "icon": "",
-        "notes": "Plotato auto-loads ~/.ultraplotrc, ~/.config/plotato/plotatorc, ~/.plotatorc, ./plotatorc, and $PLOTATORC on import (skip with PLOTATO_NO_RC=1). Call load_plotatorc(path) to load a specific file at runtime."
-      },
-      {
         "slug": "plt-load_plugins",
         "symbol": "plt.load_plugins",
         "name": "load_plugins",
@@ -14432,30 +12579,6 @@
         ],
         "returns": "dict of str to PluginLoadResult Mapping from entry point name to its load outcome.",
         "example": "import plotato as plt\nloaded = plt.load_plugins(group=\"plotato.plugins.empty_test\")\ncount = len(loaded)\nassert isinstance(loaded, dict) and count == 0",
-        "icon": ""
-      },
-      {
-        "slug": "plt-load_ultraplotrc",
-        "symbol": "plt.load_ultraplotrc",
-        "name": "load_ultraplotrc",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Config & rc",
-        "kind": "function",
-        "signature": "plt.load_ultraplotrc(path=None)",
-        "full_signature": "plt.load_ultraplotrc(path=None)",
-        "desc": "Explicitly load an `ultraplotrc` file into the global `rc` configurator.",
-        "full_desc": "Explicitly load an `ultraplotrc` file into the global `rc` configurator.",
-        "params": [
-          {
-            "name": "path",
-            "type": "str | os.PathLike[str] | None",
-            "default": "None",
-            "desc": "Path to the `ultraplotrc` file. Searches default locations when `None`."
-          }
-        ],
-        "returns": "RcConfigurator The global `rc` configurator updated with settings from the file.",
-        "example": "import plotato as plt\n\nloaded = plt.load_ultraplotrc(\"ultraplotrc\")\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [1, 3, 2])\nax.format(title=f\"Loaded {len(loaded)} rc keys\")\nfig.save(\"rc_plot.png\")",
         "icon": ""
       },
       {
@@ -14493,84 +12616,6 @@
         "returns": "list[pathlib.Path] Ordered list of configuration file paths actually found and loaded.",
         "example": "import plotato as plt\n\nrc = plt.load_user_rc(cwd=\".\")\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [1, 3, 2])\nax.format(title=\"Configured Plot\")",
         "icon": ""
-      },
-      {
-        "slug": "plt-magnitude_spectrum",
-        "symbol": "plt.magnitude_spectrum",
-        "name": "magnitude_spectrum",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.magnitude_spectrum(ax, x, Fs=2.0, window=None, pad_to=None, sides='default', color=None, linewidth=None, lab, ...)",
-        "full_signature": "plt.magnitude_spectrum(ax, x, Fs=2.0, window=None, pad_to=None, sides='default', color=None, linewidth=None, label=None, **kwargs)",
-        "desc": "Plot the FFT amplitude (magnitude) spectrum of a 1D signal `x`.",
-        "full_desc": "Plot the FFT amplitude (magnitude) spectrum of a 1D signal `x`.\n\nApplies a window function and zero-padding (optional), computes the FFT, and plots normalized spectral amplitude versus frequency.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the magnitude spectrum."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Real-valued 1D time-series samples (flattened internally to float64)."
-          },
-          {
-            "name": "Fs",
-            "type": "float",
-            "default": "2.0",
-            "desc": "Sampling frequency in Hz determining the frequency axis scale."
-          },
-          {
-            "name": "window",
-            "type": "array-like, callable, or None",
-            "default": "None",
-            "desc": "Window array matching `len(x)` or callable `(N) -> ndarray`; defaults to a Hann window."
-          },
-          {
-            "name": "pad_to",
-            "type": "int | None",
-            "default": "None",
-            "desc": "Optional FFT length for zero-padding (increases frequency grid interpolation density)."
-          },
-          {
-            "name": "sides",
-            "type": "str",
-            "default": "'default'",
-            "desc": "Frequency range to display (`'default'` uses one-sided non-negative frequencies for real signals)."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line stroke color string."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the spectrum curve."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional keyword arguments forwarded to `ax.plot()`."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted magnitude spectrum.",
-        "example": "import numpy as np\nimport plotato as plt\nfs = 200.0\nt = np.arange(0.0, 2.0, 1.0 / fs)\nwave = 1.2 * np.sin(2.0 * np.pi * 15.0 * t) + 0.6 * np.sin(2.0 * np.pi * 42.0 * t)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.magnitude_spectrum(ax, wave, Fs=fs, color=\"#2563eb\")\nax.format(xlabel=\"Frequency ($f$, Hz)\", ylabel=\"Magnitude ($|X(f)|$)\")\nfig.save(\"magnitude_spectrum_harmonics.svg\")",
-        "icon": "/generated/plot_types/psd.svg"
       },
       {
         "slug": "plt-moment_tensor_from_sdr",
@@ -14782,40 +12827,6 @@
         "notes": "Registers Plotato as a native pandas plotting backend via pd.options.plotting.backend = 'plotato'. Supports line, bar, barh, hist, box, kde, density, area, pie, scatter, and hexbin."
       },
       {
-        "slug": "plt-parse_color_rgba",
-        "symbol": "plt.parse_color_rgba",
-        "name": "parse_color_rgba",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Colors & colormaps",
-        "kind": "function",
-        "signature": "plt.parse_color_rgba(color)",
-        "full_signature": "plt.parse_color_rgba(color)",
-        "desc": "Parse any Plotato color specification into an sRGB `(r, g, b, a)` tuple in `[0, 1]`.",
-        "full_desc": "Parse any Plotato color specification into an sRGB `(r, g, b, a)` tuple in `[0, 1]`.\n\nAccepts hex strings (`\"#rgb\"`, `\"#rrggbb\"`, `\"#rrggbbaa\"`), CSS4/XKCD/ Open-Color/custom named colors, `\"none\"`/`\"transparent\"`, cycle indices (`\"C0\"`..`\"C9\"`), greyscale float strings (`\"0.5\"`), 2-tuples `(cmap_or_cycle, pos)` or `(color, alpha)`, and 3- or 4-element RGB(A) sequences.",
-        "params": [
-          {
-            "name": "color",
-            "type": "str, tuple, list, or numpy.ndarray",
-            "default": "",
-            "desc": "Color specification in any supported string, tuple, or numeric RGB(A) representation."
-          }
-        ],
-        "returns": "tuple[float, float, float, float] Parsed `(r, g, b, a)` tuple with channels in `[0.0, 1.0]`.",
-        "example": "import numpy as np\nimport plotato as plt\n\nrgba = plt.parse_color_rgba(\"#2b5c8f\")\nx = np.linspace(0, 6, 80)\nfig, ax = plt.subplots()\nax.plot(x, np.sin(x), color=rgba, lw=2.0)\nax.format(title=f\"RGBA: {tuple(round(c, 2) for c in rgba)}\")\nfig.save(\"parsed_color.png\")",
-        "icon": "",
-        "raises": [
-          {
-            "type": "TypeError",
-            "desc": "If `color` has an unsupported container/scalar type."
-          },
-          {
-            "type": "ValueError",
-            "desc": "If `color` cannot be parsed as a valid color, colormap sample, or RGB(A) sequence."
-          }
-        ]
-      },
-      {
         "slug": "plt-patches",
         "symbol": "plt.patches",
         "name": "patches",
@@ -14864,84 +12875,6 @@
         "notes": "Computes the exact CIE D65 L*a*b* CIEDE2000 perceptual color difference (\u0394E*00) between two colors."
       },
       {
-        "slug": "plt-phase_spectrum",
-        "symbol": "plt.phase_spectrum",
-        "name": "phase_spectrum",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.phase_spectrum(ax, x, Fs=2.0, window=None, pad_to=None, sides='default', color=None, linewidth=None, lab, ...)",
-        "full_signature": "plt.phase_spectrum(ax, x, Fs=2.0, window=None, pad_to=None, sides='default', color=None, linewidth=None, label=None, **kwargs)",
-        "desc": "Plot the unwrapped FFT phase spectrum (radians) of a 1D signal `x`.",
-        "full_desc": "Plot the unwrapped FFT phase spectrum (radians) of a 1D signal `x`.\n\nComputes the windowed FFT of `x` and plots `np.unwrap(np.angle(X(f)))` versus frequency to reveal continuous phase dispersion and group delay.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the phase spectrum."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Real-valued 1D time-series samples (flattened internally to float64)."
-          },
-          {
-            "name": "Fs",
-            "type": "float",
-            "default": "2.0",
-            "desc": "Sampling frequency in Hz."
-          },
-          {
-            "name": "window",
-            "type": "array-like, callable, or None",
-            "default": "None",
-            "desc": "Window array matching `len(x)` or callable `(N) -> ndarray`; defaults to a Hann window."
-          },
-          {
-            "name": "pad_to",
-            "type": "int | None",
-            "default": "None",
-            "desc": "Optional FFT length for zero-padding."
-          },
-          {
-            "name": "sides",
-            "type": "str",
-            "default": "'default'",
-            "desc": "Whether to show one-sided or two-sided frequencies."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line stroke color string."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the phase curve."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional keyword arguments forwarded to `ax.plot()`."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted unwrapped phase spectrum.",
-        "example": "import numpy as np\nimport plotato as plt\nfs = 200.0\nt = np.arange(0.0, 1.5, 1.0 / fs)\npulse = np.exp(-12.0 * (t - 0.35) ** 2) * np.cos(2.0 * np.pi * 22.0 * t)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.phase_spectrum(ax, pulse, Fs=fs, color=\"#0f766e\")\nax.format(xlabel=\"Frequency ($f$, Hz)\", ylabel=\"Phase ($\\\\phi$, rad)\")\nfig.save(\"phase_spectrum_pulse.svg\")",
-        "icon": "/generated/plot_types/psd.svg"
-      },
-      {
         "slug": "plt-plugins",
         "symbol": "plt.plugins",
         "name": "plugins",
@@ -14957,90 +12890,6 @@
         "returns": "",
         "example": "import plotato as plt\nplt.register_recipe(\"mod_box\", lambda: plt.DisplayList().rect(0.2, 0.2, 2.0, 1.5, facecolor=\"#2563eb\"), overwrite=True)\nsummary = plt.list_plugins()\nassert \"mod_box\" in summary[\"recipes\"]\n_ = plt.unregister_recipe(\"mod_box\")",
         "icon": ""
-      },
-      {
-        "slug": "plt-psd",
-        "symbol": "plt.psd",
-        "name": "psd",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.psd(ax, x, NFFT=256, Fs=2.0, noverlap=0, window=None, scale_by_freq=True, color=None, linewid, ...)",
-        "full_signature": "plt.psd(ax, x, NFFT=256, Fs=2.0, noverlap=0, window=None, scale_by_freq=True, color=None, linewidth=None, label=None, **kwargs)",
-        "desc": "Plot the Welch power spectral density (dB) of a 1D signal `x`.",
-        "full_desc": "Plot the Welch power spectral density (dB) of a 1D signal `x`.\n\nEstimates one-sided power spectral density using averaged overlapping windowed FFT segments (Welch's method) and plots `10 * log10(Pxx)` versus frequency.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the PSD curve."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Real-valued 1D input signal (mean-removed internally before windowing)."
-          },
-          {
-            "name": "NFFT",
-            "type": "int",
-            "default": "256",
-            "desc": "Segment length in samples for each FFT block."
-          },
-          {
-            "name": "Fs",
-            "type": "float",
-            "default": "2.0",
-            "desc": "Sampling frequency in Hz."
-          },
-          {
-            "name": "noverlap",
-            "type": "int",
-            "default": "0",
-            "desc": "Number of overlapping samples between adjacent Welch segments."
-          },
-          {
-            "name": "window",
-            "type": "array-like, callable, or None",
-            "default": "None",
-            "desc": "Window array of length `NFFT` or callable `(NFFT) -> ndarray`; defaults to a Hann window."
-          },
-          {
-            "name": "scale_by_freq",
-            "type": "bool",
-            "default": "True",
-            "desc": "If `True`, normalize PSD in units of power per Hz; otherwise report power spectrum per bin."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Line stroke color string."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the PSD curve."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional keyword arguments forwarded to `ax.plot()`."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted PSD curve.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(8)\nfs = 256.0\nt = np.arange(0.0, 4.0, 1.0 / fs)\nsig = np.sin(2.0 * np.pi * 18.0 * t) + 0.5 * np.sin(2.0 * np.pi * 52.0 * t) + 0.3 * rng.normal(size=t.size)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.psd(ax, sig, NFFT=256, Fs=fs, noverlap=128, color=\"#1d4ed8\", label=\"Sensor\")\nax.format(xlabel=\"Frequency ($f$, Hz)\", ylabel=\"PSD ($S_{xx}$, dB/Hz)\")\nfig.save(\"psd_welch_sensor.svg\")",
-        "icon": "/generated/plot_types/psd.svg"
       },
       {
         "slug": "plt-quarto",
@@ -15139,192 +12988,6 @@
         "example": "import plotato as plt\n\nopts = plt.quarto_figure_options()",
         "icon": "",
         "notes": "Read and strictly validate QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT environment variables."
-      },
-      {
-        "slug": "plt-quiver3d",
-        "symbol": "plt.quiver3d",
-        "name": "quiver3d",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.quiver3d(ax, X, Y, Z, U, V, W, length=1.0, normalize=False, arrow_length_ratio=0.3, color=None, li, ...)",
-        "full_signature": "plt.quiver3d(ax, X, Y, Z, U, V, W, length=1.0, normalize=False, arrow_length_ratio=0.3, color=None, linewidth=1.2, alpha=1.0, label=None)",
-        "desc": "Draw 3D vector shafts and symmetric arrowhead barbs via `ax.plot3d`.",
-        "full_desc": "Draw 3D vector shafts and symmetric arrowhead barbs via `ax.plot3d`.\n\nBroadcasts tail positions `(X, Y, Z)` and vector components `(U, V, W)`, omits zero-length or non-finite vectors, and renders shafts with symmetric 24-degree 3D arrowhead barbs.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato `Axes` instance (automatically promoted to 3D mode if not already configured with `projection='3d'`)."
-          },
-          {
-            "name": "X",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "x-coordinates of vector arrow tails; broadcastable with `Y`, `Z`, `U`, `V`, and `W`."
-          },
-          {
-            "name": "Y",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "y-coordinates of vector arrow tails; broadcastable with `X`, `Z`, `U`, `V`, and `W`."
-          },
-          {
-            "name": "Z",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "z-coordinates of vector arrow tails; broadcastable with `X`, `Y`, `U`, `V`, and `W`."
-          },
-          {
-            "name": "U",
-            "type": "float or array-like",
-            "default": "",
-            "desc": "x-components of the 3D vector field at `(X, Y, Z)`."
-          },
-          {
-            "name": "V",
-            "type": "float or array-like",
-            "default": "",
-            "desc": "y-components of the 3D vector field at `(X, Y, Z)`."
-          },
-          {
-            "name": "W",
-            "type": "float or array-like",
-            "default": "",
-            "desc": "z-components of the 3D vector field at `(X, Y, Z)`."
-          },
-          {
-            "name": "length",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Multiplicative arrow length scale in data units (exact arrow length when `normalize=True`)."
-          },
-          {
-            "name": "normalize",
-            "type": "bool",
-            "default": "False",
-            "desc": "When `True`, normalize every non-zero vector to unit direction before scaling by `length` so all arrows share equal length."
-          },
-          {
-            "name": "arrow_length_ratio",
-            "type": "float",
-            "default": "0.3",
-            "desc": "Length of each arrowhead barb as a fraction of the rendered shaft length. Set to `0.0` to draw plain vector sticks without heads."
-          },
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Uniform CSS/hex/RGB/RGBA color for all vectors, or a sequence of per-vector colors cycled across arrows. Defaults to the active palette."
-          },
-          {
-            "name": "linewidth",
-            "type": "float",
-            "default": "1.2",
-            "desc": "Arrow shaft and barb stroke width in points."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Stroke opacity in `[0, 1]`."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Optional legend label for the 3D vector field."
-          }
-        ],
-        "returns": "Axes The target `Axes` instance with the 3D vector field added.",
-        "example": "import numpy as np\nimport plotato as plt\nfrom plotato.plot3d import quiver3d\ngrid = np.linspace(-1.2, 1.2, 4)\nX, Y, Z = np.meshgrid(grid, grid, grid)\nU, V, W = -Y, X, 0.35 * np.ones_like(Z)\nfig, ax = plt.subplots(refwidth=4.2, projection=\"3d\")\nquiver3d(ax, X, Y, Z, U, V, W, length=0.45, normalize=True, color=\"#0284c7\")\nax.format(xlabel=\"Position ($x$)\", ylabel=\"Position ($y$)\", zlabel=\"Height ($z$)\")\nfig.save(\"plot3d_quiver3d.svg\")",
-        "icon": "/generated/plot_types/quiver3d.svg"
-      },
-      {
-        "slug": "plt-quiverkey",
-        "symbol": "plt.quiverkey",
-        "name": "quiverkey",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.quiverkey(ax, X, Y, U, label, coordinates='axes', color='k', angle=0.0, labelpos='E', fontpropertie, ...)",
-        "full_signature": "plt.quiverkey(ax, X, Y, U, label, coordinates='axes', color='k', angle=0.0, labelpos='E', fontproperties=None, scale=None)",
-        "desc": "Draw a reference quiver arrow and magnitude scale label on the axes.",
-        "full_desc": "Draw a reference quiver arrow and magnitude scale label on the axes.\n\nPlaces a calibrated reference arrow of magnitude `U` at position `(X, Y)` with accompanying text label so viewers can read physical vector speeds directly from a quiver plot.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes containing a quiver plot."
-          },
-          {
-            "name": "X",
-            "type": "float",
-            "default": "",
-            "desc": "Horizontal anchor coordinate in `coordinates` units (typically `[0, 1]` for `coordinates='axes'`)."
-          },
-          {
-            "name": "Y",
-            "type": "float",
-            "default": "",
-            "desc": "Vertical anchor coordinate in `coordinates` units."
-          },
-          {
-            "name": "U",
-            "type": "float",
-            "default": "",
-            "desc": "Physical vector magnitude represented by the key arrow length."
-          },
-          {
-            "name": "label",
-            "type": "str",
-            "default": "",
-            "desc": "Descriptive text shown next to the key arrow (e.g. `'10 m/s'`)."
-          },
-          {
-            "name": "coordinates",
-            "type": "str",
-            "default": "'axes'",
-            "desc": "Coordinate system interpreting `(X, Y)`: normalized axes fraction `[0, 1]` or data coordinates."
-          },
-          {
-            "name": "color",
-            "type": "str",
-            "default": "'k'",
-            "desc": "Color of the reference arrow and label text."
-          },
-          {
-            "name": "angle",
-            "type": "float",
-            "default": "0.0",
-            "desc": "Orientation angle of the key arrow in degrees counter-clockwise from east."
-          },
-          {
-            "name": "labelpos",
-            "type": "str",
-            "default": "'E'",
-            "desc": "Position of `label` relative to the reference arrow shaft."
-          },
-          {
-            "name": "fontproperties",
-            "type": "Mapping[str, Any] | None",
-            "default": "None",
-            "desc": "Optional font properties dict (such as `{'size': 8.5}`)."
-          },
-          {
-            "name": "scale",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Explicit quiver scale divisor matching the plot's vector scaling; inferred from the axes' last quiver layer when `None`."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered quiver key.",
-        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 6.0, 10)\ny = np.linspace(0.0, 4.0, 8)\nX, Y = np.meshgrid(x, y)\nU = 4.0 + 1.5 * np.cos(0.6 * X)\nV = 1.2 * np.sin(0.8 * Y)\nfig, ax = plt.subplots(refwidth=4.4, refheight=3.0)\nax.quiver(X, Y, U, V, color=\"#1e3a8a\")\nplt.extra_plots.quiverkey(ax, 0.82, 0.92, 5.0, \"5 m/s\", labelpos=\"E\")\nax.format(xlabel=\"East ($x$, km)\", ylabel=\"North ($y$, km)\")\nfig.save(\"quiverkey_wind_field.svg\")",
-        "icon": "/generated/plot_types/quiverkey.svg"
       },
       {
         "slug": "plt-rc",
@@ -15999,84 +13662,6 @@
         "notes": "Reset the per-document shared JS runtime emission flag so the next interactive Quarto figure emits the runtime script tag once again."
       },
       {
-        "slug": "plt-resolve_cmap_name",
-        "symbol": "plt.resolve_cmap_name",
-        "name": "resolve_cmap_name",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Colors & colormaps",
-        "kind": "function",
-        "signature": "plt.resolve_cmap_name(cmap)",
-        "full_signature": "plt.resolve_cmap_name(cmap)",
-        "desc": "Convert a `Colormap` helper, Matplotlib colormap, or string into a canonical Plotato name.",
-        "full_desc": "Convert a `Colormap` helper, Matplotlib colormap, or string into a canonical Plotato name.",
-        "params": [
-          {
-            "name": "cmap",
-            "type": "str, Colormap, or None",
-            "default": "",
-            "desc": "Colormap name (including `_r`/`_s` suffixes), `Colormap` instance, object exposing `.name`, or `None`."
-          }
-        ],
-        "returns": "str or None Canonical Plotato colormap name string, or `None` if `cmap` is `None`.",
-        "example": "import plotato as plt\n\nname_a = plt.resolve_cmap_name(\"viridis\")\nname_b = plt.resolve_cmap_name(plt.Colormap(\"Fire\"))\nprint(name_a, name_b)",
-        "icon": ""
-      },
-      {
-        "slug": "plt-resolve_cycle_spec",
-        "symbol": "plt.resolve_cycle_spec",
-        "name": "resolve_cycle_spec",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Colors & colormaps",
-        "kind": "function",
-        "signature": "plt.resolve_cycle_spec(cycle)",
-        "full_signature": "plt.resolve_cycle_spec(cycle)",
-        "desc": "Convert a `Cycle`, `Colormap`, or Matplotlib `Cycler` into a spec acceptable by Rust `parse_cycle`.",
-        "full_desc": "Convert a `Cycle`, `Colormap`, or Matplotlib `Cycler` into a spec acceptable by Rust `parse_cycle`.",
-        "params": [
-          {
-            "name": "cycle",
-            "type": "CycleLike | None",
-            "default": "",
-            "desc": "Cycle object, colormap, registered cycle name, or color sequence."
-          }
-        ],
-        "returns": "Any List of hex colors or canonical cycle name ready for the Rust engine.",
-        "example": "import plotato as plt\n\nhex_colors = plt.resolve_cycle_spec([\"tomato\", \"steelblue\", \"seagreen\", \"goldenrod\"])\nfig, ax = plt.subplots(figsize=(4.5, 3.0))\nfor i, color in enumerate(hex_colors):\n    ax.bar(i, (i + 1) * 2, color=color)\nfig.save(\"cycle_spec.png\")",
-        "icon": ""
-      },
-      {
-        "slug": "plt-rgba_to_hex",
-        "symbol": "plt.rgba_to_hex",
-        "name": "rgba_to_hex",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.rgba_to_hex(rgba, include_alpha=False)",
-        "full_signature": "plt.rgba_to_hex(rgba, include_alpha=False)",
-        "desc": "Format an sRGB `[0, 1]` tuple as a `#rrggbb` (or `#rrggbbaa`) hex string.",
-        "full_desc": "Format an sRGB `[0, 1]` tuple as a `#rrggbb` (or `#rrggbbaa`) hex string.",
-        "params": [
-          {
-            "name": "rgba",
-            "type": "Sequence[float]",
-            "default": "",
-            "desc": "RGB or RGBA channels in `[0.0, 1.0]` (clamped to `[0, 1]`)."
-          },
-          {
-            "name": "include_alpha",
-            "type": "bool",
-            "default": "False",
-            "desc": "If `True` and a 4th alpha channel is `< 1.0`, append the 2-digit hex alpha byte."
-          }
-        ],
-        "returns": "str Lowercase hex color string (`\"#rrggbb\"` or `\"#rrggbbaa\"`).",
-        "example": "import plotato as plt\n\nhex_rgb = plt.rgba_to_hex((0.2, 0.5, 0.8))\nhex_rgba = plt.rgba_to_hex((0.2, 0.5, 0.8, 0.5), include_alpha=True)\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [1, 3, 2], color=hex_rgb)\nax.set_title(hex_rgba)\nfig.savefig(\"rgba_hex.png\")",
-        "icon": ""
-      },
-      {
         "slug": "plt-save_animation",
         "symbol": "plt.save_animation",
         "name": "save_animation",
@@ -16469,19 +14054,25 @@
         "kind": "function",
         "signature": "plt.set_backend(name)",
         "full_signature": "plt.set_backend(name)",
-        "desc": "Set the global default Plotato rendering backend.",
-        "full_desc": "Set the global default Plotato rendering backend.",
+        "desc": "Switch the active rendering backend and synchronize `rc['backend']`.",
+        "full_desc": "Switch the active rendering backend and synchronize `rc['backend']`.",
         "params": [
           {
             "name": "name",
             "type": "BackendName | str",
             "default": "",
-            "desc": "Backend identifier (`\"auto\"`, `\"wgpu\"`, `\"wgpu-fast\"`, `\"wgpu-quality\"`, `\"cpu\"`, `\"svg\"`, `\"pdf\"`, `\"html\"`, or `\"typst\"`)."
+            "desc": "Canonical backend name or alias (for example `\"auto\"`, `\"wgpu\"`, `\"wgpu-fast\"`, `\"wgpu-quality\"`, `\"cpu\"`, `\"svg\"`, `\"pdf\"`, `\"html\"`, `\"typst\"`, `\"gpui\"`, or `\"tiny-skia\"`)."
           }
         ],
-        "returns": "str Canonical normalized active backend name.",
+        "returns": "str Canonical resolved backend name now active.",
         "example": "import plotato as plt\n\nplt.set_backend(\"svg\")\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 4, 3])",
-        "icon": ""
+        "icon": "",
+        "raises": [
+          {
+            "type": "ValueError",
+            "desc": "If `name` does not match any registered backend or alias."
+          }
+        ]
       },
       {
         "slug": "plt-set_hue",
@@ -17222,102 +14813,6 @@
         "icon": ""
       },
       {
-        "slug": "plt-specgram",
-        "symbol": "plt.specgram",
-        "name": "specgram",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.specgram(ax, x, NFFT=256, Fs=2.0, noverlap=128, window=None, cmap='Viridis', mode='psd', scale='dB, ...)",
-        "full_signature": "plt.specgram(ax, x, NFFT=256, Fs=2.0, noverlap=128, window=None, cmap='Viridis', mode='psd', scale='dB', vmin=None, vmax=None, colorbar=True, **kwargs)",
-        "desc": "Compute and plot a pure-NumPy short-time Fourier transform (STFT) spectrogram.",
-        "full_desc": "Compute and plot a pure-NumPy short-time Fourier transform (STFT) spectrogram.\n\nSlices a 1D real-valued signal `x` into overlapping windowed frames, evaluates the one-sided real FFT per frame, and displays time-frequency power, magnitude, phase, or angle as a color-mapped 2D image.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to render the spectrogram."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Real-valued 1D time-series samples (flattened internally to float64)."
-          },
-          {
-            "name": "NFFT",
-            "type": "int",
-            "default": "256",
-            "desc": "Number of samples per FFT frame (minimum `4`)."
-          },
-          {
-            "name": "Fs",
-            "type": "float",
-            "default": "2.0",
-            "desc": "Sampling frequency in Hz determining the time and frequency axis units."
-          },
-          {
-            "name": "noverlap",
-            "type": "int",
-            "default": "128",
-            "desc": "Number of overlapping samples shared by consecutive STFT frames."
-          },
-          {
-            "name": "window",
-            "type": "array-like, callable, or None",
-            "default": "None",
-            "desc": "Window weights of length `NFFT` or callable `(NFFT) -> ndarray`; defaults to a Hann window."
-          },
-          {
-            "name": "cmap",
-            "type": "ColormapLike",
-            "default": "'Viridis'",
-            "desc": "Colormap name or `Colormap` for spectrogram intensity."
-          },
-          {
-            "name": "mode",
-            "type": "str",
-            "default": "'psd'",
-            "desc": "Spectral quantity computed per STFT bin."
-          },
-          {
-            "name": "scale",
-            "type": "str",
-            "default": "'dB'",
-            "desc": "Display scale for `'psd'` (`10 * log10`) and `'magnitude'` (`20 * log10`) modes."
-          },
-          {
-            "name": "vmin",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Lower color scale limit."
-          },
-          {
-            "name": "vmax",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Upper color scale limit."
-          },
-          {
-            "name": "colorbar",
-            "type": "bool",
-            "default": "True",
-            "desc": "Whether to attach a colorbar alongside the spectrogram."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Extra keyword arguments forwarded to `ax.pcolormesh()` (such as `alpha`, `norm`, or `colorbar_kw`)."
-          }
-        ],
-        "returns": "Mappable Color-mapping handle for the rendered spectrogram mesh.",
-        "example": "import numpy as np\nimport plotato as plt\nfs = 512.0\nt = np.arange(0.0, 2.0, 1.0 / fs)\nchirp = np.sin(2.0 * np.pi * (20.0 + 45.0 * t) * t)\nfig, ax = plt.subplots(refwidth=4.6, refheight=2.8)\nplt.extra_plots.specgram(ax, chirp, NFFT=128, Fs=fs, noverlap=96, cmap=\"magma\")\nax.format(xlabel=\"Time ($t$, s)\", ylabel=\"Frequency ($f$, Hz)\", title=\"Linear Chirp STFT\")\nfig.save(\"specgram_linear_chirp.svg\")",
-        "icon": "/generated/plot_types/specgram.svg"
-      },
-      {
         "slug": "plt-split_antimeridian_polygon",
         "symbol": "plt.split_antimeridian_polygon",
         "name": "split_antimeridian_polygon",
@@ -17388,90 +14883,6 @@
         "returns": "list of list of (float, float) List of continuous polyline segments broken cleanly at `center_lon +/- 180`.",
         "example": "import plotato as plt\nflight = [(140.0, 35.0), (175.0, 42.0), (-165.0, 45.0), (-122.0, 37.5)]\nsegments = plt.split_antimeridian_polyline(flight, center_lon=0.0, geodesic=True)\nassert len(segments) == 2",
         "icon": ""
-      },
-      {
-        "slug": "plt-stairs",
-        "symbol": "plt.stairs",
-        "name": "stairs",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.stairs(ax, values, edges=None, orientation='vertical', baseline=0.0, fill=False, color=None, lin, ...)",
-        "full_signature": "plt.stairs(ax, values, edges=None, orientation='vertical', baseline=0.0, fill=False, color=None, linewidth=None, alpha=1.0, label=None, **kwargs)",
-        "desc": "Plot a staircase step function defined by bin `values` and `edges`.",
-        "full_desc": "Plot a staircase step function defined by bin `values` and `edges`.\n\nDraws a piecewise-constant histogram/step outline (or filled bars to `baseline`) across `N` intervals delimited by `N + 1` monotonic bin edges.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the staircase plot."
-          },
-          {
-            "name": "values",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Step heights of length `N` for each interval."
-          },
-          {
-            "name": "edges",
-            "type": "1D array-like or None",
-            "default": "None",
-            "desc": "Monotonic bin edge coordinates of length `N + 1`. Defaults to `0, 1, ..., N` when `None`."
-          },
-          {
-            "name": "orientation",
-            "type": "str",
-            "default": "'vertical'",
-            "desc": "Step direction: `'vertical'` plots heights along y vs `edges` on x; `'horizontal'` swaps axes."
-          },
-          {
-            "name": "baseline",
-            "type": "float, array-like, or None",
-            "default": "0.0",
-            "desc": "Reference level for `fill=True` (and optional baseline edge). Accepts a scalar float, a 1D array of length `N`, or `None` to leave the bottom unclosed."
-          },
-          {
-            "name": "fill",
-            "type": "bool",
-            "default": "False",
-            "desc": "If `True`, fill the region between `values` and `baseline`."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Stroke and fill color string; defaults to the next color in the axes property cycle."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Outline stroke width in points."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "1.0",
-            "desc": "Opacity of the staircase line or fill in `[0, 1]`."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the staircase series."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional styling keyword arguments forwarded to the underlying line or polygon primitive (such as `linestyle`, `edgecolor`, or `zorder`)."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered staircase plot.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(5)\nenergies = rng.gamma(shape=4.0, scale=12.0, size=600)\ncounts, edges = np.histogram(energies, bins=18)\nfig, ax = plt.subplots(refwidth=4.2, refheight=2.6)\nplt.extra_plots.stairs(ax, counts, edges, fill=True, color=\"#0f766e\", alpha=0.35)\nax.format(xlabel=\"Photon energy ($E$, keV)\", ylabel=\"Counts ($N$)\")\nfig.save(\"stairs_photon_spectrum.svg\")",
-        "icon": "/generated/plot_types/stairs.svg"
       },
       {
         "slug": "plt-subplot",
@@ -18078,79 +15489,25 @@
         "kind": "function",
         "signature": "plt.switch_backend(name)",
         "full_signature": "plt.switch_backend(name)",
-        "desc": "Set the global default Plotato rendering backend.",
-        "full_desc": "Set the global default Plotato rendering backend.",
+        "desc": "Switch the active rendering backend and synchronize `rc['backend']`.",
+        "full_desc": "Switch the active rendering backend and synchronize `rc['backend']`.",
         "params": [
           {
             "name": "name",
             "type": "BackendName | str",
             "default": "",
-            "desc": "Backend identifier (`\"auto\"`, `\"wgpu\"`, `\"wgpu-fast\"`, `\"wgpu-quality\"`, `\"cpu\"`, `\"svg\"`, `\"pdf\"`, `\"html\"`, or `\"typst\"`)."
+            "desc": "Canonical backend name or alias (for example `\"auto\"`, `\"wgpu\"`, `\"wgpu-fast\"`, `\"wgpu-quality\"`, `\"cpu\"`, `\"svg\"`, `\"pdf\"`, `\"html\"`, `\"typst\"`, `\"gpui\"`, or `\"tiny-skia\"`)."
           }
         ],
-        "returns": "str Canonical normalized active backend name.",
+        "returns": "str Canonical resolved backend name now active.",
         "example": "import plotato as plt\n\nplt.switch_backend(\"agg\")\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 1, 4])\nfig.savefig(\"output.png\")",
-        "icon": ""
-      },
-      {
-        "slug": "plt-table",
-        "symbol": "plt.table",
-        "name": "table",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.table(ax, cellText=None, rowLabels=None, colLabels=None, cellColours=None, loc='bottom', fontsi, ...)",
-        "full_signature": "plt.table(ax, cellText=None, rowLabels=None, colLabels=None, cellColours=None, loc='bottom', fontsize=8.0)",
-        "desc": "Render a styled tabular grid directly on `ax` or in an attached panel.",
-        "full_desc": "Render a styled tabular grid directly on `ax` or in an attached panel.\n\nDraws a bordered cell matrix with optional column headers, row headers, and per-cell background colors with automatically WCAG-contrasted cell text. If `ax` already contains plotted data and `loc` is `'bottom'` or `'top'`, a clean panel is attached automatically.",
-        "params": [
+        "icon": "",
+        "raises": [
           {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes (or host axes when attaching a panel)."
-          },
-          {
-            "name": "cellText",
-            "type": "Sequence[Sequence[object]] | None",
-            "default": "None",
-            "desc": "2D row-major sequence of cell values rendered as strings."
-          },
-          {
-            "name": "rowLabels",
-            "type": "Sequence[str] | None",
-            "default": "None",
-            "desc": "Optional left-hand header column labels (one per row)."
-          },
-          {
-            "name": "colLabels",
-            "type": "Sequence[str] | None",
-            "default": "None",
-            "desc": "Optional top header row labels (one per column)."
-          },
-          {
-            "name": "cellColours",
-            "type": "Sequence[Sequence[str]] | None",
-            "default": "None",
-            "desc": "Optional 2D row-major sequence of hex/named background fill colors matching `cellText`."
-          },
-          {
-            "name": "loc",
-            "type": "str",
-            "default": "'bottom'",
-            "desc": "Table placement. When `ax` already has plotted series, `'bottom'` or `'top'` attaches an external panel; otherwise draws directly on `ax`."
-          },
-          {
-            "name": "fontsize",
-            "type": "float",
-            "default": "8.0",
-            "desc": "Font size in points for header and cell text."
+            "type": "ValueError",
+            "desc": "If `name` does not match any registered backend or alias."
           }
-        ],
-        "returns": "Axes The axes (or newly attached panel axes) containing the rendered table.",
-        "example": "import plotato as plt\nrows = [[\"0.94\", \"12.4 ms\", \"48 MB\"], [\"0.91\", \"5.1 ms\", \"19 MB\"], [\"0.96\", \"28.0 ms\", \"112 MB\"]]\nfig, ax = plt.subplots(refwidth=4.6, refheight=2.2)\nplt.extra_plots.table(\n    ax, cellText=rows, rowLabels=[\"ResNet\", \"MobileNet\", \"ViT\"],\n    colLabels=[\"AUROC\", \"Latency\", \"Memory\"], loc=\"center\", fontsize=8.5,\n)\nax.format(title=\"Model Benchmark Summary\")\nfig.save(\"table_model_summary.svg\")",
-        "icon": "/generated/plot_types/table.svg"
+        ]
       },
       {
         "slug": "plt-theme_plotato",
@@ -18469,78 +15826,6 @@
         "returns": "tuple[np.ndarray, np.ndarray] Transformed `(u_proj, v_proj)` arrays matching the broadcasted input shape.",
         "example": "import numpy as np\nimport plotato as plt\nlon = np.linspace(-120.0, 120.0, 9)\nlat = np.linspace(-45.0, 45.0, 9)\nu_proj, v_proj = plt.transform_vectors(\"robin\", lon, lat, np.full_like(lon, 10.0), np.full_like(lat, 2.5))\nassert u_proj.shape == lon.shape and v_proj.shape == lat.shape",
         "icon": ""
-      },
-      {
-        "slug": "plt-triplot",
-        "symbol": "plt.triplot",
-        "name": "triplot",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.triplot(ax, x, y, triangles=None, color=None, linewidth=0.6, alpha=0.8, label=None, **kwargs)",
-        "full_signature": "plt.triplot(ax, x, y, triangles=None, color=None, linewidth=0.6, alpha=0.8, label=None, **kwargs)",
-        "desc": "Plot an unstructured 2D triangular mesh wireframe.",
-        "full_desc": "Plot an unstructured 2D triangular mesh wireframe.\n\nDraws triangle edges for explicit vertex connectivity `triangles` or automatically computes a pure-Python Bowyer-Watson Delaunay triangulation when `triangles` is omitted.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to draw the triangular mesh."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Vertex x-coordinates of length `N` (convertible to a 1D float64 array)."
-          },
-          {
-            "name": "y",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Vertex y-coordinates of length `N` matching `x`."
-          },
-          {
-            "name": "triangles",
-            "type": "ArrayLike | None",
-            "default": "None",
-            "desc": "Zero-based vertex index triplets defining each triangle. When `None`, a 2D Delaunay triangulation is constructed automatically from `(x, y)`."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Wireframe edge stroke color; defaults to the active property cycle."
-          },
-          {
-            "name": "linewidth",
-            "type": "float",
-            "default": "0.6",
-            "desc": "Wireframe edge stroke width in points."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "0.8",
-            "desc": "Opacity of mesh edges in `[0, 1]`."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label attached to the wireframe series."
-          },
-          {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional keyword arguments forwarded to `ax.plot()` (such as `linestyle`, `marker`, or `zorder`)."
-          }
-        ],
-        "returns": "Axes The target axes containing the rendered triangular mesh.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(9)\nangles = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)\nx = np.concatenate([np.cos(angles), rng.uniform(-0.7, 0.7, 18)])\ny = np.concatenate([np.sin(angles), rng.uniform(-0.7, 0.7, 18)])\nfig, ax = plt.subplots(refwidth=3.6, refheight=3.6)\nplt.extra_plots.triplot(ax, x, y, color=\"#1d4ed8\", linewidth=0.8)\nax.scatter(x, y, s=16.0, color=\"#0f172a\")\nax.format(xlabel=\"Coordinate ($x$, mm)\", ylabel=\"Coordinate ($y$, mm)\", aspect=\"equal\")\nfig.save(\"triplot_delaunay_mesh.svg\")",
-        "icon": "/generated/plot_types/triplot.svg"
       },
       {
         "slug": "plt-units",
@@ -19021,126 +16306,6 @@
         "icon": ""
       },
       {
-        "slug": "plt-voxels",
-        "symbol": "plt.voxels",
-        "name": "voxels",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.voxels(ax, filled, facecolors=None, color=None, alpha=0.9, cmap=None, vmin=None, vmax=None)",
-        "full_signature": "plt.voxels(ax, filled, facecolors=None, color=None, alpha=0.9, cmap=None, vmin=None, vmax=None)",
-        "desc": "Render exposed exterior faces of a 3D boolean voxel grid via `ax.plot_trisurf`.",
-        "full_desc": "Render exposed exterior faces of a 3D boolean voxel grid via `ax.plot_trisurf`.\n\nCulls shared interior faces between adjacent occupied cells so only the visible outer surface is triangulated, with directional face shading and optional per-voxel colormapping.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato `Axes` instance (automatically promoted to 3D mode if not already configured with `projection='3d'`)."
-          },
-          {
-            "name": "filled",
-            "type": "array-like of bool",
-            "default": "",
-            "desc": "3D boolean occupancy grid of shape `(nx, ny, nz)` where `True` indicates an occupied unit cube spanning `[i, i+1] x [j, j+1] x [k, k+1]`."
-          },
-          {
-            "name": "facecolors",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Voxel coloring specification: a single CSS/hex/RGB/RGBA color, an `(nx, ny, nz, 3)` or `(nx, ny, nz, 4)` float RGB/RGBA array in `[0, 1]`, an `(nx, ny, nz)` object/string array of color names, or an `(nx, ny, nz)` numeric scalar field mapped via `cmap`."
-          },
-          {
-            "name": "color",
-            "type": "ColorLike | ColorSequence | None",
-            "default": "None",
-            "desc": "Fallback uniform color when both `facecolors` and `cmap` are `None`. Defaults to the first color of the active palette cycle."
-          },
-          {
-            "name": "alpha",
-            "type": "float",
-            "default": "0.9",
-            "desc": "Global face opacity multiplier in `[0, 1]`."
-          },
-          {
-            "name": "cmap",
-            "type": "ColormapLike | None",
-            "default": "None",
-            "desc": "Colormap name or `Colormap` applied to numeric 3D `facecolors` (or to voxel z-index `k` when `facecolors` is `None`)."
-          },
-          {
-            "name": "vmin",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Lower normalization bound for colormapping."
-          },
-          {
-            "name": "vmax",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Upper normalization bound for colormapping."
-          }
-        ],
-        "returns": "Mappable or Axes A `Mappable` when colormapping is used, otherwise the target `Axes` instance.",
-        "example": "import numpy as np\nimport plotato as plt\nfrom plotato.plot3d import voxels\ni, j, k = np.indices((7, 7, 7))\nsphere = ((i - 3) ** 2 + (j - 3) ** 2 + (k - 3) ** 2) <= 9\ncutaway = sphere & ~((i >= 4) & (j >= 4) & (k >= 4))\nfig, ax = plt.subplots(refwidth=4.2, projection=\"3d\")\nm = voxels(ax, cutaway, cmap=\"viridis\", alpha=0.92)\nax.format(xlabel=\"Lattice ($i$)\", ylabel=\"Lattice ($j$)\", zlabel=\"Layer ($k$)\")\nfig.save(\"plot3d_voxels.svg\")",
-        "icon": "/generated/plot_types/voxels.svg",
-        "raises": [
-          {
-            "type": "ValueError",
-            "desc": "If `filled` is not a 3D array or if `facecolors` has an incompatible shape."
-          }
-        ]
-      },
-      {
-        "slug": "plt-warn_deprecated",
-        "symbol": "plt.warn_deprecated",
-        "name": "warn_deprecated",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.warn_deprecated(old, new=None, since=None, remove_in=None, stacklevel=2)",
-        "full_signature": "plt.warn_deprecated(old, new=None, since=None, remove_in=None, stacklevel=2)",
-        "desc": "Emit a `PlotatoDeprecationWarning` formatted with `rosti_warning`.",
-        "full_desc": "Emit a `PlotatoDeprecationWarning` formatted with `rosti_warning`.",
-        "params": [
-          {
-            "name": "old",
-            "type": "str",
-            "default": "",
-            "desc": "Name of the deprecated symbol, parameter, or behavior."
-          },
-          {
-            "name": "new",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Recommended replacement symbol or keyword name."
-          },
-          {
-            "name": "since",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Release version in which `old` was deprecated."
-          },
-          {
-            "name": "remove_in",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Release version in which `old` is scheduled to be removed."
-          },
-          {
-            "name": "stacklevel",
-            "type": "int",
-            "default": "2",
-            "desc": "Stack frame offset relative to the caller of `warn_deprecated`."
-          }
-        ],
-        "returns": "None",
-        "example": "import warnings\nimport plotato as plt\nwith warnings.catch_warnings(record=True) as caught:\n    warnings.simplefilter(\"always\", plt.PlotatoDeprecationWarning)\n    plt.warn_deprecated(\n        \"legacy_cmap\",\n        new=\"cmap\",\n        since=\"0.7.0\",\n        remove_in=\"1.0.0\",\n    )\n    assert \"legacy_cmap\" in str(caught[0].message)",
-        "icon": ""
-      },
-      {
         "slug": "plt-warnings",
         "symbol": "plt.warnings",
         "name": "warnings",
@@ -19335,84 +16500,6 @@
         "returns": "Any Artist or `Mappable` for single-panel plots, or `(fig, axs)` for faceted plots.",
         "example": "import types\nimport numpy as np\nimport plotato as plt\nt = np.linspace(0.0, 10.0, 60)\nda = types.SimpleNamespace(\n    values=np.sin(t), dims=(\"time\",), name=\"signal\",\n    coords={\"time\": types.SimpleNamespace(values=t, attrs={\"units\": \"s\"})},\n    attrs={\"long_name\": \"Signal\", \"units\": \"mV\"},\n)\nfig, ax = plt.subplots()\nplt.xarray_plot(da, kind=\"line\", ax=ax, color=\"#2563eb\")\nassert len(fig.to_svg()) > 0",
         "icon": ""
-      },
-      {
-        "slug": "plt-xcorr",
-        "symbol": "plt.xcorr",
-        "name": "xcorr",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.xcorr(ax, x, y, normed=True, detrend=None, usevlines=True, maxlags=10, color=None, linewidth=No, ...)",
-        "full_signature": "plt.xcorr(ax, x, y, normed=True, detrend=None, usevlines=True, maxlags=10, color=None, linewidth=None, label=None)",
-        "desc": "Plot the cross-correlation between `x` and `y` across `[-maxlags, +maxlags]`.",
-        "full_desc": "Plot the cross-correlation between `x` and `y` across `[-maxlags, +maxlags]`.\n\nEvaluates lag-shifted inner products between equal-length 1D signals `x` and `y` to detect lead/lag relationships and time delays.",
-        "params": [
-          {
-            "name": "ax",
-            "type": "Axes",
-            "default": "",
-            "desc": "Target Plotato axes on which to plot the cross-correlation."
-          },
-          {
-            "name": "x",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "First real-valued 1D signal (flattened internally to float64)."
-          },
-          {
-            "name": "y",
-            "type": "ArrayLike",
-            "default": "",
-            "desc": "Second real-valued 1D signal of the same length as `x`."
-          },
-          {
-            "name": "normed",
-            "type": "bool",
-            "default": "True",
-            "desc": "If `True`, normalize by `sqrt(sum(x^2) * sum(y^2))` so values lie in `[-1, 1]`."
-          },
-          {
-            "name": "detrend",
-            "type": "{'mean'}, callable, or None",
-            "default": "None",
-            "desc": "Detrending operation applied to both signals before correlation (`'mean'` or callable `(arr) -> arr`)."
-          },
-          {
-            "name": "usevlines",
-            "type": "bool",
-            "default": "True",
-            "desc": "If `True`, draw vertical stems with markers and a zero baseline; otherwise draw a connected polyline."
-          },
-          {
-            "name": "maxlags",
-            "type": "int | None",
-            "default": "10",
-            "desc": "Maximum positive/negative lag shown (`None` shows all lags)."
-          },
-          {
-            "name": "color",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Stem and marker stroke color."
-          },
-          {
-            "name": "linewidth",
-            "type": "float | None",
-            "default": "None",
-            "desc": "Stem or line stroke width in points."
-          },
-          {
-            "name": "label",
-            "type": "str | None",
-            "default": "None",
-            "desc": "Legend label for the cross-correlation series."
-          }
-        ],
-        "returns": "Axes The target axes containing the plotted cross-correlation.",
-        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(15)\ndriver = rng.normal(size=180)\nresponse = np.roll(driver, 4) + 0.4 * rng.normal(size=180)\nfig, ax = plt.subplots(refwidth=4.4, refheight=2.6)\nplt.extra_plots.xcorr(ax, driver, response, detrend=\"mean\", maxlags=14, color=\"#dc2626\")\nax.format(xlabel=\"Lag ($k$)\", ylabel=\"Cross-correlation ($r_{xy}$)\")\nfig.save(\"xcorr_delayed_response.svg\")",
-        "icon": "/generated/plot_types/acorr.svg"
       },
       {
         "slug": "plt-sci_proj-axissegment",
@@ -33005,7 +30092,7 @@
             "name": "json_str",
             "type": "str",
             "default": "",
-            "desc": "JSON string serialized by `to_json` or `to_spec_json`."
+            "desc": "JSON string serialized by `to_json`."
           }
         ],
         "returns": "Figure Reconstructed `Figure` instance with live subplot wrappers.",
@@ -33029,7 +30116,7 @@
             "name": "json_str",
             "type": "str",
             "default": "",
-            "desc": "JSON string serialized by `to_spec_json` or `to_json`."
+            "desc": "JSON string serialized by `to_json`."
           }
         ],
         "returns": "Figure Reconstructed live `Figure` instance.",
@@ -34864,23 +31951,6 @@
         "icon": ""
       },
       {
-        "slug": "fig-to_spec_json",
-        "symbol": "fig.to_spec_json",
-        "name": "to_spec_json",
-        "lang": "python",
-        "section": "Python Figure",
-        "group": "Export & viewer",
-        "kind": "method",
-        "signature": "fig.to_spec_json()",
-        "full_signature": "fig.to_spec_json()",
-        "desc": "Serialize this figure to canonical `FigureSpec` 1.0 JSON.",
-        "full_desc": "Serialize this figure to canonical `FigureSpec` 1.0 JSON.",
-        "params": [],
-        "returns": "str Canonical JSON string conforming to the `FigureSpec` 1.0 schema.",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_spec_json()",
-        "icon": ""
-      },
-      {
         "slug": "fig-to_svg",
         "symbol": "fig.to_svg",
         "name": "to_svg",
@@ -34974,30 +32044,6 @@
         ],
         "returns": "str UTF-8 Typst markup string ready to compile with `typst compile` or include.",
         "example": "import numpy as np\nimport plotato as plt\nt = np.linspace(0.0, 8.0, 120)\nfig, ax = plt.subplots()\nax.plot(t, np.exp(-0.25 * t) * np.cos(2.0 * t), color=\"#2563eb\")\nax.format(xlabel=\"Time ($t$, s)\", ylabel=\"Response ($y$)\")\ntyp_src = fig.to_typst(standalone=False)\nassert len(typ_src) > 0",
-        "icon": ""
-      },
-      {
-        "slug": "fig-to_typst_svg_passthrough",
-        "symbol": "fig.to_typst_svg_passthrough",
-        "name": "to_typst_svg_passthrough",
-        "lang": "python",
-        "section": "Python Figure",
-        "group": "Export & viewer",
-        "kind": "method",
-        "signature": "fig.to_typst_svg_passthrough(standalone=False)",
-        "full_signature": "fig.to_typst_svg_passthrough(standalone=False)",
-        "desc": "Render a Typst SVG passthrough fragment or standalone document.",
-        "full_desc": "Render a Typst SVG passthrough fragment or standalone document.\n\nShorthand for `fig.to_typst(standalone=standalone, svg_passthrough=True)`.",
-        "params": [
-          {
-            "name": "standalone",
-            "type": "bool",
-            "default": "False",
-            "desc": "When `True`, wrap the embedded vector SVG in a standalone Typst page document; when `False`, return an embeddable fragment."
-          }
-        ],
-        "returns": "str Typst source embedding the full Plotato vector SVG directly.",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_typst_svg_passthrough()",
         "icon": ""
       },
       {
@@ -37516,7 +34562,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -37834,7 +34880,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -38008,7 +35054,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order controlling layering relative to other artists."
           },
@@ -38687,7 +35733,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -43039,7 +40085,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -43411,7 +40457,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -44376,7 +41422,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing layer order (default `1`)."
           },
@@ -49298,7 +46344,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -51175,7 +48221,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -51410,7 +48456,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing layer order."
           }
@@ -52588,7 +49634,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -57944,7 +54990,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -58256,7 +55302,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -58568,7 +55614,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -63873,7 +60919,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -64540,7 +61586,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -68725,7 +65771,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -69109,7 +66155,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -70468,7 +67514,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -70720,7 +67766,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },
@@ -70997,7 +68043,7 @@
           },
           {
             "name": "zorder",
-            "type": "int | None",
+            "type": "float | None",
             "default": "None",
             "desc": "Drawing order relative to other artists."
           },

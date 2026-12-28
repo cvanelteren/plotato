@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import inspect
 import math
-import numbers
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import (
@@ -508,19 +507,7 @@ def _is_recipe_instance(obj: object) -> TypeGuard[PlotRecipe]:
     return not isinstance(obj, type) and isinstance(obj, PlotRecipe)
 
 
-def _coerce_zorder(zorder: object) -> int | None:
-    if zorder is None:
-        return None
-    if isinstance(zorder, bool):
-        raise TypeError("zorder must be a finite real number, not bool")
-    if isinstance(zorder, numbers.Integral):
-        return int(zorder)
-    if isinstance(zorder, numbers.Real):
-        zf = float(zorder)
-        if not math.isfinite(zf):
-            raise ValueError(f"zorder must be finite, got {zorder!r}")
-        return int(zf)
-    raise TypeError(f"zorder must be a finite real number, got {type(zorder).__name__}")
+from ._axes_helpers_coercion import _coerce_zorder
 
 
 def _axes_add_display_list(

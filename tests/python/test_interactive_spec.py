@@ -17,7 +17,7 @@ def test_figure_without_interactive_omits_key_and_exports_identically() -> None:
     axs_base[1].format(title="Right", xlabel="Index ($i$)", ylabel="Value ($v$)")
 
     assert fig_base.interactive_spec() is None
-    base_json = fig_base.to_spec_json()
+    base_json = fig_base.to_json()
     assert '"interactive"' not in base_json
 
     fig_inter, axs_inter = plt.subplots(1, 2)

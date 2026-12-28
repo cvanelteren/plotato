@@ -9,7 +9,8 @@ import numpy as np
 
 from .._bridge import FigureBridge, axes_bridge, figure_bridge
 from .._spec_tree import find_axes_spec as _find_ax_spec_by_id
-from ..axes import Axes, _to_float_array
+from .._axes_helpers import _to_float_array
+from ..axes import Axes
 from ..colors import rgba_to_hex
 from ..figure import AxesGrid
 from ._broken_axis_segments import AxisSegment, _resolve_slash_font_size

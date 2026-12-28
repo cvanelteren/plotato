@@ -24,7 +24,7 @@ if TYPE_CHECKING:
         _TextProxy,
     )
     from ._figure_core_proxies import _FigureCanvas, _FigureTransformProxy
-    from ._figure_grid import AxesGrid, SubplotGrid
+    from ._figure_grid import AxesGrid
     from ._plotato import FigureHandle
     from .axes import Axes
     from .colors import Colormap

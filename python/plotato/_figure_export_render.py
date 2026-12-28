@@ -113,7 +113,7 @@ class _FigureExportRenderMixin(_MixinBase):
             )
 
     def _effective_backend(self, backend: str | None) -> str:
-        from .figure import _normalize_backend, get_backend
+        from .backends import _normalize_backend, get_backend
 
         if backend is not None:
             return _normalize_backend(backend)
@@ -165,24 +165,6 @@ class _FigureExportRenderMixin(_MixinBase):
                 svg_passthrough=bool(svg_passthrough),
             )
 
-    def to_typst_svg_passthrough(self, standalone: bool = False) -> str:
-        """Render a Typst SVG passthrough fragment or standalone document.
-
-        Shorthand for ``fig.to_typst(standalone=standalone, svg_passthrough=True)``.
-
-        Parameters
-        ----------
-        standalone : bool, default False
-            When ``True``, wrap the embedded vector SVG in a standalone Typst page
-            document; when ``False``, return an embeddable fragment.
-
-        Returns
-        -------
-        str
-            Typst source embedding the full Plotato vector SVG directly.
-        """
-        return self.to_typst(standalone=standalone, svg_passthrough=True)
-
     def to_svg(self, backend: BackendName | str | None = None) -> str:
         """Render the figure to a vector SVG markup string.
 
@@ -208,6 +190,8 @@ class _FigureExportRenderMixin(_MixinBase):
         >>> assert "<svg" in svg_text
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "wgpu":
+                eff_b = "wgpu-quality"
             if eff_b == "typst":
                 self._ensure_typst_cli()
             self._flush_guide_queue()
@@ -255,6 +239,8 @@ class _FigureExportRenderMixin(_MixinBase):
         >>> assert pdf_bytes.startswith(b"%PDF")
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "wgpu":
+                eff_b = "wgpu-quality"
             if eff_b == "typst":
                 self._ensure_typst_cli()
             self._flush_guide_queue()
@@ -309,6 +295,8 @@ class _FigureExportRenderMixin(_MixinBase):
         >>> assert rgba.ndim == 3 and rgba.shape[2] == 4
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "wgpu":
+                eff_b = "wgpu-quality"
             if eff_b == "typst":
                 self._ensure_typst_cli()
             self._flush_guide_queue()
@@ -369,6 +357,8 @@ class _FigureExportRenderMixin(_MixinBase):
         >>> assert png_bytes[1:4] == b"PNG"
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "wgpu":
+                eff_b = "wgpu-quality"
             if eff_b == "typst":
                 self._ensure_typst_cli()
             self._flush_guide_queue()
@@ -432,6 +422,8 @@ class _FigureExportRenderMixin(_MixinBase):
         >>> assert tiff_bytes[:2] == b"II"
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "wgpu":
+                eff_b = "wgpu-quality"
             self._flush_guide_queue()
             if eff_b in ("svg", "pdf", "html", "typst"):
                 eff_b = "auto"

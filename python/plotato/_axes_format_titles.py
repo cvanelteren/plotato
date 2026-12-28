@@ -409,18 +409,29 @@ class _AxesFormatTitlesMixin(_MixinBase):
             self._minorlocator = yminorlocator
 
         if extra_format_kwargs:
+            import inspect
+
             from ._typing import AxesExtraFormatKwargs as _AxesExtraFormatKwargs
+            from .rosti import rosti_error as _rosti_error
 
             known_extra = _AxesExtraFormatKwargs.__annotations__
             for ek, ev in extra_format_kwargs.items():
                 if ek not in known_extra:
-                    from .deprecations import warn_deprecated as _warn_deprecated
-
-                    _warn_deprecated(
-                        f"unknown Axes.format() keyword argument {ek!r}",
-                        since="0.7",
-                        remove_in="0.8",
-                        stacklevel=3,
+                    valid_kwargs = set(known_extra) | {
+                        name
+                        for name, param in inspect.signature(
+                            self.format
+                        ).parameters.items()
+                        if name != "self"
+                        and param.kind is inspect.Parameter.KEYWORD_ONLY
+                    }
+                    raise TypeError(
+                        _rosti_error(
+                            "format",
+                            f"Axes.format() got an unexpected keyword argument {ek!r}",
+                            value=ek,
+                            candidates=sorted(valid_kwargs),
+                        )
                     )
                 self._format_meta[ek] = ev
 

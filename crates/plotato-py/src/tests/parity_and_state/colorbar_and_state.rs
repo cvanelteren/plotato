@@ -46,25 +46,44 @@ fn pyo3_colorbar_update_theme_minor_tick_and_embed_html_options() {
         )
         .unwrap();
         assert_eq!(h.colorbar_count(), 1);
+        let cb_id = h.last_colorbar_id().expect("colorbar id");
 
         let ticks_list = PyList::new(py, [0.0_f64, 5.0, 10.0]).unwrap();
-        h.update_colorbar(
-            0,
-            Some("Updated".to_string()),
-            Some(ticks_list.as_any()),
-            Some(vec![
-                "low".to_string(),
-                "mid".to_string(),
-                "high".to_string(),
-            ]),
-            Some(12.5),
-            Some(9.5),
-            Some(true),
-        )
-        .unwrap();
         assert!(
-            h.update_colorbar(1, None, None, None, None, None, None)
-                .is_err()
+            h.update_colorbar_by_id(
+                cb_id,
+                Some("Updated".to_string()),
+                Some(ticks_list.as_any()),
+                Some(vec![
+                    "low".to_string(),
+                    "mid".to_string(),
+                    "high".to_string(),
+                ]),
+                Some(12.5),
+                Some(9.5),
+                Some(true),
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        );
+        assert!(
+            !h.update_colorbar_by_id(
+                cb_id + 999,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
         );
         assert!(matches!(
             &h.spec.guides[0],

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_zorder,
     _format_xarray_label,
     _is_duck_xarray_dataarray,
     _reproject_wcs_2d_grid,
@@ -78,7 +79,7 @@ class _Axes2DImshowMixin(_MixinBase):
         label: str | None = None,
         labels: bool | None = None,
         labels_kw: Mapping[str, object] | None = None,
-        zorder: int | None = None,
+        zorder: float | None = None,
         colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, object] | None = None,
         legend: GuidePlacement | None = None,
@@ -420,7 +421,7 @@ class _Axes2DImshowMixin(_MixinBase):
             interpolation=interpolation,
             alpha=float(alpha),
             label=label,
-            zorder=zorder,
+            zorder=_coerce_zorder(zorder),
         )
         if labels:
             eff_ext = (

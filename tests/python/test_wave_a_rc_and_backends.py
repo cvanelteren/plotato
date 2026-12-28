@@ -369,13 +369,14 @@ def test_builtin_backends_specs_and_switching() -> None:
         "pdf",
         "typst",
         "html",
-        "wasm",
         "gpui",
         "matplotlib",
     ]
     registered = backends.list_backends()
     for name in expected:
         assert name in registered
+    assert "wasm" not in registered
+    assert backends.get_backend_spec("wasm").name == "html"
 
     assert backends.get_backend() == "wgpu"
     assert rc["backend"] == "wgpu"

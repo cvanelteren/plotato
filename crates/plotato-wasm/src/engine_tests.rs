@@ -2,9 +2,8 @@
 //! client-side Datashader aggregation, bidirectional brushing, and Geo/Taylor/3D embeds.
 
 use crate::{
-    ClientDatashadeOptions, EmbedHtmlOptions, PlotatoEngine, WasmError, apply_patch_svg_json,
-    datashade_scatter, datashade_scatter_detailed, render_embed_html,
-    render_embed_html_with_options,
+    ClientDatashadeOptions, EmbedHtmlOptions, PlotatoEngine, WasmError, datashade_scatter,
+    datashade_scatter_detailed, render_embed_html, render_embed_html_with_options,
 };
 use plotato_core::{AxesProjection, Camera3D, FigureSpec, SeriesSpec};
 use plotato_geo::GeoProjection;
@@ -60,10 +59,6 @@ fn rfc6902_patch_updates_figure_and_rerenders_cleanly() {
     assert!(update.svg.contains("Incremental Update"));
     assert!(!update.svg.contains("Scatter A"));
     assert_ne!(svg_before, update.svg);
-
-    // Verify standalone helper matches
-    let one_shot = apply_patch_svg_json(&json_in, &patch).unwrap();
-    assert_eq!(one_shot, update.svg);
 
     // Invalid patch (mismatched lengths) fails validation and leaves previous state intact
     let bad_patch = json!([

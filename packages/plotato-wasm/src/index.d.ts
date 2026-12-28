@@ -355,13 +355,7 @@ export interface WasmBindings {
     colormap: string,
     options_json: string
   ): Uint8Array;
-  apply_patch_svg?(spec_json: string, patch_json: string): string;
   create_subplots_spec_json?(nrows: number, ncols: number): string;
-  render_svg_from_json?(spec_json: string): string;
-  render_embed_html_from_json?(spec_json: string): string;
-  render_interactive_html_from_json?(spec_json: string): string;
-  solve_layout_json?(spec_json: string): string;
-  orbit_3d_svg?(spec_json: string, axes_id: number, elev_deg: number, azim_deg: number): string;
   default?: (input?: unknown) => Promise<unknown>;
 }
 
