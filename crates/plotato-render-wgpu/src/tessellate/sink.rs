@@ -2,11 +2,14 @@
 
 use std::f64::consts::TAU;
 
-use super::{DataMapper2D, MeshBuilder2D, color_to_arr};
-use crate::tessellate_v2::push_polygon_ear_clip;
+use super::{DataMapper2D, MeshBuilder2D, color_to_arr, resolve_cmap};
+use crate::tessellate_v2::{push_circle_outline, push_polygon_ear_clip};
 use crate::tessellate_v3;
-use plotato_core::marks::{Ink, MarkSink, Role, ShapeStyle, StrokeJoin};
-use plotato_style::{Color, LineStyle, MarkerShape, Theme};
+use plotato_core::marks::{
+    Ink, MarkSink, PROFILE_DEFAULT, Profile, Role, ShapeStyle, StrokeJoin, ViolinPair,
+};
+use plotato_core::{CoreError, FigureSpec};
+use plotato_style::{Color, Colormap, LineStyle, MarkerShape, Theme};
 
 pub(crate) struct MeshSink<'a, 'm> {
     pub b2: &'a mut MeshBuilder2D,
@@ -16,6 +19,13 @@ pub(crate) struct MeshSink<'a, 'm> {
 
 impl MarkSink for MeshSink<'_, '_> {
     type S = f64;
+
+    const PROFILE: Profile = Profile {
+        hexbin_edge_width: 0.0,
+        barb_lw_floor: 0.0,
+        barb_lw_fallback: 0.8,
+        ..PROFILE_DEFAULT
+    };
 
     fn map(&self, x: f64, y: f64) -> Option<(f64, f64)> {
         self.mapper.map_point(x, y)
@@ -37,6 +47,14 @@ impl MarkSink for MeshSink<'_, '_> {
 
     fn axis_y(&self, frac: f64) -> f64 {
         self.mapper.plot_box.y + (1.0 - frac) * self.mapper.plot_box.height
+    }
+
+    fn axis_invert(&self) -> (bool, bool) {
+        (self.mapper.invert_x, self.mapper.invert_y)
+    }
+
+    fn resolve_colormap(&self, spec: &FigureSpec, name: &str) -> Result<Colormap, CoreError> {
+        Ok(resolve_cmap(spec, name))
     }
 
     fn map_baseline_x(&self, v: f64) -> Option<f64> {
@@ -176,6 +194,47 @@ impl MarkSink for MeshSink<'_, '_> {
         }
     }
 
+    fn convex_polygon(&mut self, pts: &[(f64, f64)], style: ShapeStyle) {
+        if pts.len() < 3 {
+            return;
+        }
+        self.b2
+            .push_convex_poly(pts, color_to_arr(style.fill, style.alpha));
+    }
+
+    fn violin_body(&mut self, pairs: &[ViolinPair<f64>], style: ShapeStyle) {
+        let mut left_pts = Vec::with_capacity(pairs.len());
+        let mut right_pts = Vec::with_capacity(pairs.len());
+        for &(lo, hi) in pairs {
+            if let (Some(lp), Some(rp)) = (lo, hi) {
+                left_pts.push(lp);
+                right_pts.push(rp);
+            }
+        }
+        if left_pts.len() >= 2 {
+            let fill_col = color_to_arr(style.fill, style.alpha);
+            for k in 0..(left_pts.len() - 1) {
+                self.b2.push_quad(
+                    left_pts[k],
+                    right_pts[k],
+                    right_pts[k + 1],
+                    left_pts[k + 1],
+                    fill_col,
+                );
+            }
+            if let Some((ec, ew)) = style.edge {
+                let edge_col = color_to_arr(ec, style.alpha);
+                if edge_col[3] > 0.0 && ew > 0.0 {
+                    let mut outline = Vec::with_capacity(left_pts.len() * 2 + 1);
+                    outline.extend_from_slice(&right_pts);
+                    outline.extend(left_pts.iter().rev().copied());
+                    outline.push(right_pts[0]);
+                    self.b2.push_solid_polyline(&outline, ew, edge_col);
+                }
+            }
+        }
+    }
+
     fn ellipse(&mut self, center: (f64, f64), rx: f64, ry: f64, style: ShapeStyle) {
         if rx <= 0.0 || ry <= 0.0 {
             return;
@@ -188,6 +247,18 @@ impl MarkSink for MeshSink<'_, '_> {
             pts.push((center.0 + rx * cos_a, center.1 + ry * sin_a));
         }
         self.polygon(&pts, style, StrokeJoin::Default);
+    }
+
+    fn calm_circle(&mut self, center: (f64, f64), radius: f64, ink: Ink) {
+        push_circle_outline(
+            self.b2,
+            center.0,
+            center.1,
+            radius,
+            24,
+            ink.width_pt,
+            color_to_arr(ink.color, ink.alpha),
+        );
     }
 
     fn ref_line(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink, style: LineStyle) {

@@ -12,7 +12,6 @@ pub(crate) use patches::{
 pub(super) use polygons::push_arrow_2d;
 pub(crate) use polygons::{push_circle_fill, push_circle_outline, push_polygon_ear_clip};
 pub(crate) use series::{
-    tessellate_hexbin, tessellate_pie, tessellate_stem, tessellate_twin_x_chrome,
-    tessellate_twin_y_chrome,
+    tessellate_pie, tessellate_stem, tessellate_twin_x_chrome, tessellate_twin_y_chrome,
 };
 pub(crate) use streamplot::tessellate_streamplot;

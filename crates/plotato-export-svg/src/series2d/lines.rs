@@ -1,9 +1,8 @@
 use super::push_simple_line;
-use crate::hatch::{HatchRegistry, resolve_hatch_color};
 use crate::markers::push_marker;
 use crate::util::{DataMapper2D, push_custom_dash_attr, push_opacity_attr};
 use plotato_core::StepMode;
-use plotato_style::{Color, HatchPattern, LineCap, LineStyle, MarkerShape, Theme};
+use plotato_style::{Color, LineCap, LineStyle, MarkerShape};
 use std::fmt::Write as _;
 
 const DENSE_LINE_POINT_THRESHOLD: usize = 2_000;
@@ -226,106 +225,6 @@ pub(super) fn render_line(
             }
         }
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn render_fill_between(
-    out: &mut String,
-    x: &[f64],
-    y1: &[f64],
-    y2: &[f64],
-    color: Color,
-    alpha: f32,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    hatch: HatchPattern,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-    hatches: &mut HatchRegistry,
-) {
-    let n = x.len().min(y1.len()).min(y2.len());
-    if n < 2 {
-        return;
-    }
-
-    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
-    let hatch_id = hatches.register(hatch, hatch_col, alpha);
-
-    let mut run_top: Vec<(f64, f64)> = Vec::new();
-    let mut run_bot: Vec<(f64, f64)> = Vec::new();
-
-    let flush_run = |out: &mut String, top: &mut Vec<(f64, f64)>, bot: &mut Vec<(f64, f64)>| {
-        if top.len() >= 2 {
-            let mut path_d = String::new();
-            let _ = write!(path_d, "M {:.2} {:.2}", top[0].0, top[0].1);
-            for &(px, py) in &top[1..] {
-                let _ = write!(path_d, " L {px:.2} {py:.2}");
-            }
-            for &(px, py) in bot.iter().rev() {
-                let _ = write!(path_d, " L {px:.2} {py:.2}");
-            }
-            path_d.push_str(" Z");
-
-            if let Some(pat_id) = hatch_id.as_deref() {
-                if fill_alpha > 0.0 {
-                    let _ = write!(out, "<path d=\"{path_d}\" fill=\"{}\"", color.to_svg_rgb());
-                    push_opacity_attr(out, "fill-opacity", fill_alpha);
-                    out.push_str(" stroke=\"none\"/>\n");
-                }
-                let _ = write!(out, "<path d=\"{path_d}\" fill=\"url(#{pat_id})\"");
-                if let Some(ec) = edgecolor
-                    && edgewidth > 0.0
-                {
-                    let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                        ec.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-                } else {
-                    out.push_str(" stroke=\"none\"");
-                }
-                out.push_str("/>\n");
-            } else {
-                let _ = write!(out, "<path d=\"{path_d}\"");
-                if fill_alpha > 0.0 {
-                    let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
-                    push_opacity_attr(out, "fill-opacity", fill_alpha);
-                } else {
-                    out.push_str(" fill=\"none\"");
-                }
-                if let Some(ec) = edgecolor
-                    && edgewidth > 0.0
-                {
-                    let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                        ec.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-                } else {
-                    out.push_str(" stroke=\"none\"");
-                }
-                out.push_str("/>\n");
-            }
-        }
-        top.clear();
-        bot.clear();
-    };
-
-    for i in 0..n {
-        if let (Some(p1), Some(p2)) = (mapper.map_point(x[i], y1[i]), mapper.map_point(x[i], y2[i]))
-        {
-            run_top.push(p1);
-            run_bot.push(p2);
-        } else {
-            flush_run(out, &mut run_top, &mut run_bot);
-        }
-    }
-    flush_run(out, &mut run_top, &mut run_bot);
 }
 
 #[allow(clippy::too_many_arguments)]

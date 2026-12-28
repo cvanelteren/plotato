@@ -3,7 +3,11 @@
 use super::super::prelude::*;
 use super::super::primitives::*;
 use super::DataMapper2D;
-use plotato_core::marks::{Ink, MarkSink, Profile, Role, ShapeStyle, StrokeJoin};
+use plotato_core::marks::{
+    Ink, MarkSink, PROFILE_DEFAULT, Profile, Role, ShapeStyle, StrokeJoin, ViolinPair,
+};
+use plotato_core::{CoreError, FigureSpec};
+use plotato_style::Colormap;
 
 pub(in super::super) struct PdfSink<'a, 's, 'm> {
     pub surface: &'a mut Surface<'s>,
@@ -27,6 +31,14 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         flier_size: (0.76, 0.0),
         interleave_markers: true,
         skip_nonfinite_pos: false,
+        skip_zero_hist_bins: true,
+        violin_low_first: true,
+        violin_inner_hw_ratio: 0.16,
+        violin_iqr_min_pt: 1.2,
+        violin_iqr_center_narrow: false,
+        violin_median_size: (0.84, 0.0),
+        hexbin_edge_width: 0.2,
+        ..PROFILE_DEFAULT
     };
 
     fn map(&self, x: f64, y: f64) -> Option<(f64, f64)> {
@@ -47,6 +59,14 @@ impl MarkSink for PdfSink<'_, '_, '_> {
 
     fn axis_y(&self, frac: f64) -> f64 {
         self.mapper.plot_box.bottom() - frac * self.mapper.plot_box.height
+    }
+
+    fn axis_invert(&self) -> (bool, bool) {
+        (self.mapper.invert_x, self.mapper.invert_y)
+    }
+
+    fn resolve_colormap(&self, spec: &FigureSpec, name: &str) -> Result<Colormap, CoreError> {
+        Ok(resolve_colormap(spec, name, &self.theme.cmap_sequential))
     }
 
     fn map_baseline_x(&self, v: f64) -> Option<f64> {
@@ -92,7 +112,12 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         }
     }
 
-    fn segment(&mut self, _: Role, a: (f64, f64), b: (f64, f64), ink: Ink) {
+    fn segment(&mut self, role: Role, a: (f64, f64), b: (f64, f64), ink: Ink) {
+        let cap = if role == Role::Round {
+            LineCap::Round
+        } else {
+            LineCap::Butt
+        };
         stroke_line(
             self.surface,
             a.0,
@@ -102,7 +127,7 @@ impl MarkSink for PdfSink<'_, '_, '_> {
             eff(ink.color, ink.alpha),
             ink.width_pt,
             &[],
-            LineCap::Butt,
+            cap,
         );
     }
 
@@ -192,6 +217,47 @@ impl MarkSink for PdfSink<'_, '_, '_> {
                 Some((eff(ec, style.alpha), ew)),
             );
         }
+    }
+
+    fn convex_polygon(&mut self, pts: &[(f64, f64)], style: ShapeStyle) {
+        if pts.len() < 3 {
+            return;
+        }
+        let mapped: Vec<[f64; 2]> = pts.iter().map(|&(x, y)| [x, y]).collect();
+        let stroke = style
+            .edge
+            .filter(|&(ec, ew)| ec.a > 0.0 && ew > 0.0)
+            .map(|(ec, ew)| (eff(ec, style.alpha), ew));
+        fill_stroke_polygon(
+            self.surface,
+            &mapped,
+            Some(eff(style.fill, style.alpha)),
+            stroke,
+        );
+    }
+
+    fn violin_body(&mut self, pairs: &[ViolinPair<f64>], style: ShapeStyle) {
+        let mut mapped = Vec::with_capacity(pairs.len() * 2);
+        for &(lo, _) in pairs {
+            if let Some((x, y)) = lo {
+                mapped.push([x, y]);
+            }
+        }
+        for &(_, hi) in pairs.iter().rev() {
+            if let Some((x, y)) = hi {
+                mapped.push([x, y]);
+            }
+        }
+        let stroke = style
+            .edge
+            .filter(|&(ec, ew)| ec.a > 0.0 && ew > 0.0)
+            .map(|(ec, ew)| (eff(ec, style.alpha), ew));
+        fill_stroke_polygon(
+            self.surface,
+            &mapped,
+            Some(eff(style.fill, style.alpha)),
+            stroke,
+        );
     }
 
     fn ellipse(&mut self, center: (f64, f64), rx: f64, ry: f64, style: ShapeStyle) {

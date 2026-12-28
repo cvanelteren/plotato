@@ -1,16 +1,14 @@
-//! Cartesian twin-axis chrome and extended 2D series (`HexBin`, `Stem`, `Pie`).
+//! Cartesian twin-axis chrome and extended 2D series (`Stem`, `Pie`).
 
 use std::f64::consts::TAU;
 
-use plotato_core::{AxesSpec, ColorNorm, FigureSpec, Side, compute_hexbin};
+use plotato_core::{AxesSpec, Side};
 use plotato_layout::{Rect, TwinAxisLayout, resolve_spine_coord};
 use plotato_style::{Color, FontWeight, MarkerShape, TextAlign, TickDirection};
 
-use crate::WgpuError;
 use crate::context::{MarkerInstance, marker_shape_id};
 use crate::tessellate::{
-    DataMapper2D, MeshBuilder2D, SceneBuilder, color_to_arr, push_positioned_label, resolve_cmap,
-    resolve_vmin_vmax, tick_endpoints,
+    DataMapper2D, SceneBuilder, color_to_arr, push_positioned_label, tick_endpoints,
 };
 use crate::text::TextLabel;
 
@@ -338,51 +336,6 @@ pub(crate) fn tessellate_twin_y_chrome(
     if let Some(lbl) = &tl.label {
         push_positioned_label(&mut sb.labels, lbl);
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn tessellate_hexbin(
-    b2: &mut MeshBuilder2D,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    gridsize: usize,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    norm: &ColorNorm,
-    alpha: f32,
-    mapper: &DataMapper2D<'_>,
-) -> Result<(), WgpuError> {
-    let cells = compute_hexbin(x, y, gridsize);
-    if cells.is_empty() {
-        return Ok(());
-    }
-    let cmap = resolve_cmap(spec, colormap);
-    let counts: Vec<f64> = cells.iter().map(|c| c.count as f64).collect();
-    let (lo, hi) = resolve_vmin_vmax(&counts, vmin, vmax);
-
-    for cell in &cells {
-        let t = norm.normalize(cell.count as f64, lo, hi);
-        let col = color_to_arr(cmap.sample(t), alpha);
-        if col[3] <= 0.0 {
-            continue;
-        }
-        let mut pts = [(0.0, 0.0); 6];
-        let mut ok = true;
-        for (k, &[vx, vy]) in cell.vertices.iter().enumerate() {
-            if let Some(mp) = mapper.map_point(vx, vy) {
-                pts[k] = mp;
-            } else {
-                ok = false;
-                break;
-            }
-        }
-        if ok {
-            b2.push_convex_poly(&pts, col);
-        }
-    }
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
