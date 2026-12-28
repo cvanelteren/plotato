@@ -1,0 +1,558 @@
+//! Shared painter's-sort 3D primitive lowering (for SVG and PDF) and orthographic globe 3D series lowering.
+
+use crate::CoreError;
+use crate::depth3d::{
+    DEFAULT_TILE_SIZE, DepthTri3D, ScreenTiles, ScreenTri, SegmentSplitter,
+    split_intersecting_triangles_3d,
+};
+use crate::norm::ColorNorm;
+use crate::scene3d::Frame3D;
+pub use crate::scene3d::painter_profile::{
+    OrthoGlobe3dSink, Vector3dProfile, try_lower_ortho_globe_3d_series,
+};
+use crate::spec::{AxesSpec, FigureSpec, SeriesSpec};
+use glam::Vec3;
+use plotato_style::{Color, Theme};
+
+/// Projected 2D primitive emitted by [`collect_sorted_3d_prims`].
+#[derive(Debug, Clone)]
+pub enum Prim3dKind {
+    Quad {
+        pts: [[f64; 2]; 4],
+        fill: Color,
+        stroke: Option<(Color, f64)>,
+        alpha: f32,
+    },
+    Tri {
+        pts: [[f64; 2]; 3],
+        fill: Color,
+        stroke: Option<(Color, f64)>,
+        alpha: f32,
+    },
+    Line {
+        p0: [f64; 2],
+        p1: [f64; 2],
+        color: Color,
+        width: f64,
+        alpha: f32,
+    },
+    Point {
+        p: [f64; 2],
+        radius: f64,
+        color: Color,
+        stroke: Option<(Color, f64)>,
+        alpha: f32,
+    },
+}
+
+/// Depth-tagged projected 3D primitive.
+#[derive(Debug, Clone)]
+pub struct Prim3d {
+    pub depth: f64,
+    pub kind: Prim3dKind,
+}
+
+#[derive(Clone)]
+struct SplitTriMeta {
+    fill: Color,
+    stroke: Option<(Color, f64)>,
+    alpha: f32,
+}
+
+struct PainterCtx<'a> {
+    spec: &'a FigureSpec,
+    frame: &'a Frame3D,
+    color_norm: &'a ColorNorm,
+    theme: &'a Theme,
+    profile: &'a Vector3dProfile,
+    light_dir: Vec3,
+}
+
+fn for_each_surface_quad(
+    ctx: &PainterCtx<'_>,
+    series: &SeriesSpec,
+    single_solid: bool,
+    mut emit: impl FnMut([Vec3; 4], Color, Option<(Color, f64)>, f32),
+) -> Result<(), CoreError> {
+    let SeriesSpec::Surface3D {
+        x,
+        y,
+        z,
+        nrows,
+        ncols,
+        colormap,
+        vmin,
+        vmax,
+        wireframe,
+        alpha,
+        vertex_colors,
+        ..
+    } = series
+    else {
+        return Ok(());
+    };
+    let (nrows, ncols, alpha, wireframe) = (*nrows, *ncols, *alpha, *wireframe);
+    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols {
+        return Ok(());
+    }
+    let is_1d = x.len() == ncols && y.len() == nrows;
+    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    if !is_1d && !is_2d {
+        return Ok(());
+    }
+    let valid_vc = vertex_colors
+        .as_deref()
+        .filter(|vc| vc.len() == nrows * ncols);
+    let cmap = if valid_vc.is_some() {
+        None
+    } else {
+        Some(
+            ctx.profile
+                .resolve_cmap(ctx.spec, colormap, &ctx.theme.cmap_sequential)?,
+        )
+    };
+    let (lo, hi) = ctx.profile.resolve_bounds(z, *vmin, *vmax);
+    let a_mul = alpha.clamp(0.0, 1.0);
+    let get_xyz = |r: usize, c: usize| -> (f64, f64, f64) {
+        let idx = r * ncols + c;
+        if is_1d {
+            (x[c], y[r], z[idx])
+        } else {
+            (x[idx], y[idx], z[idx])
+        }
+    };
+    for r in 0..(nrows - 1) {
+        for c in 0..(ncols - 1) {
+            let (x0, y0, z0) = get_xyz(r, c);
+            let (x1, y1, z1) = get_xyz(r, c + 1);
+            let (x2, y2, z2) = get_xyz(r + 1, c + 1);
+            let (x3, y3, z3) = get_xyz(r + 1, c);
+            let (Some(n0), Some(n1), Some(n2), Some(n3)) = (
+                ctx.frame.to_unit([x0, y0, z0]),
+                ctx.frame.to_unit([x1, y1, z1]),
+                ctx.frame.to_unit([x2, y2, z2]),
+                ctx.frame.to_unit([x3, y3, z3]),
+            ) else {
+                continue;
+            };
+            let shaded = if let Some(vc) = valid_vc {
+                let c0 = vc[r * ncols + c];
+                let c1 = vc[r * ncols + (c + 1)];
+                let c2 = vc[(r + 1) * ncols + (c + 1)];
+                let c3 = vc[(r + 1) * ncols + c];
+                let a_fac = if ctx.profile.bake_alpha_into_color {
+                    a_mul
+                } else {
+                    1.0
+                };
+                Color::rgba(
+                    0.25 * (c0.r + c1.r + c2.r + c3.r),
+                    0.25 * (c0.g + c1.g + c2.g + c3.g),
+                    0.25 * (c0.b + c1.b + c2.b + c3.b),
+                    0.25 * (c0.a + c1.a + c2.a + c3.a) * a_fac,
+                )
+            } else {
+                let mean_z = 0.25 * (z0 + z1 + z2 + z3);
+                let base_col = cmap
+                    .as_ref()
+                    .map(|cm| cm.sample(ctx.color_norm.normalize(mean_z, lo, hi)))
+                    .unwrap_or(Color::TRANSPARENT);
+                let normal = (n2 - n0).cross(n3 - n1);
+                ctx.profile.shade(base_col, normal, ctx.light_dir, a_mul)
+            };
+            let stroke =
+                ctx.profile
+                    .surface_stroke(shaded, wireframe, alpha, single_solid, ctx.theme);
+            emit([n0, n1, n2, n3], shaded, stroke, alpha);
+        }
+    }
+    Ok(())
+}
+
+fn for_each_mesh_tri(
+    ctx: &PainterCtx<'_>,
+    series: &SeriesSpec,
+    single_solid: bool,
+    mut emit: impl FnMut([Vec3; 3], Color, Option<(Color, f64)>, f32),
+) {
+    let SeriesSpec::Mesh3D {
+        vertices,
+        indices,
+        vertex_colors,
+        face_color,
+        alpha,
+        ..
+    } = series
+    else {
+        return;
+    };
+    let a_mul = alpha.clamp(0.0, 1.0);
+    for &[i0, i1, i2] in indices {
+        let (Some(&v0), Some(&v1), Some(&v2)) = (
+            vertices.get(i0 as usize),
+            vertices.get(i1 as usize),
+            vertices.get(i2 as usize),
+        ) else {
+            continue;
+        };
+        let (Some(n0), Some(n1), Some(n2)) = (
+            ctx.frame.to_unit(v0),
+            ctx.frame.to_unit(v1),
+            ctx.frame.to_unit(v2),
+        ) else {
+            continue;
+        };
+        let base_col = if let Some(vc) = vertex_colors.as_deref()
+            && let (Some(c0), Some(c1), Some(c2)) = (
+                vc.get(i0 as usize),
+                vc.get(i1 as usize),
+                vc.get(i2 as usize),
+            ) {
+            Color::rgba(
+                (c0.r + c1.r + c2.r) / 3.0,
+                (c0.g + c1.g + c2.g) / 3.0,
+                (c0.b + c1.b + c2.b) / 3.0,
+                (c0.a + c1.a + c2.a) / 3.0,
+            )
+        } else {
+            *face_color
+        };
+        let shaded = ctx
+            .profile
+            .shade(base_col, (n1 - n0).cross(n2 - n0), ctx.light_dir, a_mul);
+        let stroke = ctx.profile.mesh_stroke(shaded, *alpha, single_solid);
+        emit([n0, n1, n2], shaded, stroke, *alpha);
+    }
+}
+
+fn collect_scatter_prims(
+    ctx: &PainterCtx<'_>,
+    series: &SeriesSpec,
+    prims: &mut Vec<Prim3d>,
+    tiles: Option<&ScreenTiles>,
+) -> Result<(), CoreError> {
+    let SeriesSpec::Scatter3D {
+        x,
+        y,
+        z,
+        sizes,
+        color,
+        c_values,
+        colormap,
+        vmin,
+        vmax,
+        alpha,
+        ..
+    } = series
+    else {
+        return Ok(());
+    };
+    let n = x.len().min(y.len()).min(z.len());
+    if n == 0 {
+        return Ok(());
+    }
+    let cmap_ctx = if let Some(cv) = c_values.as_deref() {
+        let name = colormap.as_deref().unwrap_or(&ctx.theme.cmap_sequential);
+        let cmap = ctx
+            .profile
+            .resolve_cmap(ctx.spec, name, &ctx.theme.cmap_sequential)?;
+        let (lo, hi) = ctx.profile.resolve_bounds(cv, *vmin, *vmax);
+        Some((cv, cmap, lo, hi))
+    } else {
+        None
+    };
+    let default_area = ctx.theme.marker_size * ctx.theme.marker_size;
+    let stroke = Some((
+        ctx.theme
+            .axes_edgecolor
+            .with_alpha(ctx.profile.point_stroke_alpha_factor * *alpha),
+        ctx.profile.point_stroke_width,
+    ));
+    for i in 0..n {
+        let Some(np) = ctx.frame.to_unit([x[i], y[i], z[i]]) else {
+            continue;
+        };
+        let area = if sizes.is_empty() {
+            default_area
+        } else if sizes.len() == 1 {
+            sizes[0]
+        } else {
+            sizes.get(i).copied().unwrap_or(default_area)
+        };
+        if !area.is_finite() || area <= 0.0 {
+            continue;
+        }
+        let base_col = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
+            let v = cv.get(i).copied().unwrap_or(f64::NAN);
+            if !v.is_finite() {
+                continue;
+            }
+            cmap.sample(ctx.color_norm.normalize(v, lo, hi))
+        } else {
+            *color
+        };
+        let pt_col = if ctx.profile.bake_alpha_into_color {
+            base_col.with_alpha(base_col.a * *alpha)
+        } else {
+            base_col
+        };
+        let p = ctx.frame.project_pt(np);
+        let depth = tiles.map_or(p[2], |t| t.adjusted_point_depth(p[0], p[1], p[2]));
+        prims.push(Prim3d {
+            depth,
+            kind: Prim3dKind::Point {
+                p: [p[0], p[1]],
+                radius: 0.5 * area.sqrt(),
+                color: pt_col,
+                stroke,
+                alpha: *alpha,
+            },
+        });
+    }
+    Ok(())
+}
+
+fn collect_line_prims(
+    ctx: &PainterCtx<'_>,
+    series: &SeriesSpec,
+    prims: &mut Vec<Prim3d>,
+    splitter: Option<&SegmentSplitter>,
+) {
+    let SeriesSpec::Line3D {
+        x,
+        y,
+        z,
+        color,
+        linewidth,
+        alpha,
+        ..
+    } = series
+    else {
+        return;
+    };
+    let n = x.len().min(y.len()).min(z.len());
+    if n < 2 || (ctx.profile.strict_colormap && *linewidth <= 0.0) {
+        return;
+    }
+    let out_col = if ctx.profile.bake_alpha_into_color {
+        color.with_alpha(color.a * *alpha)
+    } else {
+        *color
+    };
+    let mut prev: Option<Vec3> = None;
+    for i in 0..n {
+        if let Some(cur) = ctx.frame.to_unit([x[i], y[i], z[i]]) {
+            if let Some(p0) = prev {
+                if let Some(sp) = splitter {
+                    for (sa, sb) in sp.split(p0, cur) {
+                        let pa = ctx.frame.project_pt(sa);
+                        let pb = ctx.frame.project_pt(sb);
+                        prims.push(Prim3d {
+                            depth: 0.5 * (pa[2] + pb[2]),
+                            kind: Prim3dKind::Line {
+                                p0: [pa[0], pa[1]],
+                                p1: [pb[0], pb[1]],
+                                color: out_col,
+                                width: *linewidth,
+                                alpha: *alpha,
+                            },
+                        });
+                    }
+                } else {
+                    let pa = ctx.frame.project_pt(p0);
+                    let pb = ctx.frame.project_pt(cur);
+                    prims.push(Prim3d {
+                        depth: 0.5 * (pa[2] + pb[2]),
+                        kind: Prim3dKind::Line {
+                            p0: [pa[0], pa[1]],
+                            p1: [pb[0], pb[1]],
+                            color: out_col,
+                            width: *linewidth,
+                            alpha: *alpha,
+                        },
+                    });
+                }
+            }
+            prev = Some(cur);
+        } else {
+            prev = None;
+        }
+    }
+}
+
+/// Collect, depth-split (when >=2 solid series coexist), refine scatter occlusion,
+/// and painter's-sort all 3D series primitives in `ax`.
+pub fn collect_sorted_3d_prims(
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    frame: &Frame3D,
+    theme: &Theme,
+    profile: &Vector3dProfile,
+) -> Result<Vec<Prim3d>, CoreError> {
+    let ctx = PainterCtx {
+        spec,
+        frame,
+        color_norm: &ax.config.color_norm,
+        theme,
+        profile,
+        light_dir: Vec3::from_array(profile.light_dir).normalize(),
+    };
+    let mut prims: Vec<Prim3d> = Vec::new();
+    let solid_series_count = ax
+        .series
+        .iter()
+        .filter(|s| matches!(s, SeriesSpec::Surface3D { .. } | SeriesSpec::Mesh3D { .. }))
+        .count();
+    let has_scatter = ax
+        .series
+        .iter()
+        .any(|s| matches!(s, SeriesSpec::Scatter3D { .. }));
+
+    if solid_series_count >= 2 {
+        let mut raw_tris: Vec<DepthTri3D<SplitTriMeta>> = Vec::new();
+        for (series_id, series) in ax.series.iter().enumerate() {
+            for_each_surface_quad(
+                &ctx,
+                series,
+                false,
+                |[n0, n1, n2, n3], fill, stroke, alpha| {
+                    let meta = SplitTriMeta {
+                        fill,
+                        stroke,
+                        alpha,
+                    };
+                    raw_tris.push(DepthTri3D {
+                        verts: [n0, n1, n2],
+                        series_id,
+                        meta: meta.clone(),
+                    });
+                    raw_tris.push(DepthTri3D {
+                        verts: [n0, n2, n3],
+                        series_id,
+                        meta,
+                    });
+                },
+            )?;
+            for_each_mesh_tri(&ctx, series, false, |verts, fill, stroke, alpha| {
+                raw_tris.push(DepthTri3D {
+                    verts,
+                    series_id,
+                    meta: SplitTriMeta {
+                        fill,
+                        stroke,
+                        alpha,
+                    },
+                });
+            });
+        }
+        let split_tris = split_intersecting_triangles_3d(raw_tris);
+        let seg_splitter = SegmentSplitter::new(&split_tris);
+        let mut screen_tris = Vec::with_capacity(split_tris.len());
+        for tri in &split_tris {
+            let p0 = frame.project_pt(tri.verts[0]);
+            let p1 = frame.project_pt(tri.verts[1]);
+            let p2 = frame.project_pt(tri.verts[2]);
+            let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
+            screen_tris.push(ScreenTri {
+                p0,
+                p1,
+                p2,
+                sort_depth: depth,
+            });
+            prims.push(Prim3d {
+                depth,
+                kind: Prim3dKind::Tri {
+                    pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                    fill: tri.meta.fill,
+                    stroke: tri.meta.stroke,
+                    alpha: tri.meta.alpha,
+                },
+            });
+        }
+        let tiles = ScreenTiles::build(screen_tris, DEFAULT_TILE_SIZE);
+        for series in &ax.series {
+            collect_scatter_prims(&ctx, series, &mut prims, Some(&tiles))?;
+            collect_line_prims(&ctx, series, &mut prims, Some(&seg_splitter));
+        }
+    } else {
+        let mut screen_tris: Vec<ScreenTri> = Vec::new();
+        for series in &ax.series {
+            for_each_surface_quad(
+                &ctx,
+                series,
+                true,
+                |[n0, n1, n2, n3], fill, stroke, alpha| {
+                    let p0 = frame.project_pt(n0);
+                    let p1 = frame.project_pt(n1);
+                    let p2 = frame.project_pt(n2);
+                    let p3 = frame.project_pt(n3);
+                    let depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
+                    if has_scatter {
+                        screen_tris.push(ScreenTri {
+                            p0,
+                            p1,
+                            p2,
+                            sort_depth: depth,
+                        });
+                        screen_tris.push(ScreenTri {
+                            p0,
+                            p1: p2,
+                            p2: p3,
+                            sort_depth: depth,
+                        });
+                    }
+                    prims.push(Prim3d {
+                        depth,
+                        kind: Prim3dKind::Quad {
+                            pts: [
+                                [p0[0], p0[1]],
+                                [p1[0], p1[1]],
+                                [p2[0], p2[1]],
+                                [p3[0], p3[1]],
+                            ],
+                            fill,
+                            stroke,
+                            alpha,
+                        },
+                    });
+                },
+            )?;
+            for_each_mesh_tri(&ctx, series, true, |[n0, n1, n2], fill, stroke, alpha| {
+                let p0 = frame.project_pt(n0);
+                let p1 = frame.project_pt(n1);
+                let p2 = frame.project_pt(n2);
+                let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
+                if has_scatter {
+                    screen_tris.push(ScreenTri {
+                        p0,
+                        p1,
+                        p2,
+                        sort_depth: depth,
+                    });
+                }
+                prims.push(Prim3d {
+                    depth,
+                    kind: Prim3dKind::Tri {
+                        pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                        fill,
+                        stroke,
+                        alpha,
+                    },
+                });
+            });
+            collect_scatter_prims(&ctx, series, &mut prims, None)?;
+            collect_line_prims(&ctx, series, &mut prims, None);
+        }
+        if !screen_tris.is_empty() {
+            let tiles = ScreenTiles::build(screen_tris, DEFAULT_TILE_SIZE);
+            for prim in &mut prims {
+                if let Prim3dKind::Point { p, .. } = prim.kind {
+                    prim.depth = tiles.adjusted_point_depth(p[0], p[1], prim.depth);
+                }
+            }
+        }
+    }
+
+    prims.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+    Ok(prims)
+}

@@ -3,10 +3,13 @@
 use std::sync::Arc;
 
 use glam::Vec3;
+use plotato_core::scene3d::series_lower::{
+    Scene3dSink, SurfaceGrid3d, try_lower_3d_line_series, try_lower_3d_solid_series,
+};
 use plotato_core::scene3d::{Frame3D, SceneContent, lower_layer};
-use plotato_core::{AxesSpec, Camera3D, ColorNorm, DisplayRect, FigureSpec, SeriesSpec};
+use plotato_core::{AxesSpec, Camera3D, CoreError, DisplayRect, FigureSpec, LayerSpec};
 use plotato_layout::AxesLayout;
-use plotato_style::{Color, Theme};
+use plotato_style::Color;
 
 use crate::WgpuError;
 use crate::scene::{Batch2DKind, DrawBatch3D, SceneItem};
@@ -17,9 +20,91 @@ use super::axes_3d_frame::{
     sort_translucent_triangles_3d, tessellate_axes_3d_back_chrome, tessellate_axes_3d_front_chrome,
     tessellate_axes_3d_ticks_and_labels,
 };
-use super::{MeshBuilder3D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax};
+use super::{MeshBuilder3D, SceneBuilder, color_to_arr};
 
-#[allow(clippy::too_many_arguments)]
+struct WgpuScene3dSink<'a> {
+    opaque_b3: &'a mut MeshBuilder3D,
+    translucent_b3: Option<&'a mut MeshBuilder3D>,
+    use_translucent: bool,
+    spec: &'a FigureSpec,
+    frame: &'a Frame3D,
+    fast_lod: bool,
+    eye_dir: Vec3,
+    layer_content: Option<&'a mut SceneContent>,
+    layer_backend: &'static str,
+}
+
+impl WgpuScene3dSink<'_> {
+    #[inline]
+    fn target(&mut self) -> &mut MeshBuilder3D {
+        if self.use_translucent
+            && let Some(ref mut tb) = self.translucent_b3
+        {
+            tb
+        } else {
+            self.opaque_b3
+        }
+    }
+}
+
+impl Scene3dSink for WgpuScene3dSink<'_> {
+    fn max_surface_dim(&self) -> Option<usize> {
+        Some(if self.fast_lod { 120 } else { 256 })
+    }
+
+    fn max_wireframe_dim(&self) -> Option<usize> {
+        Some(128)
+    }
+
+    fn wireframe_eye_nudge(&self) -> Vec3 {
+        self.eye_dir * 0.0012
+    }
+
+    fn begin_solid(&mut self, translucent: bool) {
+        self.use_translucent = translucent;
+    }
+
+    fn on_layer(&mut self, layer: &LayerSpec) -> Result<(), CoreError> {
+        if let Some(ref mut content) = self.layer_content {
+            let lowered = lower_layer(self.spec, layer, self.frame)?;
+            content.extend(lowered);
+            Ok(())
+        } else {
+            Err(plotato_core::scene3d::unsupported_layer_error(
+                layer,
+                self.layer_backend,
+            ))
+        }
+    }
+
+    fn surface_grid(&mut self, grid: SurfaceGrid3d) {
+        tessellate_surface_3d(self.target(), &grid);
+    }
+
+    fn mesh_triangle(&mut self, verts: [Vec3; 3], normal: Vec3, colors: [Color; 3], alpha: f32) {
+        tessellate_mesh_3d(self.target(), verts, normal, colors, alpha);
+    }
+
+    fn scatter_points(&mut self, points: Vec<(Vec3, f64, Color)>, raw_count: usize, alpha: f32) {
+        let pb_scale = self
+            .frame
+            .plot_rect_pt
+            .width
+            .min(self.frame.plot_rect_pt.height)
+            .max(40.0);
+        tessellate_scatter_3d(self.target(), &points, raw_count, pb_scale, alpha);
+    }
+
+    fn line_segment(&mut self, a: Vec3, b: Vec3, color: Color, _linewidth: f64, alpha: f32) {
+        self.opaque_b3.push_line(a, b, color_to_arr(color, alpha));
+    }
+
+    fn wireframe_segment(&mut self, a: Vec3, b: Vec3, alpha: f32) {
+        let wire_col = color_to_arr(Color::from_rgba8(30, 34, 42, 165), alpha);
+        self.opaque_b3.push_line(a, b, wire_col);
+    }
+}
+
 pub(super) fn tessellate_axes_3d(
     sb: &mut SceneBuilder<'_>,
     ax: &AxesSpec,
@@ -55,172 +140,56 @@ pub(super) fn tessellate_axes_3d(
         tessellate_axes_3d_back_chrome(b3, ax, al, cam, theme);
 
     // 3. Hardware Z-buffered 3D solids (`Surface3D`, `Mesh3D`, `Scatter3D`) and `Layer` lowering.
-    // Opaque geometry is depth-written directly in `solid_range`; translucent geometry
-    // (`alpha < 0.999`) is collected, depth-sorted back-to-front, and emitted into
-    // `translucent_solid_range` so alpha blending never corrupts the hardware depth buffer.
     let mut translucent_b3 = MeshBuilder3D::new();
     let mut layer_scene_content = SceneContent::default();
     let solid_start = b3.idx_pos();
-    for series in &ax.series {
-        match series {
-            SeriesSpec::Layer(l) => {
-                let lowered =
-                    lower_layer(spec, l, &frame3d).map_err(|e| WgpuError::Device(e.to_string()))?;
-                layer_scene_content.extend(lowered);
-            }
-            SeriesSpec::Surface3D {
-                x,
-                y,
-                z,
-                nrows,
-                ncols,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                vertex_colors,
-                ..
-            } => {
-                let target = if *alpha < 0.999 {
-                    &mut translucent_b3
-                } else {
-                    &mut *b3
-                };
-                tessellate_surface_3d(
-                    target,
-                    spec,
-                    &frame3d,
-                    x,
-                    y,
-                    z,
-                    *nrows,
-                    *ncols,
-                    colormap,
-                    *vmin,
-                    *vmax,
-                    *alpha,
-                    vertex_colors.as_deref(),
-                    &ax.config.color_norm,
-                    fast_lod,
-                )?;
-            }
-            SeriesSpec::Mesh3D {
-                vertices,
-                indices,
-                vertex_colors,
-                face_color,
-                alpha,
-                ..
-            } => {
-                let has_translucent_color = if let Some(vc) = vertex_colors.as_deref() {
-                    vc.iter().any(|c| c.a * *alpha < 0.999)
-                } else {
-                    face_color.a * *alpha < 0.999
-                };
-                let target = if has_translucent_color {
-                    &mut translucent_b3
-                } else {
-                    &mut *b3
-                };
-                tessellate_mesh_3d(
-                    target,
-                    &frame3d,
-                    vertices,
-                    indices,
-                    vertex_colors.as_deref(),
-                    *face_color,
-                    *alpha,
-                );
-            }
-            SeriesSpec::Scatter3D {
-                x,
-                y,
-                z,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                let is_translucent = *alpha < 0.999 || (c_values.is_none() && color.a < 0.999);
-                let target = if is_translucent {
-                    &mut translucent_b3
-                } else {
-                    &mut *b3
-                };
-                tessellate_scatter_3d(
-                    target,
-                    spec,
-                    &frame3d,
-                    x,
-                    y,
-                    z,
-                    sizes,
-                    *color,
-                    c_values.as_deref(),
-                    colormap.as_deref(),
-                    *vmin,
-                    *vmax,
-                    *alpha,
-                    &ax.config.color_norm,
-                    theme,
-                )?;
-            }
-            _ => {}
+    {
+        let mut sink = WgpuScene3dSink {
+            opaque_b3: b3,
+            translucent_b3: Some(&mut translucent_b3),
+            use_translucent: false,
+            spec,
+            frame: &frame3d,
+            fast_lod,
+            eye_dir,
+            layer_content: Some(&mut layer_scene_content),
+            layer_backend: "wgpu",
+        };
+        for series in &ax.series {
+            try_lower_3d_solid_series(
+                spec,
+                series,
+                &frame3d,
+                &ax.config.color_norm,
+                theme,
+                &mut sink,
+            )
+            .map_err(|e| WgpuError::Device(e.to_string()))?;
         }
     }
     let solid_end = b3.idx_pos();
 
     // 4. Hardware Z-buffered 3D lines (`Line3D` + `Surface3D` wireframes)
     let line_start = b3.idx_pos();
-    for series in &ax.series {
-        match series {
-            SeriesSpec::Line3D {
-                x,
-                y,
-                z,
-                color,
-                alpha,
-                ..
-            } => {
-                let col = color_to_arr(*color, *alpha);
-                let n = x.len().min(y.len()).min(z.len());
-                let mut prev: Option<Vec3> = None;
-                for i in 0..n {
-                    if let Some(cur) = frame3d.to_unit([x[i], y[i], z[i]]) {
-                        if let Some(p0) = prev {
-                            b3.push_line(p0, cur, col);
-                        }
-                        prev = Some(cur);
-                    } else {
-                        prev = None;
-                    }
-                }
-            }
-            SeriesSpec::Surface3D {
-                x,
-                y,
-                z,
-                nrows,
-                ncols,
-                wireframe: true,
-                alpha,
-                ..
-            } => {
-                tessellate_surface_wireframe_3d(
-                    b3, &frame3d, x, y, z, *nrows, *ncols, *alpha, eye_dir,
-                );
-            }
-            _ => {}
+    {
+        let mut sink = WgpuScene3dSink {
+            opaque_b3: b3,
+            translucent_b3: None,
+            use_translucent: false,
+            spec,
+            frame: &frame3d,
+            fast_lod,
+            eye_dir,
+            layer_content: None,
+            layer_backend: "wgpu",
+        };
+        for series in &ax.series {
+            try_lower_3d_line_series(series, &frame3d, &mut sink);
         }
     }
     let line_end = b3.idx_pos();
 
-    // 4b. Depth-sorted translucent 3D solids (hardware depth-tested against opaque pass,
-    // depth writes disabled).
+    // 4b. Depth-sorted translucent 3D solids
     let translucent_solid_start = b3.idx_pos();
     let mut translucent_base_indices = Vec::new();
     if !translucent_b3.indices.is_empty() {
@@ -284,199 +253,29 @@ pub(super) fn tessellate_axes_3d(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn tessellate_surface_3d(
-    b3: &mut MeshBuilder3D,
-    spec: &FigureSpec,
-    frame: &Frame3D,
-    x: &[f64],
-    y: &[f64],
-    z: &[f64],
-    nrows: usize,
-    ncols: usize,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    alpha: f32,
-    vertex_colors: Option<&[Color]>,
-    color_norm: &ColorNorm,
-    fast_lod: bool,
-) -> Result<(), WgpuError> {
-    if nrows < 2 || ncols < 2 || nrows.checked_mul(ncols) != Some(z.len()) {
-        return Ok(());
+pub(crate) fn tessellate_surface_3d(b3: &mut MeshBuilder3D, grid: &SurfaceGrid3d) {
+    let mut vert_indices: Vec<Option<u32>> = vec![None; grid.sr * grid.sc];
+    for idx in 0..(grid.sr * grid.sc) {
+        let Some(p) = grid.positions[idx] else {
+            continue;
+        };
+        let col = color_to_arr(grid.colors[idx], grid.alpha);
+        let normal = if grid.pre_shaded {
+            Vec3::ZERO
+        } else {
+            grid.normals[idx]
+        };
+        vert_indices[idx] = Some(b3.push_vert(p, normal, col));
     }
-    let is_1d = x.len() == ncols && y.len() == nrows;
-    let is_2d = x.len() == z.len() && y.len() == z.len();
-    if !is_1d && !is_2d {
-        return Ok(());
-    }
-    let valid_vc = vertex_colors.filter(|vc| vc.len() == z.len());
-    let cmap = resolve_cmap(spec, colormap);
-    let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
-
-    // Cap surface tessellation resolution (120 per axis in interactive fast mode,
-    // 256 in quality mode) so 1000x1000 grids orbit smoothly at 120+ FPS.
-    let max_surf_dim = if fast_lod { 120usize } else { 256usize };
-    let step_r = (nrows / max_surf_dim).max(1);
-    let step_c = (ncols / max_surf_dim).max(1);
-    let mut row_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
-    if *row_idx.last().unwrap_or(&0) != nrows - 1 {
-        row_idx.push(nrows - 1);
-    }
-    let mut col_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
-    if *col_idx.last().unwrap_or(&0) != ncols - 1 {
-        col_idx.push(ncols - 1);
-    }
-    let sr = row_idx.len();
-    let sc = col_idx.len();
-
-    let mut positions: Vec<Option<Vec3>> = Vec::with_capacity(sr * sc);
-    let mut colors: Vec<[f32; 4]> = Vec::with_capacity(sr * sc);
-    for &r in &row_idx {
-        for &c in &col_idx {
-            let idx = r * ncols + c;
-            let (xv, yv) = if is_1d {
-                (x[c], y[r])
-            } else {
-                (x[idx], y[idx])
-            };
-            let zv = z[idx];
-            positions.push(frame.to_unit([xv, yv, zv]));
-            let col = if zv.is_finite() {
-                if let Some(vc) = valid_vc {
-                    color_to_arr(vc[idx], alpha)
-                } else {
-                    color_to_arr(cmap.sample(color_norm.normalize(zv, lo, hi)), alpha)
-                }
-            } else {
-                [0.0; 4]
-            };
-            colors.push(col);
-        }
-    }
-
-    // Smooth per-vertex normals via central differences across the surface grid.
-    // When pre-shaded `vertex_colors` are supplied, pass `Vec3::ZERO` so `fs_lit` outputs
-    // the exact draped relief color without double-darkening.
-    let mut vert_indices: Vec<Option<u32>> = vec![None; sr * sc];
-    for r in 0..sr {
-        for c in 0..sc {
-            let idx = r * sc + c;
-            let Some(p) = positions[idx] else {
-                continue;
-            };
-            let normal = if valid_vc.is_some() {
-                Vec3::ZERO
-            } else {
-                let pl = if c > 0 {
-                    positions[r * sc + (c - 1)]
-                } else {
-                    None
-                }
-                .unwrap_or(p);
-                let pr = if c + 1 < sc {
-                    positions[r * sc + (c + 1)]
-                } else {
-                    None
-                }
-                .unwrap_or(p);
-                let pd = if r > 0 {
-                    positions[(r - 1) * sc + c]
-                } else {
-                    None
-                }
-                .unwrap_or(p);
-                let pu = if r + 1 < sr {
-                    positions[(r + 1) * sc + c]
-                } else {
-                    None
-                }
-                .unwrap_or(p);
-                let du = pr - pl;
-                let dv = pu - pd;
-                du.cross(dv).normalize_or_zero()
-            };
-            vert_indices[idx] = Some(b3.push_vert(p, normal, colors[idx]));
-        }
-    }
-
-    for r in 0..(sr - 1) {
-        for c in 0..(sc - 1) {
-            let i00 = vert_indices[r * sc + c];
-            let i01 = vert_indices[r * sc + (c + 1)];
-            let i11 = vert_indices[(r + 1) * sc + (c + 1)];
-            let i10 = vert_indices[(r + 1) * sc + c];
+    for r in 0..(grid.sr - 1) {
+        for c in 0..(grid.sc - 1) {
+            let i00 = vert_indices[r * grid.sc + c];
+            let i01 = vert_indices[r * grid.sc + (c + 1)];
+            let i11 = vert_indices[(r + 1) * grid.sc + (c + 1)];
+            let i10 = vert_indices[(r + 1) * grid.sc + c];
             if let (Some(a), Some(b), Some(d), Some(e)) = (i00, i01, i11, i10) {
                 b3.push_tri_idx(a, b, d);
                 b3.push_tri_idx(a, d, e);
-            }
-        }
-    }
-
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tessellate_surface_wireframe_3d(
-    b3: &mut MeshBuilder3D,
-    frame: &Frame3D,
-    x: &[f64],
-    y: &[f64],
-    z: &[f64],
-    nrows: usize,
-    ncols: usize,
-    alpha: f32,
-    eye_dir: Vec3,
-) {
-    if nrows < 2 || ncols < 2 || nrows.checked_mul(ncols) != Some(z.len()) {
-        return;
-    }
-    let is_1d = x.len() == ncols && y.len() == nrows;
-    let is_2d = x.len() == z.len() && y.len() == z.len();
-    if !is_1d && !is_2d {
-        return;
-    }
-    let wire_col = color_to_arr(Color::from_rgba8(30, 34, 42, 165), alpha);
-    let nudge = eye_dir * 0.0012;
-
-    let max_wire_dim = 128usize;
-    let step_r = (nrows / max_wire_dim).max(1);
-    let step_c = (ncols / max_wire_dim).max(1);
-    let mut row_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
-    if *row_idx.last().unwrap_or(&0) != nrows - 1 {
-        row_idx.push(nrows - 1);
-    }
-    let mut col_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
-    if *col_idx.last().unwrap_or(&0) != ncols - 1 {
-        col_idx.push(ncols - 1);
-    }
-
-    let get_p = |r: usize, c: usize| -> Option<Vec3> {
-        let idx = r * ncols + c;
-        let (xv, yv) = if is_1d {
-            (x[c], y[r])
-        } else {
-            (x[idx], y[idx])
-        };
-        frame.to_unit([xv, yv, z[idx]]).map(|p| p + nudge)
-    };
-
-    for ri in 0..row_idx.len() {
-        let r = row_idx[ri];
-        for ci in 0..col_idx.len() {
-            let c = col_idx[ci];
-            let Some(p) = get_p(r, c) else {
-                continue;
-            };
-            if ci + 1 < col_idx.len()
-                && let Some(pr) = get_p(r, col_idx[ci + 1])
-            {
-                b3.push_line(p, pr, wire_col);
-            }
-            if ri + 1 < row_idx.len()
-                && let Some(pd) = get_p(row_idx[ri + 1], c)
-            {
-                b3.push_line(p, pd, wire_col);
             }
         }
     }
@@ -484,117 +283,27 @@ fn tessellate_surface_wireframe_3d(
 
 pub(crate) fn tessellate_mesh_3d(
     b3: &mut MeshBuilder3D,
-    frame: &Frame3D,
-    vertices: &[[f64; 3]],
-    indices: &[[u32; 3]],
-    vertex_colors: Option<&[Color]>,
-    face_color: Color,
+    verts: [Vec3; 3],
+    normal: Vec3,
+    colors: [Color; 3],
     alpha: f32,
 ) {
-    for &[i0, i1, i2] in indices {
-        let (Some(&v0), Some(&v1), Some(&v2)) = (
-            vertices.get(i0 as usize),
-            vertices.get(i1 as usize),
-            vertices.get(i2 as usize),
-        ) else {
-            continue;
-        };
-        let (Some(n0), Some(n1), Some(n2)) =
-            (frame.to_unit(v0), frame.to_unit(v1), frame.to_unit(v2))
-        else {
-            continue;
-        };
-        let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
-        let (c0, c1, c2) = if let Some(vc) = vertex_colors
-            && let (Some(&a), Some(&b), Some(&c)) = (
-                vc.get(i0 as usize),
-                vc.get(i1 as usize),
-                vc.get(i2 as usize),
-            ) {
-            (
-                color_to_arr(a, alpha),
-                color_to_arr(b, alpha),
-                color_to_arr(c, alpha),
-            )
-        } else {
-            let fc = color_to_arr(face_color, alpha);
-            (fc, fc, fc)
-        };
-        let va = b3.push_vert(n0, normal, c0);
-        let vb = b3.push_vert(n1, normal, c1);
-        let vc = b3.push_vert(n2, normal, c2);
-        b3.push_tri_idx(va, vb, vc);
-    }
+    let va = b3.push_vert(verts[0], normal, color_to_arr(colors[0], alpha));
+    let vb = b3.push_vert(verts[1], normal, color_to_arr(colors[1], alpha));
+    let vc = b3.push_vert(verts[2], normal, color_to_arr(colors[2], alpha));
+    b3.push_tri_idx(va, vb, vc);
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_scatter_3d(
     b3: &mut MeshBuilder3D,
-    spec: &FigureSpec,
-    frame: &Frame3D,
-    x: &[f64],
-    y: &[f64],
-    z: &[f64],
-    sizes: &[f64],
-    color: Color,
-    c_values: Option<&[f64]>,
-    colormap: Option<&str>,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
+    points: &[(Vec3, f64, Color)],
+    raw_count: usize,
+    pb_scale: f64,
     alpha: f32,
-    color_norm: &ColorNorm,
-    theme: &Theme,
-) -> Result<(), WgpuError> {
-    let n = x.len().min(y.len()).min(z.len());
-    if n == 0 {
-        return Ok(());
-    }
-    let cmap_ctx = if let Some(cv) = c_values {
-        let cmap = resolve_cmap(spec, colormap.unwrap_or(&theme.cmap_sequential));
-        let (lo, hi) = resolve_vmin_vmax(cv, vmin, vmax);
-        Some((cv, cmap, lo, hi))
-    } else {
-        None
-    };
-
-    let default_area = theme.marker_size * theme.marker_size;
-    let pb_scale = frame
-        .plot_rect_pt
-        .width
-        .min(frame.plot_rect_pt.height)
-        .max(40.0);
-    let subdivide = n <= 4000;
-
-    for i in 0..n {
-        let Some(center) = frame.to_unit([x[i], y[i], z[i]]) else {
-            continue;
-        };
-        let area = if sizes.is_empty() {
-            default_area
-        } else if sizes.len() == 1 {
-            sizes[0]
-        } else {
-            sizes.get(i).copied().unwrap_or(default_area)
-        };
-        if !area.is_finite() || area <= 0.0 {
-            continue;
-        }
+) {
+    let subdivide = raw_count <= 4000;
+    for &(center, area, col) in points {
         let pt_radius_norm = ((0.5 * area.sqrt()) / pb_scale * 1.4).clamp(0.004, 0.08) as f32;
-        let pt_col = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
-            let v = cv.get(i).copied().unwrap_or(f64::NAN);
-            if !v.is_finite() {
-                continue;
-            }
-            cmap.sample(color_norm.normalize(v, lo, hi))
-        } else {
-            color
-        };
-        b3.push_icosphere(
-            center,
-            pt_radius_norm,
-            color_to_arr(pt_col, alpha),
-            subdivide,
-        );
+        b3.push_icosphere(center, pt_radius_norm, color_to_arr(col, alpha), subdivide);
     }
-    Ok(())
 }

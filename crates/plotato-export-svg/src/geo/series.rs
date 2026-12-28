@@ -1,860 +1,726 @@
-use super::fields::{
-    render_geo_contour, render_geo_image, render_geo_mesh, render_geo_quadmesh,
-    render_geo_tricolor, render_geo_tricontour,
-};
-use super::orthographic::orthographic_clip_polyline;
-use super::paths::append_mapped_polyline;
-use super::vectors::{render_geo_barbs, render_geo_quiver, render_geo_streamplot};
+//! SVG `GeoSink` adapter for shared geographic series and patch lowering.
+
+use super::paths::{append_closed_ring, append_mapped_polyline, ensure_geo_hatch_pattern};
 use crate::SvgError;
 use crate::hatch::{resolve_hatch, resolve_hatch_color};
 use crate::markers::push_marker;
-use crate::util::{DataMapper2D, push_opacity_attr, resolve_vmin_vmax};
-use plotato_core::{ColorNorm, FigureSpec, SeriesSpec, compute_hexbin};
-use plotato_geo::{
-    GeoProjection, project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
+use crate::polar::push_polar_simple_line as push_geo_simple_line;
+use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr};
+use plotato_core::geo_plots::marks::{
+    GeoArrowStyle, GeoCtx, GeoFillStyle, GeoLineStyle, GeoProfile, GeoRasterRef, GeoSink,
+    geo_screen_scale, try_lower_geo_patch, try_lower_geo_series,
 };
-use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme};
+use plotato_core::{CoreError, FigureSpec, PatchSpec, SeriesSpec};
+use plotato_style::{Color, HatchPattern, MarkerShape, Theme};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct SvgGeoSink<'a> {
+    out: &'a mut String,
+    spec: &'a FigureSpec,
+    mapper: &'a DataMapper2D<'a>,
+    theme: &'a Theme,
+    clip_id: &'a str,
+    geo_hatch_seen: &'a mut HashSet<String>,
+    hatch_id: Option<String>,
+    mesh_edge: Option<(Color, f64)>,
+    tricolor_edge: Option<(Color, f64)>,
+    band_paths: Vec<String>,
+}
+
+impl<'a> SvgGeoSink<'a> {
+    pub(super) fn new(
+        out: &'a mut String,
+        spec: &'a FigureSpec,
+        mapper: &'a DataMapper2D<'a>,
+        theme: &'a Theme,
+        clip_id: &'a str,
+        geo_hatch_seen: &'a mut HashSet<String>,
+    ) -> Self {
+        Self {
+            out,
+            spec,
+            mapper,
+            theme,
+            clip_id,
+            geo_hatch_seen,
+            hatch_id: None,
+            mesh_edge: None,
+            tricolor_edge: None,
+            band_paths: Vec::new(),
+        }
+    }
+}
+
+impl GeoSink for SvgGeoSink<'_> {
+    const PROFILE: GeoProfile = GeoProfile::SVG;
+
+    fn map_proj(&self, px: f64, py: f64) -> Option<[f64; 2]> {
+        self.mapper.map_point(px, py).map(|(x, y)| [x, y])
+    }
+
+    fn screen_scale(&self) -> (f64, f64, f64, f64) {
+        geo_screen_scale(
+            self.mapper.plot_box.width,
+            self.mapper.plot_box.height,
+            self.mapper.x_bounds,
+            self.mapper.y_bounds,
+            self.mapper.invert_x,
+            self.mapper.invert_y,
+        )
+    }
+
+    fn plot_size_pt(&self) -> (f64, f64) {
+        (self.mapper.plot_box.width, self.mapper.plot_box.height)
+    }
+
+    fn resolve_hatch(&self, series_hatch: HatchPattern, axes_hatch: HatchPattern) -> HatchPattern {
+        resolve_hatch(series_hatch, axes_hatch)
+    }
+
+    fn stroke_geo_polylines(&mut self, segs: &[Vec<[f64; 2]>], style: &GeoLineStyle<'_>) {
+        let eff_alpha = (style.color.a * style.alpha).clamp(0.0, 1.0);
+        if eff_alpha <= 0.0 {
+            return;
+        }
+        let mut path_d = String::new();
+        for seg in segs {
+            append_mapped_polyline(&mut path_d, seg, self.mapper);
+        }
+        if path_d.is_empty() {
+            return;
+        }
+        let has_custom_dash = style
+            .dash_pattern
+            .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
+        let is_dashed = has_custom_dash || !style.linestyle.dash_array(style.linewidth).is_empty();
+        let linecap = style.capstyle.map_or(
+            if is_dashed { "butt" } else { "round" },
+            plotato_style::LineCap::as_svg_str,
+        );
+        let _ = write!(
+            self.out,
+            "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"{linecap}\" stroke-linejoin=\"round\"",
+            style.color.to_svg_rgb(),
+            style.linewidth,
+        );
+        push_opacity_attr(self.out, "stroke-opacity", eff_alpha);
+        crate::util::push_custom_dash_attr(
+            self.out,
+            style.linestyle,
+            style.linewidth,
+            style.dash_pattern,
+            style.dash_offset,
+        );
+        self.out.push_str("/>\n");
+    }
+
+    fn patch_line(&mut self, segs: &[Vec<[f64; 2]>], style: &GeoLineStyle<'_>) {
+        let sa = (style.color.a * style.alpha).clamp(0.0, 1.0);
+        if sa <= 0.0 {
+            return;
+        }
+        let mut d = String::new();
+        for seg in segs {
+            append_mapped_polyline(&mut d, seg, self.mapper);
+        }
+        if !d.is_empty() {
+            let _ = write!(
+                self.out,
+                "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\"",
+                style.color.to_svg_rgb(),
+                style.linewidth,
+            );
+            push_opacity_attr(self.out, "stroke-opacity", sa);
+            push_dash_attr(self.out, style.linestyle, style.linewidth);
+            self.out.push_str("/>\n");
+        }
+    }
+
+    fn emit_marker(
+        &mut self,
+        pos: [f64; 2],
+        shape: MarkerShape,
+        diam_pt: f64,
+        fill: Color,
+        edge: Option<(Color, f64)>,
+        alpha: f32,
+    ) {
+        let (mec, mew) = match edge {
+            Some((c, w)) => (Some(c), w),
+            None => (None, 0.0),
+        };
+        push_marker(
+            self.out, shape, pos[0], pos[1], diam_pt, fill, mec, mew, alpha,
+        );
+    }
+
+    fn emit_scatter(
+        &mut self,
+        points: &[([f64; 2], f64, Color)],
+        marker: MarkerShape,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        _has_c_values: bool,
+    ) {
+        for &(pos, diam, col) in points {
+            push_marker(
+                self.out, marker, pos[0], pos[1], diam, col, edgecolor, edgewidth, alpha,
+            );
+        }
+    }
+
+    fn fill_between_begin(&mut self, style: &GeoFillStyle) {
+        let fill_alpha = (style.color.a * style.alpha).clamp(0.0, 1.0);
+        let hatch_col = resolve_hatch_color(style.color, fill_alpha, style.edgecolor, self.theme);
+        self.hatch_id = ensure_geo_hatch_pattern(
+            self.out,
+            self.clip_id,
+            self.geo_hatch_seen,
+            style.hatch,
+            hatch_col,
+            style.alpha,
+        );
+    }
+
+    fn fill_between_run(
+        &mut self,
+        top: &[[f64; 2]],
+        bot: &[[f64; 2]],
+        style: &GeoFillStyle,
+    ) -> Result<(), CoreError> {
+        let fill_alpha = (style.color.a * style.alpha).clamp(0.0, 1.0);
+        let mut path_d = String::new();
+        let _ = write!(path_d, "M {:.2} {:.2}", top[0][0], top[0][1]);
+        for &[px, py] in &top[1..] {
+            let _ = write!(path_d, " L {px:.2} {py:.2}");
+        }
+        for &[px, py] in bot.iter().rev() {
+            let _ = write!(path_d, " L {px:.2} {py:.2}");
+        }
+        path_d.push_str(" Z");
+
+        if let Some(pat_id) = self.hatch_id.as_deref() {
+            if fill_alpha > 0.0 {
+                let _ = write!(
+                    self.out,
+                    "<path d=\"{path_d}\" fill=\"{}\"",
+                    style.color.to_svg_rgb()
+                );
+                push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+                self.out.push_str(" stroke=\"none\"/>\n");
+            }
+            let _ = write!(self.out, "<path d=\"{path_d}\" fill=\"url(#{pat_id})\"");
+            if let Some(ec) = style.edgecolor
+                && style.edgewidth > 0.0
+            {
+                let sa = (ec.a * style.alpha).clamp(0.0, 1.0);
+                let _ = write!(
+                    self.out,
+                    " stroke=\"{}\" stroke-width=\"{:.2}\"",
+                    ec.to_svg_rgb(),
+                    style.edgewidth
+                );
+                push_opacity_attr(self.out, "stroke-opacity", sa);
+            } else {
+                self.out.push_str(" stroke=\"none\"");
+            }
+            self.out.push_str("/>\n");
+        } else {
+            let _ = write!(self.out, "<path d=\"{path_d}\"");
+            if fill_alpha > 0.0 {
+                let _ = write!(self.out, " fill=\"{}\"", style.color.to_svg_rgb());
+                push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+            } else {
+                self.out.push_str(" fill=\"none\"");
+            }
+            if let Some(ec) = style.edgecolor
+                && style.edgewidth > 0.0
+            {
+                let sa = (ec.a * style.alpha).clamp(0.0, 1.0);
+                let _ = write!(
+                    self.out,
+                    " stroke=\"{}\" stroke-width=\"{:.2}\"",
+                    ec.to_svg_rgb(),
+                    style.edgewidth
+                );
+                push_opacity_attr(self.out, "stroke-opacity", sa);
+            } else {
+                self.out.push_str(" stroke=\"none\"");
+            }
+            self.out.push_str("/>\n");
+        }
+        Ok(())
+    }
+
+    fn hexbin_begin(&mut self) {
+        self.out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    }
+
+    fn hexbin_cell(&mut self, pts: &[[f64; 2]; 6], color: Color, alpha: f32) {
+        let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            return;
+        }
+        let rgb = color.to_svg_rgb();
+        let _ = write!(
+            self.out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+            pts[0][0],
+            pts[0][1],
+            pts[1][0],
+            pts[1][1],
+            pts[2][0],
+            pts[2][1],
+            pts[3][0],
+            pts[3][1],
+            pts[4][0],
+            pts[4][1],
+            pts[5][0],
+            pts[5][1],
+        );
+        push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+        let _ = write!(self.out, " stroke=\"{rgb}\" stroke-width=\"0.35\"");
+        push_opacity_attr(self.out, "stroke-opacity", fill_alpha);
+        self.out.push_str("/>\n");
+    }
+
+    fn hexbin_end(&mut self) {
+        self.out.push_str("</g>\n");
+    }
+
+    fn quadmesh_begin(
+        &mut self,
+        edgecolor: Option<Color>,
+        linewidth: f64,
+        _alpha: f32,
+        _is_image: bool,
+    ) {
+        self.mesh_edge = edgecolor.map(|c| (c, linewidth));
+        if self.mesh_edge.is_none() {
+            self.out.push_str("<g shape-rendering=\"crispEdges\">\n");
+        }
+    }
+
+    fn quadmesh_quad(&mut self, pts: &[[f64; 2]; 4], color: Color, alpha: f32) {
+        let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            return;
+        }
+        let rgb = color.to_svg_rgb();
+        let _ = write!(
+            self.out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+            pts[0][0], pts[0][1], pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1],
+        );
+        push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+        if let Some((ec, lw)) = self.mesh_edge {
+            let sa = (ec.a * alpha).clamp(0.0, 1.0);
+            let _ = write!(
+                self.out,
+                " stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linejoin=\"round\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(self.out, "stroke-opacity", sa);
+        } else {
+            let _ = write!(self.out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+            push_opacity_attr(self.out, "stroke-opacity", fill_alpha);
+        }
+        self.out.push_str("/>\n");
+    }
+
+    fn quadmesh_end(&mut self) {
+        if self.mesh_edge.is_none() {
+            self.out.push_str("</g>\n");
+        }
+        self.mesh_edge = None;
+    }
+
+    fn geomesh_begin(&mut self, edgecolor: Option<Color>, linewidth: f64, alpha: f32) {
+        self.quadmesh_begin(edgecolor, linewidth, alpha, false);
+    }
+
+    fn geomesh_ring(&mut self, pts: &[[f64; 2]], color: Color, alpha: f32) {
+        let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            return;
+        }
+        let rgb = color.to_svg_rgb();
+        let mut pts_str = String::new();
+        for (i, &[sx, sy]) in pts.iter().enumerate() {
+            if i > 0 {
+                pts_str.push(' ');
+            }
+            let _ = write!(pts_str, "{sx:.2},{sy:.2}");
+        }
+        let _ = write!(self.out, "<polygon points=\"{pts_str}\" fill=\"{rgb}\"");
+        push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+        if let Some((ec, lw)) = self.mesh_edge {
+            let sa = (ec.a * alpha).clamp(0.0, 1.0);
+            let _ = write!(
+                self.out,
+                " stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linejoin=\"round\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(self.out, "stroke-opacity", sa);
+        } else {
+            let _ = write!(self.out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+            push_opacity_attr(self.out, "stroke-opacity", fill_alpha);
+        }
+        self.out.push_str("/>\n");
+    }
+
+    fn geomesh_end(&mut self) {
+        self.quadmesh_end();
+    }
+
+    fn geo_raster(&mut self, r: GeoRasterRef<'_>) -> Result<(), CoreError> {
+        crate::series2d::render_geo_raster(
+            self.out,
+            self.spec,
+            r.values,
+            r.rgba,
+            r.nrows,
+            r.ncols,
+            r.x_bounds,
+            r.y_bounds,
+            r.colormap,
+            r.vmin,
+            r.vmax,
+            r.interpolation,
+            r.alpha,
+            self.mapper,
+        )
+        .map_err(|e| CoreError::InvalidSpec(e.to_string()))
+    }
+
+    fn filled_contour_begin(&mut self, n_bands: usize) {
+        self.band_paths = vec![String::new(); n_bands];
+    }
+
+    fn filled_contour_poly(
+        &mut self,
+        band_idx: usize,
+        pts: &[[f64; 2]],
+        _color: Color,
+        _alpha: f32,
+    ) {
+        let path = &mut self.band_paths[band_idx];
+        if !path.is_empty() {
+            path.push(' ');
+        }
+        let _ = write!(path, "M {:.2} {:.2}", pts[0][0], pts[0][1]);
+        for &[mx, my] in &pts[1..] {
+            let _ = write!(path, " L {mx:.2} {my:.2}");
+        }
+        path.push_str(" Z");
+    }
+
+    fn filled_contour_end(&mut self, band_colors: &[Color], alpha: f32) {
+        for (&col, path_d) in band_colors.iter().zip(self.band_paths.drain(..)) {
+            if path_d.is_empty() {
+                continue;
+            }
+            let fill_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if fill_alpha <= 0.0 {
+                continue;
+            }
+            let _ = write!(
+                self.out,
+                "<path d=\"{path_d}\" fill=\"{}\" stroke=\"none\" shape-rendering=\"crispEdges\"",
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+            self.out.push_str("/>\n");
+        }
+    }
+
+    fn line_contour_level(
+        &mut self,
+        _level_idx: usize,
+        segs: &[Vec<[f64; 2]>],
+        style: &GeoLineStyle<'_>,
+    ) {
+        let stroke_alpha = (style.color.a * style.alpha).clamp(0.0, 1.0);
+        if stroke_alpha <= 0.0 {
+            return;
+        }
+        let mut path_d = String::new();
+        for seg in segs {
+            append_mapped_polyline(&mut path_d, seg, self.mapper);
+        }
+        if !path_d.is_empty() {
+            let _ = write!(
+                self.out,
+                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                style.color.to_svg_rgb(),
+                style.linewidth,
+            );
+            if style.dash_pattern.is_some() {
+                self.out.push_str(" stroke-dasharray=\"4.5,3\"");
+            }
+            push_opacity_attr(self.out, "stroke-opacity", stroke_alpha);
+            self.out.push_str("/>\n");
+        }
+    }
+
+    fn tricolor_begin(&mut self, edgecolor: Option<Color>, edgewidth: f64, alpha: f32) {
+        let has_edges = edgecolor.is_some_and(|ec| (ec.a * alpha) > 0.0) && edgewidth > 0.0;
+        self.tricolor_edge = if has_edges {
+            edgecolor.map(|c| (c, edgewidth))
+        } else {
+            None
+        };
+        if self.tricolor_edge.is_none() {
+            self.out.push_str("<g shape-rendering=\"crispEdges\">\n");
+        }
+    }
+
+    fn tricolor_tri(&mut self, _indices: [u32; 3], pts: &[[f64; 2]; 3], color: Color, alpha: f32) {
+        let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        let _ = write!(
+            self.out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\"",
+            pts[0][0], pts[0][1], pts[1][0], pts[1][1], pts[2][0], pts[2][1],
+        );
+        if fill_alpha > 0.0 {
+            let _ = write!(self.out, " fill=\"{}\"", color.to_svg_rgb());
+            push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+        } else {
+            self.out.push_str(" fill=\"none\"");
+        }
+        if let Some((ec, ew)) = self.tricolor_edge {
+            let sa = (ec.a * alpha).clamp(0.0, 1.0);
+            let _ = write!(
+                self.out,
+                " stroke=\"{}\" stroke-width=\"{ew:.2}\" stroke-linejoin=\"round\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(self.out, "stroke-opacity", sa);
+        }
+        self.out.push_str("/>\n");
+    }
+
+    fn tricolor_end(&mut self) {
+        if self.tricolor_edge.is_none() {
+            self.out.push_str("</g>\n");
+        }
+        self.tricolor_edge = None;
+    }
+
+    fn quiver_arrow(&mut self, tail: [f64; 2], tip: [f64; 2], style: &GeoArrowStyle) {
+        let eff_alpha = (style.color.a * style.alpha).clamp(0.0, 1.0);
+        let dx = tip[0] - tail[0];
+        let dy = tip[1] - tail[1];
+        let len = dx.hypot(dy);
+        if len < 1e-3 || !len.is_finite() {
+            return;
+        }
+        let ux = dx / len;
+        let uy = dy / len;
+        let perp_x = -uy;
+        let perp_y = ux;
+        let hl = style.head_length.max(1.5).min(len * 0.65);
+        let hw = 0.5 * style.head_width.max(1.0);
+        let shaft_x = tip[0] - ux * hl;
+        let shaft_y = tip[1] - uy * hl;
+        let lw = style.linewidth.max(0.6);
+
+        let _ = write!(
+            self.out,
+            "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{shaft_x:.2}\" y2=\"{shaft_y:.2}\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\"",
+            tail[0],
+            tail[1],
+            style.color.to_svg_rgb()
+        );
+        push_opacity_attr(self.out, "stroke-opacity", eff_alpha);
+        self.out.push_str("/>\n");
+
+        let bx1 = shaft_x + perp_x * hw;
+        let by1 = shaft_y + perp_y * hw;
+        let bx2 = shaft_x - perp_x * hw;
+        let by2 = shaft_y - perp_y * hw;
+        let _ = write!(
+            self.out,
+            "<polygon points=\"{:.2},{:.2} {bx1:.2},{by1:.2} {bx2:.2},{by2:.2}\" fill=\"{}\"",
+            tip[0],
+            tip[1],
+            style.color.to_svg_rgb()
+        );
+        push_opacity_attr(self.out, "fill-opacity", eff_alpha);
+        self.out.push_str("/>\n");
+    }
+
+    fn barb_calm(
+        &mut self,
+        center: [f64; 2],
+        radius: f64,
+        color: Color,
+        linewidth: f64,
+        alpha: f32,
+    ) {
+        let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        let _ = write!(
+            self.out,
+            "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{radius:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
+            center[0],
+            center[1],
+            color.to_svg_rgb()
+        );
+        push_opacity_attr(self.out, "stroke-opacity", eff_alpha);
+        self.out.push_str("/>\n");
+    }
+
+    fn barb_segment(&mut self, a: [f64; 2], b: [f64; 2], color: Color, linewidth: f64, alpha: f32) {
+        let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        push_geo_simple_line(
+            self.out, a[0], a[1], b[0], b[1], color, linewidth, eff_alpha,
+        );
+    }
+
+    fn barb_flag(&mut self, tri: &[[f64; 2]; 3], color: Color, alpha: f32) {
+        let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+        let _ = write!(
+            self.out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
+            tri[0][0],
+            tri[0][1],
+            tri[1][0],
+            tri[1][1],
+            tri[2][0],
+            tri[2][1],
+            color.to_svg_rgb()
+        );
+        push_opacity_attr(self.out, "fill-opacity", eff_alpha);
+        self.out.push_str("/>\n");
+    }
+
+    fn stream_segment(
+        &mut self,
+        a: [f64; 2],
+        b: [f64; 2],
+        color: Color,
+        linewidth: f64,
+        alpha: f32,
+    ) {
+        let sa = (color.a * alpha).clamp(0.0, 1.0);
+        push_geo_simple_line(self.out, a[0], a[1], b[0], b[1], color, linewidth, sa);
+    }
+
+    fn stream_polyline(&mut self, pts: &[[f64; 2]], color: Color, linewidth: f64, alpha: f32) {
+        let sa = (color.a * alpha).clamp(0.0, 1.0);
+        if sa <= 0.0 || pts.len() < 2 {
+            return;
+        }
+        let mut path_d = String::new();
+        let _ = write!(path_d, "M {:.2} {:.2}", pts[0][0], pts[0][1]);
+        for p in &pts[1..] {
+            let _ = write!(path_d, " L {:.2} {:.2}", p[0], p[1]);
+        }
+        let _ = write!(
+            self.out,
+            "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+            color.to_svg_rgb()
+        );
+        push_opacity_attr(self.out, "stroke-opacity", sa);
+        self.out.push_str("/>\n");
+    }
+
+    fn stream_arrow(&mut self, tri: &[[f64; 2]; 3], color: Color, alpha: f32) {
+        let fa = (color.a * alpha).clamp(0.0, 1.0);
+        if fa <= 0.0 {
+            return;
+        }
+        let _ = write!(
+            self.out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
+            tri[0][0],
+            tri[0][1],
+            tri[1][0],
+            tri[1][1],
+            tri[2][0],
+            tri[2][1],
+            color.to_svg_rgb()
+        );
+        push_opacity_attr(self.out, "fill-opacity", fa);
+        self.out.push_str("/>\n");
+    }
+
+    fn patch_polygon(
+        &mut self,
+        rings: &[Vec<[f64; 2]>],
+        facecolor: Color,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        _hatch: HatchPattern,
+    ) {
+        let mut d = String::new();
+        for ring in rings {
+            append_closed_ring(&mut d, ring, self.mapper);
+        }
+        if d.is_empty() {
+            return;
+        }
+        let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+        let _ = write!(self.out, "<path d=\"{d}\"");
+        if fill_alpha > 0.0 {
+            let _ = write!(self.out, " fill=\"{}\"", facecolor.to_svg_rgb());
+            push_opacity_attr(self.out, "fill-opacity", fill_alpha);
+        } else {
+            self.out.push_str(" fill=\"none\"");
+        }
+        if let Some(ec) = edgecolor
+            && edgewidth > 0.0
+        {
+            let sa = (ec.a * alpha).clamp(0.0, 1.0);
+            if sa > 0.0 {
+                let _ = write!(
+                    self.out,
+                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                    ec.to_svg_rgb()
+                );
+                push_opacity_attr(self.out, "stroke-opacity", sa);
+            }
+        }
+        self.out.push_str("/>\n");
+    }
+}
+
 pub(super) fn render_geo_series(
     out: &mut String,
     spec: &FigureSpec,
     series: &SeriesSpec,
-    projection: GeoProjection,
-    center_lon: f64,
-    lonlim: Option<(f64, f64)>,
-    latlim: Option<(f64, f64)>,
-    boundinglat: Option<f64>,
+    geo: GeoCtx,
     mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-    ax_hatch: HatchPattern,
-    clip_id: &str,
+    style: (&Theme, HatchPattern, &str),
     geo_hatch_seen: &mut HashSet<String>,
 ) -> Result<(), SvgError> {
-    match series {
-        SeriesSpec::Line {
-            x,
-            y,
-            color,
-            linewidth,
-            linestyle,
-            dash_pattern,
-            dash_offset,
-            capstyle,
-            marker,
-            markersize,
-            markerfacecolor,
-            markeredgecolor,
-            markeredgewidth,
-            alpha,
-            ..
-        } => {
-            let n = x.len().min(y.len());
-            if n == 0 {
-                return Ok(());
-            }
-            let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-            let has_custom_dash = dash_pattern
-                .as_ref()
-                .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
-            if (*linestyle != LineStyle::None || has_custom_dash)
-                && *linewidth > 0.0
-                && eff_alpha > 0.0
-            {
-                let pts: Vec<(f64, f64)> =
-                    x[..n].iter().copied().zip(y[..n].iter().copied()).collect();
-                let segs = if let GeoProjection::Orthographic {
-                    center_lon: ortho_lon,
-                    center_lat: ortho_lat,
-                } = projection
-                {
-                    orthographic_clip_polyline(&pts, ortho_lon, ortho_lat)
-                } else {
-                    project_polyline_lonlat_shifted(&pts, projection, center_lon)
-                };
-                let mut path_d = String::new();
-                for seg in &segs {
-                    append_mapped_polyline(&mut path_d, seg, mapper);
-                }
-                if !path_d.is_empty() {
-                    let is_dashed = has_custom_dash || !linestyle.dash_array(*linewidth).is_empty();
-                    let linecap = capstyle.map_or(
-                        if is_dashed { "butt" } else { "round" },
-                        plotato_style::LineCap::as_svg_str,
-                    );
-                    let _ = write!(
-                        out,
-                        "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"{linecap}\" stroke-linejoin=\"round\"",
-                        color.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", eff_alpha);
-                    crate::util::push_custom_dash_attr(
-                        out,
-                        *linestyle,
-                        *linewidth,
-                        dash_pattern.as_deref(),
-                        *dash_offset,
-                    );
-                    out.push_str("/>\n");
-                }
-            }
-            if *marker != MarkerShape::None && *markersize > 0.0 {
-                let mfc = markerfacecolor.unwrap_or(*color);
-                let mec = *markeredgecolor;
-                let mew = markeredgewidth
-                    .filter(|w| w.is_finite() && *w >= 0.0)
-                    .unwrap_or(if mec.is_some() { 0.8 } else { 0.0 });
-                for i in 0..n {
-                    if let Some([px, py]) =
-                        project_lonlat_shifted(x[i], y[i], projection, center_lon)
-                        && let Some((sx, sy)) = mapper.map_point(px, py)
-                    {
-                        push_marker(out, *marker, sx, sy, *markersize, mfc, mec, mew, *alpha);
-                    }
-                }
-            }
-        }
-        SeriesSpec::Scatter {
-            x,
-            y,
-            sizes,
-            color,
-            c_values,
-            colormap,
-            vmin,
-            vmax,
-            marker,
-            edgecolor,
-            edgewidth,
-            alpha,
-            ..
-        } => {
-            if *marker == MarkerShape::None {
-                return Ok(());
-            }
-            let n = x.len().min(y.len());
-            if n == 0 {
-                return Ok(());
-            }
-            let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                let cmap =
-                    spec.resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
-                let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
-                Some((cv, cmap, lo, hi))
-            } else {
-                None
-            };
-            let default_area = theme.marker_size * theme.marker_size;
-            for i in 0..n {
-                let Some([px, py]) = project_lonlat_shifted(x[i], y[i], projection, center_lon)
-                else {
-                    continue;
-                };
-                let Some((sx, sy)) = mapper.map_point(px, py) else {
-                    continue;
-                };
-                let area = if sizes.is_empty() {
-                    default_area
-                } else if sizes.len() == 1 {
-                    sizes[0]
-                } else {
-                    sizes.get(i).copied().unwrap_or(default_area)
-                };
-                if !area.is_finite() || area <= 0.0 {
-                    continue;
-                }
-                let diam = area.sqrt();
-                let pt_col = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
-                    let v = cv.get(i).copied().unwrap_or(f64::NAN);
-                    if !v.is_finite() {
-                        continue;
-                    }
-                    cmap.sample(mapper.color_norm.normalize(v, lo, hi))
-                } else {
-                    *color
-                };
-                push_marker(
-                    out, *marker, sx, sy, diam, pt_col, *edgecolor, *edgewidth, *alpha,
-                );
-            }
-        }
-        SeriesSpec::Quiver {
-            x,
-            y,
-            u,
-            v,
-            color,
-            scale,
-            linewidth,
-            head_length,
-            head_width,
-            alpha,
-            ..
-        } => {
-            render_geo_quiver(
-                out,
-                x,
-                y,
-                u,
-                v,
-                *color,
-                *scale,
-                *linewidth,
-                *head_length,
-                *head_width,
-                *alpha,
-                projection,
-                center_lon,
-                mapper,
-            );
-        }
-        SeriesSpec::QuadMesh {
-            x_edges,
-            y_edges,
-            z,
-            nrows,
-            ncols,
-            colormap,
-            vmin,
-            vmax,
-            alpha,
-            edgecolor,
-            linewidth,
-            ..
-        } => {
-            render_geo_quadmesh(
-                out, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
-                *edgecolor, *linewidth, projection, center_lon, mapper,
-            )?;
-        }
-        SeriesSpec::GeoMesh {
-            lons,
-            lats,
-            cell_offsets,
-            values,
-            colormap,
-            vmin,
-            vmax,
-            alpha,
-            edgecolor,
-            linewidth,
-            ..
-        } => {
-            render_geo_mesh(
-                out,
-                spec,
-                lons,
-                lats,
-                cell_offsets,
-                values,
-                colormap,
-                *vmin,
-                *vmax,
-                *alpha,
-                *edgecolor,
-                *linewidth,
-                projection,
-                center_lon,
-                mapper,
-            )?;
-        }
-        SeriesSpec::Image {
-            data,
-            nrows,
-            ncols,
-            extent,
-            colormap,
-            vmin,
-            vmax,
-            origin_lower,
-            alpha,
-            ..
-        } => {
-            render_geo_image(
-                out,
-                spec,
-                data,
-                *nrows,
-                *ncols,
-                *extent,
-                colormap,
-                *vmin,
-                *vmax,
-                *origin_lower,
-                *alpha,
-                projection,
-                center_lon,
-                mapper,
-            )?;
-        }
-        SeriesSpec::GeoRaster {
-            values,
-            rgba,
-            nrows,
-            ncols,
-            x_bounds,
-            y_bounds,
-            colormap,
-            vmin,
-            vmax,
-            interpolation,
-            alpha,
-            ..
-        } => {
-            crate::series2d::render_geo_raster(
-                out,
-                spec,
-                values,
-                rgba.as_deref(),
-                *nrows,
-                *ncols,
-                *x_bounds,
-                *y_bounds,
-                colormap,
-                *vmin,
-                *vmax,
-                *interpolation,
-                *alpha,
-                mapper,
-            )?;
-        }
-        SeriesSpec::Contour {
-            x,
-            y,
-            z,
-            nrows,
-            ncols,
-            levels,
-            filled,
-            extend,
-            colormap,
-            vmin,
-            vmax,
-            linewidth,
-            alpha,
-            ..
-        } => {
-            render_geo_contour(
-                out, spec, x, y, z, *nrows, *ncols, levels, *filled, *extend, colormap, *vmin,
-                *vmax, *linewidth, *alpha, projection, center_lon, mapper,
-            )?;
-        }
-        SeriesSpec::Barbs {
-            x,
-            y,
-            u,
-            v,
-            color,
-            length_pt,
-            linewidth,
-            alpha,
-            increments,
-            flip_barb,
-            c_values,
-            colormap,
-            vmin,
-            vmax,
-            ..
-        } => {
-            render_geo_barbs(
-                out,
-                spec,
-                x,
-                y,
-                u,
-                v,
-                *color,
-                *length_pt,
-                *linewidth,
-                *alpha,
-                *increments,
-                flip_barb.as_ref(),
-                c_values.as_deref(),
-                colormap.as_deref(),
-                *vmin,
-                *vmax,
-                projection,
-                center_lon,
-                mapper,
-            )?;
-        }
-        SeriesSpec::StreamPlot {
-            x,
-            y,
-            u,
-            v,
-            nrows,
-            ncols,
-            density,
-            color,
-            colormap,
-            linewidth,
-            arrow_size,
-            alpha,
-            vmin,
-            vmax,
-            linewidth_range,
-            linewidth_field,
-            ..
-        } => {
-            render_geo_streamplot(
-                out,
-                spec,
-                x,
-                y,
-                u,
-                v,
-                *nrows,
-                *ncols,
-                *density,
-                *color,
-                colormap.as_deref(),
-                *linewidth,
-                *arrow_size,
-                *alpha,
-                *vmin,
-                *vmax,
-                *linewidth_range,
-                linewidth_field.as_deref(),
-                projection,
-                center_lon,
-                lonlim,
-                latlim,
-                boundinglat,
-                mapper,
-                theme,
-            )?;
-        }
-        SeriesSpec::FillBetween {
-            x,
-            y1,
-            y2,
-            color,
-            alpha,
-            edgecolor,
-            edgewidth,
-            hatch,
-            ..
-        } => {
-            render_geo_fill_between(
-                out,
-                x,
-                y1,
-                y2,
-                *color,
-                *alpha,
-                *edgecolor,
-                *edgewidth,
-                resolve_hatch(*hatch, ax_hatch),
-                projection,
-                center_lon,
-                mapper,
-                theme,
-                clip_id,
-                geo_hatch_seen,
-            );
-        }
-        SeriesSpec::TriContour {
-            x,
-            y,
-            z,
-            triangles,
-            levels,
-            filled,
-            colormap,
-            vmin,
-            vmax,
-            linewidth,
-            alpha,
-            ..
-        } => {
-            render_geo_tricontour(
-                out,
-                spec,
-                x,
-                y,
-                z,
-                triangles.as_deref(),
-                levels,
-                *filled,
-                colormap,
-                *vmin,
-                *vmax,
-                *linewidth,
-                *alpha,
-                projection,
-                center_lon,
-                mapper,
-            )?;
-        }
-        SeriesSpec::TriColor {
-            x,
-            y,
-            z,
-            triangles,
-            colormap,
-            vmin,
-            vmax,
-            edgecolor,
-            edgewidth,
-            alpha,
-            ..
-        } => {
-            render_geo_tricolor(
-                out,
-                spec,
-                x,
-                y,
-                z,
-                triangles.as_deref(),
-                colormap,
-                *vmin,
-                *vmax,
-                *edgecolor,
-                *edgewidth,
-                *alpha,
-                projection,
-                center_lon,
-                mapper,
-            )?;
-        }
-        SeriesSpec::HexBin {
-            x,
-            y,
-            gridsize,
-            colormap,
-            vmin,
-            vmax,
-            norm,
-            alpha,
-            ..
-        } => {
-            render_geo_hexbin(
-                out, spec, x, y, *gridsize, colormap, *vmin, *vmax, norm, *alpha, projection,
-                center_lon, mapper,
-            )?;
-        }
-        _ => {}
-    }
+    let (theme, ax_hatch, clip_id) = style;
+    let mut sink = SvgGeoSink::new(out, spec, mapper, theme, clip_id, geo_hatch_seen);
+    try_lower_geo_series(
+        spec,
+        series,
+        geo,
+        mapper.color_norm,
+        ax_hatch,
+        theme,
+        &mut sink,
+    )?;
     Ok(())
 }
 
-fn ensure_geo_hatch_pattern(
-    out: &mut String,
-    clip_id: &str,
-    seen: &mut HashSet<String>,
-    hatch: HatchPattern,
-    color: Color,
-    alpha: f32,
-) -> Option<String> {
-    if hatch.is_none() {
-        return None;
-    }
-    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    if eff_alpha <= 0.0 {
-        return None;
-    }
-    let slug = match hatch {
-        HatchPattern::None => return None,
-        HatchPattern::Slash => "slash",
-        HatchPattern::BackSlash => "backslash",
-        HatchPattern::Cross => "cross",
-        HatchPattern::Plus => "plus",
-        HatchPattern::Horizontal => "horiz",
-        HatchPattern::Vertical => "vert",
-        HatchPattern::Dots => "dots",
-    };
-    let [r8, g8, b8, _] = color.to_rgba8();
-    let a8 = (eff_alpha * 255.0).round() as u8;
-    let id = format!("{clip_id}-gh-{slug}-{r8:02x}{g8:02x}{b8:02x}-{a8:02x}");
-
-    if seen.insert(id.clone()) {
-        let rgb = color.to_svg_rgb();
-        let opacity_attr = if eff_alpha < 0.999 {
-            format!(" stroke-opacity=\"{eff_alpha:.3}\"")
-        } else {
-            String::new()
-        };
-        let fill_opacity_attr = if eff_alpha < 0.999 {
-            format!(" fill-opacity=\"{eff_alpha:.3}\"")
-        } else {
-            String::new()
-        };
-        let _ = writeln!(
-            out,
-            "<defs><pattern id=\"{id}\" width=\"6.00\" height=\"6.00\" patternUnits=\"userSpaceOnUse\">"
-        );
-        match hatch {
-            HatchPattern::None => {}
-            HatchPattern::Slash => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::BackSlash => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Cross => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50 M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Horizontal => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M 0.00,3.00 L 6.00,3.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Vertical => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Plus => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M 0.00,3.00 L 6.00,3.00 M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Dots => {
-                let _ = writeln!(
-                    out,
-                    "  <circle cx=\"1.50\" cy=\"1.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/><circle cx=\"4.50\" cy=\"4.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/>"
-                );
-            }
-        }
-        out.push_str("</pattern></defs>\n");
-    }
-
-    Some(id)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_geo_fill_between(
-    out: &mut String,
-    lon: &[f64],
-    lat1: &[f64],
-    lat2: &[f64],
-    color: Color,
-    alpha: f32,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    hatch: HatchPattern,
-    projection: GeoProjection,
-    center_lon: f64,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-    clip_id: &str,
-    geo_hatch_seen: &mut HashSet<String>,
-) {
-    let n = lon.len().min(lat1.len()).min(lat2.len());
-    if n < 2 {
-        return;
-    }
-
-    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
-    let hatch_id = ensure_geo_hatch_pattern(out, clip_id, geo_hatch_seen, hatch, hatch_col, alpha);
-
-    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
-    let jump_x = 0.45 * (xmax_p - xmin_p);
-    let jump_y = 0.45 * (ymax_p - ymin_p);
-
-    let mut run_top: Vec<(f64, f64)> = Vec::new();
-    let mut run_bot: Vec<(f64, f64)> = Vec::new();
-    let mut prev_proj: Option<([f64; 2], [f64; 2])> = None;
-
-    let flush_run = |out: &mut String, top: &mut Vec<(f64, f64)>, bot: &mut Vec<(f64, f64)>| {
-        if top.len() >= 2 {
-            let mut path_d = String::new();
-            let _ = write!(path_d, "M {:.2} {:.2}", top[0].0, top[0].1);
-            for &(px, py) in &top[1..] {
-                let _ = write!(path_d, " L {px:.2} {py:.2}");
-            }
-            for &(px, py) in bot.iter().rev() {
-                let _ = write!(path_d, " L {px:.2} {py:.2}");
-            }
-            path_d.push_str(" Z");
-
-            if let Some(pat_id) = hatch_id.as_deref() {
-                if fill_alpha > 0.0 {
-                    let _ = write!(out, "<path d=\"{path_d}\" fill=\"{}\"", color.to_svg_rgb());
-                    push_opacity_attr(out, "fill-opacity", fill_alpha);
-                    out.push_str(" stroke=\"none\"/>\n");
-                }
-                let _ = write!(out, "<path d=\"{path_d}\" fill=\"url(#{pat_id})\"");
-                if let Some(ec) = edgecolor
-                    && edgewidth > 0.0
-                {
-                    let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                        ec.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", sa);
-                } else {
-                    out.push_str(" stroke=\"none\"");
-                }
-                out.push_str("/>\n");
-            } else {
-                let _ = write!(out, "<path d=\"{path_d}\"");
-                if fill_alpha > 0.0 {
-                    let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
-                    push_opacity_attr(out, "fill-opacity", fill_alpha);
-                } else {
-                    out.push_str(" fill=\"none\"");
-                }
-                if let Some(ec) = edgecolor
-                    && edgewidth > 0.0
-                {
-                    let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                        ec.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", sa);
-                } else {
-                    out.push_str(" stroke=\"none\"");
-                }
-                out.push_str("/>\n");
-            }
-        }
-        top.clear();
-        bot.clear();
-    };
-
-    for i in 0..n {
-        let Some(p1) = project_lonlat_shifted(lon[i], lat1[i], projection, center_lon) else {
-            flush_run(out, &mut run_top, &mut run_bot);
-            prev_proj = None;
-            continue;
-        };
-        let Some(p2) = project_lonlat_shifted(lon[i], lat2[i], projection, center_lon) else {
-            flush_run(out, &mut run_top, &mut run_bot);
-            prev_proj = None;
-            continue;
-        };
-        if (p1[0] - p2[0]).abs() > jump_x || (p1[1] - p2[1]).abs() > jump_y {
-            flush_run(out, &mut run_top, &mut run_bot);
-            prev_proj = None;
-            continue;
-        }
-        let (Some(s1), Some(s2)) = (
-            mapper.map_point(p1[0], p1[1]),
-            mapper.map_point(p2[0], p2[1]),
-        ) else {
-            flush_run(out, &mut run_top, &mut run_bot);
-            prev_proj = None;
-            continue;
-        };
-        if let Some((prev1, prev2)) = prev_proj
-            && ((p1[0] - prev1[0]).abs() > jump_x
-                || (p1[1] - prev1[1]).abs() > jump_y
-                || (p2[0] - prev2[0]).abs() > jump_x
-                || (p2[1] - prev2[1]).abs() > jump_y)
-        {
-            flush_run(out, &mut run_top, &mut run_bot);
-        }
-        run_top.push(s1);
-        run_bot.push(s2);
-        prev_proj = Some((p1, p2));
-    }
-    flush_run(out, &mut run_top, &mut run_bot);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_geo_hexbin(
+pub(super) fn render_geo_patch(
     out: &mut String,
     spec: &FigureSpec,
-    lon: &[f64],
-    lat: &[f64],
-    gridsize: usize,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    norm: &ColorNorm,
-    alpha: f32,
-    projection: GeoProjection,
-    center_lon: f64,
+    patch: &PatchSpec,
+    geo: GeoCtx,
     mapper: &DataMapper2D<'_>,
-) -> Result<(), SvgError> {
-    let n = lon.len().min(lat.len());
-    if n == 0 {
-        return Ok(());
-    }
-    let mut proj_x = Vec::with_capacity(n);
-    let mut proj_y = Vec::with_capacity(n);
-    for i in 0..n {
-        if let Some([px, py]) = project_lonlat_shifted(lon[i], lat[i], projection, center_lon) {
-            proj_x.push(px);
-            proj_y.push(py);
-        }
-    }
-    let cells = compute_hexbin(&proj_x, &proj_y, gridsize);
-    if cells.is_empty() {
-        return Ok(());
-    }
-    let cmap = spec.resolve_colormap(colormap)?;
-    let counts: Vec<f64> = cells.iter().map(|c| c.count as f64).collect();
-    let (lo, hi) = resolve_vmin_vmax(&counts, vmin, vmax);
-    let eff_alpha = alpha.clamp(0.0, 1.0);
-    if eff_alpha <= 0.0 {
-        return Ok(());
-    }
-
-    out.push_str("<g shape-rendering=\"crispEdges\">\n");
-    for cell in &cells {
-        let t = norm.normalize(cell.count as f64, lo, hi);
-        let col = cmap.sample(t);
-        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
-        if fill_alpha <= 0.0 {
-            continue;
-        }
-        let mut pts = [(0.0, 0.0); 6];
-        let mut ok = true;
-        for (idx, &[vx, vy]) in cell.vertices.iter().enumerate() {
-            if let Some(mp) = mapper.map_point(vx, vy) {
-                pts[idx] = mp;
-            } else {
-                ok = false;
-                break;
-            }
-        }
-        if !ok {
-            continue;
-        }
-        let rgb = col.to_svg_rgb();
-        let _ = write!(
-            out,
-            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
-            pts[0].0,
-            pts[0].1,
-            pts[1].0,
-            pts[1].1,
-            pts[2].0,
-            pts[2].1,
-            pts[3].0,
-            pts[3].1,
-            pts[4].0,
-            pts[4].1,
-            pts[5].0,
-            pts[5].1,
-        );
-        push_opacity_attr(out, "fill-opacity", fill_alpha);
-        let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.35\"");
-        push_opacity_attr(out, "stroke-opacity", fill_alpha);
-        out.push_str("/>\n");
-    }
-    out.push_str("</g>\n");
-    Ok(())
+    style: (&Theme, &str),
+    geo_hatch_seen: &mut HashSet<String>,
+) {
+    let (theme, clip_id) = style;
+    let mut sink = SvgGeoSink::new(out, spec, mapper, theme, clip_id, geo_hatch_seen);
+    let _ = try_lower_geo_patch(patch, geo, theme, &mut sink);
 }

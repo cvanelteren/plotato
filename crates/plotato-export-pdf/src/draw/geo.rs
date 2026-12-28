@@ -4,10 +4,11 @@ use super::axes_2d::*;
 use super::geo_series::*;
 use super::prelude::*;
 use super::primitives::*;
-
-// ---------------------------------------------------------------------------
-// Geo Projection Rendering
-// ---------------------------------------------------------------------------
+use plotato_core::geo_plots::marks::{GeoCtx, is_filled_geo_grid};
+use plotato_geo::geo_marks::{
+    project_geo_coastline_strokes, project_geo_feature_lines, project_geo_polygon,
+    resolve_graticule_steps,
+};
 
 pub(super) struct GeoRenderConfig<'a> {
     pub(super) projection: GeoProjection,
@@ -62,21 +63,14 @@ pub(super) fn render_axes_geo(
         .collect();
     let boundary_path = build_polygon_path(&boundary_pts);
 
-    let lon_span = cfg
-        .lonlim
-        .map(|(a, b)| (b - a).abs())
-        .filter(|s| s.is_finite() && *s > 0.0);
-    let lat_span = cfg
-        .latlim
-        .map(|(a, b)| (b - a).abs())
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .or_else(|| {
-            cfg.boundinglat
-                .filter(|b| b.is_finite())
-                .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
-        });
-    let grat_lon_step = plotato_geo::resolve_geo_graticule_step(cfg.lon_step, lon_span, projection);
-    let grat_lat_step = plotato_geo::resolve_geo_graticule_step(cfg.lat_step, lat_span, projection);
+    let (grat_lon_step, grat_lat_step) = resolve_graticule_steps(
+        projection,
+        cfg.lonlim,
+        cfg.latlim,
+        cfg.boundinglat,
+        cfg.lon_step,
+        cfg.lat_step,
+    );
 
     // 1. Ocean background fill inside projection boundary
     let ocean = cfg
@@ -88,22 +82,27 @@ pub(super) fn render_axes_geo(
     }
 
     // 2. Clipped map layers & lon/lat data overlays
+    let geo = GeoCtx {
+        projection,
+        center_lon,
+        lonlim: cfg.lonlim,
+        latlim: cfg.latlim,
+        boundinglat: cfg.boundinglat,
+        round_boundary: true,
+        extent_clip: false,
+    };
+    let patch_geo = GeoCtx {
+        projection,
+        center_lon,
+        lonlim: None,
+        latlim: None,
+        boundinglat: None,
+        round_boundary: true,
+        extent_clip: false,
+    };
     with_path_clip(surface, boundary_path.as_ref(), |surface| {
         let mut order: Vec<usize> = (0..ax.series.len()).collect();
         order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-        let is_filled_geo_grid = |s: &SeriesSpec| {
-            matches!(
-                s,
-                SeriesSpec::QuadMesh { .. }
-                    | SeriesSpec::GeoMesh { .. }
-                    | SeriesSpec::Image { .. }
-                    | SeriesSpec::GeoRaster { .. }
-                    | SeriesSpec::Contour { filled: true, .. }
-                    | SeriesSpec::TriColor { .. }
-                    | SeriesSpec::TriContour { filled: true, .. }
-                    | SeriesSpec::HexBin { .. }
-            )
-        };
 
         // Filled 2D gridded overlays underneath land polygons & coastlines
         for &idx in &order {
@@ -112,16 +111,9 @@ pub(super) fn render_axes_geo(
                     surface,
                     spec,
                     &ax.series[idx],
-                    projection,
-                    center_lon,
-                    cfg.lonlim,
-                    cfg.latlim,
-                    cfg.boundinglat,
+                    geo,
                     &mapper,
-                    &ax.config.color_norm,
-                    ax.config.hatch,
-                    theme,
-                    fonts,
+                    (&ax.config.color_norm, ax.config.hatch, theme, fonts),
                 )?;
             }
         }
@@ -154,7 +146,6 @@ pub(super) fn render_axes_geo(
             );
         }
 
-        // World rivers
         if cfg.show_rivers {
             let river_col = cfg
                 .river_color
@@ -170,7 +161,6 @@ pub(super) fn render_axes_geo(
             );
         }
 
-        // World international borders
         if cfg.show_borders {
             let border_col = cfg
                 .border_color
@@ -186,7 +176,6 @@ pub(super) fn render_axes_geo(
             );
         }
 
-        // Sub-national administrative borders (states / provinces)
         if cfg.show_innerborders {
             let inner_col = cfg
                 .innerborders_color
@@ -202,44 +191,22 @@ pub(super) fn render_axes_geo(
             );
         }
 
-        // World coastlines on top of land & filled 2D fields
         if cfg.show_coastlines {
             let coast_col = cfg
                 .coast_color
                 .unwrap_or_else(|| theme.axes_edgecolor.with_alpha(0.75));
-            if let GeoProjection::Orthographic {
-                center_lon: ortho_lon,
-                center_lat: ortho_lat,
-            } = projection
-            {
-                for poly in world_coastlines() {
-                    let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
-                    for seg in &clipped.arcs {
-                        let mapped: Vec<[f64; 2]> = seg
-                            .iter()
-                            .filter_map(|p| mapper.map_point(p[0], p[1]))
-                            .collect();
-                        stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
-                    }
-                }
-            } else {
-                for poly in world_coastlines() {
-                    for seg in project_polyline_lonlat_shifted(poly, projection, center_lon) {
-                        let mapped: Vec<[f64; 2]> = seg
-                            .iter()
-                            .filter_map(|p| mapper.map_point(p[0], p[1]))
-                            .collect();
-                        stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
-                    }
-                }
+            for seg in project_geo_coastline_strokes(projection, center_lon, false, None) {
+                let mapped: Vec<[f64; 2]> = seg
+                    .iter()
+                    .filter_map(|p| mapper.map_point(p[0], p[1]))
+                    .collect();
+                stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
             }
         }
 
-        // Graticule grid (honoring lon_step, lat_step, lon_lines, lat_lines, show_minor_graticules, and regional bounds)
         if cfg.show_graticules {
             let grat_col = theme.grid_color.with_alpha(0.18);
-            let show_minor = cfg.show_minor_graticules.unwrap_or(true);
-            if show_minor {
+            if cfg.show_minor_graticules.unwrap_or(true) {
                 let minor_col = theme.grid_color.with_alpha(0.14);
                 for line in plotato_geo::minor_graticule_lines_with_explicit(
                     projection,
@@ -278,37 +245,32 @@ pub(super) fn render_axes_geo(
             }
         }
 
-        // Projected polygon patches (e.g. choropleths) above land/graticules and below point/line overlays
         for patch in &ax.patches {
             if matches!(patch, PatchSpec::Polygon { .. }) {
                 render_geo_patch(
-                    surface, patch, projection, center_lon, &mapper, theme, fonts,
+                    surface,
+                    spec,
+                    patch,
+                    patch_geo,
+                    &mapper,
+                    (&ax.config.color_norm, theme, fonts),
                 );
             }
         }
 
-        // Line / scatter / quiver / barbs / streamplot / fill-between / line-contour overlays on top of coastlines
         for &idx in &order {
             if !is_filled_geo_grid(&ax.series[idx]) {
                 render_geo_series(
                     surface,
                     spec,
                     &ax.series[idx],
-                    projection,
-                    center_lon,
-                    cfg.lonlim,
-                    cfg.latlim,
-                    cfg.boundinglat,
+                    geo,
                     &mapper,
-                    &ax.config.color_norm,
-                    ax.config.hatch,
-                    theme,
-                    fonts,
+                    (&ax.config.color_norm, ax.config.hatch, theme, fonts),
                 )?;
             }
         }
 
-        // Clipped annotations (axes fraction or lon/lat)
         for ann in &ax.annotations {
             if !ann.effective_clip_on() {
                 continue;
@@ -325,11 +287,15 @@ pub(super) fn render_axes_geo(
             }
         }
 
-        // Non-polygon patches in lon/lat
         for patch in &ax.patches {
             if !matches!(patch, PatchSpec::Polygon { .. }) {
                 render_geo_patch(
-                    surface, patch, projection, center_lon, &mapper, theme, fonts,
+                    surface,
+                    spec,
+                    patch,
+                    patch_geo,
+                    &mapper,
+                    (&ax.config.color_norm, theme, fonts),
                 );
             }
         }
@@ -337,7 +303,6 @@ pub(super) fn render_axes_geo(
         Ok(())
     })?;
 
-    // Unclipped annotations (outside geo boundary clip)
     for ann in &ax.annotations {
         if ann.effective_clip_on() {
             continue;
@@ -354,7 +319,6 @@ pub(super) fn render_axes_geo(
         }
     }
 
-    // 3. Projection boundary border
     let geo_edge_col = ax
         .config
         .x_color
@@ -371,7 +335,6 @@ pub(super) fn render_axes_geo(
         );
     }
 
-    // 3b. Pre-solved collision-free meridian and parallel edge labels around the curved map boundary
     if !ax_layout.geo_labels.is_empty() {
         let tick_len = 2.5;
         for lbl in &ax_layout.geo_labels {
@@ -403,16 +366,12 @@ pub(super) fn render_axes_geo(
         }
     }
 
-    // 4. Titles / labels
     draw_axes_texts(surface, ax_layout, fonts);
 
     Ok(())
 }
 
-pub(super) use plotato_geo::{
-    OrthoBasis, has_non_meridian_seam, orthographic_clip_polygon, orthographic_clip_polyline,
-    project_seam_safe_polygon_rings,
-};
+pub(super) use plotato_geo::{OrthoBasis, orthographic_clip_polygon};
 
 pub(super) fn render_geo_land_fill(
     surface: &mut Surface<'_>,
@@ -421,48 +380,14 @@ pub(super) fn render_geo_land_fill(
     land_color: Color,
     mapper: &DataMapper2D<'_>,
 ) {
-    match projection {
-        GeoProjection::Orthographic {
-            center_lon: ortho_lon,
-            center_lat: ortho_lat,
-        } => {
-            for poly in world_coastlines() {
-                let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
-                for ring in &clipped.fills {
-                    let mapped: Vec<[f64; 2]> = ring
-                        .iter()
-                        .filter_map(|p| mapper.map_point(p[0], p[1]))
-                        .collect();
-                    fill_stroke_polygon(surface, &mapped, Some(land_color), None);
-                }
-            }
-        }
-        _ if has_non_meridian_seam(projection) => {
-            for poly in world_coastlines() {
-                for ring in project_seam_safe_polygon_rings(poly, projection, center_lon) {
-                    let mapped: Vec<[f64; 2]> = ring
-                        .iter()
-                        .filter_map(|p| mapper.map_point(p[0], p[1]))
-                        .collect();
-                    fill_stroke_polygon(surface, &mapped, Some(land_color), None);
-                }
-            }
-        }
-        _ => {
-            for poly in world_coastlines() {
-                for piece in
-                    plotato_geo::prepare_polygon_for_projection(poly, projection, center_lon)
-                {
-                    let mapped: Vec<[f64; 2]> = piece
-                        .iter()
-                        .filter_map(|&(lon, lat)| {
-                            project_lonlat_shifted(lon, lat, projection, center_lon)
-                                .and_then(|p| mapper.map_point(p[0], p[1]))
-                        })
-                        .collect();
-                    fill_stroke_polygon(surface, &mapped, Some(land_color), None);
-                }
-            }
+    for poly in world_coastlines() {
+        let projected = project_geo_polygon(poly, projection, center_lon, None, true);
+        for ring in &projected.fills {
+            let mapped: Vec<[f64; 2]> = ring
+                .iter()
+                .filter_map(|p| mapper.map_point(p[0], p[1]))
+                .collect();
+            fill_stroke_polygon(surface, &mapped, Some(land_color), None);
         }
     }
 }
@@ -479,53 +404,27 @@ pub(super) fn render_geo_lakes_fill(
         return;
     }
     let fill = (fill_color.a > 0.0).then_some(fill_color);
-    if let GeoProjection::Orthographic {
-        center_lon: ortho_lon,
-        center_lat: ortho_lat,
-    } = projection
-    {
-        for lake in world_lakes() {
-            let clipped = orthographic_clip_polygon(lake, ortho_lon, ortho_lat);
-            for ring in &clipped.fills {
-                let mapped: Vec<[f64; 2]> = ring
-                    .iter()
-                    .filter_map(|p| mapper.map_point(p[0], p[1]))
-                    .collect();
+    let is_ortho = matches!(projection, GeoProjection::Orthographic { .. });
+    for lake in world_lakes() {
+        let projected = project_geo_polygon(lake, projection, center_lon, None, true);
+        for ring in &projected.fills {
+            let mapped: Vec<[f64; 2]> = ring
+                .iter()
+                .filter_map(|p| mapper.map_point(p[0], p[1]))
+                .collect();
+            if is_ortho {
                 fill_stroke_polygon(surface, &mapped, fill, None);
-            }
-            if let Some((sc, sw)) = stroke {
-                for seg in &clipped.arcs {
-                    let mapped: Vec<[f64; 2]> = seg
-                        .iter()
-                        .filter_map(|p| mapper.map_point(p[0], p[1]))
-                        .collect();
-                    stroke_polyline(surface, &mapped, sc, sw, &[], false);
-                }
-            }
-        }
-    } else if has_non_meridian_seam(projection) {
-        for lake in world_lakes() {
-            for ring in project_seam_safe_polygon_rings(lake, projection, center_lon) {
-                let mapped: Vec<[f64; 2]> = ring
-                    .iter()
-                    .filter_map(|p| mapper.map_point(p[0], p[1]))
-                    .collect();
+            } else if mapped.len() >= 3 {
                 fill_stroke_polygon(surface, &mapped, fill, stroke);
             }
         }
-    } else {
-        for lake in world_lakes() {
-            for piece in plotato_geo::prepare_polygon_for_projection(lake, projection, center_lon) {
-                let mapped: Vec<[f64; 2]> = piece
+        if is_ortho && let Some((sc, sw)) = stroke {
+            for seg in &projected.ortho_arcs {
+                let mapped: Vec<[f64; 2]> = seg
                     .iter()
-                    .filter_map(|&(lon, lat)| {
-                        project_lonlat_shifted(lon, lat, projection, center_lon)
-                            .and_then(|p| mapper.map_point(p[0], p[1]))
-                    })
+                    .filter_map(|p| mapper.map_point(p[0], p[1]))
                     .collect();
-                if mapped.len() >= 3 {
-                    fill_stroke_polygon(surface, &mapped, fill, stroke);
-                }
+                stroke_polyline(surface, &mapped, sc, sw, &[], false);
             }
         }
     }
@@ -540,29 +439,11 @@ pub(super) fn render_geo_polylines(
     color: Color,
     width: f64,
 ) {
-    if let GeoProjection::Orthographic {
-        center_lon: ortho_lon,
-        center_lat: ortho_lat,
-    } = projection
-    {
-        for line in lines {
-            for seg in orthographic_clip_polyline(line, ortho_lon, ortho_lat) {
-                let mapped: Vec<[f64; 2]> = seg
-                    .iter()
-                    .filter_map(|p| mapper.map_point(p[0], p[1]))
-                    .collect();
-                stroke_polyline(surface, &mapped, color, width, &[], false);
-            }
-        }
-    } else {
-        for line in lines {
-            for seg in project_polyline_lonlat_shifted(line, projection, center_lon) {
-                let mapped: Vec<[f64; 2]> = seg
-                    .iter()
-                    .filter_map(|p| mapper.map_point(p[0], p[1]))
-                    .collect();
-                stroke_polyline(surface, &mapped, color, width, &[], false);
-            }
-        }
+    for seg in project_geo_feature_lines(lines, projection, center_lon, None) {
+        let mapped: Vec<[f64; 2]> = seg
+            .iter()
+            .filter_map(|p| mapper.map_point(p[0], p[1]))
+            .collect();
+        stroke_polyline(surface, &mapped, color, width, &[], false);
     }
 }

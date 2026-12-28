@@ -2,7 +2,8 @@
 
 use glam::Vec3;
 use plotato_core::scene3d::Frame3D;
-use plotato_core::{AxesSpec, Camera3D, DisplayRect, SeriesSpec};
+use plotato_core::scene3d::series_lower::{Scene3dSink, SurfaceGrid3d, try_lower_3d_solid_series};
+use plotato_core::{AxesSpec, Camera3D, CoreError, DisplayRect, LayerSpec, SeriesSpec};
 use plotato_geo::{
     build_globe_mesh, lonlat_to_sphere3d, world_borders, world_coastlines, world_rivers,
 };
@@ -12,7 +13,7 @@ use plotato_style::Color;
 use crate::WgpuError;
 use crate::scene::{DrawBatchGlobe, SceneItem};
 use crate::tessellate::{
-    SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax, tessellate_mesh_3d,
+    MeshBuilder3D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax, tessellate_mesh_3d,
     tessellate_scatter_3d, tessellate_surface_3d,
 };
 
@@ -51,14 +52,14 @@ fn globe_horizon_radius_pt(pb: Rect, camera: &Camera3D, radius: f64) -> Option<f
 
 fn push_spherical_polyline_segment(
     b3: &mut crate::tessellate::MeshBuilder3D,
-    lon0: f64,
-    lat0: f64,
-    lon1: f64,
-    lat1: f64,
+    p0: (f64, f64),
+    p1: (f64, f64),
     radius: f64,
     col: [f32; 4],
     limb_cull: Option<(Vec3, f32)>,
 ) {
+    let (lon0, lat0) = p0;
+    let (lon1, lat1) = p1;
     if !lon0.is_finite() || !lat0.is_finite() || !lon1.is_finite() || !lat1.is_finite() {
         return;
     }
@@ -250,93 +251,53 @@ pub(crate) fn tessellate_axes_globe3d(
                         .push_icosphere(p3, pt_rad, color_to_arr(pt_col, *alpha), subdivide);
                 }
             }
-            SeriesSpec::Surface3D {
-                x,
-                y,
-                z,
-                nrows,
-                ncols,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                vertex_colors,
-                ..
-            } => {
-                let fast_lod = !sb.options.msaa;
-                tessellate_surface_3d(
-                    &mut sb.b3,
-                    sb.spec,
-                    &frame3d,
-                    x,
-                    y,
-                    z,
-                    *nrows,
-                    *ncols,
-                    colormap,
-                    *vmin,
-                    *vmax,
-                    *alpha,
-                    vertex_colors.as_deref(),
-                    color_norm,
-                    fast_lod,
-                )?;
+            other => {
+                struct GlobeScene3dSink<'a> {
+                    b3: &'a mut MeshBuilder3D,
+                    pb_scale: f64,
+                    fast_lod: bool,
+                }
+                impl Scene3dSink for GlobeScene3dSink<'_> {
+                    fn max_surface_dim(&self) -> Option<usize> {
+                        Some(if self.fast_lod { 120 } else { 256 })
+                    }
+                    fn on_layer(&mut self, layer: &LayerSpec) -> Result<(), CoreError> {
+                        Err(plotato_core::scene3d::unsupported_layer_error(
+                            layer,
+                            "wgpu-globe3d",
+                        ))
+                    }
+                    fn surface_grid(&mut self, grid: SurfaceGrid3d) {
+                        tessellate_surface_3d(self.b3, &grid);
+                    }
+                    fn mesh_triangle(
+                        &mut self,
+                        verts: [Vec3; 3],
+                        normal: Vec3,
+                        colors: [Color; 3],
+                        alpha: f32,
+                    ) {
+                        tessellate_mesh_3d(self.b3, verts, normal, colors, alpha);
+                    }
+                    fn scatter_points(
+                        &mut self,
+                        points: Vec<(Vec3, f64, Color)>,
+                        raw_count: usize,
+                        alpha: f32,
+                    ) {
+                        tessellate_scatter_3d(self.b3, &points, raw_count, self.pb_scale, alpha);
+                    }
+                    fn line_segment(&mut self, _: Vec3, _: Vec3, _: Color, _: f64, _: f32) {}
+                    fn wireframe_segment(&mut self, _: Vec3, _: Vec3, _: f32) {}
+                }
+                let mut sink = GlobeScene3dSink {
+                    b3: &mut sb.b3,
+                    pb_scale,
+                    fast_lod: !sb.options.msaa,
+                };
+                try_lower_3d_solid_series(sb.spec, other, &frame3d, color_norm, theme, &mut sink)
+                    .map_err(|e| WgpuError::Device(e.to_string()))?;
             }
-            SeriesSpec::Mesh3D {
-                vertices,
-                indices,
-                vertex_colors,
-                face_color,
-                alpha,
-                ..
-            } => {
-                tessellate_mesh_3d(
-                    &mut sb.b3,
-                    &frame3d,
-                    vertices,
-                    indices,
-                    vertex_colors.as_deref(),
-                    *face_color,
-                    *alpha,
-                );
-            }
-            SeriesSpec::Layer(l) => {
-                return Err(WgpuError::Device(
-                    plotato_core::scene3d::unsupported_layer_error(l, "wgpu-globe3d").to_string(),
-                ));
-            }
-            SeriesSpec::Scatter3D {
-                x,
-                y,
-                z,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                tessellate_scatter_3d(
-                    &mut sb.b3,
-                    sb.spec,
-                    &frame3d,
-                    x,
-                    y,
-                    z,
-                    sizes,
-                    *color,
-                    c_values.as_deref(),
-                    colormap.as_deref(),
-                    *vmin,
-                    *vmax,
-                    *alpha,
-                    color_norm,
-                    theme,
-                )?;
-            }
-            _ => {}
         }
     }
     let solid_end = sb.b3.idx_pos();
@@ -375,17 +336,13 @@ pub(crate) fn tessellate_axes_globe3d(
     }
 
     if show_coastlines {
-        let coast_col = color_to_arr(Color::from_hex("#4A5568").unwrap(), 1.0);
+        let coast_col = color_to_arr(Color::from_rgba8(0x4A, 0x55, 0x68, 255), 1.0);
         for &poly in world_coastlines() {
             for edge in poly.windows(2) {
-                let (lon0, lat0) = edge[0];
-                let (lon1, lat1) = edge[1];
                 push_spherical_polyline_segment(
                     &mut sb.b3,
-                    lon0,
-                    lat0,
-                    lon1,
-                    lat1,
+                    edge[0],
+                    edge[1],
                     COAST_RADIUS,
                     coast_col,
                     None,
@@ -395,17 +352,13 @@ pub(crate) fn tessellate_axes_globe3d(
     }
 
     if show_rivers {
-        let river_col = color_to_arr(Color::from_hex("#4A90D9").unwrap(), 0.9);
+        let river_col = color_to_arr(Color::from_rgba8(0x4A, 0x90, 0xD9, 255), 0.9);
         for &poly in world_rivers() {
             for edge in poly.windows(2) {
-                let (lon0, lat0) = edge[0];
-                let (lon1, lat1) = edge[1];
                 push_spherical_polyline_segment(
                     &mut sb.b3,
-                    lon0,
-                    lat0,
-                    lon1,
-                    lat1,
+                    edge[0],
+                    edge[1],
                     RIVER_RADIUS,
                     river_col,
                     None,
@@ -415,17 +368,13 @@ pub(crate) fn tessellate_axes_globe3d(
     }
 
     if show_borders {
-        let border_col = color_to_arr(Color::from_hex("#64748B").unwrap(), 0.85);
+        let border_col = color_to_arr(Color::from_rgba8(0x64, 0x74, 0x8B, 255), 0.85);
         for &poly in world_borders() {
             for edge in poly.windows(2) {
-                let (lon0, lat0) = edge[0];
-                let (lon1, lat1) = edge[1];
                 push_spherical_polyline_segment(
                     &mut sb.b3,
-                    lon0,
-                    lat0,
-                    lon1,
-                    lat1,
+                    edge[0],
+                    edge[1],
                     BORDER_RADIUS,
                     border_col,
                     None,
@@ -449,10 +398,8 @@ pub(crate) fn tessellate_axes_globe3d(
                 {
                     push_spherical_polyline_segment(
                         &mut sb.b3,
-                        x[i - 1],
-                        y[i - 1],
-                        x[i],
-                        y[i],
+                        (x[i - 1], y[i - 1]),
+                        (x[i], y[i]),
                         OVERLAY_RADIUS,
                         col,
                         Some((view_dir, line_min_dot)),
@@ -477,7 +424,7 @@ pub(crate) fn tessellate_axes_globe3d(
     // 4. Crisp circular 2D horizon border ring matching the projected sphere silhouette pixel-for-pixel
     if let Some(horizon_r_pt) = globe_horizon_radius_pt(pb, &effective_camera, GLOBE_RADIUS) {
         sb.begin_2d(Some(pb));
-        let border_col = color_to_arr(Color::from_hex("#22252A").unwrap(), 1.0);
+        let border_col = color_to_arr(Color::from_rgba8(0x22, 0x25, 0x2A, 255), 1.0);
         push_circle_outline(
             &mut sb.b2,
             pb.center_x(),

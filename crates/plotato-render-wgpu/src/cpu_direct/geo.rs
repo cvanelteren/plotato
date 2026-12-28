@@ -1,20 +1,24 @@
 //! Direct `tiny-skia` CPU rasterization of `AxesProjection::Geo` axes and series,
 //! matching `plotato-export-svg/src/geo/` map layers, graticules, and overlays.
 
+use plotato_core::geo_plots::marks::{
+    GeoCtx, GeoFillStyle, GeoLineStyle, GeoProfile, GeoRasterRef, GeoSink, is_cpu_direct_geo_grid,
+    is_cpu_direct_geo_series_supported, try_lower_geo_patch, try_lower_geo_series,
+};
 use plotato_core::{
-    AxesSpec, ColorbarExtend, FigureSpec, GeoProjection, PatchSpec, ScaleKind, SeriesSpec,
-    compute_contours, compute_ticks,
+    AxesSpec, CoreError, FigureSpec, GeoProjection, PatchSpec, ScaleKind, SeriesSpec,
+};
+use plotato_geo::geo_marks::{
+    project_geo_coastline_strokes, project_geo_feature_lines, project_geo_polygon,
+    resolve_graticule_steps,
 };
 use plotato_geo::{
     graticule_lines_with_explicit, has_non_meridian_seam, minor_graticule_lines_with_explicit,
-    orthographic_clip_polygon, orthographic_clip_polyline, prepare_geo_grid_1d,
-    prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_lonlat_shifted,
-    project_polyline_lonlat_shifted, project_seam_safe_polygon_rings, projection_extent_boundary,
-    resolve_geo_graticule_step, try_extract_rectilinear_1d, world_borders, world_coastlines,
-    world_innerborders, world_lakes, world_rivers,
+    projection_extent_boundary, world_borders, world_coastlines, world_innerborders, world_lakes,
+    world_rivers,
 };
 use plotato_layout::AxesLayout;
-use plotato_style::{Color, FontWeight, LineStyle, MarkerShape, Theme};
+use plotato_style::{Color, FontWeight, HatchPattern, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{
     FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform,
 };
@@ -24,8 +28,8 @@ use crate::text::TextLabel;
 
 use super::hatch::{fill_path_with_hatch, resolve_hatch, resolve_hatch_color};
 use super::primitives::{
-    DirectMapper, clip_tri_to_band_stack, draw_marker_px, make_stroke, make_stroke_custom,
-    push_positioned_label, resolve_vmin_vmax, series_zorder, solid_paint,
+    DirectMapper, draw_marker_px, make_stroke, make_stroke_custom, push_positioned_label,
+    series_zorder, solid_paint,
 };
 use super::series_2d::render_geo_raster_rgba_direct;
 
@@ -62,41 +66,7 @@ pub(super) fn is_geo_series_supported(
     theme: &Theme,
     series: &SeriesSpec,
 ) -> bool {
-    match series {
-        SeriesSpec::Line { .. } | SeriesSpec::FillBetween { .. } => true,
-        SeriesSpec::Scatter {
-            c_values, colormap, ..
-        } => {
-            if c_values.is_some() {
-                let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
-                spec.resolve_colormap(name).is_ok()
-            } else {
-                true
-            }
-        }
-        SeriesSpec::Contour { colormap, .. } | SeriesSpec::Image { colormap, .. } => {
-            spec.resolve_colormap(colormap).is_ok()
-        }
-        SeriesSpec::QuadMesh {
-            x_edges,
-            y_edges,
-            nrows,
-            ncols,
-            colormap,
-            ..
-        } => {
-            x_edges.len() == ncols + 1
-                && y_edges.len() == nrows + 1
-                && spec.resolve_colormap(colormap).is_ok()
-        }
-        SeriesSpec::GeoRaster {
-            rgba: Some(_),
-            source_crs: None,
-            affine: None,
-            ..
-        } => true,
-        _ => false,
-    }
+    is_cpu_direct_geo_series_supported(spec, theme, series)
 }
 
 pub(super) fn is_geo_patch_supported(patch: &PatchSpec) -> bool {
@@ -152,50 +122,25 @@ fn append_mapped_polyline(
     any
 }
 
-fn append_land_polygon_to_pb(
+fn append_projected_rings_to_pb(
     pb: &mut PathBuilder,
-    poly: &[(f64, f64)],
+    rings: &[Vec<[f64; 2]>],
     projection: GeoProjection,
-    center_lon: f64,
     mapper: &DirectMapper<'_>,
     max_jump_px: f32,
 ) -> bool {
-    if poly.len() < 3 {
-        return false;
-    }
+    let check_jump = !matches!(projection, GeoProjection::Orthographic { .. })
+        && has_non_meridian_seam(projection);
     let mut added = false;
-    if let GeoProjection::Orthographic {
-        center_lon: ortho_lon,
-        center_lat: ortho_lat,
-    } = projection
-    {
-        let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
-        for ring in &clipped.fills {
-            let mapped: Vec<(f32, f32)> = ring
-                .iter()
-                .filter_map(|&[x, y]| mapper.map_point_px(x, y))
-                .collect();
-            if mapped.len() >= 3 {
-                pb.move_to(mapped[0].0, mapped[0].1);
-                for &(px, py) in &mapped[1..] {
-                    pb.line_to(px, py);
-                }
-                pb.close();
-                added = true;
-            }
+    for ring in rings {
+        let mapped: Vec<(f32, f32)> = ring
+            .iter()
+            .filter_map(|&[x, y]| mapper.map_point_px(x, y))
+            .collect();
+        if mapped.len() < 3 {
+            continue;
         }
-        return added;
-    }
-
-    if has_non_meridian_seam(projection) {
-        for ring in project_seam_safe_polygon_rings(poly, projection, center_lon) {
-            let mapped: Vec<(f32, f32)> = ring
-                .iter()
-                .filter_map(|&[x, y]| mapper.map_point_px(x, y))
-                .collect();
-            if mapped.len() < 3 {
-                continue;
-            }
+        if check_jump {
             let mut has_huge_jump = false;
             for w in mapped.windows(2) {
                 if (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1) > max_jump_px {
@@ -208,27 +153,6 @@ fn append_land_polygon_to_pb(
             if has_huge_jump || (last.0 - first.0).hypot(last.1 - first.1) > max_jump_px {
                 continue;
             }
-            pb.move_to(first.0, first.1);
-            for &(px, py) in &mapped[1..] {
-                pb.line_to(px, py);
-            }
-            pb.close();
-            added = true;
-        }
-        return added;
-    }
-
-    // Pure-Rust antimeridian splitting, polar-cap closure, and polar seam cleanup.
-    for piece in prepare_polygon_for_projection(poly, projection, center_lon) {
-        let mapped: Vec<(f32, f32)> = piece
-            .iter()
-            .filter_map(|&(lon, lat)| {
-                let [x, y] = project_lonlat_shifted(lon, lat, projection, center_lon)?;
-                mapper.map_point_px(x, y)
-            })
-            .collect();
-        if mapped.len() < 3 {
-            continue;
         }
         pb.move_to(mapped[0].0, mapped[0].1);
         for &(px, py) in &mapped[1..] {
@@ -240,38 +164,25 @@ fn append_land_polygon_to_pb(
     added
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_geo_feature_lines_direct(
     pixmap: &mut Pixmap,
     lines: &[&[(f64, f64)]],
-    projection: GeoProjection,
-    center_lon: f64,
+    geo: GeoCtx,
     mapper: &DirectMapper<'_>,
-    color: Color,
-    lw_pt: f64,
-    scale: f32,
-    max_jump_px: f32,
+    style: (Color, f64),
+    scale_jump: (f32, f32),
     clip_mask: &Mask,
 ) {
+    let (color, lw_pt) = style;
+    let (scale, max_jump_px) = scale_jump;
     if color.a <= 0.0 || lw_pt <= 0.0 {
         return;
     }
     let mut pb = PathBuilder::new();
     let mut has_any = false;
-    for line in lines {
-        let segs = if let GeoProjection::Orthographic {
-            center_lon: ortho_lon,
-            center_lat: ortho_lat,
-        } = projection
-        {
-            orthographic_clip_polyline(line, ortho_lon, ortho_lat)
-        } else {
-            project_polyline_lonlat_shifted(line, projection, center_lon)
-        };
-        for seg in &segs {
-            if append_mapped_polyline(&mut pb, seg, mapper, max_jump_px) {
-                has_any = true;
-            }
+    for seg in project_geo_feature_lines(lines, geo.projection, geo.center_lon, None) {
+        if append_mapped_polyline(&mut pb, &seg, mapper, max_jump_px) {
+            has_any = true;
         }
     }
     if has_any && let Some(path) = pb.finish() {
@@ -288,6 +199,458 @@ fn render_geo_feature_lines_direct(
             &stroke,
             Transform::identity(),
             Some(clip_mask),
+        );
+    }
+}
+
+struct CpuGeoSink<'a> {
+    pixmap: &'a mut Pixmap,
+    mapper: &'a DirectMapper<'a>,
+    theme: &'a Theme,
+    projection: GeoProjection,
+    scale: f32,
+    max_jump_px: f32,
+    clip_mask: &'a Mask,
+    mesh_edge: Option<(Color, f64)>,
+    band_builders: Vec<(PathBuilder, bool)>,
+    level_builders: Vec<(PathBuilder, bool)>,
+}
+
+impl<'a> CpuGeoSink<'a> {
+    fn new(
+        pixmap: &'a mut Pixmap,
+        mapper: &'a DirectMapper<'a>,
+        theme: &'a Theme,
+        projection: GeoProjection,
+        scale: f32,
+        max_jump_px: f32,
+        clip_mask: &'a Mask,
+    ) -> Self {
+        Self {
+            pixmap,
+            mapper,
+            theme,
+            projection,
+            scale,
+            max_jump_px,
+            clip_mask,
+            mesh_edge: None,
+            band_builders: Vec::new(),
+            level_builders: Vec::new(),
+        }
+    }
+}
+
+impl GeoSink for CpuGeoSink<'_> {
+    const PROFILE: GeoProfile = GeoProfile::CPU;
+
+    fn map_proj(&self, px: f64, py: f64) -> Option<[f64; 2]> {
+        self.mapper
+            .map_point_px(px, py)
+            .map(|(x, y)| [x as f64, y as f64])
+    }
+
+    fn max_jump_px(&self) -> Option<f32> {
+        Some(self.max_jump_px)
+    }
+
+    fn resolve_hatch(&self, series_hatch: HatchPattern, axes_hatch: HatchPattern) -> HatchPattern {
+        resolve_hatch(series_hatch, axes_hatch)
+    }
+
+    fn stroke_geo_polylines(&mut self, segs: &[Vec<[f64; 2]>], style: &GeoLineStyle<'_>) {
+        let mut pb = PathBuilder::new();
+        let mut has_any = false;
+        for seg in segs {
+            if append_mapped_polyline(&mut pb, seg, self.mapper, self.max_jump_px) {
+                has_any = true;
+            }
+        }
+        if has_any && let Some(path) = pb.finish() {
+            let paint = solid_paint(style.color, style.alpha, true);
+            let has_custom_dash = style
+                .dash_pattern
+                .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
+            let is_dashed =
+                has_custom_dash || !style.linestyle.dash_array(style.linewidth).is_empty();
+            let skia_cap = match style.capstyle {
+                Some(plotato_style::LineCap::Butt) => LineCap::Butt,
+                Some(plotato_style::LineCap::Round) => LineCap::Round,
+                Some(plotato_style::LineCap::Square) => LineCap::Square,
+                None if is_dashed => LineCap::Butt,
+                None => LineCap::Round,
+            };
+            let stroke = make_stroke_custom(
+                (style.linewidth as f32) * self.scale,
+                skia_cap,
+                LineJoin::Round,
+                style.linestyle,
+                style.linewidth,
+                style.dash_pattern,
+                style.dash_offset,
+                self.scale,
+            );
+            self.pixmap.stroke_path(
+                &path,
+                &paint,
+                &stroke,
+                Transform::identity(),
+                Some(self.clip_mask),
+            );
+        }
+    }
+
+    fn emit_marker(
+        &mut self,
+        pos: [f64; 2],
+        shape: MarkerShape,
+        diam_pt: f64,
+        fill: Color,
+        edge: Option<(Color, f64)>,
+        alpha: f32,
+    ) {
+        let (mec, mew) = match edge {
+            Some((c, w)) => (Some(c), w),
+            None => (None, 0.0),
+        };
+        draw_marker_px(
+            self.pixmap,
+            shape,
+            pos[0] as f32,
+            pos[1] as f32,
+            (diam_pt as f32) * self.scale,
+            fill,
+            mec,
+            (mew as f32) * self.scale,
+            alpha,
+            Some(self.clip_mask),
+        );
+    }
+
+    fn emit_scatter(
+        &mut self,
+        points: &[([f64; 2], f64, Color)],
+        marker: MarkerShape,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        _has_c_values: bool,
+    ) {
+        let ew_px = (edgewidth as f32) * self.scale;
+        for &(pos, diam, col) in points {
+            draw_marker_px(
+                self.pixmap,
+                marker,
+                pos[0] as f32,
+                pos[1] as f32,
+                (diam as f32) * self.scale,
+                col,
+                edgecolor,
+                ew_px,
+                alpha,
+                Some(self.clip_mask),
+            );
+        }
+    }
+
+    fn fill_between_run(
+        &mut self,
+        top: &[[f64; 2]],
+        bot: &[[f64; 2]],
+        style: &GeoFillStyle,
+    ) -> Result<(), CoreError> {
+        let mut pb = PathBuilder::new();
+        pb.move_to(top[0][0] as f32, top[0][1] as f32);
+        for &[px, py] in &top[1..] {
+            pb.line_to(px as f32, py as f32);
+        }
+        for &[px, py] in bot.iter().rev() {
+            pb.line_to(px as f32, py as f32);
+        }
+        pb.close();
+        if let Some(path) = pb.finish() {
+            let fa = (style.color.a * style.alpha).clamp(0.0, 1.0);
+            if fa > 0.0 {
+                let paint = solid_paint(style.color, style.alpha, true);
+                self.pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+            if !style.hatch.is_none() {
+                let hc = resolve_hatch_color(style.color, fa, style.edgecolor, self.theme);
+                fill_path_with_hatch(
+                    self.pixmap,
+                    &path,
+                    style.hatch,
+                    hc,
+                    style.alpha,
+                    self.scale,
+                    Some(self.clip_mask),
+                );
+            }
+            if let Some(ec) = style.edgecolor
+                && style.edgewidth > 0.0
+                && ec.a * style.alpha > 0.0
+            {
+                let paint = solid_paint(ec, style.alpha, true);
+                let stroke = Stroke {
+                    width: (style.edgewidth as f32) * self.scale,
+                    ..Stroke::default()
+                };
+                self.pixmap.stroke_path(
+                    &path,
+                    &paint,
+                    &stroke,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn quadmesh_begin(
+        &mut self,
+        edgecolor: Option<Color>,
+        linewidth: f64,
+        _alpha: f32,
+        _is_image: bool,
+    ) {
+        self.mesh_edge = edgecolor.map(|c| (c, linewidth));
+    }
+
+    fn quadmesh_quad(&mut self, pts: &[[f64; 2]; 4], color: Color, alpha: f32) {
+        let mut pb = PathBuilder::new();
+        pb.move_to(pts[0][0] as f32, pts[0][1] as f32);
+        pb.line_to(pts[1][0] as f32, pts[1][1] as f32);
+        pb.line_to(pts[2][0] as f32, pts[2][1] as f32);
+        pb.line_to(pts[3][0] as f32, pts[3][1] as f32);
+        pb.close();
+        if let Some(path) = pb.finish() {
+            if color.a * alpha > 0.0 {
+                let paint = solid_paint(color, alpha, true);
+                self.pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+            if let Some((ec, eff_lw)) = self.mesh_edge
+                && eff_lw > 0.0
+                && ec.a * alpha > 0.0
+            {
+                let paint = solid_paint(ec, alpha, true);
+                let stroke = Stroke {
+                    width: (eff_lw as f32) * self.scale,
+                    ..Stroke::default()
+                };
+                self.pixmap.stroke_path(
+                    &path,
+                    &paint,
+                    &stroke,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+        }
+    }
+
+    fn quadmesh_end(&mut self) {
+        self.mesh_edge = None;
+    }
+
+    fn geo_raster(&mut self, r: GeoRasterRef<'_>) -> Result<(), CoreError> {
+        if let Some(buf) = r.rgba {
+            render_geo_raster_rgba_direct(
+                self.pixmap,
+                buf,
+                r.nrows,
+                r.ncols,
+                r.x_bounds,
+                r.y_bounds,
+                r.interpolation,
+                r.alpha,
+                self.mapper,
+                self.clip_mask,
+            )
+            .map_err(|e| CoreError::InvalidSpec(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    fn filled_contour_begin(&mut self, n_bands: usize) {
+        self.band_builders = (0..n_bands).map(|_| (PathBuilder::new(), false)).collect();
+    }
+
+    fn filled_contour_poly(
+        &mut self,
+        band_idx: usize,
+        pts: &[[f64; 2]],
+        _color: Color,
+        _alpha: f32,
+    ) {
+        let (ref mut pb, ref mut has_any) = self.band_builders[band_idx];
+        pb.move_to(pts[0][0] as f32, pts[0][1] as f32);
+        for &[px, py] in &pts[1..] {
+            pb.line_to(px as f32, py as f32);
+        }
+        pb.close();
+        *has_any = true;
+    }
+
+    fn filled_contour_end(&mut self, band_colors: &[Color], alpha: f32) {
+        for ((pb, has_any), &col) in self.band_builders.drain(..).zip(band_colors) {
+            if has_any
+                && col.a * alpha > 0.0
+                && let Some(path) = pb.finish()
+            {
+                let paint = solid_paint(col, alpha, true);
+                self.pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+        }
+    }
+
+    fn line_contour_begin(&mut self, n_levels: usize) {
+        self.level_builders = (0..n_levels).map(|_| (PathBuilder::new(), false)).collect();
+    }
+
+    fn line_contour_level(
+        &mut self,
+        level_idx: usize,
+        segs: &[Vec<[f64; 2]>],
+        _style: &GeoLineStyle<'_>,
+    ) {
+        if let Some((pb, has_any)) = self.level_builders.get_mut(level_idx) {
+            for seg in segs {
+                if append_mapped_polyline(pb, seg, self.mapper, self.max_jump_px) {
+                    *has_any = true;
+                }
+            }
+        }
+    }
+
+    fn line_contour_end(&mut self, levels: &[(Color, LineStyle)], linewidth: f64, alpha: f32) {
+        let lw_px = (linewidth as f32) * self.scale;
+        for ((pb, has_any), &(col, ls)) in self.level_builders.drain(..).zip(levels) {
+            if !has_any || ls == LineStyle::None || col.a * alpha <= 0.0 {
+                continue;
+            }
+            if let Some(path) = pb.finish() {
+                let paint = solid_paint(col, alpha, true);
+                let stroke = make_stroke(
+                    lw_px,
+                    LineCap::Round,
+                    LineJoin::Round,
+                    ls,
+                    linewidth,
+                    self.scale,
+                );
+                self.pixmap.stroke_path(
+                    &path,
+                    &paint,
+                    &stroke,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+        }
+    }
+
+    fn patch_polygon(
+        &mut self,
+        rings: &[Vec<[f64; 2]>],
+        facecolor: Color,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        hatch: HatchPattern,
+    ) {
+        let mut pb = PathBuilder::new();
+        if append_projected_rings_to_pb(
+            &mut pb,
+            rings,
+            self.projection,
+            self.mapper,
+            self.max_jump_px,
+        ) && let Some(path) = pb.finish()
+        {
+            let fa = (facecolor.a * alpha).clamp(0.0, 1.0);
+            if fa > 0.0 {
+                let paint = solid_paint(facecolor, alpha, true);
+                self.pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+            if !hatch.is_none() {
+                let hc = resolve_hatch_color(facecolor, fa, edgecolor, self.theme);
+                fill_path_with_hatch(
+                    self.pixmap,
+                    &path,
+                    hatch,
+                    hc,
+                    alpha,
+                    self.scale,
+                    Some(self.clip_mask),
+                );
+            }
+            if let Some(ec) = edgecolor
+                && edgewidth > 0.0
+                && ec.a * alpha > 0.0
+            {
+                let paint = solid_paint(ec, alpha, true);
+                let stroke = Stroke {
+                    width: (edgewidth as f32) * self.scale,
+                    line_join: LineJoin::Round,
+                    ..Stroke::default()
+                };
+                self.pixmap.stroke_path(
+                    &path,
+                    &paint,
+                    &stroke,
+                    Transform::identity(),
+                    Some(self.clip_mask),
+                );
+            }
+        }
+    }
+
+    fn patch_screen_circle(
+        &mut self,
+        center: [f64; 2],
+        radius_pt: f64,
+        facecolor: Color,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+    ) {
+        let r_px = (radius_pt as f32).max(1.0) * self.scale;
+        draw_marker_px(
+            self.pixmap,
+            MarkerShape::Circle,
+            center[0] as f32,
+            center[1] as f32,
+            2.0 * r_px,
+            facecolor,
+            edgecolor,
+            (edgewidth as f32) * self.scale,
+            alpha,
+            Some(self.clip_mask),
         );
     }
 }
@@ -334,8 +697,16 @@ pub(super) fn render_axes_geo_direct(
     };
 
     let max_jump_px = ((al.plot_box.width.max(al.plot_box.height) * sx.max(sy)) * 0.45) as f32;
+    let geo = GeoCtx {
+        projection,
+        center_lon,
+        lonlim: opts.lonlim,
+        latlim: opts.latlim,
+        boundinglat: opts.boundinglat,
+        round_boundary: opts.round_boundary,
+        extent_clip: false,
+    };
 
-    // Build projection clip mask
     clip_mask.data_mut().fill(0);
     clip_mask.fill_path(
         &boundary_path,
@@ -346,7 +717,7 @@ pub(super) fn render_axes_geo_direct(
 
     // 1. Ocean fill
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.7152 * 0.0 + 0.0722 * bg.b;
+    let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
     let ocean = opts.ocean_color.unwrap_or(bg);
     if ocean.a > 0.0 {
         let paint = solid_paint(ocean, 1.0, true);
@@ -359,50 +730,40 @@ pub(super) fn render_axes_geo_direct(
         );
     }
 
-    let lon_span = opts
-        .lonlim
-        .map(|(a, b)| (b - a).abs())
-        .filter(|s| s.is_finite() && *s > 0.0);
-    let lat_span = opts
-        .latlim
-        .map(|(a, b)| (b - a).abs())
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .or_else(|| {
-            opts.boundinglat
-                .filter(|b| b.is_finite())
-                .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
-        });
-    let lon_step = resolve_geo_graticule_step(opts.lon_step, lon_span, projection);
-    let lat_step = resolve_geo_graticule_step(opts.lat_step, lat_span, projection);
+    let (lon_step, lat_step) = resolve_graticule_steps(
+        projection,
+        opts.lonlim,
+        opts.latlim,
+        opts.boundinglat,
+        opts.lon_step,
+        opts.lat_step,
+    );
 
     let mut series_order: Vec<usize> = (0..ax.series.len()).collect();
     series_order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-    let is_filled_geo_grid = |s: &SeriesSpec| {
-        matches!(
-            s,
-            SeriesSpec::QuadMesh { .. }
-                | SeriesSpec::Image { .. }
-                | SeriesSpec::GeoRaster { .. }
-                | SeriesSpec::Contour { filled: true, .. }
-        )
-    };
 
     // 2. Filled 2D gridded overlays underneath land polygons
     for &idx in &series_order {
-        if is_filled_geo_grid(&ax.series[idx]) {
-            render_geo_series_direct(
+        if is_cpu_direct_geo_grid(&ax.series[idx]) {
+            let mut sink = CpuGeoSink::new(
                 pixmap,
-                spec,
-                &ax.series[idx],
-                projection,
-                center_lon,
                 &mapper,
                 theme,
-                ax.config.hatch,
+                projection,
                 scale,
                 max_jump_px,
                 clip_mask,
-            )?;
+            );
+            try_lower_geo_series(
+                spec,
+                &ax.series[idx],
+                geo,
+                &ax.config.color_norm,
+                ax.config.hatch,
+                theme,
+                &mut sink,
+            )
+            .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
         }
     }
 
@@ -419,11 +780,11 @@ pub(super) fn render_axes_geo_direct(
             let mut pb = PathBuilder::new();
             let mut has_land = false;
             for poly in world_coastlines() {
-                if append_land_polygon_to_pb(
+                let projected = project_geo_polygon(poly, projection, center_lon, None, true);
+                if append_projected_rings_to_pb(
                     &mut pb,
-                    poly,
+                    &projected.fills,
                     projection,
-                    center_lon,
                     &mapper,
                     max_jump_px,
                 ) {
@@ -450,11 +811,11 @@ pub(super) fn render_axes_geo_direct(
             let mut pb = PathBuilder::new();
             let mut has_lakes = false;
             for lake in world_lakes() {
-                if append_land_polygon_to_pb(
+                let projected = project_geo_polygon(lake, projection, center_lon, None, true);
+                if append_projected_rings_to_pb(
                     &mut pb,
-                    lake,
+                    &projected.fills,
                     projection,
-                    center_lon,
                     &mapper,
                     max_jump_px,
                 ) {
@@ -482,13 +843,10 @@ pub(super) fn render_axes_geo_direct(
         render_geo_feature_lines_direct(
             pixmap,
             world_rivers(),
-            projection,
-            center_lon,
+            geo,
             &mapper,
-            river_col,
-            0.50,
-            scale,
-            max_jump_px,
+            (river_col, 0.50),
+            (scale, max_jump_px),
             clip_mask,
         );
     }
@@ -499,13 +857,10 @@ pub(super) fn render_axes_geo_direct(
         render_geo_feature_lines_direct(
             pixmap,
             world_borders(),
-            projection,
-            center_lon,
+            geo,
             &mapper,
-            border_col,
-            0.40,
-            scale,
-            max_jump_px,
+            (border_col, 0.40),
+            (scale, max_jump_px),
             clip_mask,
         );
     }
@@ -516,13 +871,10 @@ pub(super) fn render_axes_geo_direct(
         render_geo_feature_lines_direct(
             pixmap,
             world_innerborders(),
-            projection,
-            center_lon,
+            geo,
             &mapper,
-            inner_col,
-            0.45,
-            scale,
-            max_jump_px,
+            (inner_col, 0.45),
+            (scale, max_jump_px),
             clip_mask,
         );
     }
@@ -536,45 +888,10 @@ pub(super) fn render_axes_geo_direct(
         if coast_alpha > 0.0 {
             let mut pb = PathBuilder::new();
             let mut has_any = false;
-            if let GeoProjection::Orthographic {
-                center_lon: ortho_lon,
-                center_lat: ortho_lat,
-            } = projection
+            for seg in project_geo_coastline_strokes(projection, center_lon, opts.show_lakes, None)
             {
-                for poly in world_coastlines() {
-                    let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
-                    for seg in &clipped.arcs {
-                        if append_mapped_polyline(&mut pb, seg, &mapper, max_jump_px) {
-                            has_any = true;
-                        }
-                    }
-                }
-            } else {
-                for poly in world_coastlines() {
-                    let segs = project_polyline_lonlat_shifted(poly, projection, center_lon);
-                    for seg in &segs {
-                        if append_mapped_polyline(&mut pb, seg, &mapper, max_jump_px) {
-                            has_any = true;
-                        }
-                    }
-                }
-            }
-            if opts.show_lakes {
-                for lake in world_lakes() {
-                    let segs = if let GeoProjection::Orthographic {
-                        center_lon: ortho_lon,
-                        center_lat: ortho_lat,
-                    } = projection
-                    {
-                        orthographic_clip_polyline(lake, ortho_lon, ortho_lat)
-                    } else {
-                        project_polyline_lonlat_shifted(lake, projection, center_lon)
-                    };
-                    for seg in &segs {
-                        if append_mapped_polyline(&mut pb, seg, &mapper, max_jump_px) {
-                            has_any = true;
-                        }
-                    }
+                if append_mapped_polyline(&mut pb, &seg, &mapper, max_jump_px) {
+                    has_any = true;
                 }
             }
             if has_any && let Some(path) = pb.finish() {
@@ -683,53 +1000,57 @@ pub(super) fn render_axes_geo_direct(
     // 7. Projected polygon patches
     for patch in &ax.patches {
         if matches!(patch, PatchSpec::Polygon { .. }) {
-            render_geo_patch_direct(
+            let mut sink = CpuGeoSink::new(
                 pixmap,
-                patch,
-                projection,
-                center_lon,
                 &mapper,
                 theme,
+                projection,
                 scale,
                 max_jump_px,
                 clip_mask,
             );
+            try_lower_geo_patch(patch, geo, theme, &mut sink);
         }
     }
 
     // 8. Non-filled overlays on top of coastlines
     for &idx in &series_order {
-        if !is_filled_geo_grid(&ax.series[idx]) {
-            render_geo_series_direct(
+        if !is_cpu_direct_geo_grid(&ax.series[idx]) {
+            let mut sink = CpuGeoSink::new(
                 pixmap,
-                spec,
-                &ax.series[idx],
-                projection,
-                center_lon,
                 &mapper,
                 theme,
-                ax.config.hatch,
+                projection,
                 scale,
                 max_jump_px,
                 clip_mask,
-            )?;
+            );
+            try_lower_geo_series(
+                spec,
+                &ax.series[idx],
+                geo,
+                &ax.config.color_norm,
+                ax.config.hatch,
+                theme,
+                &mut sink,
+            )
+            .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
         }
     }
 
     // 9. Non-polygon patches
     for patch in &ax.patches {
         if !matches!(patch, PatchSpec::Polygon { .. }) {
-            render_geo_patch_direct(
+            let mut sink = CpuGeoSink::new(
                 pixmap,
-                patch,
-                projection,
-                center_lon,
                 &mapper,
                 theme,
+                projection,
                 scale,
                 max_jump_px,
                 clip_mask,
             );
+            try_lower_geo_patch(patch, geo, theme, &mut sink);
         }
     }
 
@@ -799,881 +1120,5 @@ pub(super) fn render_axes_geo_direct(
         push_positioned_label(labels, abc);
     }
 
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_geo_patch_direct(
-    pixmap: &mut Pixmap,
-    patch: &PatchSpec,
-    projection: GeoProjection,
-    center_lon: f64,
-    mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    scale: f32,
-    max_jump_px: f32,
-    clip_mask: &Mask,
-) {
-    match patch {
-        PatchSpec::Polygon {
-            points,
-            facecolor,
-            edgecolor,
-            edgewidth,
-            alpha,
-            hatch,
-            ..
-        } => {
-            let pts_tuples: Vec<(f64, f64)> = points.iter().map(|&[lon, lat]| (lon, lat)).collect();
-            let mut pb = PathBuilder::new();
-            if append_land_polygon_to_pb(
-                &mut pb,
-                &pts_tuples,
-                projection,
-                center_lon,
-                mapper,
-                max_jump_px,
-            ) && let Some(path) = pb.finish()
-            {
-                let fa = (facecolor.a * alpha).clamp(0.0, 1.0);
-                if fa > 0.0 {
-                    let paint = solid_paint(*facecolor, *alpha, true);
-                    pixmap.fill_path(
-                        &path,
-                        &paint,
-                        FillRule::Winding,
-                        Transform::identity(),
-                        Some(clip_mask),
-                    );
-                }
-                if !hatch.is_none() {
-                    let hc = resolve_hatch_color(*facecolor, fa, *edgecolor, theme);
-                    fill_path_with_hatch(pixmap, &path, *hatch, hc, *alpha, scale, Some(clip_mask));
-                }
-                if let Some(ec) = edgecolor
-                    && *edgewidth > 0.0
-                    && ec.a * alpha > 0.0
-                {
-                    let paint = solid_paint(*ec, *alpha, true);
-                    let stroke = Stroke {
-                        width: (*edgewidth as f32) * scale,
-                        line_join: LineJoin::Round,
-                        ..Stroke::default()
-                    };
-                    pixmap.stroke_path(
-                        &path,
-                        &paint,
-                        &stroke,
-                        Transform::identity(),
-                        Some(clip_mask),
-                    );
-                }
-            }
-        }
-        PatchSpec::Circle {
-            cx,
-            cy,
-            radius,
-            facecolor,
-            edgecolor,
-            edgewidth,
-            alpha,
-            ..
-        } => {
-            if let Some([px_proj, py_proj]) =
-                project_lonlat_shifted(*cx, *cy, projection, center_lon)
-                && let Some((px, py)) = mapper.map_point_px(px_proj, py_proj)
-            {
-                let r_px = (*radius as f32).max(1.0) * scale;
-                draw_marker_px(
-                    pixmap,
-                    MarkerShape::Circle,
-                    px,
-                    py,
-                    2.0 * r_px,
-                    *facecolor,
-                    *edgecolor,
-                    (*edgewidth as f32) * scale,
-                    *alpha,
-                    Some(clip_mask),
-                );
-            }
-        }
-        _ => {}
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_geo_series_direct(
-    pixmap: &mut Pixmap,
-    spec: &FigureSpec,
-    series: &SeriesSpec,
-    projection: GeoProjection,
-    center_lon: f64,
-    mapper: &DirectMapper<'_>,
-    theme: &Theme,
-    axes_hatch: plotato_style::HatchPattern,
-    scale: f32,
-    max_jump_px: f32,
-    clip_mask: &Mask,
-) -> Result<(), WgpuError> {
-    match series {
-        SeriesSpec::Line {
-            x,
-            y,
-            color,
-            linewidth,
-            linestyle,
-            dash_pattern,
-            dash_offset,
-            capstyle,
-            marker,
-            markersize,
-            markerfacecolor,
-            markeredgecolor,
-            markeredgewidth,
-            alpha,
-            ..
-        } => {
-            let n = x.len().min(y.len());
-            if n == 0 {
-                return Ok(());
-            }
-            let lonlat: Vec<(f64, f64)> = (0..n).map(|i| (x[i], y[i])).collect();
-            let segs = if let GeoProjection::Orthographic {
-                center_lon: ortho_lon,
-                center_lat: ortho_lat,
-            } = projection
-            {
-                orthographic_clip_polyline(&lonlat, ortho_lon, ortho_lat)
-            } else {
-                project_polyline_lonlat_shifted(&lonlat, projection, center_lon)
-            };
-            let eff_a = (color.a * alpha).clamp(0.0, 1.0);
-            let has_custom_dash = dash_pattern
-                .as_ref()
-                .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
-            if (*linestyle != LineStyle::None || has_custom_dash) && *linewidth > 0.0 && eff_a > 0.0
-            {
-                let mut pb = PathBuilder::new();
-                let mut has_any = false;
-                for seg in &segs {
-                    if append_mapped_polyline(&mut pb, seg, mapper, max_jump_px) {
-                        has_any = true;
-                    }
-                }
-                if has_any && let Some(path) = pb.finish() {
-                    let paint = solid_paint(*color, *alpha, true);
-                    let is_dashed = has_custom_dash || !linestyle.dash_array(*linewidth).is_empty();
-                    let skia_cap = match capstyle {
-                        Some(plotato_style::LineCap::Butt) => LineCap::Butt,
-                        Some(plotato_style::LineCap::Round) => LineCap::Round,
-                        Some(plotato_style::LineCap::Square) => LineCap::Square,
-                        None if is_dashed => LineCap::Butt,
-                        None => LineCap::Round,
-                    };
-                    let stroke = make_stroke_custom(
-                        (*linewidth as f32) * scale,
-                        skia_cap,
-                        LineJoin::Round,
-                        *linestyle,
-                        *linewidth,
-                        dash_pattern.as_deref(),
-                        *dash_offset,
-                        scale,
-                    );
-                    pixmap.stroke_path(
-                        &path,
-                        &paint,
-                        &stroke,
-                        Transform::identity(),
-                        Some(clip_mask),
-                    );
-                }
-            }
-            if *marker != MarkerShape::None && *markersize > 0.0 {
-                let mfc = markerfacecolor.unwrap_or(*color);
-                let mec = *markeredgecolor;
-                let mew = markeredgewidth
-                    .filter(|w| w.is_finite() && *w >= 0.0)
-                    .unwrap_or(if mec.is_some() { 0.8 } else { 0.0 });
-                for i in 0..n {
-                    if let Some([gx, gy]) =
-                        project_lonlat_shifted(x[i], y[i], projection, center_lon)
-                        && let Some((px, py)) = mapper.map_point_px(gx, gy)
-                    {
-                        draw_marker_px(
-                            pixmap,
-                            *marker,
-                            px,
-                            py,
-                            (*markersize as f32) * scale,
-                            mfc,
-                            mec,
-                            (mew as f32) * scale,
-                            *alpha,
-                            Some(clip_mask),
-                        );
-                    }
-                }
-            }
-        }
-        SeriesSpec::Scatter {
-            x,
-            y,
-            sizes,
-            color,
-            c_values,
-            colormap,
-            vmin,
-            vmax,
-            marker,
-            edgecolor,
-            edgewidth,
-            alpha,
-            ..
-        } => {
-            let n = x.len().min(y.len());
-            let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
-                let cm = spec
-                    .resolve_colormap(name)
-                    .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
-                let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
-                Some((cv, cm, lo, hi))
-            } else {
-                None
-            };
-            let default_area = theme.marker_size * theme.marker_size;
-            let ew_px = (*edgewidth as f32) * scale;
-            for i in 0..n {
-                let Some([gx, gy]) = project_lonlat_shifted(x[i], y[i], projection, center_lon)
-                else {
-                    continue;
-                };
-                let Some((px, py)) = mapper.map_point_px(gx, gy) else {
-                    continue;
-                };
-                let area = if sizes.is_empty() {
-                    default_area
-                } else if sizes.len() == 1 {
-                    sizes[0]
-                } else {
-                    sizes.get(i).copied().unwrap_or(default_area)
-                };
-                if !area.is_finite() || area <= 0.0 {
-                    continue;
-                }
-                let pt_col = if let Some((cv, ref cm, lo, hi)) = cmap_ctx {
-                    let v = cv.get(i).copied().unwrap_or(f64::NAN);
-                    if !v.is_finite() {
-                        continue;
-                    }
-                    cm.sample(mapper.color_norm.normalize(v, lo, hi))
-                } else {
-                    *color
-                };
-                draw_marker_px(
-                    pixmap,
-                    *marker,
-                    px,
-                    py,
-                    (area.sqrt() as f32) * scale,
-                    pt_col,
-                    *edgecolor,
-                    ew_px,
-                    *alpha,
-                    Some(clip_mask),
-                );
-            }
-        }
-        SeriesSpec::GeoRaster {
-            rgba: Some(buf),
-            nrows,
-            ncols,
-            x_bounds,
-            y_bounds,
-            interpolation,
-            alpha,
-            ..
-        } => {
-            render_geo_raster_rgba_direct(
-                pixmap,
-                buf,
-                *nrows,
-                *ncols,
-                *x_bounds,
-                *y_bounds,
-                *interpolation,
-                *alpha,
-                mapper,
-                clip_mask,
-            )?;
-        }
-        SeriesSpec::Image {
-            data,
-            nrows,
-            ncols,
-            extent,
-            colormap,
-            vmin,
-            vmax,
-            origin_lower,
-            alpha,
-            ..
-        } => {
-            if *nrows == 0 || *ncols == 0 || data.len() != *nrows * *ncols {
-                return Ok(());
-            }
-            let [xmin, xmax, ymin, ymax] = extent.unwrap_or([-180.0, 180.0, -90.0, 90.0]);
-            let x_edges: Vec<f64> = (0..=*ncols)
-                .map(|c| xmin + (xmax - xmin) * (c as f64 / *ncols as f64))
-                .collect();
-            let y_edges: Vec<f64> = (0..=*nrows)
-                .map(|r| ymin + (ymax - ymin) * (r as f64 / *nrows as f64))
-                .collect();
-            let z_oriented: Vec<f64> = if *origin_lower {
-                data.clone()
-            } else {
-                let mut flipped = Vec::with_capacity(data.len());
-                for r in 0..*nrows {
-                    let src_r = *nrows - 1 - r;
-                    flipped.extend_from_slice(&data[src_r * *ncols..(src_r + 1) * *ncols]);
-                }
-                flipped
-            };
-            render_geo_quadmesh_direct(
-                pixmap,
-                spec,
-                &x_edges,
-                &y_edges,
-                &z_oriented,
-                *nrows,
-                *ncols,
-                colormap,
-                *vmin,
-                *vmax,
-                *alpha,
-                None,
-                None,
-                projection,
-                center_lon,
-                mapper,
-                scale,
-                max_jump_px,
-                clip_mask,
-            )?;
-        }
-        SeriesSpec::QuadMesh {
-            x_edges,
-            y_edges,
-            z,
-            nrows,
-            ncols,
-            colormap,
-            vmin,
-            vmax,
-            alpha,
-            edgecolor,
-            linewidth,
-            ..
-        } => {
-            render_geo_quadmesh_direct(
-                pixmap,
-                spec,
-                x_edges,
-                y_edges,
-                z,
-                *nrows,
-                *ncols,
-                colormap,
-                *vmin,
-                *vmax,
-                *alpha,
-                *edgecolor,
-                *linewidth,
-                projection,
-                center_lon,
-                mapper,
-                scale,
-                max_jump_px,
-                clip_mask,
-            )?;
-        }
-        SeriesSpec::Contour {
-            x,
-            y,
-            z,
-            nrows,
-            ncols,
-            levels,
-            filled,
-            extend,
-            colormap,
-            vmin,
-            vmax,
-            linewidth,
-            linestyles,
-            alpha,
-            ..
-        } => {
-            if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
-                return Ok(());
-            }
-            let is_1d = x.len() == *ncols && y.len() == *nrows;
-            let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
-            if !is_1d && !is_2d {
-                return Ok(());
-            }
-            let cmap = spec
-                .resolve_colormap(colormap)
-                .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
-            let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
-            let mut resolved_levels: Vec<f64> =
-                levels.iter().copied().filter(|v| v.is_finite()).collect();
-            resolved_levels.sort_by(|a, b| a.total_cmp(b));
-            resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
-            if resolved_levels.is_empty() || (*filled && resolved_levels.len() < 2) {
-                let nice: Vec<f64> = compute_ticks(zmin, zmax, &ScaleKind::Linear, 9)
-                    .major
-                    .into_iter()
-                    .map(|t| t.value)
-                    .filter(|v| v.is_finite())
-                    .collect();
-                if nice.len() >= 2 {
-                    resolved_levels = nice;
-                } else {
-                    let span = if (zmax - zmin).abs() < 1e-15 {
-                        1.0
-                    } else {
-                        zmax - zmin
-                    };
-                    resolved_levels = (0..=8).map(|i| zmin + span * (i as f64 / 8.0)).collect();
-                }
-            }
-            let lo = vmin
-                .filter(|v| v.is_finite())
-                .unwrap_or_else(|| resolved_levels.first().copied().unwrap_or(zmin));
-            let hi = vmax
-                .filter(|v| v.is_finite())
-                .unwrap_or_else(|| resolved_levels.last().copied().unwrap_or(zmax));
-            let eff_a = alpha.clamp(0.0, 1.0);
-            let rect_1d = if is_1d {
-                Some((x.to_vec(), y.to_vec()))
-            } else {
-                try_extract_rectilinear_1d(x, y, *nrows, *ncols)
-            };
-            if *filled {
-                let n_inner = resolved_levels.len().saturating_sub(1);
-                if n_inner == 0 {
-                    return Ok(());
-                }
-                let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
-                let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
-                let first = resolved_levels[0];
-                let last = resolved_levels[n_inner];
-                let mut bands: Vec<(f64, f64, Color)> = Vec::new();
-                if extend_min {
-                    bands.push((zmin.min(first) - 1e6, first, cmap.sample(0.0)));
-                }
-                for b in 0..n_inner {
-                    let blo = resolved_levels[b];
-                    let bhi = resolved_levels[b + 1];
-                    let col = cmap.sample(mapper.color_norm.normalize(0.5 * (blo + bhi), lo, hi));
-                    bands.push((blo, bhi, col));
-                }
-                if extend_max {
-                    bands.push((last, zmax.max(last) + 1e6, cmap.sample(1.0)));
-                }
-                let mut band_builders: Vec<(PathBuilder, bool)> = (0..bands.len())
-                    .map(|_| (PathBuilder::new(), false))
-                    .collect();
-                let mut emit_filled_grid =
-                    |gx: &[f64],
-                     gy: &[f64],
-                     gz: &[f64],
-                     g_rows: usize,
-                     g_cols: usize,
-                     g_is_1d: bool| {
-                        let get_pt = |r: usize, c: usize| -> Option<([f64; 2], f64)> {
-                            let v = gz[r * g_cols + c];
-                            if !v.is_finite() {
-                                return None;
-                            }
-                            let (lon, lat) = if g_is_1d {
-                                (gx[c], gy[r])
-                            } else {
-                                let idx = r * g_cols + c;
-                                (gx[idx], gy[idx])
-                            };
-                            let [gx_p, gy_p] =
-                                project_lonlat_shifted(lon, lat, projection, center_lon)?;
-                            let (px, py) = mapper.map_point_px(gx_p, gy_p)?;
-                            Some(([px as f64, py as f64], v))
-                        };
-                        for r in 0..(g_rows - 1) {
-                            for c in 0..(g_cols - 1) {
-                                let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
-                                    get_pt(r, c),
-                                    get_pt(r, c + 1),
-                                    get_pt(r + 1, c + 1),
-                                    get_pt(r + 1, c),
-                                ) else {
-                                    continue;
-                                };
-                                let max_j = max_jump_px as f64;
-                                if (p1.0[0] - p0.0[0]).hypot(p1.0[1] - p0.0[1]) > max_j
-                                    || (p2.0[0] - p1.0[0]).hypot(p2.0[1] - p1.0[1]) > max_j
-                                    || (p3.0[0] - p2.0[0]).hypot(p3.0[1] - p2.0[1]) > max_j
-                                    || (p0.0[0] - p3.0[0]).hypot(p0.0[1] - p3.0[1]) > max_j
-                                {
-                                    continue;
-                                }
-                                for tri in [[p0, p1, p2], [p0, p2, p3]] {
-                                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
-                                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                                    for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
-                                        if tmax < blo || tmin > bhi {
-                                            continue;
-                                        }
-                                        let mut poly = [(0.0_f64, 0.0_f64); 8];
-                                        let n_pts =
-                                            clip_tri_to_band_stack(&tri, blo, bhi, &mut poly);
-                                        if n_pts < 3 {
-                                            continue;
-                                        }
-                                        let (ref mut pb, ref mut has_any) = band_builders[b];
-                                        pb.move_to(poly[0].0 as f32, poly[0].1 as f32);
-                                        for pt in &poly[1..n_pts] {
-                                            pb.line_to(pt.0 as f32, pt.1 as f32);
-                                        }
-                                        pb.close();
-                                        *has_any = true;
-                                    }
-                                }
-                            }
-                        }
-                    };
-                if let Some((ref lons_1d, ref lats_1d)) = rect_1d {
-                    for grid_band in prepare_geo_grid_1d(
-                        lons_1d, lats_1d, z, *nrows, *ncols, projection, center_lon,
-                    ) {
-                        if grid_band.ncols >= 2 {
-                            emit_filled_grid(
-                                &grid_band.lons,
-                                &grid_band.lats,
-                                &grid_band.z,
-                                grid_band.nrows,
-                                grid_band.ncols,
-                                true,
-                            );
-                        }
-                    }
-                } else {
-                    emit_filled_grid(x, y, z, *nrows, *ncols, false);
-                }
-                for ((pb, has_any), (_, _, col)) in band_builders.into_iter().zip(bands) {
-                    if has_any
-                        && col.a * eff_a > 0.0
-                        && let Some(path) = pb.finish()
-                    {
-                        let paint = solid_paint(col, eff_a, true);
-                        pixmap.fill_path(
-                            &path,
-                            &paint,
-                            FillRule::Winding,
-                            Transform::identity(),
-                            Some(clip_mask),
-                        );
-                    }
-                }
-            } else if *linewidth > 0.0 {
-                let lw_px = (*linewidth as f32) * scale;
-                let mut level_builders: Vec<(PathBuilder, bool)> = (0..resolved_levels.len())
-                    .map(|_| (PathBuilder::new(), false))
-                    .collect();
-                let mut emit_contour_lines =
-                    |gx: &[f64], gy: &[f64], gz: &[f64], g_rows: usize, g_cols: usize| {
-                        let contour_levels =
-                            compute_contours(gx, gy, gz, g_rows, g_cols, &resolved_levels);
-                        for (lvl_idx, cl) in contour_levels.iter().enumerate() {
-                            if cl.polylines.is_empty() || lvl_idx >= level_builders.len() {
-                                continue;
-                            }
-                            let (ref mut pb, ref mut has_any) = level_builders[lvl_idx];
-                            for pl in &cl.polylines {
-                                let lonlat: Vec<(f64, f64)> =
-                                    pl.iter().map(|&[lon, lat]| (lon, lat)).collect();
-                                let segs = if let GeoProjection::Orthographic {
-                                    center_lon: ortho_lon,
-                                    center_lat: ortho_lat,
-                                } = projection
-                                {
-                                    orthographic_clip_polyline(&lonlat, ortho_lon, ortho_lat)
-                                } else {
-                                    project_polyline_lonlat_shifted(&lonlat, projection, center_lon)
-                                };
-                                for seg in &segs {
-                                    if append_mapped_polyline(pb, seg, mapper, max_jump_px) {
-                                        *has_any = true;
-                                    }
-                                }
-                            }
-                        }
-                    };
-                if let Some((ref lons_1d, ref lats_1d)) = rect_1d {
-                    for grid_band in prepare_geo_grid_1d(
-                        lons_1d, lats_1d, z, *nrows, *ncols, projection, center_lon,
-                    ) {
-                        if grid_band.ncols >= 2 {
-                            emit_contour_lines(
-                                &grid_band.lons,
-                                &grid_band.lats,
-                                &grid_band.z,
-                                grid_band.nrows,
-                                grid_band.ncols,
-                            );
-                        }
-                    }
-                } else {
-                    emit_contour_lines(x, y, z, *nrows, *ncols);
-                }
-                for (lvl_idx, ((pb, has_any), &lvl)) in level_builders
-                    .into_iter()
-                    .zip(resolved_levels.iter())
-                    .enumerate()
-                {
-                    if !has_any {
-                        continue;
-                    }
-                    let col = cmap.sample(mapper.color_norm.normalize(lvl, lo, hi));
-                    let ls = linestyles
-                        .as_deref()
-                        .filter(|s| !s.is_empty())
-                        .map(|s| s[lvl_idx % s.len()])
-                        .unwrap_or(LineStyle::Solid);
-                    if ls == LineStyle::None || col.a * eff_a <= 0.0 {
-                        continue;
-                    }
-                    if let Some(path) = pb.finish() {
-                        let paint = solid_paint(col, eff_a, true);
-                        let stroke = make_stroke(
-                            lw_px,
-                            LineCap::Round,
-                            LineJoin::Round,
-                            ls,
-                            *linewidth,
-                            scale,
-                        );
-                        pixmap.stroke_path(
-                            &path,
-                            &paint,
-                            &stroke,
-                            Transform::identity(),
-                            Some(clip_mask),
-                        );
-                    }
-                }
-            }
-        }
-        SeriesSpec::FillBetween {
-            x,
-            y1,
-            y2,
-            color,
-            alpha,
-            edgecolor,
-            edgewidth,
-            hatch,
-            ..
-        } => {
-            let n = x.len().min(y1.len()).min(y2.len());
-            if n < 2 {
-                return Ok(());
-            }
-            let mut top_pts = Vec::with_capacity(n);
-            let mut bot_pts = Vec::with_capacity(n);
-            for i in 0..n {
-                if let (Some([gx1, gy1]), Some([gx2, gy2])) = (
-                    project_lonlat_shifted(x[i], y1[i], projection, center_lon),
-                    project_lonlat_shifted(x[i], y2[i], projection, center_lon),
-                ) && let (Some(p1), Some(p2)) =
-                    (mapper.map_point_px(gx1, gy1), mapper.map_point_px(gx2, gy2))
-                {
-                    top_pts.push(p1);
-                    bot_pts.push(p2);
-                }
-            }
-            if top_pts.len() >= 2 {
-                let mut pb = PathBuilder::new();
-                pb.move_to(top_pts[0].0, top_pts[0].1);
-                for &(px, py) in &top_pts[1..] {
-                    pb.line_to(px, py);
-                }
-                for &(px, py) in bot_pts.iter().rev() {
-                    pb.line_to(px, py);
-                }
-                pb.close();
-                if let Some(path) = pb.finish() {
-                    let fa = (color.a * alpha).clamp(0.0, 1.0);
-                    if fa > 0.0 {
-                        let paint = solid_paint(*color, *alpha, true);
-                        pixmap.fill_path(
-                            &path,
-                            &paint,
-                            FillRule::Winding,
-                            Transform::identity(),
-                            Some(clip_mask),
-                        );
-                    }
-                    let eff_h = resolve_hatch(*hatch, axes_hatch);
-                    if !eff_h.is_none() {
-                        let hc = resolve_hatch_color(*color, fa, *edgecolor, theme);
-                        fill_path_with_hatch(
-                            pixmap,
-                            &path,
-                            eff_h,
-                            hc,
-                            *alpha,
-                            scale,
-                            Some(clip_mask),
-                        );
-                    }
-                    if let Some(ec) = edgecolor
-                        && *edgewidth > 0.0
-                        && ec.a * alpha > 0.0
-                    {
-                        let paint = solid_paint(*ec, *alpha, true);
-                        let stroke = Stroke {
-                            width: (*edgewidth as f32) * scale,
-                            ..Stroke::default()
-                        };
-                        pixmap.stroke_path(
-                            &path,
-                            &paint,
-                            &stroke,
-                            Transform::identity(),
-                            Some(clip_mask),
-                        );
-                    }
-                }
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_geo_quadmesh_direct(
-    pixmap: &mut Pixmap,
-    spec: &FigureSpec,
-    x_edges: &[f64],
-    y_edges: &[f64],
-    z: &[f64],
-    nrows: usize,
-    ncols: usize,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    alpha: f32,
-    edgecolor: Option<Color>,
-    linewidth: Option<f64>,
-    projection: GeoProjection,
-    center_lon: f64,
-    mapper: &DirectMapper<'_>,
-    scale: f32,
-    max_jump_px: f32,
-    clip_mask: &Mask,
-) -> Result<(), WgpuError> {
-    if nrows == 0
-        || ncols == 0
-        || x_edges.len() != ncols + 1
-        || y_edges.len() != nrows + 1
-        || z.len() != nrows * ncols
-    {
-        return Ok(());
-    }
-    let cmap = spec
-        .resolve_colormap(colormap)
-        .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
-    let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
-    let eff_a = alpha.clamp(0.0, 1.0);
-    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.0);
-    let strips = prepare_geo_quadmesh_strips(x_edges, ncols, projection, center_lon);
-    for r in 0..nrows {
-        let lat0 = y_edges[r];
-        let lat1 = y_edges[r + 1];
-        for strip in &strips {
-            let val = z[r * ncols + strip.src_col];
-            if !val.is_finite() {
-                continue;
-            }
-            let corners = [
-                (strip.lon0, lat0),
-                (strip.lon1, lat0),
-                (strip.lon1, lat1),
-                (strip.lon0, lat1),
-            ];
-            let mut pts = [(0.0_f32, 0.0_f32); 4];
-            let mut ok = true;
-            for (k, &(lon, lat)) in corners.iter().enumerate() {
-                if let Some([gx, gy]) = project_lonlat_shifted(lon, lat, projection, center_lon)
-                    && let Some(p) = mapper.map_point_px(gx, gy)
-                {
-                    pts[k] = p;
-                } else {
-                    ok = false;
-                    break;
-                }
-            }
-            if !ok {
-                continue;
-            }
-            if (pts[1].0 - pts[0].0).hypot(pts[1].1 - pts[0].1) > max_jump_px
-                || (pts[2].0 - pts[1].0).hypot(pts[2].1 - pts[1].1) > max_jump_px
-                || (pts[3].0 - pts[2].0).hypot(pts[3].1 - pts[2].1) > max_jump_px
-                || (pts[0].0 - pts[3].0).hypot(pts[0].1 - pts[3].1) > max_jump_px
-            {
-                continue;
-            }
-            let mut pb = PathBuilder::new();
-            pb.move_to(pts[0].0, pts[0].1);
-            pb.line_to(pts[1].0, pts[1].1);
-            pb.line_to(pts[2].0, pts[2].1);
-            pb.line_to(pts[3].0, pts[3].1);
-            pb.close();
-            if let Some(path) = pb.finish() {
-                let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
-                if col.a * eff_a > 0.0 {
-                    let paint = solid_paint(col, eff_a, true);
-                    pixmap.fill_path(
-                        &path,
-                        &paint,
-                        FillRule::Winding,
-                        Transform::identity(),
-                        Some(clip_mask),
-                    );
-                }
-                if let Some(ec) = edgecolor
-                    && eff_lw > 0.0
-                    && ec.a * eff_a > 0.0
-                {
-                    let paint = solid_paint(ec, eff_a, true);
-                    let stroke = Stroke {
-                        width: (eff_lw as f32) * scale,
-                        ..Stroke::default()
-                    };
-                    pixmap.stroke_path(
-                        &path,
-                        &paint,
-                        &stroke,
-                        Transform::identity(),
-                        Some(clip_mask),
-                    );
-                }
-            }
-        }
-    }
     Ok(())
 }
