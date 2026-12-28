@@ -1,12 +1,13 @@
 use std::path::Path;
 
+use plotato::Figure;
 use plotato_core::{
     AbcConfig, AbcLocation, ComposeNode, ComposeOptions, FigureSpec, ShareMode, Side, compose_grid,
     compose_specs,
 };
 use serde_json::{Map, Value, json};
 
-use super::render::{OutputFormat, parse_figure_spec_value, render_and_package};
+use super::render::{OutputFormat, parse_figure_spec_value, render_and_package_figure};
 use super::{
     ToolError, ToolOutput, json_type_name, reject_unknown_keys, require_bool_default, require_dpi,
     require_optional_f64, require_optional_str,
@@ -610,8 +611,9 @@ pub(super) fn handle_compose(
         json!({"nrows": grid_nrows, "ncols": grid_ncols}),
     );
 
-    let output = render_and_package(
-        &composed_spec,
+    let fig = Figure::from_spec(composed_spec);
+    let output = render_and_package_figure(
+        &fig,
         provisional_id.clone(),
         format,
         dpi,
@@ -626,7 +628,7 @@ pub(super) fn handle_compose(
     for fid in &used_ids {
         cache.touch(fid);
     }
-    let actual_id = cache.insert(composed_spec);
+    let actual_id = cache.insert_figure(fig);
     debug_assert_eq!(actual_id, provisional_id);
 
     Ok(output)

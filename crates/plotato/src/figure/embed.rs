@@ -12,7 +12,10 @@ impl Figure {
     /// assert!(html.contains("<svg"));
     /// ```
     pub fn to_html(&self) -> Result<String, PlotatoError> {
-        Ok(plotato_wasm::render_interactive_html(&self.spec)?)
+        let layout = self.layout_for_raw()?;
+        Ok(plotato_wasm::render_interactive_html_with_layout(
+            &self.spec, &layout,
+        )?)
     }
 
     /// Render this figure to a self-contained, collision-free embeddable HTML fragment
@@ -28,7 +31,10 @@ impl Figure {
     /// assert!(frag.contains("<svg"));
     /// ```
     pub fn to_embed_html(&self) -> Result<String, PlotatoError> {
-        Ok(plotato_wasm::render_embed_html(&self.spec)?)
+        let layout = self.layout_for_raw()?;
+        Ok(plotato_wasm::render_embed_html_with_layout(
+            &self.spec, &layout,
+        )?)
     }
 
     /// Render this figure to an embeddable HTML fragment with explicit options for
@@ -57,9 +63,7 @@ impl Figure {
             linked_brush: false,
             ..plotato_wasm::EmbedHtmlOptions::default()
         };
-        Ok(plotato_wasm::render_embed_html_with_options(
-            &self.spec, &opts,
-        )?)
+        self.to_embed_html_configured(&opts)
     }
 
     /// Render this figure to an embeddable HTML fragment with full [`plotato_wasm::EmbedHtmlOptions`]
@@ -80,8 +84,9 @@ impl Figure {
         &self,
         opts: &plotato_wasm::EmbedHtmlOptions,
     ) -> Result<String, PlotatoError> {
-        Ok(plotato_wasm::render_embed_html_with_options(
-            &self.spec, opts,
+        let layout = self.layout_for_raw()?;
+        Ok(plotato_wasm::render_embed_html_with_options_and_layout(
+            &self.spec, &layout, opts,
         )?)
     }
 
@@ -96,7 +101,7 @@ impl Figure {
     /// assert!(!typ.is_empty());
     /// ```
     pub fn to_typst(&self) -> Result<String, PlotatoError> {
-        Ok(plotato_export_typst::render_typst(&self.spec)?)
+        self.to_typst_with_options(plotato_export_typst::TypstExportOptions::default())
     }
 
     /// Render this figure to Typst source using explicit [`plotato_export_typst::TypstExportOptions`].
@@ -116,8 +121,13 @@ impl Figure {
         &self,
         options: plotato_export_typst::TypstExportOptions,
     ) -> Result<String, PlotatoError> {
-        Ok(plotato_export_typst::render_typst_with_options(
-            &self.spec, options,
+        let layout = if options.svg_passthrough {
+            self.layout_for_native()?
+        } else {
+            self.layout_for_raw()?
+        };
+        Ok(plotato_export_typst::render_typst_with_layout_and_options(
+            &self.spec, &layout, options,
         )?)
     }
 
@@ -137,9 +147,10 @@ impl Figure {
     /// assert!(!typ.is_empty());
     /// ```
     pub fn to_typst_svg_passthrough(&self, standalone: bool) -> Result<String, PlotatoError> {
-        Ok(plotato_export_typst::render_typst_svg_passthrough(
-            &self.spec, standalone,
-        )?)
+        self.to_typst_with_options(plotato_export_typst::TypstExportOptions {
+            standalone,
+            svg_passthrough: true,
+        })
     }
 
     /// Save this figure to `path`, auto-dispatching on file extension:
@@ -217,6 +228,7 @@ impl Index<usize> for Figure {
 
 impl IndexMut<usize> for Figure {
     fn index_mut(&mut self, idx: usize) -> &mut Self::Output {
+        self.invalidate_layout_cache();
         let id = idx
             .resolve(&self.spec)
             .unwrap_or_else(|err| panic!("{err} (figure has {} axes)", self.spec.axes.len()));
@@ -244,6 +256,7 @@ impl Index<(usize, usize)> for Figure {
 
 impl IndexMut<(usize, usize)> for Figure {
     fn index_mut(&mut self, idx: (usize, usize)) -> &mut Self::Output {
+        self.invalidate_layout_cache();
         let id = idx.resolve(&self.spec).unwrap_or_else(|err| {
             panic!(
                 "{err} (figure grid is {}x{})",

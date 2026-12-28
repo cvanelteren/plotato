@@ -111,18 +111,25 @@ pub unsafe extern "C" fn plotato_add_contour(
         } else {
             unsafe { copy_f64_slice(levels, n_levels, "levels") }?
         };
-        let parsed_extend = match unsafe { cstr_nonempty(extend, "extend") }? {
-            Some(s) => parse_contour_extend(&s)?,
+        let parsed_extend = match unsafe { cstr_nonempty_ref(extend, "extend") }? {
+            Some(s) => parse_contour_extend(s)?,
             None => ColorbarExtend::Neither,
         };
-        let theme = fig.spec.effective_theme();
-        let cmap_name = match unsafe { cstr_nonempty(cmap, "cmap") }? {
-            Some(name) => name,
-            None => theme.cmap_sequential.clone(),
+        let cmap_name = match unsafe { cstr_nonempty_ref(cmap, "cmap") }? {
+            Some(name) => {
+                fig.spec
+                    .validate_colormap(name)
+                    .map_err(|e| e.to_string())?;
+                name.to_owned()
+            }
+            None => {
+                let name = fig.spec.effective_theme_cow().cmap_sequential.clone();
+                fig.spec
+                    .validate_colormap(&name)
+                    .map_err(|e| e.to_string())?;
+                name
+            }
         };
-        fig.spec
-            .validate_colormap(&cmap_name)
-            .map_err(|e| e.to_string())?;
 
         let ax = fig
             .spec
@@ -223,30 +230,37 @@ pub unsafe extern "C" fn plotato_add_ternary_scatter(
         if !size.is_finite() {
             return Err(format!("ternary scatter size must be finite, got {size}"));
         }
-        let ts = unsafe { copy_f64_slice(t, len, "t") }?;
-        let ls = unsafe { copy_f64_slice(l, len, "l") }?;
-        let rs = unsafe { copy_f64_slice(r, len, "r") }?;
-        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+        let ts = unsafe { borrow_f64_slice(t, len, "t") }?;
+        let ls = unsafe { borrow_f64_slice(l, len, "l") }?;
+        let rs = unsafe { borrow_f64_slice(r, len, "r") }?;
+        let col_str = unsafe { cstr_nonempty_ref(color, "color") }?;
 
         let (xs, ys) = barycentric_to_cartesian_slice(&ts, &ls, &rs, None);
 
-        let theme = fig.spec.effective_theme();
+        let (area, edgewidth, resolved_color) = {
+            let theme = fig.spec.effective_theme_cow();
+            let ax = fig
+                .spec
+                .axes_ref(axes_id as usize)
+                .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+            let resolved_color = match col_str {
+                Some(c) => {
+                    let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                    parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+                }
+                None => ax.next_cycle_color(&theme),
+            };
+            let area = if size > 0.0 {
+                size
+            } else {
+                theme.marker_size * theme.marker_size
+            };
+            (area, theme.patch_linewidth, resolved_color)
+        };
         let ax = fig
             .spec
             .axes_mut(axes_id as usize)
             .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
-        let resolved_color = match col_str.as_deref() {
-            Some(c) => {
-                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
-                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
-            }
-            None => ax.next_cycle_color(&theme),
-        };
-        let area = if size > 0.0 {
-            size
-        } else {
-            theme.marker_size * theme.marker_size
-        };
         let zorder = ax.series.len() as i32;
         ax.series.push(SeriesSpec::Scatter {
             x: xs,
@@ -259,7 +273,7 @@ pub unsafe extern "C" fn plotato_add_ternary_scatter(
             vmax: None,
             marker: MarkerShape::Circle,
             edgecolor: None,
-            edgewidth: theme.patch_linewidth,
+            edgewidth,
             alpha: 1.0,
             label: None,
             zorder,
@@ -351,15 +365,16 @@ pub unsafe extern "C" fn plotato_add_beeswarm(
         if !marker_size.is_finite() {
             return Err(format!("invalid marker_size: {marker_size}"));
         }
-        let lens =
-            unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
+        let lens = unsafe {
+            borrow_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens")
+        }?;
         let mut total_len = 0usize;
-        for &len in &lens {
+        for &len in lens.iter() {
             total_len = total_len
                 .checked_add(len)
                 .ok_or_else(|| "total beeswarm sample count overflowed usize".to_string())?;
         }
-        let flat_vals = unsafe { copy_f64_slice(group_values, total_len, "group_values") }?;
+        let flat_vals = unsafe { borrow_f64_slice(group_values, total_len, "group_values") }?;
         let labels = unsafe { copy_cstr_array(group_labels, n_groups, "group_labels") }?;
 
         let mut groups: Vec<(&str, &[f64])> = Vec::with_capacity(n_groups);
@@ -421,14 +436,14 @@ pub unsafe extern "C" fn plotato_add_grouped_boxplot(
             .checked_mul(n_categories)
             .ok_or_else(|| "grouped boxplot cell count overflowed usize".to_string())?;
         let lens =
-            unsafe { copy_usize_slice(cell_lens, n_cells, MAX_CATEGORICAL_CELLS, "cell_lens") }?;
+            unsafe { borrow_usize_slice(cell_lens, n_cells, MAX_CATEGORICAL_CELLS, "cell_lens") }?;
         let mut total_len = 0usize;
-        for &len in &lens {
+        for &len in lens.iter() {
             total_len = total_len
                 .checked_add(len)
                 .ok_or_else(|| "total grouped boxplot sample count overflowed usize".to_string())?;
         }
-        let flat_vals = unsafe { copy_f64_slice(cell_values, total_len, "cell_values") }?;
+        let flat_vals = unsafe { borrow_f64_slice(cell_values, total_len, "cell_values") }?;
         let cat_owned =
             unsafe { copy_cstr_array(category_labels, n_categories, "category_labels") }?;
         let hue_owned = unsafe { copy_cstr_array(hue_labels, n_hues, "hue_labels") }?;
@@ -500,14 +515,14 @@ pub unsafe extern "C" fn plotato_add_grouped_violin(
             .checked_mul(n_categories)
             .ok_or_else(|| "grouped violin cell count overflowed usize".to_string())?;
         let lens =
-            unsafe { copy_usize_slice(cell_lens, n_cells, MAX_CATEGORICAL_CELLS, "cell_lens") }?;
+            unsafe { borrow_usize_slice(cell_lens, n_cells, MAX_CATEGORICAL_CELLS, "cell_lens") }?;
         let mut total_len = 0usize;
-        for &len in &lens {
+        for &len in lens.iter() {
             total_len = total_len
                 .checked_add(len)
                 .ok_or_else(|| "total grouped violin sample count overflowed usize".to_string())?;
         }
-        let flat_vals = unsafe { copy_f64_slice(cell_values, total_len, "cell_values") }?;
+        let flat_vals = unsafe { borrow_f64_slice(cell_values, total_len, "cell_values") }?;
         let cat_owned =
             unsafe { copy_cstr_array(category_labels, n_categories, "category_labels") }?;
         let hue_owned = unsafe { copy_cstr_array(hue_labels, n_hues, "hue_labels") }?;
@@ -578,15 +593,16 @@ pub unsafe extern "C" fn plotato_add_raincloud(
         if !width.is_finite() {
             return Err(format!("invalid raincloud width: {width}"));
         }
-        let lens =
-            unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
+        let lens = unsafe {
+            borrow_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens")
+        }?;
         let mut total_len = 0usize;
-        for &len in &lens {
+        for &len in lens.iter() {
             total_len = total_len
                 .checked_add(len)
                 .ok_or_else(|| "total raincloud sample count overflowed usize".to_string())?;
         }
-        let flat_vals = unsafe { copy_f64_slice(group_values, total_len, "group_values") }?;
+        let flat_vals = unsafe { borrow_f64_slice(group_values, total_len, "group_values") }?;
         let labels = unsafe { copy_cstr_array(group_labels, n_groups, "group_labels") }?;
 
         let mut groups: Vec<(&str, &[f64])> = Vec::with_capacity(n_groups);
@@ -650,15 +666,16 @@ pub unsafe extern "C" fn plotato_add_ridgeline(
         if !bandwidth.is_finite() {
             return Err(format!("invalid ridgeline bandwidth: {bandwidth}"));
         }
-        let lens =
-            unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
+        let lens = unsafe {
+            borrow_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens")
+        }?;
         let mut total_len = 0usize;
-        for &len in &lens {
+        for &len in lens.iter() {
             total_len = total_len
                 .checked_add(len)
                 .ok_or_else(|| "total ridgeline sample count overflowed usize".to_string())?;
         }
-        let flat_vals = unsafe { copy_f64_slice(group_values, total_len, "group_values") }?;
+        let flat_vals = unsafe { borrow_f64_slice(group_values, total_len, "group_values") }?;
         let labels = unsafe { copy_cstr_array(group_labels, n_groups, "group_labels") }?;
         let cmap_opt = unsafe { cstr_nonempty(cmap, "cmap") }?;
 

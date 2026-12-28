@@ -1,4 +1,71 @@
+use std::borrow::Cow;
+
 use super::*;
+
+/// Fast borrowed `&str -> usize` category index lookup using linear scan for small level counts
+/// (avoiding SipHash overhead on hot row loops) and a `HashMap<&str, usize>` for large sets.
+pub(super) enum CategoryLookup<'a> {
+    Small(Vec<(&'a str, usize)>),
+    Large(HashMap<&'a str, usize>),
+}
+
+impl<'a> CategoryLookup<'a> {
+    pub(super) fn from_levels(levels: &'a [String]) -> Self {
+        if levels.len() <= 12 {
+            Self::Small(
+                levels
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| (s.as_str(), i))
+                    .collect(),
+            )
+        } else {
+            Self::Large(
+                levels
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| (s.as_str(), i))
+                    .collect(),
+            )
+        }
+    }
+
+    pub(super) fn from_opt_levels(levels: &'a [Option<String>]) -> Self {
+        let count = levels.iter().filter(|l| l.is_some()).count();
+        if count <= 12 {
+            let mut entries = Vec::with_capacity(count);
+            for (i, lvl) in levels.iter().enumerate() {
+                if let Some(s) = lvl {
+                    entries.push((s.as_str(), i));
+                }
+            }
+            Self::Small(entries)
+        } else {
+            let mut map = HashMap::with_capacity(count);
+            for (i, lvl) in levels.iter().enumerate() {
+                if let Some(s) = lvl {
+                    map.insert(s.as_str(), i);
+                }
+            }
+            Self::Large(map)
+        }
+    }
+
+    #[inline]
+    pub(super) fn get(&self, key: &str) -> Option<usize> {
+        match self {
+            Self::Small(entries) => {
+                for &(k, idx) in entries {
+                    if k == key {
+                        return Some(idx);
+                    }
+                }
+                None
+            }
+            Self::Large(map) => map.get(key).copied(),
+        }
+    }
+}
 
 pub(super) fn attach_unified_guides(
     fig: &mut FigureSpec,
@@ -251,30 +318,81 @@ pub(super) fn partition_color_shape_groups(
         }]);
     }
 
-    let mut order = Vec::new();
-    let mut map: HashMap<_, usize> = HashMap::new();
+    // Fast path: color-only categorical grouping (avoids tuple HashMap hashing, String cloning,
+    // and post-partition sorting because buckets are already indexed in global level order).
+    if s_col.is_none()
+        && g_col.is_none()
+        && let (Some(cc), ColorMode::Categorical { levels, .. }) = (c_col, color_mode)
+    {
+        let lookup = CategoryLookup::from_levels(levels);
+        let est_cap = (row_indices.len() / levels.len().max(1)).saturating_add(16);
+        let mut buckets: Vec<Vec<usize>> = (0..levels.len())
+            .map(|_| Vec::with_capacity(est_cap))
+            .collect();
+        let mut extra_map: HashMap<String, usize> = HashMap::new();
+        let mut extra_parts: Vec<GroupPartition> = Vec::new();
+        for &r in row_indices {
+            let Some(cat) = cc.get_category_cow(r) else {
+                continue;
+            };
+            if let Some(idx) = lookup.get(cat.as_ref()) {
+                buckets[idx].push(r);
+            } else if let Some(&eidx) = extra_map.get(cat.as_ref()) {
+                extra_parts[eidx].rows.push(r);
+            } else {
+                let owned = cat.into_owned();
+                let eidx = extra_parts.len();
+                extra_map.insert(owned.clone(), eidx);
+                extra_parts.push(GroupPartition {
+                    color_level: Some(owned),
+                    shape_level: None,
+                    rows: vec![r],
+                });
+            }
+        }
+        let mut parts = Vec::with_capacity(levels.len() + extra_parts.len());
+        for (lvl, rows) in levels.iter().zip(buckets) {
+            if !rows.is_empty() {
+                parts.push(GroupPartition {
+                    color_level: Some(lvl.clone()),
+                    shape_level: None,
+                    rows,
+                });
+            }
+        }
+        parts.extend(extra_parts);
+        return Ok(parts);
+    }
+
+    type GroupKey<'a> = (
+        Option<Cow<'a, str>>,
+        Option<Cow<'a, str>>,
+        Option<Cow<'a, str>>,
+    );
+    let mut map: HashMap<GroupKey<'_>, usize> = HashMap::new();
     let mut parts: Vec<GroupPartition> = Vec::new();
 
     for &r in row_indices {
-        let cl = c_col.and_then(|c| c.get_category(r));
+        let cl = c_col.and_then(|c| c.get_category_cow(r));
         if c_col.is_some() && cl.is_none() {
             continue;
         }
-        let sl = s_col.and_then(|c| c.get_category(r));
+        let sl = s_col.and_then(|c| c.get_category_cow(r));
         if s_col.is_some() && sl.is_none() {
             continue;
         }
-        let gl = g_col.and_then(|c| c.get_category(r));
-        let key = (cl.clone(), sl.clone(), gl);
+        let gl = g_col.and_then(|c| c.get_category_cow(r));
+        let key: GroupKey<'_> = (cl, sl, gl);
         if let Some(&idx) = map.get(&key) {
             parts[idx].rows.push(r);
         } else {
             let idx = parts.len();
-            map.insert(key.clone(), idx);
-            order.push(key);
+            let color_level = key.0.as_deref().map(str::to_owned);
+            let shape_level = key.1.as_deref().map(str::to_owned);
+            map.insert(key, idx);
             parts.push(GroupPartition {
-                color_level: cl,
-                shape_level: sl,
+                color_level,
+                shape_level,
                 rows: vec![r],
             });
         }
@@ -282,15 +400,11 @@ pub(super) fn partition_color_shape_groups(
 
     // Reorder by global categorical color level order when present for consistent layering.
     if let ColorMode::Categorical { levels, .. } = color_mode {
-        let rank: HashMap<&str, usize> = levels
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.as_str(), i))
-            .collect();
+        let rank = CategoryLookup::from_levels(levels);
         parts.sort_by_key(|p| {
             p.color_level
                 .as_deref()
-                .and_then(|s| rank.get(s).copied())
+                .and_then(|s| rank.get(s))
                 .unwrap_or(usize::MAX)
         });
     }
@@ -308,15 +422,14 @@ pub(super) fn partition_color_groups(
         return Ok(vec![(None, row_indices.to_vec())]);
     };
     let c_col = table.require_column(col)?;
-    let rank: HashMap<&str, usize> = levels
-        .iter()
-        .enumerate()
-        .map(|(i, s)| (s.as_str(), i))
+    let rank = CategoryLookup::from_levels(levels);
+    let est_cap = (row_indices.len() / levels.len().max(1)).saturating_add(16);
+    let mut buckets: Vec<Vec<usize>> = (0..levels.len())
+        .map(|_| Vec::with_capacity(est_cap))
         .collect();
-    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); levels.len()];
     for &r in row_indices {
-        if let Some(cat) = c_col.get_category(r)
-            && let Some(&idx) = rank.get(cat.as_str())
+        if let Some(cat) = c_col.get_category_cow(r)
+            && let Some(idx) = rank.get(cat.as_ref())
         {
             buckets[idx].push(r);
         }
@@ -337,34 +450,34 @@ pub(super) fn lookup_cat_color(mode: &ColorMode, lvl: &str) -> Option<Color> {
     }
 }
 
+#[inline]
 pub(super) fn read_x_val(col: &Column, row: usize, scales: &ResolvedScales) -> Option<f64> {
     if scales.x_categories.is_some() {
-        col.get_category(row)
-            .and_then(|c| scales.x_cat_index.get(&c).map(|&i| i as f64))
+        col.get_category_cow(row)
+            .and_then(|c| scales.x_cat_index.get(c.as_ref()).map(|&i| i as f64))
     } else {
         col.get_f64(row)
     }
 }
 
+#[inline]
 pub(super) fn read_y_val(col: &Column, row: usize, scales: &ResolvedScales) -> Option<f64> {
     if scales.y_categories.is_some() {
-        col.get_category(row)
-            .and_then(|c| scales.y_cat_index.get(&c).map(|&i| i as f64))
+        col.get_category_cow(row)
+            .and_then(|c| scales.y_cat_index.get(c.as_ref()).map(|&i| i as f64))
     } else {
         col.get_f64(row)
     }
 }
 
-pub(super) fn read_size_val(
-    table: &Table,
+#[inline]
+pub(super) fn read_size_from_col(
+    col: Option<&Column>,
     row: usize,
     default_size: f64,
     scales: &ResolvedScales,
 ) -> f64 {
-    let (Some(scol_name), Some((lo, hi))) = (&scales.size_col, scales.size_bounds) else {
-        return default_size;
-    };
-    let Some(col) = table.column(scol_name) else {
+    let (Some(col), Some((lo, hi))) = (col, scales.size_bounds) else {
         return default_size;
     };
     let Some(v) = col.get_f64(row) else {

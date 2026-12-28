@@ -3,14 +3,17 @@
 
 use std::path::Path;
 
+use plotato::Figure;
 use plotato_core::{DisplayList, FigureSpec, apply_json_patch_spec};
 use plotato_grammar::{Table, compile_grammar};
 use plotato_layout::{CheckOptions, check_figure_with};
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use super::compose::build_composed_spec;
+use super::fast_patch::try_apply_patch_ops_fast;
 use super::grammar::{parse_grammar_spec_value, parse_grammar_table_value};
-use super::render::{OutputFormat, parse_figure_spec_value, render_and_package};
+use super::render::{OutputFormat, parse_figure_spec_value, render_and_package_figure};
 use super::{
     DEFAULT_DPI, MAX_DPI, MAX_SPEC_BYTES, ToolError, ToolOutput, json_type_name,
     reject_unknown_keys, require_bool_default, require_dpi, require_optional_str,
@@ -18,49 +21,88 @@ use super::{
 };
 use crate::cache::FigureCache;
 
-/// Normalize and apply an RFC 6902 JSON Patch (array of ops, single op object, or JSON string)
-/// to a [`FigureSpec`], returning the number of patch operations applied.
-pub fn apply_patch_to_spec(spec: &mut FigureSpec, patch_val: &Value) -> Result<usize, ToolError> {
-    let decoded: Value = match patch_val {
+/// Normalize a patch `Value` (array of ops, single op object, or JSON string) and apply it
+/// to a borrowed [`FigureSpec`], returning `(patched_spec, op_count)` with at most a single
+/// `FigureSpec` clone on the fast path.
+fn apply_patch_to_borrowed_spec(
+    spec: &FigureSpec,
+    patch_val: &Value,
+) -> Result<(FigureSpec, usize), ToolError> {
+    let owned_decoded: Value;
+    let ops_slice: &[Value];
+    let patch_arr_owned: Value;
+    let patch_arr_ref: &Value;
+
+    match patch_val {
         Value::String(s) => {
             if s.len() > MAX_SPEC_BYTES {
                 return Err(ToolError::validation(format!(
                     "patch JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
                 )));
             }
-            serde_json::from_str(s)
-                .map_err(|e| ToolError::validation(format!("Invalid patch JSON string: {e}")))?
+            owned_decoded = serde_json::from_str(s)
+                .map_err(|e| ToolError::validation(format!("Invalid patch JSON string: {e}")))?;
+            match &owned_decoded {
+                Value::Array(ops) => {
+                    if ops.is_empty() {
+                        return Err(ToolError::validation(
+                            "patch array must contain at least one RFC 6902 operation.",
+                        ));
+                    }
+                    ops_slice = ops.as_slice();
+                    patch_arr_ref = &owned_decoded;
+                }
+                Value::Object(_) => {
+                    patch_arr_owned = Value::Array(vec![owned_decoded]);
+                    ops_slice = patch_arr_owned.as_array().map_or(&[], Vec::as_slice);
+                    patch_arr_ref = &patch_arr_owned;
+                }
+                other => {
+                    return Err(ToolError::validation(format!(
+                        "patch must decode to a JSON array or single op object, got {}",
+                        json_type_name(other)
+                    )));
+                }
+            }
         }
-        Value::Array(_) | Value::Object(_) => patch_val.clone(),
-        other => {
-            return Err(ToolError::validation(format!(
-                "patch must be an RFC 6902 array of ops, a single op object, or a JSON string, got {}",
-                json_type_name(other)
-            )));
-        }
-    };
-
-    let patch_arr = match decoded {
         Value::Array(ops) => {
             if ops.is_empty() {
                 return Err(ToolError::validation(
                     "patch array must contain at least one RFC 6902 operation.",
                 ));
             }
-            Value::Array(ops)
+            ops_slice = ops.as_slice();
+            patch_arr_ref = patch_val;
         }
-        Value::Object(op) => Value::Array(vec![Value::Object(op)]),
+        Value::Object(_) => {
+            patch_arr_owned = Value::Array(vec![patch_val.clone()]);
+            ops_slice = patch_arr_owned.as_array().map_or(&[], Vec::as_slice);
+            patch_arr_ref = &patch_arr_owned;
+        }
         other => {
             return Err(ToolError::validation(format!(
-                "patch must decode to a JSON array or single op object, got {}",
-                json_type_name(&other)
+                "patch must be an RFC 6902 array of ops, a single op object, or a JSON string, got {}",
+                json_type_name(other)
             )));
         }
-    };
+    }
 
-    let op_count = patch_arr.as_array().map_or(0, Vec::len);
-    apply_json_patch_spec(spec, &patch_arr)
+    let op_count = ops_slice.len();
+    if let Some(patched) = try_apply_patch_ops_fast(spec, ops_slice) {
+        return Ok((patched, op_count));
+    }
+
+    let mut cloned = spec.clone();
+    apply_json_patch_spec(&mut cloned, patch_arr_ref)
         .map_err(|e| ToolError::validation(format!("JSON Patch failed: {e}")))?;
+    Ok((cloned, op_count))
+}
+
+/// Normalize and apply an RFC 6902 JSON Patch (array of ops, single op object, or JSON string)
+/// to a [`FigureSpec`], returning the number of patch operations applied.
+pub fn apply_patch_to_spec(spec: &mut FigureSpec, patch_val: &Value) -> Result<usize, ToolError> {
+    let (patched, op_count) = apply_patch_to_borrowed_spec(spec, patch_val)?;
+    *spec = patched;
     Ok(op_count)
 }
 
@@ -75,7 +117,7 @@ fn parse_display_list_value(val: &Value) -> Result<DisplayList, ToolError> {
             serde_json::from_str(s)
                 .map_err(|e| ToolError::validation(format!("Invalid DisplayList JSON: {e}")))?
         }
-        Value::Object(_) => serde_json::from_value(val.clone())
+        Value::Object(_) => DisplayList::deserialize(val)
             .map_err(|e| ToolError::validation(format!("Invalid DisplayList: {e}")))?,
         other => {
             return Err(ToolError::validation(format!(
@@ -197,10 +239,71 @@ pub(super) fn handle_exec(
     let axes_id = require_usize_default(args, "axes_id", 0, 0, 1024)?;
     let dl_label = require_optional_str(args, "display_list_label")?.map(ToOwned::to_owned);
 
+    // Zero-clone fast path for unmodified cached `figure_id` re-renders (reuses cached LayoutResult).
+    if let Some(fid) = fig_id_arg
+        && patch_arg.is_none()
+        && dl_arg.is_none()
+    {
+        let dpi = match args.get("dpi") {
+            None | Some(Value::Null) => DEFAULT_DPI,
+            Some(_) => require_dpi(args)?,
+        };
+        let output = {
+            let cached_fig = cache.peek_figure(fid).ok_or_else(|| {
+                ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}"))
+            })?;
+            let spec = cached_fig.spec();
+            let mut extra = Map::new();
+            extra.insert("mode".to_string(), json!("render"));
+            let run_qa = include_qa || journal.is_some() || strict;
+            if run_qa {
+                let qa_opts = CheckOptions {
+                    journal,
+                    strict,
+                    cvd,
+                    ..CheckOptions::default()
+                };
+                let report = check_figure_with(spec, &qa_opts)
+                    .map_err(|e| ToolError::validation(format!("QA check failed: {e}")))?;
+                extra.insert(
+                    "qa".to_string(),
+                    json!({
+                        "ok": report.ok,
+                        "score": report.score,
+                        "errors": report.error_count,
+                        "warnings": report.warning_count,
+                        "info": report.info_count,
+                        "journal": report.journal,
+                        "findings": report.findings,
+                        "summary_text": report.summary_text()
+                    }),
+                );
+            }
+            extra.insert("axes_count".to_string(), json!(spec.axes.len()));
+            extra.insert(
+                "grid".to_string(),
+                json!({"nrows": spec.grid.nrows, "ncols": spec.grid.ncols}),
+            );
+            render_and_package_figure(
+                cached_fig,
+                fid.to_string(),
+                format,
+                dpi,
+                transparent,
+                output_path,
+                return_content,
+                allow_output_dir,
+                Some(extra),
+            )?
+        };
+        cache.touch(fid);
+        return Ok(output);
+    }
+
     let mut extra = Map::new();
     let mut touched_ids: Vec<String> = Vec::new();
-    let mut is_new_figure = true;
-    let mut reused_fid: Option<String> = None;
+    let mut needs_validate = false;
+    let mut patch_applied = false;
 
     let mut spec: FigureSpec = if let Some(raw_spec) = spec_arg {
         extra.insert("mode".to_string(), json!("spec"));
@@ -229,19 +332,22 @@ pub(super) fn handle_exec(
         let (composed, used_ids) = build_compose_from_exec(raw_compose, cache)?;
         touched_ids.extend(used_ids);
         extra.insert("mode".to_string(), json!("compose"));
+        needs_validate = true;
         composed
     } else if let Some(fid) = fig_id_arg {
-        let cached = cache
-            .peek(fid)
-            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
-            .clone();
-        if patch_arg.is_none() && dl_arg.is_none() {
-            is_new_figure = false;
-            reused_fid = Some(fid.to_string());
-            extra.insert("mode".to_string(), json!("render"));
+        let cached = cache.peek(fid).ok_or_else(|| {
+            ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}"))
+        })?;
+        touched_ids.push(fid.to_string());
+        extra.insert("parent_figure_id".to_string(), json!(fid));
+        if let (Some(raw_patch), None) = (patch_arg, dl_arg) {
+            // Single-clone path: apply patch directly from the borrowed cached spec.
+            let (patched, ops) = apply_patch_to_borrowed_spec(cached, raw_patch)?;
+            extra.insert("mode".to_string(), json!("patch"));
+            extra.insert("patch_ops".to_string(), json!(ops));
+            patch_applied = true;
+            patched
         } else {
-            touched_ids.push(fid.to_string());
-            extra.insert("parent_figure_id".to_string(), json!(fid));
             extra.insert(
                 "mode".to_string(),
                 json!(if patch_arg.is_some() {
@@ -250,13 +356,14 @@ pub(super) fn handle_exec(
                     "display_list"
                 }),
             );
+            cached.clone()
         }
-        cached
     } else {
         extra.insert("mode".to_string(), json!("display_list"));
         let mut fresh = FigureSpec::subplots(1, 1);
         fresh.size_in = Some((4.5, 3.2));
         fresh.dpi = DEFAULT_DPI;
+        needs_validate = true;
         fresh
     };
 
@@ -272,15 +379,19 @@ pub(super) fn handle_exec(
         ax.add_display_list(dl, dl_label.as_deref(), None);
         extra.insert("display_list_commands".to_string(), json!(cmd_count));
         extra.insert("display_list_axes_id".to_string(), json!(axes_id));
+        needs_validate = true;
     }
 
-    if let Some(raw_patch) = patch_arg {
+    if !patch_applied && let Some(raw_patch) = patch_arg {
         let ops = apply_patch_to_spec(&mut spec, raw_patch)?;
         extra.insert("patch_ops".to_string(), json!(ops));
+        needs_validate = false;
     }
 
-    spec.validate()
-        .map_err(|e| ToolError::validation(format!("FigureSpec validation failed: {e}")))?;
+    if needs_validate {
+        spec.validate()
+            .map_err(|e| ToolError::validation(format!("FigureSpec validation failed: {e}")))?;
+    }
 
     let dpi = match args.get("dpi") {
         None | Some(Value::Null) => {
@@ -328,14 +439,11 @@ pub(super) fn handle_exec(
         json!({"nrows": spec.grid.nrows, "ncols": spec.grid.ncols}),
     );
 
-    let figure_id = if let Some(ref fid) = reused_fid {
-        fid.clone()
-    } else {
-        cache.peek_next_id()
-    };
+    let figure_id = cache.peek_next_id();
+    let fig = Figure::from_spec(spec);
 
-    let output = render_and_package(
-        &spec,
+    let output = render_and_package_figure(
+        &fig,
         figure_id.clone(),
         format,
         dpi,
@@ -349,12 +457,8 @@ pub(super) fn handle_exec(
     for tid in &touched_ids {
         cache.touch(tid);
     }
-    if is_new_figure {
-        let actual = cache.insert(spec);
-        debug_assert_eq!(actual, figure_id);
-    } else {
-        cache.touch(&figure_id);
-    }
+    let actual = cache.insert_figure(fig);
+    debug_assert_eq!(actual, figure_id);
 
     Ok(output)
 }

@@ -1,10 +1,12 @@
 use std::path::Path;
 
+use plotato::Figure;
 use plotato_grammar::{GrammarSpec, Table, compile_grammar};
 use plotato_layout::{CheckOptions, check_figure_with};
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
-use super::render::{OutputFormat, render_and_package};
+use super::render::{OutputFormat, json_value_exceeds_bytes, render_and_package_figure};
 use super::{
     DEFAULT_DPI, MAX_DPI, MAX_SPEC_BYTES, ToolError, ToolOutput, json_type_name,
     reject_unknown_keys, require_bool_default, require_dpi, require_optional_str,
@@ -23,27 +25,25 @@ pub(super) fn parse_grammar_spec_value(val: &Value) -> Result<GrammarSpec, ToolE
                     "GrammarSpec JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
                 )));
             }
-            let decoded: Value = serde_json::from_str(s).map_err(|e| {
-                ToolError::validation(format!("Invalid GrammarSpec JSON string: {e}"))
-            })?;
-            if !decoded.is_object() {
+            let trimmed = s.trim_start();
+            if !trimmed.starts_with('{') {
+                serde_json::from_str::<Value>(s).map_err(|e| {
+                    ToolError::validation(format!("Invalid GrammarSpec JSON string: {e}"))
+                })?;
                 return Err(ToolError::validation(
                     "GrammarSpec JSON must decode to a JSON object.",
                 ));
             }
-            serde_json::from_value::<GrammarSpec>(decoded)
+            serde_json::from_str::<GrammarSpec>(s)
                 .map_err(|e| ToolError::validation(format!("Invalid GrammarSpec: {e}")))
         }
         Value::Object(_) => {
-            let serialized = serde_json::to_string(val).map_err(|e| {
-                ToolError::validation(format!("Failed to serialize GrammarSpec object: {e}"))
-            })?;
-            if serialized.len() > MAX_SPEC_BYTES {
+            if json_value_exceeds_bytes(val, MAX_SPEC_BYTES) {
                 return Err(ToolError::validation(format!(
                     "GrammarSpec JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
                 )));
             }
-            serde_json::from_str::<GrammarSpec>(&serialized)
+            GrammarSpec::deserialize(val)
                 .map_err(|e| ToolError::validation(format!("Invalid GrammarSpec: {e}")))
         }
         other => Err(ToolError::validation(format!(
@@ -73,10 +73,7 @@ pub(super) fn parse_grammar_table_value(val: &Value) -> Result<Table, ToolError>
             &decoded_owned
         }
         Value::Object(_) => {
-            let serialized = serde_json::to_string(val).map_err(|e| {
-                ToolError::validation(format!("Failed to serialize table data object: {e}"))
-            })?;
-            if serialized.len() > MAX_SPEC_BYTES {
+            if json_value_exceeds_bytes(val, MAX_SPEC_BYTES) {
                 return Err(ToolError::validation(format!(
                     "Table data JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
                 )));
@@ -218,8 +215,9 @@ pub(super) fn handle_render_grammar(
         extra.insert("qa".to_string(), qa);
     }
 
-    let output = render_and_package(
-        &compiled_spec,
+    let fig = Figure::from_spec(compiled_spec);
+    let output = render_and_package_figure(
+        &fig,
         provisional_id.clone(),
         format,
         dpi,
@@ -231,7 +229,7 @@ pub(super) fn handle_render_grammar(
     )?;
 
     // Defer cache insertion until compilation, QA, rendering, and any sandboxed write succeed.
-    let actual_id = cache.insert(compiled_spec);
+    let actual_id = cache.insert_figure(fig);
     debug_assert_eq!(actual_id, provisional_id);
 
     Ok(output)
