@@ -9,8 +9,6 @@ use plotato_core::{
 };
 use plotato_layout::solve_layout_with_text_mode;
 
-type StreamWindowBounds = ((f64, f64), (f64, f64));
-
 #[inline]
 fn native_fallback_text_mode(mode: TextMode) -> TextMode {
     match mode {
@@ -346,7 +344,10 @@ impl FigureHandle {
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
-    pub fn stream_window_bounds(&mut self, stream_id: u64) -> PyResult<Option<StreamWindowBounds>> {
+    pub fn stream_window_bounds(
+        &mut self,
+        stream_id: u64,
+    ) -> PyResult<Option<((f64, f64), (f64, f64))>> {
         let s = self
             .streams
             .get_mut(stream_id)

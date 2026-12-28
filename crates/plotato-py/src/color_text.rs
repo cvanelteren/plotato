@@ -342,8 +342,6 @@ pub(crate) fn compute_dodged_positions(
     figure::py_compute_dodged_positions(n_categories, n_hues, group_width)
 }
 
-type TreemapRectTuple = (usize, f64, f64, f64, f64);
-
 /// Compute a squarified treemap rectangle partition for positive area ``values``.
 ///
 /// Parameters
@@ -365,7 +363,7 @@ pub(crate) fn squarify_treemap(
     y: f64,
     w: f64,
     h: f64,
-) -> PyResult<Vec<TreemapRectTuple>> {
+) -> PyResult<Vec<(usize, f64, f64, f64, f64)>> {
     figure::py_squarify_treemap(values, x, y, w, h)
 }
 

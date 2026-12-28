@@ -4,8 +4,6 @@ use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 use crate::figure::helpers::*;
 
-type PyF64ArrayPair = (Py<PyArray1<f64>>, Py<PyArray1<f64>>);
-
 #[pymethods]
 impl FigureHandle {
     #[pyo3(signature = (
@@ -530,7 +528,7 @@ impl FigureHandle {
         lon: PyReadonlyArray1<'py, f64>,
         lat: PyReadonlyArray1<'py, f64>,
         frame: Option<&str>,
-    ) -> PyResult<PyF64ArrayPair> {
+    ) -> PyResult<(Py<PyArray1<f64>>, Py<PyArray1<f64>>)> {
         let wcs = self.wcs_ref(axes_id)?;
         let lon_view = lon.as_array();
         let lat_view = lat.as_array();
@@ -576,7 +574,7 @@ impl FigureHandle {
         px: PyReadonlyArray1<'py, f64>,
         py: PyReadonlyArray1<'py, f64>,
         frame: Option<&str>,
-    ) -> PyResult<PyF64ArrayPair> {
+    ) -> PyResult<(Py<PyArray1<f64>>, Py<PyArray1<f64>>)> {
         let wcs = self.wcs_ref(axes_id)?;
         let px_view = px.as_array();
         let py_view = py.as_array();

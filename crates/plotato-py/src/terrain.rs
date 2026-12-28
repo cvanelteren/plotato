@@ -135,13 +135,6 @@ pub(crate) fn compute_hillshade_py<'py>(
     Ok(PyArray2::from_owned_array(py, nd))
 }
 
-type HornGradientArrays<'py> = (
-    Bound<'py, PyArray2<f64>>,
-    Bound<'py, PyArray2<f64>>,
-    Bound<'py, PyArray2<f64>>,
-    Bound<'py, PyArray2<f64>>,
-);
-
 /// Compute Horn (1981) 3x3 terrain partial derivatives, slope, and aspect grids.
 ///
 /// Parameters
@@ -167,7 +160,12 @@ pub(crate) fn horn_gradient_py<'py>(
     dx: f64,
     dy: f64,
     origin_lower: bool,
-) -> PyResult<HornGradientArrays<'py>> {
+) -> PyResult<(
+    Bound<'py, PyArray2<f64>>,
+    Bound<'py, PyArray2<f64>>,
+    Bound<'py, PyArray2<f64>>,
+    Bound<'py, PyArray2<f64>>,
+)> {
     let (elev, nrows, ncols) = numpy_extract::extract_2d_f64(elevation)?;
     let grad = py
         .detach(|| plotato_geo::horn_gradient(&elev, nrows, ncols, dx, dy, origin_lower))

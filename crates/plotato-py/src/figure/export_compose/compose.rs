@@ -4,14 +4,6 @@ use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 use crate::figure::helpers::*;
 
-type ComposeAxesMeta = (
-    usize,
-    (usize, usize, usize, usize),
-    bool,
-    Vec<(String, usize)>,
-);
-type ComposeMetaTuple = (usize, usize, f64, Vec<ComposeAxesMeta>);
-
 #[pymethods]
 impl FigureHandle {
     /// Apply cheap in-place pre-render fixups directly in Rust memory and report whether
@@ -110,7 +102,19 @@ impl FigureHandle {
 
     /// Return `(nrows, ncols, dpi, [(ax_id, (row, col, rowspan, colspan), is_3d, [(panel_side, panel_ax_id), ...]), ...])`
     /// for zero-JSON Python `Figure` construction after native Rust composition.
-    pub fn compose_meta(&self) -> ComposeMetaTuple {
+    pub fn compose_meta(
+        &self,
+    ) -> (
+        usize,
+        usize,
+        f64,
+        Vec<(
+            usize,
+            (usize, usize, usize, usize),
+            bool,
+            Vec<(String, usize)>,
+        )>,
+    ) {
         let axes_meta = self
             .spec
             .axes
