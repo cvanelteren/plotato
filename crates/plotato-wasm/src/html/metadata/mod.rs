@@ -2,7 +2,7 @@ mod axes_meta;
 mod hover;
 
 use super::interactive::compile_interactive_html;
-use super::payload::{InteractionPayload, TickGeomMeta, TickInkMeta};
+use super::payload::{HexColor, InteractionPayload, TickGeomMeta, TickInkMeta};
 use crate::WasmError;
 use axes_meta::extract_axes_meta;
 use hover::extract_legend_bindings;
@@ -19,13 +19,13 @@ use std::fmt::Write as _;
 // Metadata Extraction
 // ---------------------------------------------------------------------------
 
-pub(super) fn extract_metadata(
-    spec: &FigureSpec,
+pub(super) fn extract_metadata<'a>(
+    spec: &'a FigureSpec,
     layout: &LayoutResult,
-    uid: &str,
+    uid: &'a str,
     linked_brush: bool,
     chrome_ctx: Option<AdaptiveChromeCtx>,
-) -> Result<InteractionPayload, WasmError> {
+) -> Result<InteractionPayload<'a>, WasmError> {
     let mut axes_meta = Vec::with_capacity(layout.axes.len());
 
     for al in &layout.axes {
@@ -51,7 +51,7 @@ pub(super) fn extract_metadata(
             .is_some_and(|i| i.brushes.iter().any(|b| b.linked));
 
     Ok(InteractionPayload {
-        container_id: uid.to_string(),
+        container_id: uid,
         figure_width_pt: layout.figure_width_pt,
         figure_height_pt: layout.figure_height_pt,
         figure_facecolor: png_download_background(layout.theme.figure_facecolor),
@@ -266,7 +266,7 @@ pub(super) fn extract_tick_geom(ax: &AxesSpec, al: &AxesLayout, theme: &Theme) -
         tick_rotation_y: al.tick_rotation_y,
         grid_x,
         grid_y,
-        grid_color: theme.grid_color.to_svg_rgb(),
+        grid_color: HexColor::from_color(theme.grid_color),
         grid_alpha,
         grid_linewidth: theme.grid_linewidth,
         grid_dasharray,
@@ -275,11 +275,11 @@ pub(super) fn extract_tick_geom(ax: &AxesSpec, al: &AxesLayout, theme: &Theme) -
 
 /// PNG download canvas fill: the figure facecolor, but white (never opaque black) when the
 /// figure background is transparent so exported PNGs stay readable.
-pub(super) fn png_download_background(fc: Color) -> String {
+pub(super) fn png_download_background(fc: Color) -> HexColor {
     if fc.a <= 0.0 {
-        "#ffffff".to_string()
+        HexColor::white()
     } else {
-        fc.to_svg_rgb()
+        HexColor::from_color(fc)
     }
 }
 
@@ -297,26 +297,22 @@ pub(super) fn tick_ink_meta(
     let x_top = al.x_tick_loc == Some(Side::Top);
     let y_right = al.y_tick_loc == Some(Side::Right);
     TickInkMeta {
-        x_tick_color: c
-            .tick_color_x
-            .or(c.x_color)
-            .unwrap_or(theme.tick_color)
-            .to_svg_rgb(),
-        y_tick_color: c
-            .tick_color_y
-            .or(c.y_color)
-            .unwrap_or(theme.tick_color)
-            .to_svg_rgb(),
-        x_tick_label_color: c
-            .tick_label_color_x
-            .or(c.x_color)
-            .unwrap_or(theme.tick_color)
-            .to_svg_rgb(),
-        y_tick_label_color: c
-            .tick_label_color_y
-            .or(c.y_color)
-            .unwrap_or(theme.tick_color)
-            .to_svg_rgb(),
+        x_tick_color: HexColor::from_color(
+            c.tick_color_x.or(c.x_color).unwrap_or(theme.tick_color),
+        ),
+        y_tick_color: HexColor::from_color(
+            c.tick_color_y.or(c.y_color).unwrap_or(theme.tick_color),
+        ),
+        x_tick_label_color: HexColor::from_color(
+            c.tick_label_color_x
+                .or(c.x_color)
+                .unwrap_or(theme.tick_color),
+        ),
+        y_tick_label_color: HexColor::from_color(
+            c.tick_label_color_y
+                .or(c.y_color)
+                .unwrap_or(theme.tick_color),
+        ),
         // The runtime regenerates ticks on one side per axis (`x_tick_side` / `y_tick_side`),
         // so report that side's independent decision.
         adaptive_x_ticks: if x_top {

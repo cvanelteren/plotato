@@ -1214,3 +1214,25 @@ fn interactive_html_escapes_script_injection_and_forbids_eval() {
     assert!(INTERACTIVE_JS.contains("__plotatoInitControls"));
     assert!(INTERACTIVE_JS.contains("__plotatoRegisterControl"));
 }
+
+#[test]
+fn streaming_json_script_escape_handles_uppercase_script_and_separators() {
+    let raw = "{\"evil\":\"</SCRIPT><Script>a&b\u{2028}c\u{2029}d</script>\"}";
+    let escaped = escape_json_for_html_script(raw);
+    assert!(!escaped.to_ascii_lowercase().contains("</script>"));
+    assert!(escaped.contains("\\u003c/SCRIPT\\u003e"));
+    assert!(escaped.contains("\\u0026"));
+    assert!(escaped.contains("\\u2028"));
+    assert!(escaped.contains("\\u2029"));
+
+    // Verify chunked streaming writer produces identical bytes even with 1-byte chunks
+    let mut streamed = String::new();
+    let payload = serde_json::json!({
+        "upper": "</SCRIPT><SCRIPT>alert(1)</SCRIPT>",
+        "sep": "a\u{2028}b\u{2029}c&d",
+    });
+    write_escaped_json_into(&mut streamed, &payload, 256).expect("streamed escape");
+    let expected = escape_json_for_html_script(&serde_json::to_string(&payload).unwrap());
+    assert_eq!(streamed, expected);
+    assert!(!streamed.to_ascii_lowercase().contains("</script>"));
+}

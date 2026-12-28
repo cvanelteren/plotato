@@ -52,7 +52,8 @@ pub(super) struct InitialAxisLimits {
 #[derive(Debug, Clone)]
 pub struct PlotatoEngine {
     pub(super) spec: FigureSpec,
-    pub(super) spec_value: Value,
+    /// Lazily materialized `serde_json::Value` mirror of `spec` (only built for RFC 6902 patches).
+    pub(super) spec_value: Option<Value>,
     pub(super) layout: LayoutResult,
     pub(super) initial_limits: HashMap<usize, InitialAxisLimits>,
     pub(super) linked_brush: bool,
@@ -72,7 +73,6 @@ impl PlotatoEngine {
     /// Construct a new interactive figure engine directly from a [`FigureSpec`].
     pub fn from_spec(spec: FigureSpec) -> Result<Self, WasmError> {
         spec.validate()?;
-        let spec_value = serde_json::to_value(&spec)?;
         let layout = solve_layout(&spec)?;
         let mut initial_limits = HashMap::new();
         capture_initial_limits(&spec, &mut initial_limits);
@@ -87,7 +87,7 @@ impl PlotatoEngine {
         };
         Ok(Self {
             spec,
-            spec_value,
+            spec_value: None,
             layout,
             initial_limits,
             linked_brush,
@@ -95,6 +95,15 @@ impl PlotatoEngine {
             active_transition: None,
             reactive,
         })
+    }
+
+    fn ensure_spec_value(&mut self) -> Result<&Value, WasmError> {
+        if self.spec_value.is_none() {
+            self.spec_value = Some(serde_json::to_value(&self.spec)?);
+        }
+        self.spec_value
+            .as_ref()
+            .ok_or_else(|| WasmError::InvalidViewport("missing spec json value".to_string()))
     }
 
     /// Borrow the active [`FigureSpec`].
@@ -124,7 +133,7 @@ impl PlotatoEngine {
 
     /// Serialize the current [`FigureSpec`] as JSON.
     pub fn to_json(&self) -> Result<String, WasmError> {
-        Ok(serde_json::to_string(&self.spec_value)?)
+        Ok(serde_json::to_string(&self.spec)?)
     }
 
     /// Serialize the current solved [`LayoutResult`] as JSON.
@@ -165,7 +174,7 @@ impl PlotatoEngine {
     pub fn apply_patch(&mut self, patch_json: &str) -> Result<PatchUpdate, WasmError> {
         let ops: Vec<JsonPatchOp> = serde_json::from_str(patch_json)?;
         let patch_count = ops.len();
-        let next_value = apply_json_patch(&self.spec_value, &ops)?;
+        let next_value = apply_json_patch(self.ensure_spec_value()?, &ops)?;
         let next_spec: FigureSpec = serde_json::from_value(next_value.clone())?;
         next_spec.validate()?;
         let next_layout = solve_layout(&next_spec)?;
@@ -181,7 +190,7 @@ impl PlotatoEngine {
             None
         };
         self.spec = next_spec;
-        self.spec_value = next_value;
+        self.spec_value = Some(next_value);
         self.layout = next_layout;
         self.active_transition = None;
         self.reactive = next_reactive;
@@ -231,9 +240,8 @@ impl PlotatoEngine {
             && ms.is_finite()
             && ms > 0.0
         {
-            let target_json = effect.spec.to_json()?;
             let easing_name = easing.unwrap_or("cubicInOut");
-            self.begin_transition_spec(&target_json, ms, easing_name)?;
+            self.begin_transition_to_spec(effect.spec, ms, easing_name)?;
             let svg = self.render_svg()?;
             return Ok(ControlUpdate {
                 control_id: control_id.to_string(),
@@ -251,12 +259,11 @@ impl PlotatoEngine {
         effect.spec.validate()?;
         let next_layout = solve_layout(&effect.spec)?;
         let svg = render_svg_with_layout(&effect.spec, &next_layout)?;
-        let next_value = serde_json::to_value(&effect.spec)?;
         let figure_width_pt = next_layout.figure_width_pt;
         let figure_height_pt = next_layout.figure_height_pt;
 
         self.spec = effect.spec;
-        self.spec_value = next_value;
+        self.spec_value = None;
         self.layout = next_layout;
         self.active_transition = None;
 
@@ -285,10 +292,9 @@ impl PlotatoEngine {
             .collect()
     }
 
-    /// Start a smooth keyframe transition from the current figure state to `target_spec_json`.
-    pub fn begin_transition_spec(
+    fn begin_transition_to_spec(
         &mut self,
-        target_spec_json: &str,
+        target_spec: FigureSpec,
         duration_ms: f64,
         easing: &str,
     ) -> Result<(), WasmError> {
@@ -299,7 +305,6 @@ impl PlotatoEngine {
         }
         let parsed_easing = Easing::from_name(easing)
             .ok_or_else(|| WasmError::InvalidTransition(format!("unknown easing {easing:?}")))?;
-        let target_spec = FigureSpec::from_json(target_spec_json)?;
         target_spec.validate()?;
         self.active_transition = Some(ActiveTransition {
             from_spec: self.spec.clone(),
@@ -308,6 +313,17 @@ impl PlotatoEngine {
             easing: parsed_easing,
         });
         Ok(())
+    }
+
+    /// Start a smooth keyframe transition from the current figure state to `target_spec_json`.
+    pub fn begin_transition_spec(
+        &mut self,
+        target_spec_json: &str,
+        duration_ms: f64,
+        easing: &str,
+    ) -> Result<(), WasmError> {
+        let target_spec = FigureSpec::from_json(target_spec_json)?;
+        self.begin_transition_to_spec(target_spec, duration_ms, easing)
     }
 
     /// Start a smooth keyframe transition to the target spec obtained by applying an RFC 6902
@@ -326,7 +342,7 @@ impl PlotatoEngine {
         let parsed_easing = Easing::from_name(easing)
             .ok_or_else(|| WasmError::InvalidTransition(format!("unknown easing {easing:?}")))?;
         let ops: Vec<JsonPatchOp> = serde_json::from_str(patch_json)?;
-        let next_value = apply_json_patch(&self.spec_value, &ops)?;
+        let next_value = apply_json_patch(self.ensure_spec_value()?, &ops)?;
         let target_spec: FigureSpec = serde_json::from_value(next_value)?;
         target_spec.validate()?;
         self.active_transition = Some(ActiveTransition {
@@ -373,7 +389,6 @@ impl PlotatoEngine {
         };
         let frame_layout = solve_layout(&frame_spec)?;
         let svg = render_svg_with_layout(&frame_spec, &frame_layout)?;
-        let frame_value = serde_json::to_value(&frame_spec)?;
         let figure_width_pt = frame_layout.figure_width_pt;
         let figure_height_pt = frame_layout.figure_height_pt;
 
@@ -382,7 +397,7 @@ impl PlotatoEngine {
             self.active_transition = None;
         }
         self.spec = frame_spec;
-        self.spec_value = frame_value;
+        self.spec_value = None;
         self.layout = frame_layout;
 
         Ok(TransitionFrame {

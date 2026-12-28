@@ -60,7 +60,13 @@ pub(super) fn annotate_single_axes_svg(
                 return Ok(());
             }
 
-            let limit = compute_axes_limit(raw_svg, limit_from, al, next_al);
+            let limit = compute_axes_limit(
+                raw_svg,
+                limit_from,
+                al,
+                next_al,
+                !layout.colorbars.is_empty(),
+            );
             let bg_end = raw_svg[ax_start..limit]
                 .find("/>\n")
                 .map(|r| ax_start + r + "/>\n".len())
@@ -163,7 +169,13 @@ pub(super) fn annotate_single_axes_svg(
             }
         }
         AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Taylor { .. } => {
-            let limit = compute_axes_limit(raw_svg, limit_from, al, next_al);
+            let limit = compute_axes_limit(
+                raw_svg,
+                limit_from,
+                al,
+                next_al,
+                !layout.colorbars.is_empty(),
+            );
             let suffix = match &ax.projection {
                 AxesProjection::Polar => "polar",
                 AxesProjection::Taylor { .. } => "taylor",
@@ -187,7 +199,13 @@ pub(super) fn annotate_single_axes_svg(
             }
         }
         AxesProjection::ThreeD(_) | AxesProjection::Globe3D { .. } => {
-            let limit = compute_axes_limit(raw_svg, limit_from, al, next_al);
+            let limit = compute_axes_limit(
+                raw_svg,
+                limit_from,
+                al,
+                next_al,
+                !layout.colorbars.is_empty(),
+            );
             let clip_open = format!("<g clip-path=\"url(#{clip_id})\">\n");
             let mut scan_from = ax_start;
             if let Some(rel_c) = raw_svg[ax_start..limit].find(&clip_open) {

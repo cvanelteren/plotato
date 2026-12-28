@@ -324,8 +324,9 @@ impl Render for FigureView {
                 }
                 if this.last_hover_notify.elapsed() >= Duration::from_millis(HOVER_THROTTLE_MS) {
                     this.last_hover_notify = Instant::now();
-                    this.state.update_cursor(pt.0, pt.1);
-                    cx.notify();
+                    if this.state.update_cursor_changed(pt.0, pt.1) {
+                        cx.notify();
+                    }
                 }
             }))
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {

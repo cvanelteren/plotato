@@ -1,6 +1,6 @@
 use super::geometry::{
-    collect_all_axes, compute_taylor_readout, data_to_svg, extract_series_points, find_layout_axes,
-    geo_bounds_from_rect, projection_label, series_orig_len, svg_to_data,
+    FastSvgMapper, collect_all_axes, compute_taylor_readout, data_to_svg, find_layout_axes,
+    for_each_series_point, geo_bounds_from_rect, projection_label, series_orig_len, svg_to_data,
 };
 use super::{
     BrushSelection, CameraState3D, DEFAULT_HIT_RADIUS_PT, DataBounds, GeoBounds, GeoCoord,
@@ -83,65 +83,101 @@ impl PlotatoEngine {
             _ => {}
         }
 
-        type HitCandidate = (
-            f64,
-            usize,
-            usize,
-            Option<String>,
-            f64,
-            f64,
-            Option<GeoCoord>,
-        );
+        type HitCandidate = (f64, usize, usize, f64, f64, Option<GeoCoord>);
         let (cursor_x, cursor_y) = svg_to_data(ax, al, x_pt, y_pt);
+        let mapper = FastSvgMapper::new(ax, al);
+        let is_geo = matches!(ax.projection, AxesProjection::Geo { .. });
+        let mut best_r = radius;
+        let mut best_d2 = radius * radius;
+        let mut strict = false;
         let mut best: Option<HitCandidate> = None;
 
-        for (series_idx, series) in ax.series.iter().enumerate() {
-            let pts = extract_series_points(series);
-            let label = series.label().map(str::to_string);
-            for (pt_idx, raw_x, raw_y) in pts {
-                let (data_x, data_y, geo_pt) = match &ax.projection {
-                    AxesProjection::Geo {
-                        projection,
-                        center_lon,
-                        ..
-                    } => {
-                        let Some([px, py]) =
-                            project_lonlat_shifted(raw_x, raw_y, *projection, *center_lon)
-                        else {
-                            continue;
-                        };
-                        (
-                            px,
-                            py,
-                            Some(GeoCoord {
-                                lon: raw_x,
-                                lat: raw_y,
-                            }),
-                        )
+        if !is_geo
+            && let Some((ox, kx, oy, ky)) = mapper.linear_coeffs()
+            && kx != 0.0
+            && ky != 0.0
+        {
+            let data_win = |off: f64, slope: f64, c: f64, r: f64| {
+                let pad = r * 1e-12 + 1e-12;
+                let a = (c - r - pad - off) / slope;
+                let b = (c + r + pad - off) / slope;
+                if a <= b { (a, b) } else { (b, a) }
+            };
+            let (mut x_lo, mut x_hi) = data_win(ox, kx, x_pt, best_r);
+            let (mut y_lo, mut y_hi) = data_win(oy, ky, y_pt, best_r);
+            for (series_idx, series) in ax.series.iter().enumerate() {
+                for_each_series_point(series, |pt_idx, raw_x, raw_y| {
+                    if !(raw_x >= x_lo && raw_x <= x_hi) || !(raw_y >= y_lo && raw_y <= y_hi) {
+                        return;
                     }
-                    _ => (raw_x, raw_y, None),
-                };
-                let Some((sx, sy)) = data_to_svg(ax, al, data_x, data_y) else {
-                    continue;
-                };
-                let dist = (sx - x_pt).hypot(sy - y_pt);
-                if dist <= radius && best.as_ref().is_none_or(|b| dist < b.0) {
-                    best = Some((
-                        dist,
-                        series_idx,
-                        pt_idx,
-                        label.clone(),
-                        data_x,
-                        data_y,
-                        geo_pt,
-                    ));
-                }
+                    let sx = ox + raw_x * kx;
+                    let sy = oy + raw_y * ky;
+                    let dx = sx - x_pt;
+                    let dy = sy - y_pt;
+                    let d2 = dx * dx + dy * dy;
+                    if d2.is_finite() && (if strict { d2 < best_d2 } else { d2 <= best_d2 }) {
+                        best_d2 = d2;
+                        best_r = d2.sqrt();
+                        strict = true;
+                        (x_lo, x_hi) = data_win(ox, kx, x_pt, best_r);
+                        (y_lo, y_hi) = data_win(oy, ky, y_pt, best_r);
+                        best = Some((d2, series_idx, pt_idx, raw_x, raw_y, None));
+                    }
+                });
+            }
+        } else {
+            for (series_idx, series) in ax.series.iter().enumerate() {
+                for_each_series_point(series, |pt_idx, raw_x, raw_y| {
+                    let (data_x, data_y, geo_pt) = match &ax.projection {
+                        AxesProjection::Geo {
+                            projection,
+                            center_lon,
+                            ..
+                        } => {
+                            let Some([px, py]) =
+                                project_lonlat_shifted(raw_x, raw_y, *projection, *center_lon)
+                            else {
+                                return;
+                            };
+                            (
+                                px,
+                                py,
+                                Some(GeoCoord {
+                                    lon: raw_x,
+                                    lat: raw_y,
+                                }),
+                            )
+                        }
+                        _ => (raw_x, raw_y, None),
+                    };
+                    let Some((sx, sy)) = mapper.map_xy(data_x, data_y) else {
+                        return;
+                    };
+                    let dx = sx - x_pt;
+                    let dy = sy - y_pt;
+                    let d2 = dx * dx + dy * dy;
+                    if d2.is_finite() && (if strict { d2 < best_d2 } else { d2 <= best_d2 }) {
+                        best_d2 = d2;
+                        strict = true;
+                        best = Some((d2, series_idx, pt_idx, data_x, data_y, geo_pt));
+                    }
+                });
             }
         }
 
         let (snapped, series_idx, point_idx, label, distance_pt, out_x, out_y, snapped_geo) =
-            if let Some((dist, s_idx, p_idx, lbl, px, py, g)) = best {
-                (true, Some(s_idx), Some(p_idx), lbl, Some(dist), px, py, g)
+            if let Some((d2, s_idx, p_idx, px, py, g)) = best {
+                let lbl = ax.series[s_idx].label().map(str::to_string);
+                (
+                    true,
+                    Some(s_idx),
+                    Some(p_idx),
+                    lbl,
+                    Some(d2.sqrt()),
+                    px,
+                    py,
+                    g,
+                )
             } else {
                 (false, None, None, None, None, cursor_x, cursor_y, None)
             };
@@ -231,47 +267,64 @@ impl PlotatoEngine {
             };
 
         let mut points = Vec::new();
-        let mut idx_set = BTreeSet::new();
+        let mut idx_vec = Vec::new();
         let mut matched_orig_lens = BTreeSet::new();
         let mut lon_min = f64::INFINITY;
         let mut lon_max = f64::NEG_INFINITY;
         let mut lat_min = f64::INFINITY;
         let mut lat_max = f64::NEG_INFINITY;
 
+        let mapper = FastSvgMapper::new(ax, al);
+        let is_geo = matches!(ax.projection, AxesProjection::Geo { .. });
+        let fast_linear = mapper.linear_coeffs().is_some() && !is_geo;
+
         for (series_idx, series) in ax.series.iter().enumerate() {
             let orig_len = series_orig_len(series);
-            let pts = extract_series_points(series);
-            let label = series.label().map(str::to_string);
+            let label = series.label();
             let mut series_matched = false;
-            for (pt_idx, raw_x, raw_y) in pts {
-                let (dx, dy, geo_pt) = match &ax.projection {
-                    AxesProjection::Geo {
-                        projection,
-                        center_lon,
-                        ..
-                    } => {
-                        let Some([px, py]) =
-                            project_lonlat_shifted(raw_x, raw_y, *projection, *center_lon)
-                        else {
-                            continue;
-                        };
-                        (
-                            px,
-                            py,
-                            Some(GeoCoord {
-                                lon: raw_x,
-                                lat: raw_y,
-                            }),
-                        )
+            for_each_series_point(series, |pt_idx, raw_x, raw_y| {
+                let (dx, dy, geo_pt, sx, sy) = if fast_linear {
+                    let Some(sx) = mapper.map_x_linear(raw_x) else {
+                        return;
+                    };
+                    if sx < xmin_svg || sx > xmax_svg {
+                        return;
                     }
-                    _ => (raw_x, raw_y, None),
-                };
-                let Some((sx, sy)) = data_to_svg(ax, al, dx, dy) else {
-                    continue;
+                    let Some(sy) = mapper.map_y_linear(raw_y) else {
+                        return;
+                    };
+                    (raw_x, raw_y, None, sx, sy)
+                } else {
+                    let (dx, dy, geo_pt) = match &ax.projection {
+                        AxesProjection::Geo {
+                            projection,
+                            center_lon,
+                            ..
+                        } => {
+                            let Some([px, py]) =
+                                project_lonlat_shifted(raw_x, raw_y, *projection, *center_lon)
+                            else {
+                                return;
+                            };
+                            (
+                                px,
+                                py,
+                                Some(GeoCoord {
+                                    lon: raw_x,
+                                    lat: raw_y,
+                                }),
+                            )
+                        }
+                        _ => (raw_x, raw_y, None),
+                    };
+                    let Some((sx, sy)) = mapper.map_xy(dx, dy) else {
+                        return;
+                    };
+                    (dx, dy, geo_pt, sx, sy)
                 };
                 if sx >= xmin_svg && sx <= xmax_svg && sy >= ymin_svg && sy <= ymax_svg {
                     series_matched = true;
-                    idx_set.insert(pt_idx);
+                    idx_vec.push(pt_idx);
                     if let Some(g) = geo_pt {
                         lon_min = lon_min.min(g.lon);
                         lon_max = lon_max.max(g.lon);
@@ -282,17 +335,19 @@ impl PlotatoEngine {
                         axes_id: ax_id,
                         series_idx,
                         point_idx: pt_idx,
-                        label: label.clone(),
+                        label: label.map(str::to_string),
                         x: dx,
                         y: dy,
                         geo: geo_pt,
                     });
                 }
-            }
+            });
             if series_matched && orig_len > 0 {
                 matched_orig_lens.insert(orig_len);
             }
         }
+        idx_vec.sort_unstable();
+        idx_vec.dedup();
 
         let geo_bounds = if lon_min.is_finite() && lat_min.is_finite() {
             Some(GeoBounds {
@@ -313,7 +368,7 @@ impl PlotatoEngine {
         };
 
         let mut linked_axes = Vec::new();
-        if !idx_set.is_empty() {
+        if !idx_vec.is_empty() {
             linked_axes.push(ax_id);
             if self.linked_brush {
                 let mut all_axes = Vec::new();
@@ -336,7 +391,7 @@ impl PlotatoEngine {
         let sel = BrushSelection {
             axes_id: Some(ax_id),
             mode: "box".to_string(),
-            indices: idx_set.into_iter().collect(),
+            indices: idx_vec,
             points,
             data_bounds,
             geo_bounds,

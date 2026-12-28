@@ -360,7 +360,117 @@ pub(super) fn series_orig_len(series: &SeriesSpec) -> usize {
     }
 }
 
-pub(super) fn extract_series_points(series: &SeriesSpec) -> Vec<(usize, f64, f64)> {
+pub(super) enum FastSvgMapper<'a> {
+    Linear2D {
+        ox: f64,
+        kx: f64,
+        oy: f64,
+        ky: f64,
+    },
+    Fallback {
+        ax: &'a AxesSpec,
+        al: &'a AxesLayout,
+    },
+}
+
+impl<'a> FastSvgMapper<'a> {
+    pub(super) fn new(ax: &'a AxesSpec, al: &'a AxesLayout) -> Self {
+        let is_linear_scale = |s: &ScaleKind| {
+            matches!(
+                s,
+                ScaleKind::Linear | ScaleKind::DateTime | ScaleKind::Categorical(_)
+            )
+        };
+        let pb = al.plot_box;
+        if pb.width.is_finite() && pb.height.is_finite() && pb.width > 0.0 && pb.height > 0.0 {
+            let linear_cart = matches!(
+                ax.projection,
+                AxesProjection::Cartesian2D | AxesProjection::Wcs(_)
+            ) && is_linear_scale(&ax.config.xscale)
+                && is_linear_scale(&ax.config.yscale);
+            let is_geo = matches!(ax.projection, AxesProjection::Geo { .. });
+            if linear_cart || is_geo {
+                let x_span = al.x_bounds.1 - al.x_bounds.0;
+                let y_span = al.y_bounds.1 - al.y_bounds.0;
+                if x_span.is_finite() && y_span.is_finite() {
+                    let (ox, kx) = if x_span.abs() < 1e-30 {
+                        (pb.x + 0.5 * pb.width, 0.0)
+                    } else {
+                        let inv = 1.0 / x_span;
+                        if ax.config.invert_x {
+                            (
+                                pb.x + pb.width + al.x_bounds.0 * inv * pb.width,
+                                -inv * pb.width,
+                            )
+                        } else {
+                            (pb.x - al.x_bounds.0 * inv * pb.width, inv * pb.width)
+                        }
+                    };
+                    let (oy, ky) = if y_span.abs() < 1e-30 {
+                        (pb.y + 0.5 * pb.height, 0.0)
+                    } else {
+                        let inv = 1.0 / y_span;
+                        if ax.config.invert_y {
+                            (pb.y - al.y_bounds.0 * inv * pb.height, inv * pb.height)
+                        } else {
+                            (
+                                pb.y + pb.height + al.y_bounds.0 * inv * pb.height,
+                                -inv * pb.height,
+                            )
+                        }
+                    };
+                    return Self::Linear2D { ox, kx, oy, ky };
+                }
+            }
+        }
+        Self::Fallback { ax, al }
+    }
+
+    #[inline]
+    pub(super) fn map_xy(&self, dx: f64, dy: f64) -> Option<(f64, f64)> {
+        match *self {
+            Self::Linear2D { ox, kx, oy, ky } => {
+                let sx = ox + dx * kx;
+                let sy = oy + dy * ky;
+                (sx.is_finite() && sy.is_finite()).then_some((sx, sy))
+            }
+            Self::Fallback { ax, al } => data_to_svg(ax, al, dx, dy),
+        }
+    }
+
+    #[inline]
+    pub(super) fn map_x_linear(&self, dx: f64) -> Option<f64> {
+        match *self {
+            Self::Linear2D { ox, kx, .. } => {
+                let sx = ox + dx * kx;
+                sx.is_finite().then_some(sx)
+            }
+            Self::Fallback { .. } => None,
+        }
+    }
+
+    #[inline]
+    pub(super) fn map_y_linear(&self, dy: f64) -> Option<f64> {
+        match *self {
+            Self::Linear2D { oy, ky, .. } => {
+                let sy = oy + dy * ky;
+                sy.is_finite().then_some(sy)
+            }
+            Self::Fallback { .. } => None,
+        }
+    }
+
+    #[inline]
+    pub(super) fn linear_coeffs(&self) -> Option<(f64, f64, f64, f64)> {
+        match *self {
+            Self::Linear2D { ox, kx, oy, ky } => Some((ox, kx, oy, ky)),
+            Self::Fallback { .. } => None,
+        }
+    }
+}
+
+/// Zero-allocation visitor over a series's finite `(point_index, x, y)` tuples.
+pub(super) fn for_each_series_point(series: &SeriesSpec, mut visit: impl FnMut(usize, f64, f64)) {
     match series {
         SeriesSpec::Scatter {
             x,
@@ -369,17 +479,24 @@ pub(super) fn extract_series_points(series: &SeriesSpec) -> Vec<(usize, f64, f64
             ..
         } => {
             let n = x.len().min(y.len());
-            let mut out = Vec::with_capacity(n);
-            for i in 0..n {
-                if x[i].is_finite() && y[i].is_finite() {
-                    let idx = source_indices
-                        .as_ref()
-                        .and_then(|v| v.get(i).copied())
-                        .unwrap_or(i);
-                    out.push((idx, x[i], y[i]));
+            if let Some(src) = source_indices {
+                for i in 0..n {
+                    let xi = x[i];
+                    let yi = y[i];
+                    if xi.is_finite() && yi.is_finite() {
+                        let idx = src.get(i).copied().unwrap_or(i);
+                        visit(idx, xi, yi);
+                    }
+                }
+            } else {
+                for i in 0..n {
+                    let xi = x[i];
+                    let yi = y[i];
+                    if xi.is_finite() && yi.is_finite() {
+                        visit(i, xi, yi);
+                    }
                 }
             }
-            out
         }
         SeriesSpec::Line { x, y, .. }
         | SeriesSpec::Stem { x, y, .. }
@@ -389,24 +506,23 @@ pub(super) fn extract_series_points(series: &SeriesSpec) -> Vec<(usize, f64, f64
         | SeriesSpec::TriColor { x, y, .. }
         | SeriesSpec::TriContour { x, y, .. } => {
             let n = x.len().min(y.len());
-            let mut out = Vec::with_capacity(n);
             for i in 0..n {
-                if x[i].is_finite() && y[i].is_finite() {
-                    out.push((i, x[i], y[i]));
+                let xi = x[i];
+                let yi = y[i];
+                if xi.is_finite() && yi.is_finite() {
+                    visit(i, xi, yi);
                 }
             }
-            out
         }
         SeriesSpec::FillBetween { x, y1, y2, .. } => {
             let n = x.len().min(y1.len()).min(y2.len());
-            let mut out = Vec::with_capacity(n);
             for i in 0..n {
+                let xi = x[i];
                 let ym = 0.5 * (y1[i] + y2[i]);
-                if x[i].is_finite() && ym.is_finite() {
-                    out.push((i, x[i], ym));
+                if xi.is_finite() && ym.is_finite() {
+                    visit(i, xi, ym);
                 }
             }
-            out
         }
         SeriesSpec::Bar {
             positions,
@@ -416,7 +532,6 @@ pub(super) fn extract_series_points(series: &SeriesSpec) -> Vec<(usize, f64, f64
             ..
         } => {
             let n = positions.len().min(heights.len());
-            let mut out = Vec::with_capacity(n);
             for i in 0..n {
                 let b = bottoms
                     .as_ref()
@@ -426,15 +541,14 @@ pub(super) fn extract_series_points(series: &SeriesSpec) -> Vec<(usize, f64, f64
                 let p = positions[i];
                 if p.is_finite() && top.is_finite() {
                     if *horizontal {
-                        out.push((i, top, p));
+                        visit(i, top, p);
                     } else {
-                        out.push((i, p, top));
+                        visit(i, p, top);
                     }
                 }
             }
-            out
         }
-        _ => Vec::new(),
+        _ => {}
     }
 }
 

@@ -2,13 +2,14 @@
 
 mod bounds;
 mod navigation;
+mod spatial;
 #[cfg(test)]
 mod tests;
 
 pub use crate::export::{ExportFormat, next_available_export_path};
 pub use bounds::inverse_project_geo;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -17,11 +18,11 @@ use plotato_core::reactive::{
     ParamValue, ReactiveEffect, ReactiveRuntime, UpdateTier, resolve_axis_link_peers,
 };
 use plotato_core::{
-    AxesProjection, Camera3D, FigureSpec, RenderOptions, SeriesSpec, StreamDeltaBatch,
-    apply_json_patch_spec,
+    AxesProjection, Camera3D, FigureSpec, RenderOptions, StreamDeltaBatch, apply_json_patch_spec,
 };
 use plotato_layout::{LayoutResult, solve_layout};
 use plotato_render_wgpu::RgbaImage;
+use spatial::SpatialHoverCache;
 
 use crate::WindowError;
 use crate::ipc::apply_stream_delta_batch;
@@ -82,6 +83,14 @@ impl HoveredPoint {
     }
 }
 
+#[derive(Debug, Clone)]
+struct CachedRenderFrame {
+    dpi_bits: u64,
+    fast_mode: bool,
+    view_snapshot: ViewSnapshot,
+    image: RgbaImage,
+}
+
 /// Pure-Rust interactive viewer state engine.
 ///
 /// Manages the original and modified [`FigureSpec`], cached [`LayoutResult`],
@@ -106,6 +115,11 @@ pub struct ViewerState {
     pub(super) undo_stack: VecDeque<ViewSnapshot>,
     pub(super) redo_stack: VecDeque<ViewSnapshot>,
     pub(super) history_cap: usize,
+    spatial_cache: SpatialHoverCache,
+    pub(super) applied_controls: HashMap<String, ParamValue>,
+    pub(super) layout_dirty: bool,
+    pub(super) render_dirty: bool,
+    cached_frame: Option<CachedRenderFrame>,
 }
 
 impl ViewerState {
@@ -130,7 +144,25 @@ impl ViewerState {
             undo_stack: VecDeque::new(),
             redo_stack: VecDeque::new(),
             history_cap: DEFAULT_VIEW_HISTORY_CAP,
+            spatial_cache: SpatialHoverCache::new(),
+            applied_controls: HashMap::new(),
+            layout_dirty: false,
+            render_dirty: true,
+            cached_frame: None,
         })
+    }
+
+    pub(super) fn invalidate_render(&mut self, layout_dirty: bool) {
+        self.render_dirty = true;
+        if layout_dirty {
+            self.layout_dirty = true;
+        }
+        self.cached_frame = None;
+    }
+
+    pub(super) fn invalidate_data_and_render(&mut self, layout_dirty: bool) {
+        self.spatial_cache = SpatialHoverCache::new();
+        self.invalidate_render(layout_dirty);
     }
 
     /// Configure a custom directory for quick default exports.
@@ -226,7 +258,10 @@ impl ViewerState {
         }
         if let Ok(layout) = solve_layout(&self.current_spec) {
             self.layout = layout;
+            self.layout_dirty = false;
         }
+        self.render_dirty = true;
+        self.cached_frame = None;
     }
 
     /// Restore the most recent prior view from the undo stack.
@@ -298,20 +333,60 @@ impl ViewerState {
         control_id: &str,
         value: ParamValue,
     ) -> Result<ReactiveEffect, WindowError> {
+        if self.applied_controls.get(control_id) == Some(&value) {
+            return Ok(ReactiveEffect {
+                spec: self.current_spec.clone(),
+                tier: UpdateTier::UniformViewOnly,
+                touched_axes: Vec::new(),
+            });
+        }
         let rt = self.reactive.as_mut().ok_or_else(|| {
             WindowError::Window("figure has no reactive interactive runtime".to_string())
         })?;
         let effect = rt
-            .set_param(control_id, value)
+            .set_param(control_id, value.clone())
             .map_err(|e| WindowError::Window(format!("reactive update failed: {e}")))?;
         self.current_spec = effect.spec.clone();
+        self.applied_controls.insert(control_id.to_string(), value);
         if effect.tier == UpdateTier::FullLayoutAndRebuild
             && let Ok(layout) = solve_layout(&self.current_spec)
         {
             self.layout = layout;
+            self.layout_dirty = false;
         }
+        self.invalidate_data_and_render(false);
         self.hovered_point = None;
         Ok(effect)
+    }
+
+    /// Evaluate a control update without cloning `FigureSpec` twice, returning `Ok(None)` when
+    /// `control_id` was already applied at `value`.
+    pub(crate) fn set_control_value_if_changed(
+        &mut self,
+        control_id: &str,
+        value: ParamValue,
+    ) -> Result<Option<UpdateTier>, WindowError> {
+        if self.applied_controls.get(control_id) == Some(&value) {
+            return Ok(None);
+        }
+        let rt = self.reactive.as_mut().ok_or_else(|| {
+            WindowError::Window("figure has no reactive interactive runtime".to_string())
+        })?;
+        let effect = rt
+            .set_param(control_id, value.clone())
+            .map_err(|e| WindowError::Window(format!("reactive update failed: {e}")))?;
+        let tier = effect.tier;
+        self.current_spec = effect.spec;
+        self.applied_controls.insert(control_id.to_string(), value);
+        if tier == UpdateTier::FullLayoutAndRebuild
+            && let Ok(layout) = solve_layout(&self.current_spec)
+        {
+            self.layout = layout;
+            self.layout_dirty = false;
+        }
+        self.invalidate_data_and_render(false);
+        self.hovered_point = None;
+        Ok(Some(tier))
     }
 
     /// Apply RFC 6902 JSON Patch operations pushed from a host callback or `--stdio-ipc` peer.
@@ -329,9 +404,12 @@ impl ViewerState {
         } else {
             let layout = solve_layout(&patched)?;
             self.layout = layout;
+            self.layout_dirty = false;
             UpdateTier::FullLayoutAndRebuild
         };
         self.current_spec = patched;
+        self.applied_controls.clear();
+        self.invalidate_data_and_render(false);
         self.hovered_point = None;
         Ok(tier)
     }
@@ -345,10 +423,12 @@ impl ViewerState {
         let tier = if layout_dirty {
             let layout = solve_layout(&self.current_spec)?;
             self.layout = layout;
+            self.layout_dirty = false;
             UpdateTier::FullLayoutAndRebuild
         } else {
             UpdateTier::DataOnlyLayoutInvariant
         };
+        self.invalidate_data_and_render(false);
         self.hovered_point = None;
         Ok(tier)
     }
@@ -409,75 +489,13 @@ impl ViewerState {
             return None;
         }
         let ax = self.current_spec.axes_ref(axes_id)?;
-        let mut best: Option<HoveredPoint> = None;
-
-        let mut consider = |series_index: usize,
-                            series_label: Option<&str>,
-                            point_index: usize,
-                            px: f64,
-                            py: f64| {
-            if !px.is_finite() || !py.is_finite() {
-                return;
-            }
-            let nx = (px - data_x) / x_span;
-            let ny = (py - data_y) / y_span;
-            let dist = nx.hypot(ny);
-            if dist <= tolerance
-                && best
-                    .as_ref()
-                    .is_none_or(|curr| dist < curr.normalized_distance)
-            {
-                best = Some(HoveredPoint {
-                    axes_id,
-                    series_index,
-                    series_label: series_label.map(|s| s.to_string()),
-                    point_index,
-                    x: px,
-                    y: py,
-                    normalized_distance: dist,
-                });
-            }
-        };
-
-        for (series_index, series) in ax.series.iter().enumerate() {
-            match series {
-                SeriesSpec::Line { x, y, label, .. }
-                | SeriesSpec::Scatter { x, y, label, .. }
-                | SeriesSpec::ErrorBar { x, y, label, .. }
-                | SeriesSpec::Stem { x, y, label, .. } => {
-                    let n = x.len().min(y.len());
-                    for i in 0..n {
-                        consider(series_index, label.as_deref(), i, x[i], y[i]);
-                    }
-                }
-                SeriesSpec::Bar {
-                    positions,
-                    heights,
-                    bottoms,
-                    horizontal,
-                    label,
-                    ..
-                } => {
-                    let n = positions.len().min(heights.len());
-                    for i in 0..n {
-                        let base = bottoms
-                            .as_ref()
-                            .and_then(|b| b.get(i).copied())
-                            .unwrap_or(0.0);
-                        let tip = base + heights[i];
-                        let (px, py) = if *horizontal {
-                            (tip, positions[i])
-                        } else {
-                            (positions[i], tip)
-                        };
-                        consider(series_index, label.as_deref(), i, px, py);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        best
+        self.spatial_cache.nearest_data_point_within(
+            ax,
+            axes_id,
+            (data_x, data_y),
+            (x_span, y_span),
+            tolerance,
+        )
     }
 
     /// Return `true` if any 2D, WCS, or Polar axes currently has grid lines enabled.
@@ -519,16 +537,45 @@ impl ViewerState {
     }
 
     /// Render the current figure spec via `wgpu`, updating `layout` and `last_render_ms`.
+    ///
+    /// Skips full re-layout and GPU re-tessellation when the figure state, view limits,
+    /// camera, DPI, and quality mode are unchanged since the last rendered frame (for
+    /// example on hover-only cursor moves).
     pub fn render_frame(&mut self) -> Result<RgbaImage, WindowError> {
         let t0 = Instant::now();
-        let layout = solve_layout(&self.current_spec)?;
         let opts = self.render_options();
+        let dpi_bits = opts.dpi.to_bits();
+        let view_snapshot = capture_spec_snapshot(&self.current_spec);
+        if !self.render_dirty
+            && let Some(ref cached) = self.cached_frame
+            && cached.dpi_bits == dpi_bits
+            && cached.fast_mode == self.fast_mode
+            && cached.view_snapshot == view_snapshot
+        {
+            self.last_render_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            return Ok(cached.image.clone());
+        }
+        if self.layout_dirty
+            || self
+                .cached_frame
+                .as_ref()
+                .is_some_and(|c| c.view_snapshot != view_snapshot)
+        {
+            self.layout = solve_layout(&self.current_spec)?;
+            self.layout_dirty = false;
+        }
         let img = plotato_render_wgpu::render_rgba_with_layout_and_options(
             &self.current_spec,
-            &layout,
+            &self.layout,
             &opts,
         )?;
-        self.layout = layout;
+        self.render_dirty = false;
+        self.cached_frame = Some(CachedRenderFrame {
+            dpi_bits,
+            fast_mode: self.fast_mode,
+            view_snapshot,
+            image: img.clone(),
+        });
         self.last_render_ms = t0.elapsed().as_secs_f64() * 1000.0;
         Ok(img)
     }
