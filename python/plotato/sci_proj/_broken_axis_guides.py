@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
+from .._bridge import figure_bridge
 from .._typing import LegendLoc
 from ..axes import Axes, Mappable, _ArtistHandle
 from ..figure import Figure
@@ -263,7 +264,7 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
         >>> bax.plot(x, np.exp(-0.1 * x), color="#2563eb")
         >>> svg_str = bax.to_svg(backend="cpu")
         """
-        return self.fig._handle.to_svg_with_backend(backend)
+        return figure_bridge(self.fig).to_svg(backend)
 
     def to_png(self, dpi: float | None = None, backend: str | None = None) -> bytes:
         """Render the parent broken-axis figure to PNG bytes.
@@ -291,7 +292,7 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
         >>> bax.plot(x, np.exp(-0.1 * x), color="#0f766e")
         >>> png_bytes = bax.to_png(dpi=150.0, backend="cpu")
         """
-        return self.fig._handle.to_png_with_backend(dpi=dpi, backend=backend)
+        return figure_bridge(self.fig).to_png(dpi=dpi, backend=backend)
 
     def to_pdf(self, backend: str | None = None) -> bytes:
         """Render the parent broken-axis figure to vector PDF bytes.
@@ -316,7 +317,7 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
         >>> bax.plot(x, np.exp(-0.1 * x), color="#7c3aed")
         >>> pdf_bytes = bax.to_pdf(backend="cpu")
         """
-        return self.fig._handle.to_pdf_with_backend(backend)
+        return figure_bridge(self.fig).to_pdf(backend)
 
     def to_html(self) -> str:
         """Render the parent broken-axis figure as a standalone HTML snippet.
@@ -336,7 +337,7 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
         >>> bax.plot(x, np.exp(-0.1 * x), color="#dc2626")
         >>> html_doc = bax.to_html()
         """
-        return self.fig._handle.to_html()
+        return figure_bridge(self.fig).to_html()
 
     def to_typst(self) -> str:
         """Render the parent broken-axis figure to native Typst drawing markup.
@@ -356,4 +357,4 @@ class _BrokenAxesGuidesMixin(_BrokenAxesCore):
         >>> bax.plot(x, np.exp(-0.1 * x), color="#b45309")
         >>> typst_src = bax.to_typst()
         """
-        return self.fig._handle.to_typst()
+        return figure_bridge(self.fig).to_typst()

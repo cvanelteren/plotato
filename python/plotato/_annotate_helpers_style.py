@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import math
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -12,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from ._annotate_helpers_coords import _NAMED_FONTSIZES_PT
+from ._bridge import axes_bridge
 from .colors import parse_color_rgba, rgba_to_hex
 
 
@@ -370,11 +370,7 @@ def _active_font_family_for_axes(
     doc = spec_doc
     if doc is None:
         with contextlib.suppress(Exception):
-            h = ax._handle
-            raw_json = (
-                h.spec_meta_json() if hasattr(h, "spec_meta_json") else h.to_json()
-            )
-            doc = json.loads(raw_json)
+            doc = axes_bridge(ax).spec_meta()
     if isinstance(doc, Mapping):
         t_ov = doc.get("theme_override")
         if isinstance(t_ov, Mapping):
@@ -408,7 +404,7 @@ def _active_text_mode_for_axes(
         if isinstance(tm, str) and tm.strip():
             return tm.strip().lower()
     with contextlib.suppress(Exception):
-        tm = ax._handle.get_text_mode()
+        tm = axes_bridge(ax).get_text_mode()
         if isinstance(tm, str) and tm.strip():
             return tm.strip().lower()
     return "mathtext"

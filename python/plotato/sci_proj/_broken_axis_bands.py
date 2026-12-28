@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from .._plotato import split_xy_segments
 from ..axes import Axes, _coerce_single_color, _to_float_array
 from ..colors import rgba_to_hex
@@ -177,8 +178,7 @@ class _BrokenAxesBandsMixin(_BrokenAxesRefsMixin):
             b_col: str | None,
             b_lbl: str | None,
         ) -> None:
-            ax._handle.add_fill_between(
-                ax._id,
+            axes_bridge(ax).add_fill_between(
                 rx,
                 ry1,
                 y2=ry2,

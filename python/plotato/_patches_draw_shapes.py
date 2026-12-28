@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._patches_base import Rectangle
 from ._patches_coerce import _is_none_color, _needs_point_transform, _transform_points
 from ._patches_curves import _ellipse_points, _fancy_bbox_vertices, _wedge_vertices
@@ -61,8 +62,7 @@ def _draw_rectangle(ax: Any, patch: Any) -> None:
             [(float(rx), float(ry)), (float(rx) + w, float(ry) + h)],
             style["transform"],
         )
-        ax._handle.add_rect(
-            ax._id,
+        axes_bridge(ax).add_rect(
             p0[0],
             p0[1],
             p1[0] - p0[0],
@@ -132,8 +132,7 @@ def _draw_circle(ax: Any, patch: Any) -> None:
     needs_tf = _needs_point_transform(ax, style["transform"])
 
     if not dashed and not needs_tf:
-        ax._handle.add_circle(
-            ax._id,
+        axes_bridge(ax).add_circle(
             cx,
             cy,
             radius,
@@ -244,11 +243,11 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
     alpha = style["alpha"]
     patch_idx: int | None = None
     line_idx: int | None = None
+    bridge = axes_bridge(ax)
     if len(pts) >= 3 and (not _is_none_color(fc) or style["hatch"] is not None):
         if needs_tf:
             patch_idx = _next_patch_idx(ax)
-        ax._handle.add_polygon(
-            ax._id,
+        bridge.add_polygon(
             np.asarray(pts, dtype=np.float64),
             facecolor=fc,
             edgecolor="none",
@@ -261,8 +260,7 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
     if not _is_none_color(ec) and ls != "none" and (lw is None or lw > 0.0):
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
-        line_idx = ax._handle.add_line(
-            ax._id,
+        line_idx = bridge.add_line(
             xs,
             ys,
             label=None,
@@ -392,8 +390,7 @@ def _draw_arc(ax: Any, patch: Any) -> None:
     if ls == "none" or (lw is not None and lw <= 0.0):
         return
 
-    line_idx = ax._handle.add_line(
-        ax._id,
+    line_idx = axes_bridge(ax).add_line(
         [p[0] for p in pts],
         [p[1] for p in pts],
         label=None,

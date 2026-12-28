@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from .._bridge import axes_bridge
 from ..axes import Axes
 from ..data import _get_column, _to_numpy_1d, is_sequence_of_sequences
 from ._common import create_figure_axes, is_axes
@@ -552,8 +553,8 @@ def dose_response(
         target_ax, xlim=xlim, ylim=ylim, title=title, xlabel=xlabel, ylabel=ylabel
     )
 
-    raw_fits = target_ax._handle.add_dose_response(
-        target_ax._id,
+    raw_fits = axes_bridge(target_ax).call_axes(
+        "add_dose_response",
         parsed_curves,
         curve_points=int(curve_points),
         show_replicates=bool(replicates)

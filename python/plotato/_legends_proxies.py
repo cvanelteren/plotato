@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from ._bridge import FigureBridge, figure_bridge
 from ._legends_entries import LegendEntry
 from ._legends_registry import (
     _VALID_KINDS,
@@ -68,7 +69,7 @@ class _LegendRef:
                 if ref._slot is not _slot:
                     return
                 try:
-                    info = ref._handle.legend_text_info(guide_index=int(emitted_idx))
+                    info = ref._bridge().legend_text_info(guide_index=int(emitted_idx))
                 except Exception:
                     info = None
                 if info is not None and info.get("legend_id") is not None:
@@ -91,9 +92,9 @@ class _LegendRef:
     def for_last_added(
         cls, owner: Any, before_id: int | None, figure: Any = None
     ) -> _LegendRef:
-        """Bind to the legend just added to `owner._handle` (ids are strictly monotonic)."""
+        """Bind to the legend just added to ``owner`` (ids are strictly monotonic)."""
         try:
-            after = owner._handle.last_legend_id()
+            after = figure_bridge(owner).last_legend_id()
         except Exception:
             after = None
         new_id = (
@@ -105,9 +106,8 @@ class _LegendRef:
             _legend_seq_map(figure)[int(new_id)] = _next_legend_seq(figure)
         return cls(owner, legend_id=new_id, figure=figure)
 
-    @property
-    def _handle(self) -> Any:
-        return self._owner._handle
+    def _bridge(self) -> FigureBridge:
+        return figure_bridge(self._owner)
 
     def is_queued(self) -> bool:
         if self._slot is None:
@@ -135,7 +135,7 @@ class _LegendRef:
         if self.legend_id is None:
             return None
         try:
-            return self._handle.legend_text_info(legend_id=self.legend_id)
+            return self._bridge().legend_text_info(legend_id=self.legend_id)
         except Exception:
             return None
 
@@ -166,7 +166,7 @@ class _LegendRef:
         if self.legend_id is None:
             return False
         return bool(
-            self._handle.set_legend_text_color(
+            self._bridge().set_legend_text_color(
                 col,
                 item_index=item_index,
                 is_title=bool(is_title),
@@ -202,7 +202,7 @@ class _LegendRef:
             return False
         if kind == "eid":
             return bool(
-                self._handle.set_legend_text_color(
+                self._bridge().set_legend_text_color(
                     col, entry_id=int(val), legend_id=self.legend_id
                 )
             )
@@ -211,7 +211,7 @@ class _LegendRef:
             if eid is None:
                 return False
             return bool(
-                self._handle.set_legend_text_color(
+                self._bridge().set_legend_text_color(
                     col, entry_id=int(eid), legend_id=self.legend_id
                 )
             )
@@ -222,7 +222,7 @@ class _LegendRef:
         if val not in tokens:
             return False
         return _set_item_color(
-            self._handle, info, tokens.index(val), col, {"legend_id": self.legend_id}
+            self._bridge(), info, tokens.index(val), col, {"legend_id": self.legend_id}
         )
 
     def apply_labelcolor(self, spec: tuple[Any, ...] | None) -> None:
@@ -241,7 +241,7 @@ class _LegendRef:
         if info is None:
             return
         for i, c in enumerate(_labelcolor_item_colors(spec, info)):
-            self._handle.set_legend_text_color(
+            self._bridge().set_legend_text_color(
                 c, item_index=i, legend_id=self.legend_id
             )
 
@@ -256,7 +256,7 @@ class _LegendRef:
                     removed = True
         elif self.legend_id is not None:
             try:
-                removed = bool(self._handle.remove_legend(self.legend_id))
+                removed = bool(self._bridge().remove_legend(self.legend_id))
             except Exception:
                 removed = False
         self._slot = None

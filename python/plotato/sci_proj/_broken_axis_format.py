@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
+from .._bridge import axes_bridge, figure_bridge
 from .._spec_tree import find_axes_spec as _find_ax_spec_by_id
 from .._typing import FigureFormatKwargs, Unpack
 from ..data import coerce_coord_scalar
@@ -33,7 +33,8 @@ class _BrokenAxesFormatMixin(_BrokenAxesGuidesMixin):
     def _clear_owned_slashes(self) -> None:
         if not any(self._owned_slashes.values()):
             return
-        spec_doc = json.loads(self.fig._handle.spec_meta_json())
+        fig_bridge = figure_bridge(self.fig)
+        spec_doc = fig_bridge.spec_meta()
         for ax in self.axs.flat:
             owned = self._owned_slashes.get(ax._id)
             if not owned:
@@ -55,13 +56,13 @@ class _BrokenAxesFormatMixin(_BrokenAxesGuidesMixin):
                     remaining.pop(matched_idx)
                     remove_indices.append(idx)
             if remove_indices:
-                self.fig._handle.remove_axes_annotations_at(ax._id, remove_indices)
+                fig_bridge.remove_axes_annotations_at(ax._id, remove_indices)
         self._owned_slashes = {ax._id: [] for ax in self.axs.flat}
 
     def _reapply_broken_spines_and_ticks(self) -> None:
         self._clear_owned_slashes()
         self._owned_slashes = _configure_broken_grid_with_options(
-            self.fig._handle,
+            figure_bridge(self.fig),
             self.axs,
             self._x_tuples,
             self._y_tuples,
@@ -344,12 +345,12 @@ class _BrokenAxesFormatMixin(_BrokenAxesGuidesMixin):
             bl_ax = self.axs[self._nrows - 1, 0]
             bl_ax.format(xlabel=embedded_xlabel)
             if embedded_xlabel_pos is not None:
-                bl_ax._handle.format_axes(bl_ax._id, xlabel_pos=embedded_xlabel_pos)
+                axes_bridge(bl_ax).format(xlabel_pos=embedded_xlabel_pos)
         if embedded_ylabel is not None:
             tl_ax = self.axs[0, 0]
             tl_ax.format(ylabel=embedded_ylabel)
             if embedded_ylabel_pos is not None:
-                tl_ax._handle.format_axes(tl_ax._id, ylabel_pos=embedded_ylabel_pos)
+                axes_bridge(tl_ax).format(ylabel_pos=embedded_ylabel_pos)
 
         if reapply_spines:
             self._reapply_broken_spines_and_ticks()

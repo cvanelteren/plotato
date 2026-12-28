@@ -15,21 +15,22 @@ import numpy as np
 from PIL import Image
 
 from ._animation_runtime import _YUV420P_CODECS
+from ._bridge import figure_bridge, has_figure_handle
 from ._plotato import encode_rgba_gif as _rust_encode_rgba_gif
 
 
 def _is_native_figure(obj: Any) -> bool:
     return (
-        hasattr(obj, "_handle")
+        has_figure_handle(obj)
         and hasattr(obj, "_flush_guide_queue")
-        and hasattr(obj._handle, "clone_handle")
+        and figure_bridge(obj).has_method("clone_handle")
         and not getattr(obj, "_external_slots", None)
     )
 
 
 def _snapshot_native_handle(fig: Any) -> Any:
     fig._flush_guide_queue()
-    return fig._handle.clone_handle()
+    return figure_bridge(fig).clone_handle()
 
 
 def _render_native_handle_to_rgba(

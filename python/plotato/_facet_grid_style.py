@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING, Any
 
+from ._bridge import figure_bridge
 from ._facet_extract import _FIGURE_FORMAT_KEYS, _VALID_LEGEND_LOCS
 from ._facet_helpers import _format_abc_label
 from .axes import _normalize_guide_loc
@@ -250,7 +250,7 @@ class _FacetGridStyleMixin:
         if abc_val is not None:
             self._abc = abc_val
             # Keep figure-level abc disabled so blank trailing cells never get letters.
-            self.fig._handle.set_abc(None, str(rc["abcloc"]))
+            figure_bridge(self.fig).set_abc(None, str(rc["abcloc"]))
             for idx, ax in enumerate(self._active_axes):
                 if abc_val is False:
                     ax.format(abc=False)
@@ -310,7 +310,8 @@ class _FacetGridStyleMixin:
         # Snapshot existing guide count directly on `_handle` WITHOUT flushing
         # deferred `_guide_queue` entries, so queued user legends/colorbars stay
         # untouched and we know the exact index of the legend added below.
-        n_before = len(json.loads(self.fig._handle.spec_meta_json()).get("guides", []))
+        fig_bridge = figure_bridge(self.fig)
+        n_before = len(fig_bridge.spec_meta().get("guides", []))
         guide_queue = getattr(self.fig, "_guide_queue", None)
         prev_queued_slot: dict[str, Any] | None = None
         prev_queued_key = self._queued_facet_legend_key
@@ -403,7 +404,7 @@ class _FacetGridStyleMixin:
             # Restore stashed user slots verbatim.
             guide_queue.update(stashed_user_slots)
 
-        guides = json.loads(self.fig._handle.spec_meta_json()).get("guides", [])
+        guides = fig_bridge.spec_meta().get("guides", [])
         if len(guides) > n_before:
             # Immediate legend added at index `n_before`: replace prior immediate legend if any.
             self._queued_facet_legend_key = None
@@ -415,11 +416,11 @@ class _FacetGridStyleMixin:
                 and isinstance(guides[self._facet_legend_index], dict)
                 and "Legend" in guides[self._facet_legend_index]
             ):
-                full_doc = json.loads(self.fig._handle.to_json())
+                full_doc = fig_bridge.spec_dict()
                 full_guides = full_doc.get("guides", [])
                 new_guide = full_guides.pop(new_idx)
                 full_guides[self._facet_legend_index] = new_guide
-                self.fig._handle.restore_from_json(json.dumps(full_doc))
+                fig_bridge.restore_spec_dict(full_doc)
             else:
                 self._facet_legend_index = new_idx
         else:
@@ -432,10 +433,10 @@ class _FacetGridStyleMixin:
                 and isinstance(guides[self._facet_legend_index], dict)
                 and "Legend" in guides[self._facet_legend_index]
             ):
-                full_doc = json.loads(self.fig._handle.to_json())
+                full_doc = fig_bridge.spec_dict()
                 full_guides = full_doc.get("guides", [])
                 full_guides.pop(self._facet_legend_index)
-                self.fig._handle.restore_from_json(json.dumps(full_doc))
+                fig_bridge.restore_spec_dict(full_doc)
                 self._facet_legend_index = None
             self._queued_facet_legend_key = new_isolated_key
             self._queued_facet_slot = new_isolated_slot

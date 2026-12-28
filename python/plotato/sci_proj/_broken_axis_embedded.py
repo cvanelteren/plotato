@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .._bridge import axes_bridge, figure_bridge
 from .._plotato import compute_segment_ratios_py
 from .._spec_tree import find_axes_spec as _find_ax_spec_by_id
 from ..axes import Axes
@@ -41,7 +42,7 @@ def _validate_embedded_host(host_ax: Axes) -> str:
 
     Returns the serialized ``FigureSpec`` JSON snapshot for transactional rollback.
     """
-    spec_json = host_ax._handle.to_json()
+    spec_json = axes_bridge(host_ax).spec_json()
     spec_doc = json.loads(spec_json)
     ax_doc = _find_ax_spec_by_id(spec_doc, host_ax._id)
 
@@ -424,7 +425,7 @@ def broken_axes_in_axes(
         # Configure child sub-axes locally with apply_ratios=False so parent figure grid
         # width_ratios / height_ratios are never mutated.
         owned_slashes = _configure_broken_grid_with_options(
-            host_ax._handle,
+            figure_bridge(host_ax),
             axs,
             x_tuples,
             y_tuples,
@@ -458,7 +459,7 @@ def broken_axes_in_axes(
         host_ax._broken_axis_converted = True
         return bax
     except Exception:
-        fig._handle.restore_from_json(spec_snapshot_json)
+        figure_bridge(fig).restore_spec_json(spec_snapshot_json)
         host_ax._format_meta.clear()
         host_ax._format_meta.update(orig_format_meta)
         host_ax._insets[:] = orig_insets

@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from .._bridge import figure_bridge
 from ..figure import Figure, subplots
 from ._common import (
     is_missing,
@@ -392,7 +393,8 @@ def upset(
         (axs[0], axs[1], axs[2]) if show_set_sizes else (axs[0], None, axs[1])
     )
 
-    raw_res = out_fig._handle.add_upset_panels(
+    raw_res = figure_bridge(out_fig).call(
+        "add_upset_panels",
         bars_ax._id,
         matrix_ax._id,
         names,

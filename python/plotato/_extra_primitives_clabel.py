@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._extra_bio_geo import _emit_curved_text_item, _find_axes_display_scale
 from ._extra_helpers import _is_color_sequence
 from .axes import Mappable
@@ -146,7 +146,7 @@ def bar_label(
             pad_lo = cur_lo - (0.18 * span if min_h < 0.0 else 0.0)
             pad_hi = cur_hi + (0.18 * span if max_h > 0.0 else 0.0)
             if pad_hi > pad_lo:
-                ax._handle.format_axes(ax._id, xlim=(pad_lo, pad_hi))
+                axes_bridge(ax).format(xlim=(pad_lo, pad_hi))
     else:
         if not getattr(ax, "_user_ylim", False):
             cur_lo = min(0.0, min_h)
@@ -154,7 +154,7 @@ def bar_label(
             pad_lo = cur_lo - (0.15 * span if min_h < 0.0 else 0.0)
             pad_hi = cur_hi + (0.15 * span if max_h > 0.0 else 0.0)
             if pad_hi > pad_lo:
-                ax._handle.format_axes(ax._id, ylim=(pad_lo, pad_hi))
+                axes_bridge(ax).format(ylim=(pad_lo, pad_hi))
     return ax
 
 
@@ -167,7 +167,7 @@ def _find_axes_series_in_json(ax: Any) -> list[dict[str, Any]]:
     from ._spec_tree import find_axes_spec
 
     try:
-        spec = json.loads(ax._handle.to_json())
+        spec = axes_bridge(ax).spec_dict()
     except Exception:
         return []
     entry = find_axes_spec(spec, int(ax._id))

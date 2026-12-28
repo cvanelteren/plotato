@@ -10,6 +10,7 @@ import numpy as np
 
 from . import colors as _colors
 from . import data as _data
+from ._bridge import figure_bridge
 from ._facet_extract import (
     _LEGEND_KIND_MAP,
     _NA_LABEL,
@@ -228,7 +229,7 @@ class _FacetGridCoreMixin:
         # active panels above blank cells while preserving explicit share modes (All/Row/Auto).
         eff_sharex = sharex if sharex is not None else share
         if has_unused and not _share_is_disabled(eff_sharex):
-            self.fig._handle.set_share_levels(2, None)
+            figure_bridge(self.fig).set_share_levels(2, None)
 
         # Map each facet key to its Axes and grid (r, c) position.
         self.axes_map: dict[tuple[Any, Any], Axes] = {}
