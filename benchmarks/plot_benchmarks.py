@@ -78,7 +78,7 @@ def _write_markdown(history: dict, out_path: Path) -> None:
             "",
             "Re-run and record a new version snapshot:",
             "```bash",
-            "micromamba run -n ultraplot-dev python benchmarks/run_benchmarks.py --label v0.2.0",
+            "python3 benchmarks/run_benchmarks.py --label v0.2.0",
             "```",
             "",
         ]

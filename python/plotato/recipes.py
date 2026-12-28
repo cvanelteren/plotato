@@ -13,9 +13,18 @@ from __future__ import annotations
 
 import inspect
 import math
+import numbers
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, runtime_checkable
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Literal,
+    Protocol,
+    TypeGuard,
+    runtime_checkable,
+)
 
 from ._bridge import axes_bridge
 from ._display_list import DisplayList
@@ -495,13 +504,32 @@ def _build_recipe_context(ax: Axes) -> RecipeContext:
     )
 
 
+def _is_recipe_instance(obj: object) -> TypeGuard[PlotRecipe]:
+    return not isinstance(obj, type) and isinstance(obj, PlotRecipe)
+
+
+def _coerce_zorder(zorder: object) -> int | None:
+    if zorder is None:
+        return None
+    if isinstance(zorder, bool):
+        raise TypeError("zorder must be a finite real number, not bool")
+    if isinstance(zorder, numbers.Integral):
+        return int(zorder)
+    if isinstance(zorder, numbers.Real):
+        zf = float(zorder)
+        if not math.isfinite(zf):
+            raise ValueError(f"zorder must be finite, got {zorder!r}")
+        return int(zf)
+    raise TypeError(f"zorder must be a finite real number, got {type(zorder).__name__}")
+
+
 def _axes_add_display_list(
     ax: Axes,
     display_list: DisplayList,
     *,
     label: str | None = None,
     legend_color: ColorLike | None = None,
-    zorder: int | None = None,
+    zorder: int | float | None = None,
 ) -> _ArtistHandle:
     from ._axes_helpers_artists import _ArtistHandle
     from .colors import rgba_to_hex, to_rgba
@@ -515,6 +543,7 @@ def _axes_add_display_list(
         if legend_color is not None
         else None
     )
+    zord_i = _coerce_zorder(zorder)
     bridge = axes_bridge(ax)
     if display_list._fast_raster is not None:
         dr, arr, sp, alpha, interp = display_list._fast_raster
@@ -533,7 +562,7 @@ def _axes_add_display_list(
             interpolation=interp,
             label=label,
             legend_color=col,
-            zorder=zorder,
+            zorder=zord_i,
         )
     else:
         idx = bridge.call_axes(
@@ -541,7 +570,7 @@ def _axes_add_display_list(
             display_list.to_json(),
             label=label,
             legend_color=col,
-            zorder=zorder,
+            zorder=zord_i,
         )
     return _ArtistHandle(
         ax,  # type: ignore[arg-type]
@@ -554,22 +583,25 @@ def _axes_add_display_list(
 
 def _axes_add_recipe(
     ax: Axes,
-    recipe: PlotRecipe | Callable[[RecipeContext], DisplayList],
+    recipe: PlotRecipe | type[PlotRecipe] | Callable[[RecipeContext], DisplayList],
     *,
     label: str | None = None,
     legend_color: ColorLike | None = None,
-    zorder: int | None = None,
+    zorder: int | float | None = None,
 ) -> _ArtistHandle:
     ctx = _build_recipe_context(ax)
-    if isinstance(recipe, PlotRecipe):
-        dl = recipe.emit(ctx)
-        lbl = label if label is not None else getattr(recipe, "label", None)
-        lc: Any = getattr(recipe, "legend_color", None)
+    target: PlotRecipe | Callable[[RecipeContext], DisplayList] = (
+        recipe() if isinstance(recipe, type) else recipe
+    )
+    if _is_recipe_instance(target):
+        dl = target.emit(ctx)
+        lbl = label if label is not None else getattr(target, "label", None)
+        lc: Any = getattr(target, "legend_color", None)
         raw_col: Any = lc(ctx) if callable(lc) else lc
         col: ColorLike | None = legend_color if legend_color is not None else raw_col
-        zord = zorder if zorder is not None else getattr(recipe, "zorder", None)
-    elif callable(recipe):
-        dl, lbl, col, zord = recipe(ctx), label, legend_color, zorder
+        zord = zorder if zorder is not None else getattr(target, "zorder", None)
+    elif callable(target):
+        dl, lbl, col, zord = target(ctx), label, legend_color, zorder
     else:
         raise TypeError(
             f"add_recipe expects PlotRecipe or callable, got {type(recipe).__name__}"
@@ -579,7 +611,7 @@ def _axes_add_recipe(
         dl,
         label=str(lbl) if lbl is not None else None,
         legend_color=col,
-        zorder=int(zord) if zord is not None else None,
+        zorder=_coerce_zorder(zord),
     )
 
 
@@ -589,19 +621,21 @@ def _axes_plot_recipe(
     *args: object,
     **kwargs: object,
 ) -> _ArtistHandle:
-    from .plugins import _resolve_recipe, list_plugins
+    from .plugins import _format_plugin_load_errors, _resolve_recipe, list_plugins
 
     entry = _resolve_recipe(name)
     if entry is None:
+        hint = _format_plugin_load_errors()
         raise ValueError(
-            f"Unknown plot recipe {name!r}. Registered recipes: {list_plugins()['recipes']}"
+            f"Unknown plot recipe {name!r}. Registered recipes: {list_plugins()['recipes']}{hint}"
         )
     lbl_s = str(lbl) if (lbl := kwargs.pop("label", None)) is not None else None
     col: Any = kwargs.pop("legend_color", None)
-    zord = kwargs.pop("zorder", None)
-    zord_i = int(zord) if isinstance(zord, int) else None
-    if isinstance(entry, PlotRecipe) and not args and not kwargs:
-        produced: object = entry
+    zord_i = _coerce_zorder(kwargs.pop("zorder", None))
+    if isinstance(entry, type):
+        produced: object = entry(*args, **kwargs)
+    elif _is_recipe_instance(entry) and not args and not kwargs:
+        produced = entry
     elif callable(entry):
         if not args and not kwargs:
             req = [
@@ -631,7 +665,7 @@ def _axes_plot_recipe(
         return _axes_add_display_list(
             ax, produced, label=lbl_s, legend_color=col, zorder=zord_i
         )
-    if isinstance(produced, PlotRecipe) or callable(produced):
+    if _is_recipe_instance(produced) or callable(produced):
         return _axes_add_recipe(
             ax,
             produced,  # type: ignore[arg-type]

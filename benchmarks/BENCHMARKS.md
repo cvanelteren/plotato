@@ -42,6 +42,6 @@ Every Plotato backend completes every core workload in **under 50 ms** (more tha
 
 Re-run the 5-workload backend suite and regenerate the website SVGs:
 ```bash
-micromamba run -n ultraplot-dev python benchmarks/bench_v05_backends.py
-micromamba run -n ultraplot-dev python website/scripts/generate_benchmarks.py
+python3 benchmarks/bench_v05_backends.py
+python3 website/scripts/generate_benchmarks.py
 ```
