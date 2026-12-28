@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -18,7 +22,7 @@ from .data import is_sequence_of_sequences
 
 
 def quiverkey(
-    ax: Any,
+    ax: Axes,
     X: float,
     Y: float,
     U: float,
@@ -161,12 +165,12 @@ def quiverkey(
 
 
 def broken_barh(
-    ax: Any,
+    ax: Axes,
     xranges: Sequence[tuple[float, float]],
     yrange: tuple[float, float],
     *,
-    facecolors: Any = None,
-    color: Any = None,
+    facecolors: ColorLike | ColorSequence | None = None,
+    color: ColorLike | ColorSequence | None = None,
     edgecolor: str = "none",
     alpha: float = 0.9,
     label: str | None = None,
@@ -274,15 +278,15 @@ def broken_barh(
 
 
 def eventplot(
-    ax: Any,
-    positions: Any,
+    ax: Axes,
+    positions: ArrayLike,
     *,
     orientation: str = "horizontal",
     lineoffsets: float | Sequence[float] = 1.0,
     linelengths: float | Sequence[float] = 1.0,
     linewidths: float | Sequence[float] = 1.0,
-    colors: Any = None,
-    color: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
+    color: ColorLike | ColorSequence | None = None,
     linestyles: str | Sequence[str] = "solid",
     alpha: float = 1.0,
     label: str | Sequence[str] | None = None,
@@ -435,7 +439,7 @@ def eventplot(
 
 
 def axline(
-    ax: Any,
+    ax: Axes,
     xy1: Sequence[float],
     xy2: Sequence[float] | None = None,
     *,

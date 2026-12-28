@@ -5,7 +5,11 @@ from __future__ import annotations
 import inspect
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -41,7 +45,7 @@ def _anchor_to_bounds(
 
 
 def hawkeye(
-    ax: Any,
+    ax: Axes,
     extent: Sequence[float],
     bounds: Sequence[float] | None = None,
     proj: str = "pcarree",
@@ -250,7 +254,7 @@ def hawkeye(
 
 
 def _find_axes_display_scale(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     x_arr: np.ndarray,
     y_arr: np.ndarray,
 ) -> tuple[float, float]:
@@ -292,7 +296,7 @@ def _find_axes_display_scale(
 
 
 def _emit_curved_text_item(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     px: float,
     py: float,
     text_str: str,
@@ -350,7 +354,7 @@ def _emit_curved_text_item(
 
 
 def curvedtext(
-    ax: Any,
+    ax: Axes,
     x: Any,
     y: Any,
     text: str,

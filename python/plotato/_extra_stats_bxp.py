@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -13,12 +17,12 @@ from .colors import contrasting_text_color, resolve_cmap_name
 
 
 def bxp(
-    ax: Any,
+    ax: Axes,
     bxpstats: Sequence[Mapping[str, Any]],
     positions: Sequence[float] | None = None,
     vert: bool = True,
     widths: float | Sequence[float] = 0.5,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     showfliers: bool = True,
 ) -> Any:
     r"""Render box-and-whisker plots directly from pre-computed summary statistics dicts.
@@ -215,8 +219,8 @@ def bxp(
 
 
 def spy(
-    ax: Any,
-    Z: Any,
+    ax: Axes,
+    Z: ArrayLike,
     precision: float = 0.0,
     markersize: float = 4.0,
     color: str = "#22252A",
@@ -298,9 +302,9 @@ def spy(
 
 
 def matshow(
-    ax: Any,
-    Z: Any,
-    cmap: Any = None,
+    ax: Axes,
+    Z: ArrayLike,
+    cmap: ColormapLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     aspect: str | float = "equal",

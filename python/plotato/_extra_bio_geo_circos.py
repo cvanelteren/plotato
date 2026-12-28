@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -89,12 +93,12 @@ def _parse_bed_record(rec: Any) -> tuple[str, float, float, str, float, str | No
 
 
 def circos(
-    ax: Any,
+    ax: Axes,
     sectors: Any,
     tracks: Sequence[Mapping[str, Any]] | None = None,
     links: Sequence[Any] | None = None,
     gap_deg: float = 3.0,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     fontsize: float = 8.0,
 ) -> Any:
     """Draw a circular multi-sector genomic Circos plot with ideogram, tracks, and Bezier links.
@@ -464,7 +468,7 @@ def circos(
 
 
 def circos_bed(
-    ax: Any,
+    ax: Axes,
     sectors: Any,
     bed_records: Any,
     links: Sequence[Any] | None = None,

@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import ArrayLike, DataContainer, GuidePlacement
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 import numpy.typing as npt
@@ -53,7 +57,7 @@ def mapping_get(mapping: Mapping[str, Any], *keys: str) -> Any:
     return None
 
 
-def df_to_rows(df: Any) -> list[dict[str, Any]]:
+def df_to_rows(df: DataContainer) -> list[dict[str, Any]]:
     mod = getattr(type(df), "__module__", "")
     return (
         list(df.to_dicts())
@@ -141,7 +145,13 @@ def coerce_alpha(val: Any, name: str = "alpha", *, unwrap: bool = False) -> floa
 
 
 def coerce_equal_1d(
-    a: Any, b: Any, name_a: str, name_b: str, *, data: Any = None, **kwargs: Any
+    a: ArrayLike,
+    b: ArrayLike,
+    name_a: str,
+    name_b: str,
+    *,
+    data: ArrayLike | DataContainer | None = None,
+    **kwargs: Any,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     arr_a = coerce_1d_float64(a, data=data, name=name_a, **kwargs)
     arr_b = coerce_1d_float64(b, data=data, name=name_b, **kwargs)
@@ -153,7 +163,7 @@ def coerce_equal_1d(
 
 
 def maybe_add_legend(
-    ax: Any, legend: Any, legend_kw: Mapping[str, Any] | None = None
+    ax: Axes, legend: GuidePlacement, legend_kw: Mapping[str, Any] | None = None
 ) -> None:
     if legend is None or legend is False:
         return
@@ -169,7 +179,9 @@ def maybe_add_legend(
 
 
 def finish_axes_plot(
-    ax: Any, legend: Any = None, legend_kw: Mapping[str, Any] | None = None
+    ax: Axes,
+    legend: GuidePlacement | None = None,
+    legend_kw: Mapping[str, Any] | None = None,
 ) -> None:
     maybe_add_legend(ax, legend, legend_kw)
     fig = getattr(ax, "_figure", None)
@@ -182,7 +194,7 @@ from .._spec_tree import find_axes_spec
 
 
 def mutate_axes_spec(
-    ax: Any, axes_id: int, mutator: Callable[[dict[str, Any]], bool]
+    ax: Axes, axes_id: int, mutator: Callable[[dict[str, Any]], bool]
 ) -> bool:
     """Apply an in-place JSON spec mutation to ``ax`` and rebind ``FigureHandle`` if modified."""
     fig, handle = getattr(ax, "_figure", None), getattr(ax, "_handle", None)

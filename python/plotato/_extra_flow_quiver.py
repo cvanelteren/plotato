@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence, GuidePlacement, NormLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -17,13 +21,13 @@ from .colors import Colormap, to_hex
 
 
 def curved_quiver(
-    ax: Any,
-    x: Any,
-    y: Any,
-    u: Any,
-    v: Any,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
+    u: ArrayLike,
+    v: ArrayLike,
     density: float = 1.2,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     cmap: str | Colormap | None = None,
     linewidth: Any = 1.6,
     arrow_size: float = 6.5,
@@ -31,17 +35,17 @@ def curved_quiver(
     label: str | None = None,
     *,
     C: Any = None,
-    c: Any = None,
+    c: ColorLike | ColorSequence | None = None,
     grains: int | tuple[int, int] | None = None,
     scale: float = 1.0,
     uniform_length: bool = False,
     start_points: Any = None,
     arrow_at_end: bool = True,
     n_steps: int = 16,
-    norm: Any = None,
+    norm: NormLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
     zorder: int | None = None,
 ) -> Any:

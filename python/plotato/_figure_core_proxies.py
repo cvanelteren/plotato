@@ -7,6 +7,7 @@ import math
 import weakref
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike
 import numpy as np
 
 
@@ -145,7 +146,7 @@ class _FigureTransformProxy:
                 pass
         return (6.4 * dpi, 4.8 * dpi)
 
-    def transform(self, values: Any) -> np.ndarray:
+    def transform(self, values: ArrayLike) -> np.ndarray:
         """Transform 2D point(s) between normalized figure coords ``[0, 1]^2`` and display pixels.
 
         Parameters

@@ -5,7 +5,10 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .figure import Figure
 
 import numpy as np
 
@@ -156,7 +159,7 @@ class FuncAnimation(Animation):
 
     def __init__(
         self,
-        fig: Any,
+        fig: Figure,
         func: Callable[..., Any],
         frames: int | Iterable[Any],
         interval: float = 50,
@@ -248,7 +251,7 @@ class ArtistAnimation(Animation):
 
     def __init__(
         self,
-        fig: Any,
+        fig: Figure,
         frames_or_figs: Iterable[Any],
         *,
         interval: float = 50,
@@ -298,7 +301,7 @@ def save_animation(
     dpi: float | None = None,
     backend: str | None = None,
     loops: int | None = None,
-    fig: Any | None = None,
+    fig: Figure | None = None,
     frames: int | Iterable[Any] | None = None,
     **kwargs: Any,
 ) -> Path:

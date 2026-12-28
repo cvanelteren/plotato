@@ -4,18 +4,28 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike
+
+if TYPE_CHECKING:
+    from .figure import Figure
 
 from ._widget_esm import _UNSET, _format_css_dim, render_widget_html
 from ._widget_events import _PlotatoWidgetMixinEvents
 
 
-class _PlotatoWidgetMixinUpdates:
+if TYPE_CHECKING:
+    from ._typing_hosts import _PlotatoWidgetMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _PlotatoWidgetMixinUpdates(_MixinBase):
     """Mixin providing methods for ``_PlotatoWidgetMixin``."""
 
     def update(
         self,
-        fig: Any,
+        fig: Figure,
         *,
         width: int | float | str | None = None,
         height: int | float | str | None = None,
@@ -165,9 +175,9 @@ class _PlotatoWidgetMixinUpdates:
         axes_idx: int | Any,
         series_idx: int,
         *,
-        x: Any | None = None,
-        y: Any | None = None,
-        z: Any | None = None,
+        x: ArrayLike | None = None,
+        y: ArrayLike | None = None,
+        z: ArrayLike | None = None,
     ) -> Any:
         """Fast in-place series update for 60 FPS Jupyter slider callbacks without
         full JSON round-trips or tearing down the widget container.

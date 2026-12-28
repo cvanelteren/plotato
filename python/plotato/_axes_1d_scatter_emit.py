@@ -18,7 +18,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes1DScatterEmitMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DScatterEmitMixin(_MixinBase):
     """WCS/transformed and 2D array scatter emission helpers for Plotato Axes."""
 
     def _scatter_emit_wcs_or_transformed(

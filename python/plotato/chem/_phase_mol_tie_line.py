@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any, TypeAlias
+from typing import Any, TYPE_CHECKING, TypeAlias
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 
@@ -179,7 +182,7 @@ def _extract_binary_x0(x0: Any, expected_temp: float) -> float:
 
 
 def tie_line(
-    ax: Any,
+    ax: Axes,
     p1: Any,
     p2: Any,
     x0: Any = None,

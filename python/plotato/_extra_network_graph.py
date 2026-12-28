@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -20,7 +23,7 @@ from .rc import rc
 
 
 def graph(
-    ax: Any,
+    ax: Axes,
     edges_or_adj: Any,
     nodes: Sequence[Any] | None = None,
     pos: Mapping[Any, Sequence[float]] | np.ndarray | None = None,

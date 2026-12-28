@@ -2,8 +2,20 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike
 import numpy as np
+from ._typing import (
+    ColorLike,
+    ColorSequence,
+    CycleLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+    OrientationKind,
+)
 from .colors import Cycle
 from .data import (
     compute_dodged_offsets,
@@ -18,30 +30,36 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesStatsHistMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesStatsHistMixin(_MixinBase):
     """Histogram plotting methods (`hist`, `histh`) for Plotato Axes."""
 
     def hist(
         self,
-        x: Any = None,
-        bins: int | None = None,
+        x: DataKeyOrArray | None = None,
+        bins: int | Sequence[float] | str | None = None,
         range: tuple[float, float] | None = None,
         density: bool = False,
         cumulative: bool = False,
-        orientation: str = "vertical",
+        orientation: OrientationKind | str = "vertical",
         *,
         horizontal: bool | None = None,
-        data: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        color: Any = None,
-        fc: Any = None,
-        facecolor: Any = None,
-        edgecolor: str | None = None,
-        ec: str | None = None,
+        data: DataContainer | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        color: ColorLike | ColorSequence | None = None,
+        fc: ColorLike | ColorSequence | None = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | None = None,
+        ec: ColorLike | None = None,
         alpha: float = 0.85,
-        label: Any = None,
-        labels: Any = None,
+        label: LabelLike | None = None,
+        labels: Sequence[str] | None = None,
         zorder: int | None = None,
         hatch: str | None = None,
         stacked: bool = False,
@@ -50,11 +68,11 @@ class _AxesStatsHistMixin:
         histtype: str | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
@@ -398,7 +416,7 @@ class _AxesStatsHistMixin:
                 legend=legend,
                 legend_kw=legend_kw,
             )
-            return self
+            return cast("Axes", self)
 
         if data is None and is_sequence_of_sequences(x):
             seq = (
@@ -430,7 +448,7 @@ class _AxesStatsHistMixin:
                 legend=legend,
                 legend_kw=legend_kw,
             )
-            return self
+            return cast("Axes", self)
 
         vals = extract_1d_values(data=data, key_or_values=x)
         v_num, _, _ = to_numeric_or_categorical(vals)
@@ -446,7 +464,7 @@ class _AxesStatsHistMixin:
                 legend=legend,
                 legend_kw=legend_kw,
             )
-            return self
+            return cast("Axes", self)
         use_col = (
             color if color is not None else (call_colors[0] if call_colors else None)
         )
@@ -472,9 +490,11 @@ class _AxesStatsHistMixin:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return self
+        return cast("Axes", self)
 
-    def histh(self, x: Any = None, bins: Any = None, **kwargs: Any) -> Axes:
+    def histh(
+        self, x: ArrayLike | None = None, bins: Any = None, **kwargs: Any
+    ) -> Axes:
         r"""Draw a horizontal 1D histogram (convenience wrapper for ``hist(..., orientation='horizontal')``).
 
         Parameters

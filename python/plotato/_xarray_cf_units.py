@@ -6,6 +6,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
+from ._typing import ArrayLike, DataContainer, TransformLike
 
 import numpy as np
 
@@ -287,7 +288,7 @@ def _detect_coord_role(name: str, coord: Any) -> str | None:
 
 
 def _extract_epsg_from_crs(
-    crs: Any, gm_attrs: Mapping[str, Any] | None = None
+    crs: TransformLike, gm_attrs: Mapping[str, Any] | None = None
 ) -> int | None:
     if crs is None and not gm_attrs:
         return None
@@ -354,7 +355,7 @@ def _extract_epsg_from_crs(
 
 
 def _extract_grid_mapping(
-    da: Any, dataset: Any = None
+    da: ArrayLike, dataset: ArrayLike | DataContainer | None = None
 ) -> tuple[str | None, Any, int | None, str | None, dict[str, Any]]:
     """Extract CF `grid_mapping` name, CRS, EPSG, Plotato projection hint, and proj_kw."""
     attrs = getattr(da, "attrs", None)

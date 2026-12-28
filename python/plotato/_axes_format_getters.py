@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 import json
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 import numpy as np
 from ._axes_helpers import (
     _find_axes_layout_entry,
@@ -22,7 +22,13 @@ def _coerce_single_color(val: Any) -> str | None:
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
 
-class _AxesFormatGettersMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesFormatGettersMixin(_MixinBase):
     """Tick getters, scales, grid, inversion, aspect, anchor, frame, and axis methods."""
 
     def get_xticks(self, *, minor: bool = False) -> np.ndarray:
@@ -93,7 +99,7 @@ class _AxesFormatGettersMixin:
         vis = self._format_meta.get("xticklabelloc") not in (False, "none", "neither")
         if not minor and "xticklabels" in self._format_meta:
             return [
-                _TickLabelProxy(str(s), visible=vis, ax=self, axis="x")
+                _TickLabelProxy(str(s), visible=vis, ax=cast("Axes", self), axis="x")
                 for s in self._format_meta["xticklabels"]
             ]
         try:
@@ -104,7 +110,10 @@ class _AxesFormatGettersMixin:
                 ticks = ((ax_lay.get("x_ticks") or {}).get(key)) or []
                 return [
                     _TickLabelProxy(
-                        str(t.get("label", "")), visible=vis, ax=self, axis="x"
+                        str(t.get("label", "")),
+                        visible=vis,
+                        ax=cast("Axes", self),
+                        axis="x",
                     )
                     for t in ticks
                 ]
@@ -128,7 +137,7 @@ class _AxesFormatGettersMixin:
         vis = self._format_meta.get("yticklabelloc") not in (False, "none", "neither")
         if not minor and "yticklabels" in self._format_meta:
             return [
-                _TickLabelProxy(str(s), visible=vis, ax=self, axis="y")
+                _TickLabelProxy(str(s), visible=vis, ax=cast("Axes", self), axis="y")
                 for s in self._format_meta["yticklabels"]
             ]
         try:
@@ -139,7 +148,10 @@ class _AxesFormatGettersMixin:
                 ticks = ((ax_lay.get("y_ticks") or {}).get(key)) or []
                 return [
                     _TickLabelProxy(
-                        str(t.get("label", "")), visible=vis, ax=self, axis="y"
+                        str(t.get("label", "")),
+                        visible=vis,
+                        ax=cast("Axes", self),
+                        axis="y",
                     )
                     for t in ticks
                 ]
@@ -167,7 +179,7 @@ class _AxesFormatGettersMixin:
         else:
             lo, hi = float(bottom), float(top)  # type: ignore[arg-type]
         self._handle.format_axes(self._id, zlim=(lo, hi))
-        return self
+        return cast("Axes", self)
 
     def set_xscale(self, value: Any, **kwargs: Any) -> Axes:
         """Set the horizontal x-axis scale transform.
@@ -194,7 +206,7 @@ class _AxesFormatGettersMixin:
         self._handle.format_axes(self._id, xscale=spec)
         if self._datashade_layers:
             self._refresh_datashade_layers()
-        return self
+        return cast("Axes", self)
 
     def set_yscale(self, value: Any, **kwargs: Any) -> Axes:
         """Set the vertical y-axis scale transform.
@@ -221,7 +233,7 @@ class _AxesFormatGettersMixin:
         self._handle.format_axes(self._id, yscale=spec)
         if self._datashade_layers:
             self._refresh_datashade_layers()
-        return self
+        return cast("Axes", self)
 
     def set_zscale(self, value: Any, **kwargs: Any) -> Axes:
         """Set the depth z-axis scale transform on a 3D axes.
@@ -246,7 +258,7 @@ class _AxesFormatGettersMixin:
             else unwrapped
         )
         self._handle.format_axes(self._id, zscale=spec)
-        return self
+        return cast("Axes", self)
 
     def grid(
         self,
@@ -337,7 +349,7 @@ class _AxesFormatGettersMixin:
                 fmt_kw["grid_color_y"] = col_str
 
         self._handle.format_axes(self._id, **fmt_kw)
-        return self
+        return cast("Axes", self)
 
     def invert_xaxis(self) -> Axes:
         """Toggle inversion of the horizontal x-axis direction.
@@ -363,7 +375,7 @@ class _AxesFormatGettersMixin:
         self._user_invert_x = True
         self._auto_inverted_x = False
         self._handle.format_axes(self._id, invert_x=self._invert_x)
-        return self
+        return cast("Axes", self)
 
     def invert_yaxis(self) -> Axes:
         """Toggle inversion of the vertical y-axis direction (useful for depth or pressure profiles).
@@ -389,7 +401,7 @@ class _AxesFormatGettersMixin:
         self._user_invert_y = True
         self._auto_inverted_y = False
         self._handle.format_axes(self._id, invert_y=self._invert_y)
-        return self
+        return cast("Axes", self)
 
     def xaxis_inverted(self) -> bool:
         """Return whether the horizontal x-axis is currently inverted.
@@ -460,7 +472,7 @@ class _AxesFormatGettersMixin:
         if anchor is not None:
             self.set_anchor(anchor, share=share)
         self._handle.format_axes(self._id, aspect=aspect)
-        return self
+        return cast("Axes", self)
 
     def set_box_aspect(self, aspect: float | None = None) -> Axes:
         """Set the physical box aspect ratio (height / width) of the axes.
@@ -480,7 +492,7 @@ class _AxesFormatGettersMixin:
             self._id,
             aspect="auto" if aspect is None else float(aspect),
         )
-        return self
+        return cast("Axes", self)
 
     def set_anchor(
         self, anchor: str | tuple[float, float], share: bool = False
@@ -501,7 +513,7 @@ class _AxesFormatGettersMixin:
             ``self`` for method chaining.
         """
         self._anchor = anchor
-        return self
+        return cast("Axes", self)
 
     def get_anchor(self) -> str | tuple[float, float]:
         """Return the configured anchor position (defaults to ``'C'``).
@@ -549,7 +561,7 @@ class _AxesFormatGettersMixin:
         self._axisbelow = val
         self._format_meta["axisbelow"] = val
         self._handle.set_axes_axisbelow(self._id, mode)
-        return self
+        return cast("Axes", self)
 
     def get_axisbelow(self) -> bool | str:
         """Return whether axis ticks and gridlines are drawn below artists.
@@ -594,7 +606,7 @@ class _AxesFormatGettersMixin:
         flag = bool(b)
         self._frame_on = flag
         self._handle.set_axes_visibility(self._id, frame_on=flag)
-        return self
+        return cast("Axes", self)
 
     def get_frame_on(self) -> bool:
         """Return whether the axes frame (spines and background patch) is visible.
@@ -616,7 +628,7 @@ class _AxesFormatGettersMixin:
         """
         self._axis_on = False
         self._handle.set_axes_visibility(self._id, axis_on=False)
-        return self
+        return cast("Axes", self)
 
     def set_axis_on(self) -> Axes:
         """Turn axis spines, ticks, tick labels, gridlines, axis labels, and background frame back on.
@@ -628,7 +640,7 @@ class _AxesFormatGettersMixin:
         """
         self._axis_on = True
         self._handle.set_axes_visibility(self._id, axis_on=True)
-        return self
+        return cast("Axes", self)
 
     def axis(self, arg: Any = None, **kwargs: Any) -> Any:
         """Matplotlib-compatible axis convenience setter and limits query.

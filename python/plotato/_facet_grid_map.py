@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 from ._facet_extract import (
     _DATA_BEARING_KWARGS,
@@ -26,7 +26,13 @@ if TYPE_CHECKING:
     from .facet import FacetGrid
 
 
-class _FacetGridMapMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _FacetGridMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FacetGridMapMixin(_MixinBase):
     """Mixin providing methods for ``FacetGrid``."""
 
     def map(
@@ -183,7 +189,7 @@ class _FacetGridMapMixin:
             y_lbl = str(args[1]) if len(args) >= 2 else None
             self._apply_auto_axis_labels(x_var=x_lbl, y_var=y_lbl)
 
-        return self
+        return cast("FacetGrid", self)
 
     def map_dataframe(
         self,
@@ -447,4 +453,4 @@ class _FacetGridMapMixin:
 
         self._apply_auto_axis_labels(x_var=x_lbl, y_var=y_lbl)
 
-        return self
+        return cast("FacetGrid", self)

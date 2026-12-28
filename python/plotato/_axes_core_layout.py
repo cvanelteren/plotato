@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 from ._axes_helpers import _find_axes_layout_entry
 
 
-def _axes_border_flags(self: Any) -> dict[str, bool]:
+def _axes_border_flags(self: Axes | _AxesMixinHost) -> dict[str, bool]:
     """Compute whether this axes sits on the top/bottom/left/right outer border of its figure."""
     flags = {"top": True, "bottom": True, "left": True, "right": True}
     try:
@@ -54,7 +58,7 @@ def _axes_border_flags(self: Any) -> dict[str, bool]:
     return flags
 
 
-def _axes_get_size_inches(self: Any) -> tuple[float, float]:
+def _axes_get_size_inches(self: Axes | _AxesMixinHost) -> tuple[float, float]:
     """Return `(width_in, height_in)` of this axes' solved `plot_box` in inches."""
     try:
         full_layout = json.loads(self._handle.layout_json())
@@ -67,7 +71,7 @@ def _axes_get_size_inches(self: Any) -> tuple[float, float]:
     return (4.0, 3.0)
 
 
-def _axes_is_ticklabel_on(self: Any, side: str) -> bool:
+def _axes_is_ticklabel_on(self: Axes | _AxesMixinHost, side: str) -> bool:
     """Return whether tick labels on `side` (`'labelleft'`/`'left'`, etc.) are visible."""
     key = str(side).strip().lower()
     norm_map = {
@@ -187,7 +191,9 @@ def _axes_is_ticklabel_on(self: Any, side: str) -> bool:
     return False
 
 
-def _axes_toggle_gridliner_labels(self: Any, *args: Any, **kwargs: Any) -> None:
+def _axes_toggle_gridliner_labels(
+    self: Axes | _AxesMixinHost, *args: Any, **kwargs: Any
+) -> None:
     """Update Geo gridliner label visibility flags (compatible with UltraPlot's CartopyAxes)."""
     gl = self.gridlines_major
     norm_map = {
@@ -212,7 +218,7 @@ def _axes_toggle_gridliner_labels(self: Any, *args: Any, **kwargs: Any) -> None:
             setattr(gl, f"{side}_labels", bval)
 
 
-def _axes_draw(self: Any, renderer: Any = None) -> None:
+def _axes_draw(self: Axes | _AxesMixinHost, renderer: Any = None) -> None:
     """Apply axis label sharing and geographic gridliner synchronization on draw.
 
     Parameters

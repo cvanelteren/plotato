@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, LabelLike, SizeLike
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -22,7 +23,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGuidesLegendMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGuidesLegendMixin(_MixinBase):
     """Axes legend and specialized entry/category/numeric/size/geo legend methods."""
 
     def legend(
@@ -62,7 +69,7 @@ class _AxesGuidesLegendMixin:
         | tuple[float, float, float, float]
         | None = None,
         handler_map: Mapping[Any, Any] | None = None,
-        labelcolor: Any = None,
+        labelcolor: ColorLike | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
         """Add an inset or outer axes-level legend.
@@ -434,7 +441,7 @@ class _AxesGuidesLegendMixin:
             if lc_spec is not None and (lc_spec[0] != "single" or queued_slot):
                 ref.apply_labelcolor(lc_spec)
             self._last_legend_ref = ref
-        return self
+        return cast("Axes", self)
 
     add_legend = legend
 
@@ -497,7 +504,12 @@ class _AxesGuidesLegendMixin:
 
         return _legends.entrylegend(self, entries, **kwargs)  # type: ignore[return-value]
 
-    def catlegend(self, labels: Any, colors: Any = None, **kwargs: Any) -> Axes:
+    def catlegend(
+        self,
+        labels: LabelLike,
+        colors: ColorLike | ColorSequence | None = None,
+        **kwargs: Any,
+    ) -> Axes:
         """Add an axes-level categorical swatch legend.
 
         Parameters
@@ -540,7 +552,7 @@ class _AxesGuidesLegendMixin:
 
         return _legends.catlegend(self, labels, colors=colors, **kwargs)  # type: ignore[return-value]
 
-    def numlegend(self, values: Any = None, **kwargs: Any) -> Axes:
+    def numlegend(self, values: ArrayLike | None = None, **kwargs: Any) -> Axes:
         """Add an axes-level numeric-level legend sampled from a colormap.
 
         Parameters
@@ -585,7 +597,7 @@ class _AxesGuidesLegendMixin:
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
-    def sizelegend(self, sizes: Any = None, **kwargs: Any) -> Axes:
+    def sizelegend(self, sizes: SizeLike | None = None, **kwargs: Any) -> Axes:
         """Add an axes-level marker-size legend.
 
         Parameters
@@ -641,7 +653,10 @@ class _AxesGuidesLegendMixin:
         return _legends.sizelegend(self, sizes, **kwargs)  # type: ignore[return-value]
 
     def geolegend(
-        self, entries_or_labels: Any, colors: Any = None, **kwargs: Any
+        self,
+        entries_or_labels: Any,
+        colors: ColorLike | ColorSequence | None = None,
+        **kwargs: Any,
     ) -> Axes:
         """Add a geographic or choropleth patch legend with optional hatches.
 

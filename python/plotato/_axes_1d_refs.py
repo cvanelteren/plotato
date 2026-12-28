@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    GuidePlacement,
+    LabelLike,
+    NumericScalar,
+)
 import numpy as np
 from . import data as _mp_data
 from . import plot_types as _plot_types
@@ -17,12 +25,18 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _Axes1DRefsMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DRefsMixin(_MixinBase):
     """Reference lines, parametric, step, lollipop, stairs, eventplot, and arrow methods for Plotato Axes."""
 
     def axhline(
         self,
-        y: Any = 0.0,
+        y: NumericScalar | ArrayLike = 0.0,
         xmin: float = 0.0,
         xmax: float = 1.0,
         *,
@@ -120,11 +134,11 @@ class _Axes1DRefsMixin:
                 alpha=float(alpha),
             )
         )
-        return self
+        return cast("Axes", self)
 
     def axvline(
         self,
-        x: Any = 0.0,
+        x: NumericScalar | ArrayLike = 0.0,
         ymin: float = 0.0,
         ymax: float = 1.0,
         *,
@@ -222,18 +236,18 @@ class _Axes1DRefsMixin:
                 alpha=float(alpha),
             )
         )
-        return self
+        return cast("Axes", self)
 
     def parametric(
         self,
-        x: Any,
-        y: Any = None,
-        c: Any = None,
+        x: ArrayLike,
+        y: ArrayLike | None = None,
+        c: ColorLike | ColorSequence | None = None,
         *,
-        color: Any = None,
-        values: Any = None,
-        labels: Any = None,
-        legend: Any = None,
+        color: ColorLike | ColorSequence | None = None,
+        values: ArrayLike | None = None,
+        labels: LabelLike | None = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable:
@@ -325,13 +339,19 @@ class _Axes1DRefsMixin:
                     if eff_c is None:
                         n_pts = len(np.asarray(x).ravel())
                         eff_c = np.linspace(0.0, 1.0, n_pts)
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         mappable = _plot_types.parametric(self, x, y, c=eff_c, **kwargs)
         if legend is not None and legend is not False:
             self._maybe_add_guides(mappable, legend=legend, legend_kw=legend_kw)
         return mappable
 
     def step(
-        self, x: Any, y: Any = None, where: StepWhere = "pre", **kwargs: Any
+        self,
+        x: ArrayLike,
+        y: ArrayLike | None = None,
+        where: StepWhere = "pre",
+        **kwargs: Any,
     ) -> Axes:
         r"""Plot a piecewise-constant vertical step curve.
 
@@ -368,9 +388,17 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.step(self, x, y=y, where=where, **kwargs)
 
-    def stepx(self, y: Any, x: Any = None, where: str = "pre", **kwargs: Any) -> Axes:
+    def stepx(
+        self,
+        y: ArrayLike,
+        x: ArrayLike | None = None,
+        where: str = "pre",
+        **kwargs: Any,
+    ) -> Axes:
         r"""Plot an axis-swapped piecewise-constant step curve along ``y``.
 
         Convenience method delegating to :func:`plotato.extra_plots.stepx`.
@@ -405,9 +433,17 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.stepx(self, y, x=x, where=where, **kwargs)
 
-    def hlines(self, y: Any, xmin: Any, xmax: Any, **kwargs: Any) -> Axes:
+    def hlines(
+        self,
+        y: ArrayLike,
+        xmin: NumericScalar | ArrayLike,
+        xmax: NumericScalar | ArrayLike,
+        **kwargs: Any,
+    ) -> Axes:
         r"""Draw horizontal line segments at each ``y`` from ``xmin`` to ``xmax``.
 
         Convenience method delegating to :func:`plotato.extra_plots.hlines`.
@@ -444,9 +480,17 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.hlines(self, y, xmin, xmax, **kwargs)
 
-    def vlines(self, x: Any, ymin: Any, ymax: Any, **kwargs: Any) -> Axes:
+    def vlines(
+        self,
+        x: ArrayLike,
+        ymin: NumericScalar | ArrayLike,
+        ymax: NumericScalar | ArrayLike,
+        **kwargs: Any,
+    ) -> Axes:
         r"""Draw vertical line segments at each ``x`` from ``ymin`` to ``ymax``.
 
         Convenience method delegating to :func:`plotato.extra_plots.vlines`.
@@ -482,9 +526,11 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.vlines(self, x, ymin, ymax, **kwargs)
 
-    def lollipop(self, x: Any, y: Any = None, **kwargs: Any) -> Axes:
+    def lollipop(self, x: ArrayLike, y: ArrayLike | None = None, **kwargs: Any) -> Axes:
         r"""Draw a vertical lollipop chart with stems from baseline and head markers.
 
         Convenience method delegating to :func:`plotato.extra_plots.lollipop`.
@@ -520,9 +566,13 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.lollipop(self, x, y=y, **kwargs)
 
-    def lollipoph(self, y: Any, x: Any = None, **kwargs: Any) -> Axes:
+    def lollipoph(
+        self, y: ArrayLike, x: ArrayLike | None = None, **kwargs: Any
+    ) -> Axes:
         r"""Draw a horizontal lollipop chart with stems extending along the x-axis.
 
         Convenience method delegating to :func:`plotato.extra_plots.lollipoph`.
@@ -557,9 +607,11 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.lollipoph(self, y, x=x, **kwargs)
 
-    def stairs(self, values: Any, edges: Any = None, **kwargs: Any) -> Axes:
+    def stairs(self, values: ArrayLike, edges: Any = None, **kwargs: Any) -> Axes:
         r"""Draw a stepwise-constant staircase plot from bin values and edges.
 
         Convenience method delegating to :func:`plotato.extra_plots.stairs`.
@@ -593,9 +645,11 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.stairs(self, values, edges, **kwargs)
 
-    def eventplot(self, positions: Any, **kwargs: Any) -> Axes:
+    def eventplot(self, positions: ArrayLike, **kwargs: Any) -> Axes:
         r"""Draw identical parallel tick lines at specified event positions.
 
         Convenience method delegating to :func:`plotato.extra_plots.eventplot`.
@@ -629,6 +683,8 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.eventplot(self, positions, **kwargs)
 
     def axline(self, xy1: Any, xy2: Any = None, **kwargs: Any) -> Axes:
@@ -668,6 +724,8 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.axline(self, xy1, xy2=xy2, **kwargs)
 
     def arrow(self, x: float, y: float, dx: float, dy: float, **kwargs: Any) -> Axes:
@@ -707,4 +765,6 @@ class _Axes1DRefsMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.arrow(self, x, y, dx, dy, **kwargs)

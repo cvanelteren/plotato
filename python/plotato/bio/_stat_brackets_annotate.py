@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any, cast
+from typing import Any, TYPE_CHECKING, cast
+from .._typing import DataContainer, DataKeyOrArray
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 
@@ -212,13 +216,13 @@ def _unpack_pair(
 
 
 def stat_annotate(
-    ax: Any,
+    ax: Axes,
     pairs: Sequence[PairSpec],
     *,
-    data: Any = None,
+    data: DataContainer | None = None,
     x: Any = None,
     y: Any = None,
-    hue: Any = None,
+    hue: DataKeyOrArray | None = None,
     order: Sequence[Any] | None = None,
     hue_order: Sequence[Any] | None = None,
     groups: Mapping[Any, Any] | Sequence[Any] | None = None,

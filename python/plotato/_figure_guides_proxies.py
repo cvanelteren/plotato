@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence
 from .axes import (
     _coerce_fontsize_pt,
 )
@@ -18,7 +19,7 @@ class _ColorbarOutlineProxy:
     def set_linewidth(self, lw: float) -> None:
         self._linewidth = float(lw)
 
-    def set_edgecolor(self, color: Any) -> None:
+    def set_edgecolor(self, color: ColorLike | ColorSequence) -> None:
         self._edgecolor = color
 
     def set_visible(self, v: bool) -> None:

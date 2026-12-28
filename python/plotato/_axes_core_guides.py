@@ -6,6 +6,10 @@ import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+from ._typing import ColormapLike, GuidePlacement, LevelsLike, NormLike
+
 import numpy as np
 
 from . import data as _mp_data
@@ -24,7 +28,7 @@ if TYPE_CHECKING:
     from .recipes import DisplayList, PlotRecipe, RecipeContext
 
 
-def _axes_update_data_insets(self: Any) -> None:
+def _axes_update_data_insets(self: Axes | _AxesMixinHost) -> None:
     """Recompute bounds_frac for any transform='data' insets when host xlim/ylim changes."""
     if not self._data_insets:
         return
@@ -52,12 +56,12 @@ def _axes_update_data_insets(self: Any) -> None:
 
 
 def _axes_maybe_add_guides(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     mappable: Mappable | None = None,
     *,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: dict[str, Any] | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> None:
     if colorbar is not None and colorbar is not False:
@@ -77,15 +81,15 @@ def _axes_maybe_add_guides(
 
 
 def _axes_record_mappable(
-    self: Any,
-    values: Any,
-    cmap: Any,
+    self: Axes | _AxesMixinHost,
+    values: LevelsLike,
+    cmap: ColormapLike,
     vmin: float | None,
     vmax: float | None,
     *,
     cmap_kw: dict[str, Any] | None = None,
     levels: list[float] | None = None,
-    norm: Any = None,
+    norm: NormLike | None = None,
 ) -> Mappable:
     resolved_cmap = self._register_cmap(cmap, cmap_kw=cmap_kw)
     dmin, dmax = _finite_minmax(values)
@@ -96,7 +100,7 @@ def _axes_record_mappable(
     return mappable
 
 
-def _axes_record_color_norm_kind(self: Any, norm_spec: Any) -> None:
+def _axes_record_color_norm_kind(self: Axes | _AxesMixinHost, norm_spec: Any) -> None:
     if isinstance(norm_spec, Mapping):
         raw_kind = norm_spec.get("kind")
         if isinstance(raw_kind, str) and raw_kind:
@@ -110,8 +114,8 @@ def _axes_record_color_norm_kind(self: Any, norm_spec: Any) -> None:
 
 
 def _axes_apply_norm_and_bounds(
-    self: Any,
-    norm: Any,
+    self: Axes | _AxesMixinHost,
+    norm: NormLike,
     vmin: float | None,
     vmax: float | None,
 ) -> tuple[float | None, float | None]:
@@ -131,7 +135,7 @@ def _axes_apply_norm_and_bounds(
 
 
 def _axes_apply_auto_axis_types(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     x_labels: list[str] | None,
     y_labels: list[str] | None,
     x_dt: bool,
@@ -155,7 +159,7 @@ def _axes_apply_auto_axis_types(
 
 
 def _axes_apply_temporal_x_ticks(
-    self: Any, raw_x: Any, x_num: np.ndarray, is_std_dt: bool
+    self: Axes | _AxesMixinHost, raw_x: Any, x_num: np.ndarray, is_std_dt: bool
 ) -> None:
     """Compute clean calendar tick labels & auto-rotation for `cftime` and `datetime` X arrays."""
     if raw_x is None or isinstance(raw_x, str):
@@ -176,11 +180,10 @@ def _axes_apply_temporal_x_ticks(
     if is_dt:
         self._is_datetime_x = True
         if not is_cf:
-            self._handle.format_axes(
-                self._id,
-                xscale="datetime",
-                **({"margin_x": 0.0} if no_margin else {}),
-            )
+            if no_margin:
+                self._handle.format_axes(self._id, xscale="datetime", margin_x=0.0)
+            else:
+                self._handle.format_axes(self._id, xscale="datetime")
             return
 
     explicit_fmt: str | None = None
@@ -247,7 +250,7 @@ def _axes_apply_temporal_x_ticks(
 
 
 def _axes_matplotlib_axes(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     *,
     projection: Any = None,
     dpi: float | None = None,
@@ -290,7 +293,7 @@ def _axes_matplotlib_axes(
 
 
 def _axes_add_display_list(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     display_list: DisplayList,
     *,
     label: str | None = None,
@@ -326,7 +329,7 @@ def _axes_add_display_list(
 
 
 def _axes_add_recipe(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     recipe: PlotRecipe | Callable[[RecipeContext], DisplayList],
     *,
     label: str | None = None,
@@ -362,7 +365,7 @@ def _axes_add_recipe(
 
 
 def _axes_plot_recipe(
-    self: Any, name: str, *args: object, **kwargs: object
+    self: Axes | _AxesMixinHost, name: str, *args: object, **kwargs: object
 ) -> _ArtistHandle:
     """Invoke a registered named plot recipe by name (with lazy plugin discovery).
 
@@ -392,7 +395,7 @@ def _axes_plot_recipe(
 
 
 def _axes_embed_matplotlib(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     source: Any,
     *,
     dpi: float | None = None,

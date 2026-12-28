@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import TransformLike
 import numpy as np
 from . import data as _mp_data
 from ._axes_helpers import (
@@ -20,7 +21,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGuidesTextMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGuidesTextMixin(_MixinBase):
     """Text placement and card callout methods for Plotato Axes."""
 
     def text(
@@ -43,7 +50,7 @@ class _AxesGuidesTextMixin:
         style: str | None = None,
         linespacing: float | None = None,
         align: str | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         in_axes_fraction: bool | None = None,
         rotation: float | str | None = None,
         rotation_deg: float | None = None,
@@ -357,7 +364,7 @@ class _AxesGuidesTextMixin:
                 rotation_deg if rotation_deg is not None else rotation
             )
         self.texts.append(txt_proxy)
-        return self
+        return cast("Axes", self)
 
     def card(
         self,
@@ -466,6 +473,8 @@ class _AxesGuidesTextMixin:
         """
         from .card import draw_card as _draw_card
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _draw_card(
             self,
             x,

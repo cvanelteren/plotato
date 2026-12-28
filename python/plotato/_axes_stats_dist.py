@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, DataContainer, DataKeyOrArray
 import numpy as np
 from ._axes_helpers import (
     _ArtistHandle,
@@ -23,21 +24,27 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesStatsDistMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesStatsDistMixin(_MixinBase):
     """Shared distribution plot implementation (`_dist_plot_impl`) for Plotato Axes."""
 
     def _dist_plot_impl(
         self,
         kind: str,
-        dataset: Any,
-        positions: Any,
+        dataset: ArrayLike | DataContainer,
+        positions: DataKeyOrArray,
         width: float,
         horizontal: bool,
-        data: Any,
-        x: Any,
-        y: Any,
-        hue: Any,
-        by: Any,
+        data: ArrayLike | DataContainer,
+        x: DataKeyOrArray,
+        y: DataKeyOrArray,
+        hue: DataKeyOrArray,
+        by: DataKeyOrArray,
         color: str | None,
         edgecolor: str | None,
         alpha: float,
@@ -128,7 +135,7 @@ class _AxesStatsDistMixin:
                         zorder=zorder,
                         **grouped_extra,
                     )
-                    return self
+                    return cast("Axes", self)
 
                 offsets, dodged_w = compute_dodged_offsets(len(groups), float(width))
 
@@ -182,7 +189,7 @@ class _AxesStatsDistMixin:
                     self._handle.format_axes(
                         self._id, xticks=base_positions, xticklabels=ordered_cats
                     )
-                return self
+                return cast("Axes", self)
 
             if has_hue:
                 groups = extract_grouped_hue(data=data, x=val_col, hue=hue, by=by)
@@ -240,7 +247,7 @@ class _AxesStatsDistMixin:
                     self._handle.format_axes(
                         self._id, xticks=pos, xticklabels=grp_labels
                     )
-                return self
+                return cast("Axes", self)
 
             if cat_col is not None and val_col is not None:
                 groups = extract_grouped_hue(data=data, x=val_col, hue=cat_col)
@@ -298,16 +305,17 @@ class _AxesStatsDistMixin:
                     self._handle.format_axes(
                         self._id, xticks=pos, xticklabels=grp_labels
                     )
-                return self
+                return cast("Axes", self)
 
         # Direct arrays / sequence of arrays
         if dataset is None:
             raise ValueError("dataset or data= must be provided")
         if hasattr(dataset, "columns") and hasattr(dataset, "to_numpy"):
             if labels is None:
-                labels = [str(c) for c in dataset.columns]
+                labels = [str(c) for c in getattr(dataset, "columns")]
             raw_groups = [
-                _to_float_array(dataset[c].to_numpy()).ravel() for c in dataset.columns
+                _to_float_array(dataset[c].to_numpy()).ravel()
+                for c in getattr(dataset, "columns")
             ]
         elif isinstance(dataset, np.ndarray) and dataset.ndim == 2:
             ds_f = _to_float_array(dataset)

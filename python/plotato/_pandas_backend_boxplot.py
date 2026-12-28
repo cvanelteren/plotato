@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, DataContainer, DataKeyOrArray
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -18,10 +22,10 @@ from .figure import subplots as subplots
 
 
 def boxplot(
-    data: Any,
+    data: ArrayLike | DataContainer,
     column: Any = None,
-    by: Any = None,
-    ax: Any = None,
+    by: DataKeyOrArray | None = None,
+    ax: Axes | None = None,
     fontsize: float | str | None = None,
     rot: float = 0,
     grid: bool = True,
@@ -89,10 +93,10 @@ def boxplot(
 
 
 def boxplot_frame(
-    data: Any,
+    data: ArrayLike | DataContainer,
     column: Any = None,
-    by: Any = None,
-    ax: Any = None,
+    by: DataKeyOrArray | None = None,
+    ax: Axes | None = None,
     fontsize: float | str | None = None,
     rot: float = 0,
     grid: bool = True,
@@ -155,7 +159,7 @@ def boxplot_frame_groupby(
     fontsize: float | str | None = None,
     rot: float = 0,
     grid: bool = True,
-    ax: Any = None,
+    ax: Axes | None = None,
     figsize: tuple[float, float] | None = None,
     layout: tuple[int, int] | None = None,
     sharex: bool = False,

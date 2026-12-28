@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from .._typing import GuidePlacement
 
 import numpy.typing as npt
 
@@ -221,7 +222,7 @@ def poincare_geodesics(
     origin: Point2DLike | None = None,
     label: str | None = None,
     zorder: int = 10,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> Axes:
     """Plot hyperbolic geodesic arcs between point pairs in the Poincare disk.
@@ -349,7 +350,7 @@ def poincare_nodes(
     label_offset: float = 0.045,
     origin: Point2DLike | None = None,
     zorder: int = 15,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> Axes:
     """Plot hyperbolic nodes and optional annotations in the Poincare disk.

@@ -3,7 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    DataContainer,
+    LevelsLike,
+    NormLike,
+    SizeLike,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -15,9 +27,9 @@ from .rc import rc
 
 
 def hist2d(
-    ax: Any,
-    x: Any,
-    y: Any,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
     bins: int | tuple[int, int] | Sequence[Any] = 25,
     *,
     range: Any = None,
@@ -28,8 +40,8 @@ def hist2d(
     cbar: bool = False,
     colorbar: bool | str | None = None,
     alpha: float = 1.0,
-    norm: Any = None,
-    levels: Any = None,
+    norm: NormLike | None = None,
+    levels: LevelsLike | None = None,
     discrete: bool | None = None,
     robust: bool | float | Sequence[float] = False,
     symmetric: bool = False,
@@ -154,8 +166,8 @@ def hist2d(
 
 
 def kde(
-    ax: Any,
-    data: Any,
+    ax: Axes,
+    data: ArrayLike | DataContainer,
     *,
     gridsize: int = 200,
     bandwidth: float | None = None,
@@ -252,7 +264,7 @@ def kde(
 
 
 def radar(
-    ax: Any,
+    ax: Axes,
     values: Sequence[float] | np.ndarray | Mapping[str, Sequence[float]],
     labels: Sequence[str] | None = None,
     **kwargs: Any,
@@ -301,7 +313,9 @@ def radar(
     return _extra_plots.radar(ax, values, labels=labels, **kwargs)
 
 
-def _taylor_xy(correlation: Any, stddev: Any) -> tuple[np.ndarray, np.ndarray]:
+def _taylor_xy(
+    correlation: ArrayLike, stddev: ArrayLike
+) -> tuple[np.ndarray, np.ndarray]:
     corr = np.clip(np.asarray(correlation, dtype=np.float64), -1.0, 1.0)
     std = np.asarray(stddev, dtype=np.float64)
     x = std * corr
@@ -310,9 +324,9 @@ def _taylor_xy(correlation: Any, stddev: Any) -> tuple[np.ndarray, np.ndarray]:
 
 
 def plot_corr(
-    ax: Any,
-    correlation: Any,
-    stddev: Any,
+    ax: Axes,
+    correlation: ArrayLike,
+    stddev: ArrayLike,
     *,
     color: str | None = None,
     linestyle: str | None = None,
@@ -394,12 +408,12 @@ def plot_corr(
 
 
 def scatter_corr(
-    ax: Any,
-    correlation: Any,
-    stddev: Any,
+    ax: Axes,
+    correlation: ArrayLike,
+    stddev: ArrayLike,
     *,
-    s: Any = None,
-    c: Any = None,
+    s: SizeLike | None = None,
+    c: ColorLike | ColorSequence | None = None,
     color: str | None = None,
     cmap: str | Colormap | None = None,
     vmin: float | None = None,

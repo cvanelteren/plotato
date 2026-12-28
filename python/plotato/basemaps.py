@@ -17,7 +17,11 @@ import urllib.request
 import zlib
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -261,7 +265,7 @@ def _default_http_fetcher(url: str, *, timeout: float, user_agent: str) -> bytes
 
 
 def _infer_axes_lonlat_extent(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     extent: tuple[float, float, float, float] | None,
 ) -> tuple[tuple[float, float], tuple[float, float]]:
     if extent is not None:
@@ -289,7 +293,7 @@ def _infer_axes_lonlat_extent(
 
 
 def add_basemap(
-    ax: Any,
+    ax: Axes,
     provider: str = "osm",
     *,
     zoom: int | str = "auto",

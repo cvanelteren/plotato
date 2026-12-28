@@ -6,7 +6,10 @@ import math
 import os
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal, TypeAlias, TypedDict
+from typing import Any, Literal, TYPE_CHECKING, TypeAlias, TypedDict
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 
@@ -346,7 +349,7 @@ def parse_newick(newick: str | os.PathLike[str]) -> PhyloTreeDict:
 
 
 def phylo_tree(
-    ax: Any,
+    ax: Axes,
     newick: str | os.PathLike[str],
     *,
     layout: PhyloLayout | str = "rectangular",

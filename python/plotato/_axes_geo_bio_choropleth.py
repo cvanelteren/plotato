@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, LabelLike
 import numpy as np
 from ._axes_helpers import Mappable, _coerce_single_color
 from .colors import Colormap
@@ -13,7 +14,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesGeoBioChoroplethMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioChoroplethMixin(_MixinBase):
     """Bivariate choropleth and cartogram methods for Plotato Axes."""
 
     def bivariate_choropleth(
@@ -31,7 +38,7 @@ class _AxesGeoBioChoroplethMixin:
         country: bool = False,
         resolution: str = "110m",
         cache_dir: Any = None,
-        edgecolor: Any = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         edgewidth: float | None = None,
         alpha: float | None = None,
         missing_color: Any = None,
@@ -265,18 +272,18 @@ class _AxesGeoBioChoroplethMixin:
     def cartogram(
         self,
         geometries: Any,
-        values: Any = None,
+        values: ArrayLike | None = None,
         *,
         kind: str = "dorling",
         color_values: Any = None,
-        labels: Any = None,
+        labels: bool | LabelLike | None = None,
         country: bool = False,
         resolution: str = "110m",
         cache_dir: Any = None,
-        cmap: Any = "Viridis",
+        cmap: ColormapLike = "Viridis",
         vmin: float | None = None,
         vmax: float | None = None,
-        edgecolor: Any = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         edgewidth: float | None = None,
         alpha: float | None = None,
         max_iter: int = 450,

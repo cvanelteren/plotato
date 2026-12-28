@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray
 
 import numpy as np
 
@@ -38,9 +39,9 @@ if TYPE_CHECKING:
 def nmr_spectrum(
     ax: Axes,
     ppm: Any,
-    intensity: Any,
+    intensity: DataKeyOrArray,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     peaks: bool | int = True,
     integrals: Sequence[NmrIntegralInput] | Any | None = None,
     multiplets: Sequence[NmrMultipletInput] | Any | None = None,
@@ -237,10 +238,10 @@ def nmr_spectrum(
 
 def ir_spectrum(
     ax: Axes,
-    wavenumber: Any,
+    wavenumber: DataKeyOrArray,
     signal: Any,
     *,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     mode: str = "transmittance",
     split_scale: IrSplitScaleInput = False,
     regions: bool | Sequence[IrBandInput] | Any = True,

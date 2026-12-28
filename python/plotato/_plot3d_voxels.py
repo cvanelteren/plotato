@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -174,13 +178,13 @@ def _marching_squares(
 
 
 def contour3d(
-    ax: Any,
-    X: Any,
-    Y: Any,
-    Z: Any,
+    ax: Axes,
+    X: ArrayLike,
+    Y: ArrayLike,
+    Z: ArrayLike,
     *,
     levels: int | Sequence[float] = 10,
-    cmap: Any = None,
+    cmap: ColormapLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     linewidth: float = 1.2,
@@ -355,13 +359,13 @@ def contour3d(
 
 
 def voxels(
-    ax: Any,
+    ax: Axes,
     filled: Any,
     *,
-    facecolors: Any = None,
-    color: Any = None,
+    facecolors: ColorLike | ColorSequence | None = None,
+    color: ColorLike | ColorSequence | None = None,
     alpha: float = 0.9,
-    cmap: Any = None,
+    cmap: ColormapLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
 ) -> Mappable | Any:

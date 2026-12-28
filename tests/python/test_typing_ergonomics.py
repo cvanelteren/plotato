@@ -847,3 +847,203 @@ def test_check_typing_baseline_payload_and_error_collection(tmp_path: Path) -> N
             assert core_path not in base_data.get("files", {}), (
                 f"Core strictly typed file {core_path} must have 0 errors in baseline"
             )
+
+
+# ---------------------------------------------------------------------------
+# 6. Wave 2 core API, mixin MRO invariance, and bio/chem/sci_proj ergonomics
+# ---------------------------------------------------------------------------
+
+
+def test_mixin_host_protocols_zero_runtime_mro_impact() -> None:
+    """``TYPE_CHECKING`` mixin hosts must have zero runtime MRO impact on Axes/Figure."""
+    axes_mro = [cls.__name__ for cls in plt.Axes.__mro__]
+    fig_mro = [cls.__name__ for cls in plt.Figure.__mro__]
+    for forbidden in ("_AxesMixinHost", "_FigureMixinHost", "Protocol"):
+        assert forbidden not in axes_mro
+        assert forbidden not in fig_mro
+    # Leaf mixins inherit solely from `object` at runtime
+    from plotato._axes_1d_plot import _Axes1DPlotMixin
+    from plotato._axes_format_format import _AxesFormatPublicMixin
+    from plotato._figure_core_format import _FigureCoreFormatMixin
+    from plotato._figure_interactive import _FigureInteractiveMixin
+
+    for leaf_cls in (
+        _Axes1DPlotMixin,
+        _AxesFormatPublicMixin,
+        _FigureCoreFormatMixin,
+        _FigureInteractiveMixin,
+    ):
+        assert leaf_cls.__bases__ == (object,)
+
+
+def test_wave2_core_axes_and_subplots_call_site_ergonomics() -> None:
+    """Tightened core Axes/Figure/subplots signatures accept all scientific containers."""
+    fig, ax = plt.subplots(
+        figsize=(6.0, 3.6),
+        facecolor=(0.99, 0.99, 1.0),
+        abcloc="ul",
+    )
+    x = np.linspace(0.0, 2.0 * np.pi, 32, dtype=np.float64)
+    y = np.sin(x)
+    z = np.linspace(0.2, 5.0, 32, dtype=np.float64)
+
+    # Tightened Axes.plot with RGB tuple, DashTuple, Cycle, GuidePlacement, float zorder, transform
+    dash: DashTuple = (0.0, (4.0, 2.0))
+    ax.plot(
+        x,
+        y,
+        color=(0.15, 0.35, 0.85),
+        linestyle=dash,
+        marker="o",
+        cycle=plt.Cycle("tab10"),
+        legend="ur",
+        zorder=2.5,
+    )
+    ax.plot([0.1, 0.9], [0.9, 0.9], transform=ax.transAxes, color="#64748b")
+
+    # Tightened Axes.scatter with Colormap, LogNorm, RGBA edgecolor, Colorbar placement
+    ax.scatter(
+        x,
+        y,
+        24,
+        z,
+        cmap=plt.Colormap("viridis"),
+        norm=plt.LogNorm(vmin=0.1, vmax=10.0),
+        edgecolor=(0.0, 0.0, 0.0, 0.4),
+        alpha=0.85,
+        colorbar="r",
+    )
+
+    # Tightened Axes.format with AxisLimit, ScaleLike, LocatorLike, FormatterLike, ColorLike
+    ax.format(
+        xlabel="Phase ($\\theta$, rad)",
+        ylabel="Signal ($y$)",
+        xlim=(0.0, 6.5),
+        xscale="linear",
+        xlocator=1.0,
+        xformatter="{:.1f}",
+        tickdir="out",
+        facecolor=(1.0, 1.0, 1.0),
+        titleloc="left",
+    )
+    assert "<svg" in fig.to_svg()
+
+    # Bar, Hist, Pcolormesh, Contour, Contourf, Imshow on a multi-panel grid
+    fig2, axs = plt.subplots(ncols=3, nrows=2, figsize=(9.0, 5.5))
+    axs[0].bar(
+        ["A", "B", "C"],
+        [1.2, 2.5, 1.8],
+        width=0.6,
+        yerr=[0.1, 0.2, 0.15],
+        color=["#1f77b4", "#ff7f0e", "#2ca02c"],
+        edgecolor="#111827",
+        hatch="/",
+        label="Bars",
+    )
+    rng = np.random.default_rng(7)
+    samples = rng.normal(0.0, 1.0, size=80)
+    axs[1].hist(
+        samples,
+        bins=12,
+        orientation="vertical",
+        color="#2563eb",
+        edgecolor="#ffffff",
+        label="Samples",
+    )
+    gx = np.linspace(-2.0, 2.0, 14)
+    gy = np.linspace(-2.0, 2.0, 14)
+    xx, yy = np.meshgrid(gx, gy)
+    zz = np.exp(-(xx**2 + yy**2))
+    axs[2].pcolormesh(
+        xx,
+        yy,
+        zz,
+        cmap=plt.Colormap("viridis"),
+        levels=6,
+        extend="both",
+        edgecolor="none",
+        colorbar="r",
+    )
+    axs[3].contour(
+        xx,
+        yy,
+        zz,
+        levels=5,
+        cmap="coolwarm",
+        linestyles=["solid", "dashed"],
+        labels=True,
+    )
+    axs[4].contourf(
+        xx,
+        yy,
+        zz,
+        levels=6,
+        cmap="magma",
+        extend="max",
+        colorbar="b",
+    )
+    axs[5].imshow(zz, cmap="inferno", labels=False, colorbar="r")
+    assert "<svg" in fig2.to_svg()
+
+    # Multi-projection subplots with Proj object
+    fig_geo, _ = plt.subplots(proj=plt.Proj("robinson", central_longitude=0.0))
+    assert "<svg" in fig_geo.to_svg()
+
+    # Cross-container call-site checks (Pandas, xarray, Pint, PyArrow, mock Polars)
+    pd = pytest.importorskip("pandas")
+    xr = pytest.importorskip("xarray")
+    pint = pytest.importorskip("pint")
+    pa = pytest.importorskip("pyarrow")
+
+    df = pd.DataFrame({"t": [0.0, 1.0, 2.0, 3.0], "v": [1.0, 1.8, 1.4, 2.3]})
+    da_2d = xr.DataArray(zz, dims=("y", "x"), coords={"x": gx, "y": gy})
+    ureg = pint.UnitRegistry()
+    q_x = np.linspace(0.0, 4.0, 10) * ureg.second
+    q_y = np.linspace(1.0, 5.0, 10) * ureg.meter
+    pa_x = pa.array([0.0, 1.0, 2.0, 3.0])
+    pa_y = pa.array([0.5, 1.2, 0.9, 1.7])
+    pl_x = _MockPolarsSeries([0.0, 1.0, 2.0, 3.0])
+    pl_y = _MockPolarsSeries([0.2, 0.6, 1.1, 1.5])
+
+    fig_c, axs_c = plt.subplots(ncols=2, figsize=(7.0, 3.0))
+    axs_c[0].plot(data=df, x="t", y="v")
+    axs_c[0].scatter(q_x, q_y, color="#0f766e")
+    axs_c[0].plot(pa_x, pa_y, color="#7c3aed")
+    axs_c[0].plot(pl_x, pl_y, color="#dc2626")
+    axs_c[1].pcolormesh(da_2d, cmap="viridis")
+    assert "<svg" in fig_c.to_svg()
+
+
+def test_wave2_domain_bio_chem_sci_proj_call_site_ergonomics() -> None:
+    """Tightened ``bio``, ``chem``, and ``sci_proj`` public APIs accept typed inputs."""
+    from plotato import bio, chem, sci_proj
+
+    # bio.dose_response & bio.kaplan_meier
+    fig_bio, axs_bio = plt.subplots(ncols=2, figsize=(7.0, 3.0))
+    doses = np.logspace(-2.0, 2.0, 8)
+    responses = np.array([0.05, 0.08, 0.22, 0.48, 0.76, 0.91, 0.96, 0.98])
+    bio.dose_response(axs_bio[0], doses, responses, colors="#2563eb")
+    bio.kaplan_meier(
+        axs_bio[1],
+        time=[1.0, 2.0, 3.0, 5.0, 8.0, 10.0],
+        event=[1, 0, 1, 1, 0, 1],
+        colors="#0f766e",
+    )
+    assert "<svg" in fig_bio.to_svg()
+
+    # chem.cyclic_voltammetry & chem.ir_spectrum
+    fig_chem, axs_chem = plt.subplots(ncols=2, figsize=(7.0, 3.0))
+    pot = np.concatenate([np.linspace(-0.4, 0.6, 40), np.linspace(0.6, -0.4, 40)])
+    cur = np.sin(pot * 4.0) * 1e-4
+    chem.cyclic_voltammetry(axs_chem[0], pot, cur, color="#1d4ed8")
+    wn = np.linspace(4000.0, 500.0, 60)
+    trans = 95.0 - 40.0 * np.exp(-(((wn - 1720.0) / 80.0) ** 2))
+    chem.ir_spectrum(axs_chem[1], wn, trans, color="#0f766e")
+    assert "<svg" in fig_chem.to_svg()
+
+    # sci_proj.broken_axes
+    t_brk = np.concatenate([np.linspace(0.0, 10.0, 20), np.linspace(90.0, 100.0, 20)])
+    y_brk = np.sin(t_brk * 0.2)
+    bax = sci_proj.broken_axes(xlims=[(0.0, 10.0), (90.0, 100.0)], refwidth=4.2)
+    bax.plot(t_brk, y_brk, color="#1d4ed8", linewidth=1.6, label="Signal")
+    assert "<svg" in bax.fig.to_svg()

@@ -5,14 +5,20 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from . import _plotato as _native
 from ._grammar_data import _figure_from_handle, _prepare_native_data
 from .figure import Figure
 
 
-class _GrammarRenderMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _GrammarMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _GrammarRenderMixin(_MixinBase):
     """Mixin providing methods for ``Grammar``."""
 
     def to_spec_dict(self) -> dict[str, Any]:

@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    GuidePlacement,
+    TransformLike,
+)
 import numpy as np
 from ._axes_helpers import Mappable
 from ._typing import BasemapName
@@ -13,7 +20,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioVectorsMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioVectorsMixin(_MixinBase):
     """Geographic vector, GeoJSON, and basemap methods for Plotato Axes."""
 
     def geo_vector(
@@ -21,20 +34,20 @@ class _AxesGeoBioVectorsMixin:
         source: Any,
         *,
         layer: str | None = None,
-        crs: Any = None,
-        facecolor: Any = None,
-        edgecolor: Any = None,
+        crs: TransformLike | None = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         linewidth: float = 0.8,
         alpha: float | None = None,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         size: float = 24.0,
         marker: str = "o",
         column: str | None = None,
-        cmap: Any = "Viridis",
+        cmap: ColormapLike = "Viridis",
         vmin: float | None = None,
         vmax: float | None = None,
         missing_color: Any = None,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
         zorder: int | None = None,
@@ -371,27 +384,27 @@ class _AxesGeoBioVectorsMixin:
                 zorder=eff_zorder,
             )
 
-        return self
+        return cast("Axes", self)
 
     def geojson(
         self,
         source: Any,
         *,
         layer: str | None = None,
-        crs: Any = None,
-        facecolor: Any = None,
-        edgecolor: Any = None,
+        crs: TransformLike | None = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         linewidth: float = 0.8,
         alpha: float | None = None,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         size: float = 24.0,
         marker: str = "o",
         column: str | None = None,
-        cmap: Any = "Viridis",
+        cmap: ColormapLike = "Viridis",
         vmin: float | None = None,
         vmax: float | None = None,
         missing_color: Any = None,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
         zorder: int | None = None,
@@ -507,4 +520,4 @@ class _AxesGeoBioVectorsMixin:
         >>> assert "<svg" in svg
         """
         self._handle.set_basemap(self._id, str(preset))
-        return self
+        return cast("Axes", self)

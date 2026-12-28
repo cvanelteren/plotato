@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, LabelLike, ScaleLike
 import numpy as np
 
 if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioSciMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioSciMixin(_MixinBase):
     """Smith, Skew-T, Poincare, quaternary, and broken-axis methods for Plotato Axes."""
 
     def smith(self, admittance: bool = False, vswr: Any = None, **kwargs: Any) -> Axes:
@@ -46,11 +53,13 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import smith as _smith
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _smith.smith_grid(self, admittance=admittance, vswr=vswr, **kwargs)
 
     def smith_impedance(
         self,
-        z: Any,
+        z: ArrayLike,
         z0: float = 50.0,
         freqs: Any = None,
         **kwargs: Any,
@@ -90,6 +99,8 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import smith as _smith
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _smith.smith_impedance(self, z, z0=z0, freqs=freqs, **kwargs)
 
     def skewt(self, p_min: float = 100.0, p_max: float = 1050.0, **kwargs: Any) -> Axes:
@@ -124,6 +135,8 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import skewt as _skewt
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _skewt.skewt_grid(self, p_min=p_min, p_max=p_max, **kwargs)
 
     def skewt_sounding(
@@ -175,6 +188,8 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import skewt as _skewt
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _skewt.skewt_sounding(
             self,
             pressure,
@@ -214,6 +229,8 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import poincare as _poincare
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _poincare.poincare_grid(self, distance_rings=distance_rings, **kwargs)
 
     def poincare_geodesics(self, edges: Any, **kwargs: Any) -> Axes:
@@ -244,9 +261,13 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import poincare as _poincare
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _poincare.poincare_geodesics(self, edges, **kwargs)
 
-    def poincare_nodes(self, points: Any, labels: Any = None, **kwargs: Any) -> Axes:
+    def poincare_nodes(
+        self, points: Any, labels: LabelLike | None = None, **kwargs: Any
+    ) -> Axes:
         """Plot hyperbolic nodes and optional annotations in the Poincare disk.
 
         Parameters
@@ -276,6 +297,8 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import poincare as _poincare
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _poincare.poincare_nodes(self, points, labels=labels, **kwargs)
 
     def quaternary(
@@ -317,11 +340,20 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import quaternary as _quaternary
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _quaternary.quaternary_frame(
             self, labels=labels, azim=azim, elev=elev, **kwargs
         )
 
-    def quaternary_scatter(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
+    def quaternary_scatter(
+        self,
+        a: ArrayLike,
+        b: ArrayLike,
+        c: ColorLike | ColorSequence,
+        d: Any,
+        **kwargs: Any,
+    ) -> Any:
         """Plot 4-component quaternary compositions as depth-sorted scatter points.
 
         Parameters
@@ -358,9 +390,18 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import quaternary as _quaternary
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _quaternary.quaternary_scatter(self, a, b, c, d, **kwargs)
 
-    def quaternary_line(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
+    def quaternary_line(
+        self,
+        a: ArrayLike,
+        b: ArrayLike,
+        c: ColorLike | ColorSequence,
+        d: Any,
+        **kwargs: Any,
+    ) -> Any:
         """Plot a 4-component quaternary composition path inside the tetrahedron.
 
         Parameters
@@ -395,6 +436,8 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import quaternary as _quaternary
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _quaternary.quaternary_line(self, a, b, c, d, **kwargs)
 
     def broken_axis(
@@ -414,8 +457,8 @@ class _AxesGeoBioSciMixin:
         ylabel: str | None = None,
         title: str | None = None,
         grid: bool | None = None,
-        xscale: Any = None,
-        yscale: Any = None,
+        xscale: ScaleLike | None = None,
+        yscale: ScaleLike | None = None,
         apply_ratios: bool = True,
         **format_kw: Any,
     ) -> Any:
@@ -490,6 +533,8 @@ class _AxesGeoBioSciMixin:
         """
         from .sci_proj import broken_axis as _broken_axis
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _broken_axis.broken_axes_in_axes(
             self,
             xlims=xlims,

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, DataContainer
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -16,8 +20,8 @@ from .rc import rc
 
 
 def stairs(
-    ax: Any,
-    values: Any,
+    ax: Axes,
+    values: ArrayLike,
     edges: Any = None,
     *,
     orientation: str = "vertical",
@@ -194,8 +198,8 @@ def stairs(
 
 
 def ecdf(
-    ax: Any,
-    data: Any,
+    ax: Axes,
+    data: ArrayLike | DataContainer,
     *,
     complementary: bool = False,
     color: str | None = None,
@@ -371,10 +375,10 @@ def _delaunay_2d(x: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 def triplot(
-    ax: Any,
-    x: Any,
-    y: Any,
-    triangles: Any = None,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
+    triangles: ArrayLike | None = None,
     *,
     color: str | None = None,
     linewidth: float = 0.6,

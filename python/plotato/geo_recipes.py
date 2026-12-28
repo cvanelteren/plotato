@@ -15,7 +15,11 @@ and WGPU):
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -137,7 +141,7 @@ def _extract_stipple_inputs(
     args: tuple[Any, ...],
     *,
     mask: Any,
-    pvalues: Any,
+    pvalues: ArrayLike,
     alpha_level: float | None,
     alpha: float | None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, bool, float]:
@@ -262,10 +266,10 @@ def _extract_stipple_inputs(
 
 
 def geo_stipple(
-    ax: Any,
+    ax: Axes,
     *args: Any,
     mask: Any = None,
-    pvalues: Any = None,
+    pvalues: ArrayLike | None = None,
     alpha_level: float | None = None,
     pole_safe: bool = True,
     marker: str = "o",
@@ -475,9 +479,9 @@ def _front_symbol_polygon(
 
 
 def weather_front(
-    ax: Any,
-    lon: Any,
-    lat: Any,
+    ax: Axes,
+    lon: ArrayLike,
+    lat: ArrayLike,
     *,
     kind: str = "cold",
     side: int = 1,

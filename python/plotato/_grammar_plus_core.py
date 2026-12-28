@@ -6,6 +6,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
+from ._typing import ArrayLike, DataContainer
 
 import numpy as np
 
@@ -31,7 +32,9 @@ _VALID_AES_FIELDS = frozenset(
 )
 
 
-def _extract_columns_dict(data: Any) -> dict[str, np.ndarray | list[Any]]:
+def _extract_columns_dict(
+    data: ArrayLike | DataContainer,
+) -> dict[str, np.ndarray | list[Any]]:
     """Extract columnar data as a `{name: array_or_list}` mapping across all supported backends."""
     if data is None:
         return {}
@@ -422,7 +425,7 @@ def aes(
 
 
 def ggplot(
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     mapping: Aes | Mapping[str, Any] | None = None,
     **aes_kwargs: Any,
 ) -> Grammar:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, CycleLike, DataContainer
 
 import numpy as np
 
@@ -35,12 +36,18 @@ if TYPE_CHECKING:
     pass
 
 
-class _FacetGridCoreMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _FacetGridMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FacetGridCoreMixin(_MixinBase):
     """Mixin providing methods for ``FacetGrid``."""
 
     def __init__(
         self,
-        data: Any,
+        data: ArrayLike | DataContainer,
         *,
         row: str | None = None,
         col: str | None = None,
@@ -50,7 +57,7 @@ class _FacetGridCoreMixin:
         col_order: Sequence[Any] | None = None,
         hue_order: Sequence[Any] | None = None,
         palette: Any = None,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         share: bool | int | str | None = True,
         sharex: bool | int | str | None = None,
         sharey: bool | int | str | None = None,

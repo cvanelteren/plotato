@@ -3,6 +3,20 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from ._typing import (
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+    LevelsLike,
+    LineStyleLike,
+    NormLike,
+    TransformLike,
+)
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -13,7 +27,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes2DTriMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DTriMixin(_MixinBase):
     """Unstructured triangulation parsing, `tripcolor`, and `tricontour` for Plotato Axes."""
 
     def _parse_tri_args(
@@ -21,9 +41,9 @@ class _Axes2DTriMixin:
         args: tuple[Any, ...],
         *,
         z: Any = None,
-        triangles: Any = None,
-        data: Any = None,
-        facecolors: Any = None,
+        triangles: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
+        facecolors: ColorLike | ColorSequence | None = None,
         allow_levels_pos: bool = False,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, Any, Any]:
         """Parse Matplotlib/UltraPlot triangular plot positional arguments."""
@@ -74,11 +94,11 @@ class _Axes2DTriMixin:
             )
 
         if _is_duck_xarray_dataarray(x_val):
-            x_val = x_val.values
+            x_val = getattr(x_val, "values")
         if _is_duck_xarray_dataarray(y_val):
-            y_val = y_val.values
+            y_val = getattr(y_val, "values")
         if _is_duck_xarray_dataarray(z_val):
-            z_val = z_val.values
+            z_val = getattr(z_val, "values")
         return (
             np.asarray(x_val, dtype=np.float64),
             np.asarray(y_val, dtype=np.float64),
@@ -90,13 +110,13 @@ class _Axes2DTriMixin:
     def tripcolor(
         self,
         *args: Any,
-        z: Any = None,
-        triangles: Any = None,
-        data: Any = None,
-        facecolors: Any = None,
-        cmap: Any = None,
-        colormap: Any = None,
-        colors: Any = None,
+        z: DataKeyOrArray | None = None,
+        triangles: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
+        facecolors: ColorLike | ColorSequence | None = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
+        colors: ColorLike | ColorSequence | None = None,
         cmap_kw: dict[str, Any] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
@@ -105,10 +125,10 @@ class _Axes2DTriMixin:
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
-        values: Any = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
@@ -122,14 +142,14 @@ class _Axes2DTriMixin:
         linewidths: float | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
-        labels: Any = None,
+        labels: bool | LabelLike | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
@@ -315,26 +335,26 @@ class _Axes2DTriMixin:
     def tricontour(
         self,
         *args: Any,
-        z: Any = None,
-        levels: Any = None,
-        triangles: Any = None,
-        data: Any = None,
-        cmap: Any = None,
-        colormap: Any = None,
+        z: DataKeyOrArray | None = None,
+        levels: LevelsLike | None = None,
+        triangles: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         cmap_kw: dict[str, Any] | None = None,
         color: str | None = None,
-        colors: Any = None,
+        colors: ColorLike | ColorSequence | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
         qualitative: bool = False,
-        linestyles: Any = None,
+        linestyles: LineStyleLike | Sequence[LineStyleLike] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        values: Any = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
@@ -349,13 +369,13 @@ class _Axes2DTriMixin:
         labels_kw: dict[str, Any] | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:

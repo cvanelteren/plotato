@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -24,7 +28,7 @@ from ._patches_shapes import RegularPolygon
 # ---------------------------------------------------------------------------
 
 
-def _draw_rectangle(ax: Any, patch: Any) -> None:
+def _draw_rectangle(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     if callable(getattr(patch, "get_xy", None)):
         rx, ry = patch.get_xy()
@@ -108,7 +112,7 @@ def _draw_rectangle(ax: Any, patch: Any) -> None:
     )
 
 
-def _draw_circle(ax: Any, patch: Any) -> None:
+def _draw_circle(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     center = (
         patch.get_center()
@@ -156,7 +160,7 @@ def _draw_circle(ax: Any, patch: Any) -> None:
     )
 
 
-def _draw_ellipse(ax: Any, patch: Any) -> None:
+def _draw_ellipse(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     center = (
         patch.get_center()
@@ -197,7 +201,7 @@ def _draw_ellipse(ax: Any, patch: Any) -> None:
     )
 
 
-def _draw_polygon(ax: Any, patch: Any) -> None:
+def _draw_polygon(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     raw_xy = (
         patch.get_xy()
@@ -286,7 +290,7 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
         )
 
 
-def _draw_regular_polygon(ax: Any, patch: Any) -> None:
+def _draw_regular_polygon(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     if isinstance(patch, RegularPolygon):
         raw_pts = patch.get_verts()
@@ -315,7 +319,7 @@ def _draw_regular_polygon(ax: Any, patch: Any) -> None:
     )
 
 
-def _draw_wedge(ax: Any, patch: Any) -> None:
+def _draw_wedge(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     center = getattr(patch, "center", (0.0, 0.0))
     r = float(getattr(patch, "r", 1.0))
@@ -341,7 +345,7 @@ def _draw_wedge(ax: Any, patch: Any) -> None:
     )
 
 
-def _draw_arc(ax: Any, patch: Any) -> None:
+def _draw_arc(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     center = (
         patch.get_center()
@@ -416,7 +420,7 @@ def _draw_arc(ax: Any, patch: Any) -> None:
         )
 
 
-def _draw_fancy_bbox(ax: Any, patch: Any) -> None:
+def _draw_fancy_bbox(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     x = float(
         patch.get_x()

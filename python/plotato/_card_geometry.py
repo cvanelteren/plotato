@@ -7,7 +7,11 @@ import json
 import math
 import textwrap
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 from ._bridge import axes_bridge
 
@@ -105,7 +109,7 @@ _LAYOUT_ERRORS = (
 )
 
 
-def _decode_layout(ax: Any) -> dict[str, Any] | None:
+def _decode_layout(ax: Axes | _AxesMixinHost) -> dict[str, Any] | None:
     """Decode the solved axes layout dictionary once, returning ``None`` on failure."""
     with contextlib.suppress(*_LAYOUT_ERRORS):
         parsed = axes_bridge(ax).layout()
@@ -114,7 +118,9 @@ def _decode_layout(ax: Any) -> dict[str, Any] | None:
     return None
 
 
-def _is_dark_axes(ax: Any, layout: dict[str, Any] | None = None) -> bool:
+def _is_dark_axes(
+    ax: Axes | _AxesMixinHost, layout: dict[str, Any] | None = None
+) -> bool:
     """Detect whether ``ax`` belongs to a dark-themed figure."""
     with contextlib.suppress(*_LAYOUT_ERRORS):
         fig = getattr(ax, "_figure", None)
@@ -143,7 +149,7 @@ def _is_dark_axes(ax: Any, layout: dict[str, Any] | None = None) -> bool:
 
 
 def _get_axes_geometry(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     layout: dict[str, Any] | None = None,
 ) -> tuple[tuple[float, float], tuple[float, float], float, float, bool]:
     """Return ``(xlim, ylim, plot_w_pt, plot_h_pt, has_explicit_or_data_bounds)``."""

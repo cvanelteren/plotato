@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import LabelLike
 
 import numpy as np
 
@@ -50,9 +51,9 @@ def _configure_subplots_figure(
     tight: bool | None,
     includepanels: bool | None,
     order: str | None,
-    space: Any,
-    rightlabels: Any,
-    bottomlabels: Any,
+    space: float | str | Sequence[float | str] | None,
+    rightlabels: LabelLike | None,
+    bottomlabels: LabelLike | None,
     proj: Any,
     projection: Any,
     proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None,

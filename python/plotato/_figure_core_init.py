@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 
 from ._figure_grid import AxesGrid
@@ -21,7 +21,13 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureCoreInitMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureCoreInitMixin(_MixinBase):
     """Property accessors, composition operators, and canvas helpers for Plotato Figure."""
 
     @property
@@ -64,7 +70,7 @@ class _FigureCoreInitMixin:
         self._handle.set_text_mode(mode)
         self._text_mode_explicit = True
         self._figure_defaults["text_mode"] = self._handle.get_text_mode()
-        return self
+        return cast("Figure", self)
 
     @property
     def typst_preamble(self) -> str | None:
@@ -100,7 +106,7 @@ class _FigureCoreInitMixin:
             self._figure_defaults.pop("typst_preamble", None)
         else:
             self._figure_defaults["typst_preamble"] = cur_pre
-        return self
+        return cast("Figure", self)
 
     @property
     def dpi_scale_trans(self) -> _Affine2D:
@@ -141,7 +147,7 @@ class _FigureCoreInitMixin:
         """Return the figure's `AxesGrid` (`SubplotGrid`)."""
         if self._grid is not None:
             return self._grid
-        return AxesGrid(self._axes, 1, len(self._axes), figure=self)
+        return AxesGrid(self._axes, 1, len(self._axes), figure=cast("Figure", self))
 
     @property
     def canvas(self) -> _FigureCanvas:

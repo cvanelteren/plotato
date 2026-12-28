@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import weakref
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 
 from ._figure_grid import AxesGrid
@@ -26,7 +26,13 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureCoreLifecycleMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureCoreLifecycleMixin(_MixinBase):
     """Live viewer sync, handle rebinding, `delaxes`, `subplot`, and `subplots` methods."""
 
     def _bind_handle_all_axes(self, target_handle: Any) -> None:
@@ -69,14 +75,16 @@ class _FigureCoreLifecycleMixin:
             and self._live_viewer.is_alive()
             and not isinstance(new_handle, _LiveSyncHandle)
         ):
-            target = _LiveSyncHandle(new_handle, self)
+            target = _LiveSyncHandle(new_handle, cast("Figure", self))
         self._bind_handle_all_axes(target)
 
     def _attach_live_sync(self) -> None:
         """Wrap the underlying `FigureHandle` with `_LiveSyncHandle` across this figure and all axes."""
         raw = self._handle
         proxy: Any = (
-            raw if isinstance(raw, _LiveSyncHandle) else _LiveSyncHandle(raw, self)
+            raw
+            if isinstance(raw, _LiveSyncHandle)
+            else _LiveSyncHandle(raw, cast("Figure", self))
         )
         self._bind_handle_all_axes(proxy)
 
@@ -134,7 +142,7 @@ class _FigureCoreLifecycleMixin:
         >>> assert len(fig.axes) == 1
         """
         self._notify_live_viewer()
-        return self
+        return cast("Figure", self)
 
     def _axes_id_exists(self, aid: int) -> bool:
         try:

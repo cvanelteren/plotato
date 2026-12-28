@@ -5,7 +5,11 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from numbers import Integral, Real
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .axes import Axes
+from ._typing import ArrayLike
 
 import numpy as np
 
@@ -45,7 +49,7 @@ def units(
     width: float | str | bool | None = None,
     *,
     dpi: float | None = None,
-    axes: Any = None,
+    axes: Axes | Sequence[Axes] | None = None,
     figure: Any = None,
 ) -> Any:
     """Convert numeric values or unit strings between physical and typographic units.
@@ -267,7 +271,7 @@ def arange(
     return np.arange(f_start, f_stop, f_step)
 
 
-def edges(z: Any, axis: int = -1) -> np.ndarray:
+def edges(z: ArrayLike, axis: int = -1) -> np.ndarray:
     """Calculate approximate bin-edge coordinates along ``axis`` from center coordinates.
 
     Interior edges are placed at midpoints between adjacent centers, and outer
@@ -322,7 +326,7 @@ def edges(z: Any, axis: int = -1) -> np.ndarray:
     return np.swapaxes(zb, axis, -1)
 
 
-def edges2d(z: Any) -> np.ndarray:
+def edges2d(z: ArrayLike) -> np.ndarray:
     """Calculate ``(ny + 1, nx + 1)`` grid edge coordinates from 2D cell centers.
 
     Interior vertices average the four surrounding cell centers, while boundary

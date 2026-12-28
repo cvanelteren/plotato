@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+from .._typing import ArrayLike, DataContainer
 
 from ._common import (
     coerce_alpha as _coerce_alpha,
@@ -58,7 +59,7 @@ def cyclic_voltammetry(
     convention: CvConvention | str = "iupac",
     arrows: bool | int = True,
     annotate_peaks: bool = True,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     cathodic_positive: bool = False,
     color: ColorLike | None = None,
     linewidth: float | None = None,
@@ -285,7 +286,7 @@ def nyquist(
     frequencies: ArrayOrColumn | None = None,
     label_decades: bool = True,
     annotate_frequencies: bool | None = None,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     negate_imag: bool = True,
     color: ColorLike | None = None,
     linewidth: float | None = None,

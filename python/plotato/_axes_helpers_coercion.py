@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
+from ._typing import ColorLike, ColorSequence, TransformLike
 import numpy as np
 from .colors import rgba_to_hex
 from .rc import rc
@@ -116,7 +121,7 @@ def _coerce_colorbar_length(value: Any, *, is_inset: bool = False) -> float | No
     return float(value)
 
 
-def _normalize_hatch(hatch: Any) -> str | None:
+def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
     """Normalize Matplotlib hatch specs (e.g. `'xxx'`, `'**'`, `'...'`) to Rust-supported hatch tokens."""
     if hatch is None:
         return None
@@ -211,7 +216,7 @@ def _resolve_geo_color_arg(
     return str(flag_or_color)
 
 
-def _coerce_single_color(c: Any) -> Any:
+def _coerce_single_color(c: ColorLike | ColorSequence | None) -> Any:
     """Convert an RGB/RGBA numeric tuple/list/array or custom registered color name to a hex string."""
     if c is None:
         return None
@@ -410,11 +415,11 @@ def _bilinear_sample_lonlat_grid(
 
 
 def _reproject_wcs_2d_grid(
-    axes: Any,
+    axes: Axes | _AxesMixinHost,
     x_1d: np.ndarray | None,
     y_1d: np.ndarray | None,
-    z: np.ndarray,
-    transform: Any,
+    z: Any,
+    transform: TransformLike | None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Reproject a 2D gridded field from a WCS world frame onto this WCS axes' pixel grid."""
     tok = (

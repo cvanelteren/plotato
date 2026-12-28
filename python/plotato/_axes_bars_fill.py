@@ -4,7 +4,17 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, NumericScalar
+from ._typing import (
+    ColorLike,
+    ColorSequence,
+    CycleLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+)
 import numpy as np
 from ._axes_helpers import (
     _ArtistHandle,
@@ -23,44 +33,50 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesBarsFillMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesBarsFillMixin(_MixinBase):
     """Filled region method (`fill_between`) for Plotato Axes."""
 
     def fill_between(
         self,
-        x: Any = None,
-        y1: Any = None,
-        y2: Any = 0.0,
+        x: DataKeyOrArray | None = None,
+        y1: NumericScalar | ArrayLike | None = None,
+        y2: NumericScalar | ArrayLike = 0.0,
         *,
-        where: Any = None,
+        where: ArrayLike | None = None,
         interpolate: bool = False,
         negpos: bool = False,
         negcolor: str | None = None,
         poscolor: str | None = None,
         stack: bool = False,
         stacked: bool = False,
-        data: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        color: Any = None,
-        colors: Any = None,
-        facecolor: Any = None,
-        fc: Any = None,
+        data: DataContainer | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        color: ColorLike | ColorSequence | None = None,
+        colors: ColorLike | ColorSequence | None = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        fc: ColorLike | ColorSequence | None = None,
         alpha: float | None = 0.35,
         edgecolor: str | None = None,
         edgewidth: float | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
         step: str | None = None,
-        label: Any = None,
+        label: LabelLike | None = None,
         labels: Sequence[str] | None = None,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
         zorder: int | None = None,
         hatch: str | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
         r"""Fill the shaded vertical region between curves ``(x, y1)`` and ``(x, y2)``.
@@ -232,7 +248,7 @@ class _AxesBarsFillMixin:
                 legend=legend,
                 legend_kw=legend_kw,
             )
-            return self
+            return cast("Axes", self)
         if color is None:
             eff_fc = facecolor if facecolor is not None else fc
             if eff_fc is not None:
@@ -288,7 +304,7 @@ class _AxesBarsFillMixin:
                 if isinstance(eff_label, (list, tuple)):
                     col_labels = [str(l) if l is not None else None for l in eff_label]
                 elif hasattr(raw_y1, "columns") and eff_label is None:
-                    col_labels = [str(c) for c in raw_y1.columns]
+                    col_labels = [str(c) for c in getattr(raw_y1, "columns")]
                 else:
                     col_labels = [
                         str(eff_label) if (eff_label is not None and i == 0) else None

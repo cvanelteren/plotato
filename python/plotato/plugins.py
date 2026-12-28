@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING, Any
 from ._typing import ColormapLike
 
 if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
     from .recipes import DisplayList, PlotRecipe
     from .scales import BaseScale
 
@@ -724,7 +726,7 @@ def _resolve_custom_scale_spec(name: str) -> object | None:
     return Scale(key).to_plotato_spec() if is_custom else None
 
 
-def _inject_control_plugin_scripts(html: str, fig: Any) -> str:
+def _inject_control_plugin_scripts(html: str, fig: Figure | _FigureMixinHost) -> str:
     """Inject ``window.__plotatoRegisterControl`` scripts for custom controls on ``fig``."""
     spec_fn = getattr(fig, "interactive_spec", None)
     spec = spec_fn() if callable(spec_fn) else None

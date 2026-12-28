@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from typing import Any
+from ._typing import ArrayLike, NumericScalar
 
 import numpy as np
 
@@ -59,13 +60,13 @@ class ExpScale(BaseScale):
     def _eff_base(self) -> float:
         return math.e if self.a == 1.0 else self.a
 
-    def _fwd_exp(self, x: Any) -> Any:
+    def _fwd_exp(self, x: ArrayLike) -> Any:
         base = self._eff_base()
         return _apply_array_or_scalar(
             x, lambda arr: self.c * np.power(base, self.b * arr)
         )
 
-    def _inv_exp(self, y: Any) -> Any:
+    def _inv_exp(self, y: ArrayLike) -> Any:
         base = self._eff_base()
         log_b = math.log(base)
 
@@ -77,7 +78,7 @@ class ExpScale(BaseScale):
 
         return _apply_array_or_scalar(y, _inv)
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Apply the forward exponential (or logarithmic when ``inverse=True``) transform.
 
         Parameters
@@ -92,7 +93,7 @@ class ExpScale(BaseScale):
         """
         return self._inv_exp(x) if self.inverse_mode else self._fwd_exp(x)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Invert the exponential (or logarithmic when ``inverse=True``) transform.
 
         Parameters
@@ -133,7 +134,7 @@ class InverseScale(BaseScale):
     kind = "inverse"
     name = "inverse"
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Transform data coordinates via ``1 / x`` with ``0`` mapped to ``NaN``.
 
         Parameters
@@ -153,7 +154,7 @@ class InverseScale(BaseScale):
 
         return _apply_array_or_scalar(x, _fwd)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Invert ``InverseScale`` by applying ``1 / y`` again.
 
         Parameters
@@ -257,7 +258,7 @@ class CutoffScale(BaseScale):
             seg_dists = diffs / np.asarray(sc_vals[:-1], dtype=np.float64)
         self._dists = np.concatenate((np.asarray([th[0]], dtype=np.float64), seg_dists))
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Apply the piecewise cutoff transformation to data coordinates ``x``.
 
         Parameters
@@ -317,7 +318,7 @@ class CutoffScale(BaseScale):
 
         return _apply_array_or_scalar(x, _fwd)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Invert the piecewise cutoff transformation from scaled coordinates ``y``.
 
         Parameters
@@ -452,7 +453,7 @@ class FuncScale(BaseScale):
         self._inverse_fn = inv
         self.functions = (fwd, inv)
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Apply the user-supplied forward transform to ``x``.
 
         Parameters
@@ -467,7 +468,7 @@ class FuncScale(BaseScale):
         """
         return self._forward_fn(x)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Apply the user-supplied inverse transform to ``y``.
 
         Parameters
@@ -520,7 +521,7 @@ class MercatorLatitudeScale(BaseScale):
             raise ValueError(f"thresh must be in (0, 90), got {thresh!r}")
         self.thresh = t
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Transform latitude degrees ``x`` to Mercator y-coordinates.
 
         Parameters
@@ -541,7 +542,7 @@ class MercatorLatitudeScale(BaseScale):
 
         return _apply_array_or_scalar(x, _fwd)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Transform Mercator y-coordinates ``y`` back to latitude degrees.
 
         Parameters
@@ -578,7 +579,7 @@ class SineLatitudeScale(BaseScale):
     kind = "sine"
     name = "sine"
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Transform latitude degrees ``x`` into equal-area ``sin(lat)`` coordinates.
 
         Parameters
@@ -595,7 +596,7 @@ class SineLatitudeScale(BaseScale):
             x, lambda a: np.sin(np.deg2rad(np.clip(a, -90.0, 90.0)))
         )
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Transform ``sin(lat)`` coordinates ``y`` back into latitude degrees.
 
         Parameters

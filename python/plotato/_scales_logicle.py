@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from ._typing import ArrayLike, NumericScalar
 
 import numpy as np
 
@@ -227,7 +228,7 @@ class LogicleScale(BaseScale):
             u = nxt
         return self._x1 + u
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Transform fluorescence data value(s) ``x`` into Logicle display coordinates.
 
         Parameters
@@ -255,7 +256,7 @@ class LogicleScale(BaseScale):
 
         return _apply_array_or_scalar(x, _fwd)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Invert Logicle display coordinate(s) ``y`` back into data space.
 
         Parameters

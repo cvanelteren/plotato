@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import LocatorLike
+from ._typing import (
+    ArrayLike,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+)
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -16,26 +26,32 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _Axes2DHexbinMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DHexbinMixin(_MixinBase):
     """Hexagonal binning and streamline plotting methods for Plotato Axes."""
 
     def hexbin(
         self,
-        x: Any = None,
-        y: Any = None,
+        x: DataKeyOrArray | None = None,
+        y: DataKeyOrArray | None = None,
         *,
-        data: Any = None,
+        data: DataContainer | None = None,
         gridsize: int = 20,
-        cmap: Any = None,
-        colormap: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         cmap_kw: dict[str, Any] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
-        values: Any = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
@@ -46,11 +62,11 @@ class _Axes2DHexbinMixin:
         alpha: float | None = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
-        locator: Any = None,
+        locator: LocatorLike | None = None,
         locator_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
@@ -215,10 +231,10 @@ class _Axes2DHexbinMixin:
     def streamplot(
         self,
         *args: Any,
-        x: Any = None,
-        y: Any = None,
-        u: Any = None,
-        v: Any = None,
+        x: ArrayLike | None = None,
+        y: ArrayLike | None = None,
+        u: ArrayLike | None = None,
+        v: ArrayLike | None = None,
         density: float = 1.0,
         linewidth: float | tuple[float, float] | Any = None,
         lw: float | tuple[float, float] | Any = None,
@@ -226,16 +242,16 @@ class _Axes2DHexbinMixin:
         linewidth_range: tuple[float, float] | None = None,
         color: str | None = None,
         c: str | None = None,
-        cmap: Any = None,
-        colormap: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         cmap_kw: dict[str, Any] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
-        values: Any = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
@@ -248,9 +264,9 @@ class _Axes2DHexbinMixin:
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
         r"""Draw continuous streamlines of a 2D vector field ``(u, v)``.
@@ -493,6 +509,6 @@ class _Axes2DHexbinMixin:
         )
         if mappable is not None:
             return mappable
-        return self
+        return cast("Axes", self)
 
     stream = streamplot

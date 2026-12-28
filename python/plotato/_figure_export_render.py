@@ -17,7 +17,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _FigureExportRenderMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureExportRenderMixin(_MixinBase):
     """SVG, PDF, Typst, PNG, TIFF, RGBA, and HTML rendering methods for Plotato Figure."""
 
     def _should_route_typst(self) -> bool:

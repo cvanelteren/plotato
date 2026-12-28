@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import ArrayLike, DataContainer, GuidePlacement, LabelLike
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 
@@ -57,7 +61,7 @@ def _normalize_oncoprint_cell(cell: Any) -> str | list[str] | None:
 
 
 def oncoprint(
-    ax: Any,
+    ax: Axes,
     alterations: Any,
     *,
     genes: Sequence[str] | Any = None,
@@ -76,7 +80,7 @@ def oncoprint(
     xlabel: str | None = None,
     ylabel: str | None = None,
     title: str | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> OncoPrintResult:
     """Plot a cBioPortal-style OncoPrint / comutation genomic alteration matrix.
@@ -373,12 +377,12 @@ def _emit_ramachandran_region_labels(
 
 
 def ramachandran(
-    ax: Any,
-    phi: Any,
+    ax: Axes,
+    phi: ArrayLike,
     psi: Any = None,
     *,
-    labels: Any = None,
-    data: Any = None,
+    labels: LabelLike | None = None,
+    data: ArrayLike | DataContainer | None = None,
     show_regions: bool = True,
     highlight_outliers: bool = True,
     favored_region_color: Any = None,
@@ -399,7 +403,7 @@ def ramachandran(
     xlabel: str | None = None,
     ylabel: str | None = None,
     title: str | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> RamachandranResult:
     r"""Plot protein backbone torsion angles ``($\phi$, $\psi$)`` onto ``ax``.

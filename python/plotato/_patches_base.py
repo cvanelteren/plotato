@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from ._typing import ColorLike, ColorSequence, LabelLike, LineStyleLike, TransformLike
 
 # ---------------------------------------------------------------------------
 # Patch & Line2D classes
@@ -73,21 +74,21 @@ class Patch:
     def __init__(
         self,
         *,
-        facecolor: Any = None,
-        fc: Any = None,
-        edgecolor: Any = None,
-        ec: Any = None,
-        color: Any = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        fc: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
+        ec: ColorLike | ColorSequence | None = None,
+        color: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        linestyle: Any = None,
-        ls: Any = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
         alpha: float | None = None,
         hatch: str | None = None,
         fill: bool = True,
         label: str | None = None,
         zorder: float | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         visible: bool = True,
         **extra_kwargs: Any,
     ) -> None:
@@ -130,7 +131,7 @@ class Patch:
         """
         return self._facecolor
 
-    def set_facecolor(self, color: Any) -> None:
+    def set_facecolor(self, color: ColorLike | ColorSequence) -> None:
         """Set the interior fill color specification.
 
         Parameters
@@ -152,7 +153,7 @@ class Patch:
         """
         return self._edgecolor
 
-    def set_edgecolor(self, color: Any) -> None:
+    def set_edgecolor(self, color: ColorLike | ColorSequence) -> None:
         """Set the border stroke color specification.
 
         Parameters
@@ -164,7 +165,7 @@ class Patch:
 
     set_ec = set_edgecolor
 
-    def set_color(self, color: Any) -> None:
+    def set_color(self, color: ColorLike | ColorSequence) -> None:
         """Set both interior ``facecolor`` and border ``edgecolor`` simultaneously.
 
         Parameters
@@ -207,7 +208,7 @@ class Patch:
         """
         return self._linestyle
 
-    def set_linestyle(self, ls: Any) -> None:
+    def set_linestyle(self, ls: LineStyleLike) -> None:
         """Set the border line dash style specification.
 
         Parameters
@@ -291,7 +292,7 @@ class Patch:
         """
         return self._label
 
-    def set_label(self, label: Any) -> None:
+    def set_label(self, label: LabelLike) -> None:
         """Set the legend label string for this patch.
 
         Parameters
@@ -331,7 +332,7 @@ class Patch:
         """
         return self._transform
 
-    def set_transform(self, transform: Any) -> None:
+    def set_transform(self, transform: TransformLike) -> None:
         """Set the coordinate transform used when rendering this patch.
 
         Parameters

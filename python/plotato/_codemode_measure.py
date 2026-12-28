@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import math
 from typing import Any
+from ._typing import ArrayLike
 
 from plotato._codemode_worker import BLOCKED_SUBMODULES, SAFE_IMPORT_ROOTS
 
@@ -240,7 +241,7 @@ def _projection_name(proj: Any) -> str:
     return "Cartesian2D"
 
 
-def _series_kind(series: Any) -> str:
+def _series_kind(series: ArrayLike) -> str:
     if isinstance(series, dict) and series:
         return next(iter(series.keys()))
     return str(type(series).__name__)

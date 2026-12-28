@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, TransformLike
 import numpy as np
 
 if TYPE_CHECKING:
@@ -125,7 +126,7 @@ class _Bbox:
             self.y1 + float(ty),
         )
 
-    def transformed(self, transform: Any) -> _Bbox:
+    def transformed(self, transform: TransformLike) -> _Bbox:
         corners = np.array(
             [
                 [self.x0, self.y0],
@@ -161,7 +162,7 @@ class _CompositeTransform:
         self._first = first
         self._second = second
 
-    def transform(self, values: Any) -> np.ndarray:
+    def transform(self, values: ArrayLike) -> np.ndarray:
         return np.asarray(
             self._second.transform(self._first.transform(values)), dtype=np.float64
         )
@@ -185,7 +186,7 @@ class _Affine2D:
 
     __slots__ = ("_mtx",)
 
-    def __init__(self, matrix: Any = None) -> None:
+    def __init__(self, matrix: ArrayLike | None = None) -> None:
         if matrix is None:
             self._mtx = np.eye(3, dtype=np.float64)
         else:
@@ -241,7 +242,7 @@ class _Affine2D:
     def inverted(self) -> _Affine2D:
         return _Affine2D(np.linalg.inv(self._mtx))
 
-    def transform(self, values: Any) -> np.ndarray:
+    def transform(self, values: ArrayLike) -> np.ndarray:
         pts = np.asarray(values, dtype=np.float64)
         is_1d = pts.ndim == 1
         pts2 = pts.reshape(1, 2) if is_1d else pts
@@ -284,7 +285,7 @@ class _Affine2D:
 
 
 def _classify_transform(
-    transform: Any,
+    transform: TransformLike,
     *,
     target_ax: Any = None,
     target_fig: Any = None,
@@ -376,7 +377,7 @@ def _validate_transform_owner(
 
 
 def _validate_transform_object(
-    transform: Any,
+    transform: TransformLike,
     *,
     target_ax: Any = None,
     target_fig: Any = None,

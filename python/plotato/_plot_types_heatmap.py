@@ -3,7 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    DataContainer,
+    GuidePlacement,
+    LabelLike,
+    LevelsLike,
+    NormLike,
+)
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -17,8 +29,8 @@ from .data import is_sequence_of_sequences
 
 
 def heatmap(
-    ax: Any,
-    data: Any,
+    ax: Axes,
+    data: ArrayLike | DataContainer,
     xlabels: Sequence[str] | None = None,
     ylabels: Sequence[str] | None = None,
     cmap: str | Colormap | None = None,
@@ -35,11 +47,11 @@ def heatmap(
     xticklabels: Sequence[str] | None = None,
     yticklabels: Sequence[str] | None = None,
     labels: bool | None = None,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     aspect: Any = 1.0,
     extend: str | None = None,
-    norm: Any = None,
-    levels: Any = None,
+    norm: NormLike | None = None,
+    levels: LevelsLike | None = None,
     discrete: bool | None = None,
     robust: bool | float | Sequence[float] = False,
     symmetric: bool = False,
@@ -142,9 +154,9 @@ def heatmap(
     eff_xlabels = xlabels if xlabels is not None else xticklabels
     eff_ylabels = ylabels if ylabels is not None else yticklabels
     if eff_xlabels is None and hasattr(data, "columns"):
-        eff_xlabels = [str(v) for v in data.columns]
+        eff_xlabels = [str(v) for v in getattr(data, "columns")]
     if eff_ylabels is None and hasattr(data, "index"):
-        eff_ylabels = [str(v) for v in data.index]
+        eff_ylabels = [str(v) for v in getattr(data, "index")]
     eff_annot = bool(labels) if labels is not None else bool(annot)
     eff_cbar = (
         (colorbar is not None and colorbar is not False)
@@ -295,7 +307,7 @@ def _bilinear_sample(
 def _unpack_area_series(
     coord_len: int,
     vals: Any,
-    label: Any,
+    label: LabelLike | None,
 ) -> tuple[list[np.ndarray], list[str | None]]:
     if hasattr(vals, "columns") and hasattr(vals, "to_numpy"):
         cols = list(vals.columns)
@@ -365,7 +377,7 @@ def _is_multi_area_data(vals: Any) -> bool:
 
 
 def _apply_area_df_ticks(
-    ax: Any, vals: Any, coord_len: int, *, horizontal: bool
+    ax: Axes | _AxesMixinHost, vals: Any, coord_len: int, *, horizontal: bool
 ) -> None:
     if not (hasattr(vals, "index") and hasattr(vals, "to_numpy")):
         return
@@ -382,11 +394,11 @@ def _apply_area_df_ticks(
 
 
 def _apply_area_guides(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     *,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: Mapping[str, Any] | None = None,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> None:
     if hasattr(ax, "_maybe_add_guides"):

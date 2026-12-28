@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -99,12 +104,12 @@ def _extract_bipartite_flows(
 
 
 def _render_bipartite_ribbon(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     flows: list[tuple[str, str, float]],
     *,
     source_order: Sequence[str] | None,
     target_order: Sequence[str] | None,
-    colors: Any,
+    colors: ColorLike | ColorSequence,
     alpha: float,
     gap: float,
     smooth_steps: int,

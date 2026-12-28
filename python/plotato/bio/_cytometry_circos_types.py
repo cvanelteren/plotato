@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, TypedDict
+from typing import Literal, TypedDict
+from .._typing import ColorLike, ColorSequence, DataContainer, DataKeyOrArray
 
 import numpy as np
 from numpy.typing import NDArray
@@ -143,12 +144,12 @@ class CytometryGateResult(TypedDict):
     inside_mask: NDArray[np.bool_]
 
 
-def _norm_color(color: Any) -> str | None:
+def _norm_color(color: ColorLike | ColorSequence) -> str | None:
     return normalize_color_str(color, strip_empty=True)
 
 
 def _norm_float_1d(
-    values: Any, *, data: Any = None, name: str = "values"
+    values: DataKeyOrArray, *, data: DataContainer | None = None, name: str = "values"
 ) -> NDArray[np.float64]:
     return coerce_1d_float64(
         values, data=data, name=name, allow_scalar=True, ravel_nd=True

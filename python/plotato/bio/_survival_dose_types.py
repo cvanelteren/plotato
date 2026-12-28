@@ -6,6 +6,7 @@ import math
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
+from .._typing import ColorLike, ColorSequence
 
 import numpy as np
 
@@ -337,7 +338,7 @@ def _is_tabular(obj: Any) -> bool:
     return _common_is_tabular(obj, include_duckdb=True)
 
 
-def _coerce_color_str(color: Any) -> str | None:
+def _coerce_color_str(color: ColorLike | ColorSequence) -> str | None:
     return normalize_color_str(color, strip_empty=True, keep_alpha=False)
 
 

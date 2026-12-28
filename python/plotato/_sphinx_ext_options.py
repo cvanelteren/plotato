@@ -14,7 +14,10 @@ import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
 
 try:
     from docutils import nodes
@@ -450,7 +453,7 @@ def execute_plotato_snippet(
         prior_closed_ids.add(id(self))
         orig_fig_close(self)
 
-    def _tracked_mod_close(fig: Any = None) -> None:
+    def _tracked_mod_close(fig: Figure | _FigureMixinHost | None = None) -> None:
         if fig is None or fig == "all":
             for existing in created_figures:
                 closed_ids.add(id(existing))

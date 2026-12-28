@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from ._typing import ScaleLike
 from . import data as _mp_data
 from ._axes_helpers import (
     _coerce_unit_pt,
@@ -15,7 +16,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesFormatSpinesMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesFormatSpinesMixin(_MixinBase):
     """Axes format helpers for spines, ticks, grids, scales, and limits."""
 
     def _format_resolve_spines_and_tick_locs(
@@ -358,9 +365,9 @@ class _AxesFormatSpinesMixin:
         ymax: float | None,
         xbounds: tuple[float, float] | None,
         ybounds: tuple[float, float] | None,
-        xscale: Any,
-        yscale: Any,
-        zscale: Any,
+        xscale: ScaleLike,
+        yscale: ScaleLike,
+        zscale: ScaleLike,
         xreverse: bool | None,
         invert_x: bool | None,
         yreverse: bool | None,

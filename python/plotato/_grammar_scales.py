@@ -11,7 +11,13 @@ if TYPE_CHECKING:
     from ._grammar import Grammar
 
 
-class _GrammarScalesMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _GrammarMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _GrammarScalesMixin(_MixinBase):
     """Mixin providing methods for ``Grammar``."""
 
     def facet_grid(

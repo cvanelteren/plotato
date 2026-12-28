@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence, LevelsLike
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -33,9 +38,9 @@ def _format_bar_value(val: float, fmt: Any) -> str:
 
 
 def bar_label(
-    ax: Any,
-    xs: Any,
-    heights: Any,
+    ax: Axes,
+    xs: ArrayLike,
+    heights: ArrayLike,
     *,
     fmt: Any = None,
     padding: float | None = None,
@@ -163,7 +168,7 @@ def bar_label(
 # ---------------------------------------------------------------------------
 
 
-def _find_axes_series_in_json(ax: Any) -> list[dict[str, Any]]:
+def _find_axes_series_in_json(ax: Axes | _AxesMixinHost) -> list[dict[str, Any]]:
     from ._spec_tree import find_axes_spec
 
     try:
@@ -341,15 +346,15 @@ def _coerce_fontsize_pt(val: Any, default: float = 7.5) -> float:
 
 
 def clabel(
-    ax: Any,
+    ax: Axes,
     cs_or_data: Any = None,
     *,
-    levels: Any = None,
+    levels: LevelsLike | None = None,
     fmt: Any = None,
     fontsize: float | str = 7.5,
     size: float | str | None = None,
-    colors: Any = None,
-    color: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
+    color: ColorLike | ColorSequence | None = None,
     inline_spacing: float = 5.0,
     border: bool = True,
 ) -> Any:

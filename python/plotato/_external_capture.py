@@ -9,7 +9,13 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost, _FigureMixinHost
+    from .axes import Axes
+    from .figure import Figure
 
 import numpy as np
 from PIL import Image
@@ -121,7 +127,7 @@ def _theme_rc_params(spec_or_json: str | dict[str, Any]) -> dict[str, Any]:
         lw = float(theme.get("axes_linewidth", 0.7))
         line_lw = float(theme.get("line_width", 1.45))
 
-        def _rgba_to_hex(c: Any, fallback: str) -> str:
+        def _rgba_to_hex(c: ColorLike | ColorSequence, fallback: str) -> str:
             if isinstance(c, dict):
                 r = max(0, min(255, round(float(c.get("r", 0.0)) * 255)))
                 g = max(0, min(255, round(float(c.get("g", 0.0)) * 255)))
@@ -297,13 +303,13 @@ class ExternalSlotPayload:
         return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def _prepare_clean_slot(ax: Any, keep_frame: bool) -> None:
+def _prepare_clean_slot(ax: Axes | _AxesMixinHost, keep_frame: bool) -> None:
     if not keep_frame:
         ax.format(spines=False, xticks=[], yticks=[], xmargin=0.0, ymargin=0.0)
 
 
 def _resolve_fig_dpi(
-    fig: Any,
+    fig: Figure | _FigureMixinHost,
     dpi: float | None,
     spec: dict[str, Any] | None = None,
 ) -> float:
@@ -321,7 +327,7 @@ def _resolve_fig_dpi(
 
 @contextmanager
 def matplotlib_axes_context(
-    ax: Any,
+    ax: Axes,
     *,
     projection: Any = None,
     dpi: float | None = None,
@@ -417,7 +423,7 @@ def matplotlib_axes_context(
 
 
 def embed_matplotlib(
-    ax: Any,
+    ax: Axes,
     source: Any,
     *,
     dpi: float | None = None,

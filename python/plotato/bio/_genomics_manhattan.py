@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray, LabelLike
 
 from .._bridge import axes_bridge
 from ..axes import Axes
@@ -22,12 +23,12 @@ from ._genomics_common import _to_float_1d, _to_str_list
 
 def manhattan(
     ax: Axes,
-    chroms: Any,
-    positions: Any,
-    pvalues: Any,
+    chroms: ArrayLike,
+    positions: DataKeyOrArray,
+    pvalues: DataKeyOrArray,
     *,
-    labels: Any = None,
-    data: Any = None,
+    labels: LabelLike | None = None,
+    data: ArrayLike | DataContainer | None = None,
     chrom_order: Sequence[str | int] | None = None,
     chrom_gap: float | None = None,
     chrom_gap_frac: float = 0.015,
@@ -219,8 +220,8 @@ def manhattan(
 
 def miami(
     ax: Axes,
-    chroms: Any,
-    positions: Any,
+    chroms: ArrayLike,
+    positions: DataKeyOrArray,
     p_top: Any,
     p_bottom: Any,
     *,
@@ -228,7 +229,7 @@ def miami(
     positions_bottom: Any = None,
     labels_top: Any = None,
     labels_bottom: Any = None,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     chrom_order: Sequence[str | int] | None = None,
     chrom_gap: float | None = None,
     chrom_gap_frac: float = 0.015,

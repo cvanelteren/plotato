@@ -6,7 +6,12 @@ import contextlib
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal, TYPE_CHECKING, TypeAlias
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
+    from ..axes import Axes
 
 import numpy as np
 
@@ -152,7 +157,7 @@ class StatBracketResult:
     test: str | None = None
 
 
-def _to_float64_1d(values: Any) -> np.ndarray:
+def _to_float64_1d(values: ArrayLike) -> np.ndarray:
     return coerce_1d_float64(
         values,
         allow_scalar=True,
@@ -197,7 +202,7 @@ def _normalize_correction_name(method: str | None) -> str | None:
     return canonical
 
 
-def welch_ttest(a: Any, b: Any) -> float | None:
+def welch_ttest(a: ArrayLike, b: ArrayLike) -> float | None:
     """Compute the two-sided Welch's t-test p-value in pure Rust.
 
     Tests equality of means between two independent samples without assuming
@@ -230,7 +235,7 @@ def welch_ttest(a: Any, b: Any) -> float | None:
     return _native.welch_ttest_pvalue(_to_float64_1d(a), _to_float64_1d(b))
 
 
-def mann_whitney_u(a: Any, b: Any) -> float | None:
+def mann_whitney_u(a: ArrayLike, b: ArrayLike) -> float | None:
     """Compute the two-sided Mann-Whitney U (Wilcoxon rank-sum) p-value in Rust.
 
     Non-parametric two-sample location test robust to skewed distributions and
@@ -263,7 +268,7 @@ def mann_whitney_u(a: Any, b: Any) -> float | None:
 
 
 def compute_pvalue(
-    a: Any, b: Any, *, test: StatTestName | str = "welch"
+    a: ArrayLike, b: ArrayLike, *, test: StatTestName | str = "welch"
 ) -> float | None:
     """Compute a two-sample two-sided p-value using the selected Rust test.
 
@@ -455,7 +460,9 @@ def adjust_pvalues(
     return out
 
 
-def _axes_tick_info(ax: Any) -> tuple[dict[str, float], np.ndarray, list[str]]:
+def _axes_tick_info(
+    ax: Axes | _AxesMixinHost,
+) -> tuple[dict[str, float], np.ndarray, list[str]]:
     xticks = np.asarray([], dtype=np.float64)
     xticklabels: list[str] = []
     with contextlib.suppress(AttributeError, RuntimeError, TypeError, ValueError):
@@ -473,11 +480,11 @@ def _axes_tick_info(ax: Any) -> tuple[dict[str, float], np.ndarray, list[str]]:
 
 def _extract_group_samples(
     *,
-    data: Any,
+    data: DataContainer,
     groups: Mapping[Any, Any] | Sequence[Any] | None,
-    x: Any,
-    y: Any,
-    hue: Any,
+    x: DataKeyOrArray,
+    y: DataKeyOrArray,
+    hue: DataKeyOrArray,
     order: Sequence[Any] | None,
     hue_order: Sequence[Any] | None,
 ) -> tuple[dict[Any, np.ndarray], list[Any], list[Any], bool]:

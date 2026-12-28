@@ -113,7 +113,7 @@ def _hex_to_rgba(hex_str: str) -> tuple[float, float, float, float]:
 
 
 def rgba_to_hex(
-    rgba: tuple[float, float, float] | tuple[float, float, float, float],
+    rgba: Sequence[float],
     include_alpha: bool = False,
 ) -> str:
     """Format an sRGB ``[0, 1]`` tuple as a ``#rrggbb`` (or ``#rrggbbaa``) hex string.

@@ -4,11 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import (
+    AlphaLike,
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    LineStyleLike,
+    SizeLike,
+)
 import numpy as np
 from .colors import Cycle, parse_color_rgba
 from .rc import rc
 
 if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
     from .axes import Axes
 from ._axes_helpers_bbox import _Bbox
 from ._axes_helpers_coercion import _coerce_single_color, _normalize_spine_loc_for_rust
@@ -34,24 +43,24 @@ class _ArtistHandle(_ArtistBase):
 
     def __init__(
         self,
-        ax: Axes,
+        ax: Axes | _AxesMixinHost,
         *,
         kind: str = "line",
         label: str | None = None,
-        color: Any = None,
-        edgecolor: Any = None,
+        color: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         linestyle: str | None = None,
         marker: str | None = None,
         markersize: float | None = None,
-        markerfacecolor: Any = None,
-        markeredgecolor: Any = None,
+        markerfacecolor: ColorLike | None = None,
+        markeredgecolor: ColorLike | None = None,
         markeredgewidth: float | None = None,
         drawstyle: str | None = None,
         alpha: float | None = None,
         hatch: str | None = None,
-        sizes: Any = None,
-        edgecolors: Any = None,
+        sizes: SizeLike | None = None,
+        edgecolors: ColorLike | ColorSequence | None = None,
         patches: list[Any] | None = None,
         series_idx: int | None = None,
         offsets: Any = None,
@@ -147,12 +156,6 @@ class _ArtistHandle(_ArtistBase):
             pass
         return np.empty((0, 4), dtype=np.float64)
 
-    def get_sizes(self) -> np.ndarray:
-        if self._sizes is None:
-            return np.array([36.0], dtype=np.float64)
-        arr = np.asarray(self._sizes, dtype=np.float64).ravel()
-        return arr if arr.size > 0 else np.array([36.0], dtype=np.float64)
-
     def get_datalim(self, transData: Any = None) -> _Bbox:
         offs = self._offsets
         if offs.size == 0:
@@ -171,28 +174,28 @@ class _ArtistHandle(_ArtistBase):
     def remove(self) -> None:
         return None
 
-    def set_color(self, c: Any) -> None:
+    def set_color(self, c: ColorLike | ColorSequence) -> None:
         self.color = c
         if self._ax is not None and self._series_idx is not None:
             self._ax._sync_artist_color(self, c)
 
-    def set_facecolor(self, c: Any) -> None:
+    def set_facecolor(self, c: ColorLike | ColorSequence) -> None:
         self.color = c
         if self._ax is not None and self._series_idx is not None:
             self._ax._sync_artist_color(self, c)
 
-    def set_facecolors(self, c: Any) -> None:
+    def set_facecolors(self, c: ColorLike | ColorSequence) -> None:
         self.color = c
         if self._ax is not None and self._series_idx is not None:
             self._ax._sync_artist_facecolors(self, c)
 
-    def set_edgecolor(self, c: Any) -> None:
+    def set_edgecolor(self, c: ColorLike | ColorSequence) -> None:
         self.edgecolor = c
 
-    def set_edgecolors(self, c: Any) -> None:
+    def set_edgecolors(self, c: ColorLike | ColorSequence) -> None:
         self._edgecolors = c
 
-    def set_alpha(self, a: Any) -> None:
+    def set_alpha(self, a: float | None) -> None:
         self.alpha = None if a is None else float(a)
 
     def set_linewidth(self, lw: Any) -> None:
@@ -201,13 +204,13 @@ class _ArtistHandle(_ArtistBase):
     def set_linewidths(self, lw: Any) -> None:
         self.linewidth = lw
 
-    def set_linestyle(self, ls: Any) -> None:
+    def set_linestyle(self, ls: LineStyleLike) -> None:
         self.linestyle = None if ls is None else str(ls)
 
     def get_markerfacecolor(self) -> Any:
         return self.markerfacecolor
 
-    def set_markerfacecolor(self, c: Any) -> None:
+    def set_markerfacecolor(self, c: ColorLike | ColorSequence) -> None:
         self.markerfacecolor = c
 
     get_mfc = get_markerfacecolor
@@ -216,7 +219,7 @@ class _ArtistHandle(_ArtistBase):
     def get_markeredgecolor(self) -> Any:
         return self.markeredgecolor
 
-    def set_markeredgecolor(self, c: Any) -> None:
+    def set_markeredgecolor(self, c: ColorLike | ColorSequence) -> None:
         self.markeredgecolor = c
 
     get_mec = get_markeredgecolor
@@ -246,7 +249,7 @@ class _ArtistHandle(_ArtistBase):
     get_ds = get_drawstyle
     set_ds = set_drawstyle
 
-    def set_sizes(self, s: Any) -> None:
+    def set_sizes(self, s: SizeLike) -> None:
         self._sizes = s
         if self._ax is not None and self._series_idx is not None:
             self._ax._sync_artist_sizes(self, s)
@@ -374,7 +377,9 @@ class _ArtistHandle(_ArtistBase):
 class _ArtistList(list):
     """List of `_ArtistHandle` objects that supports unpacking, indexing, len(), and `.format(...)` chaining."""
 
-    def __init__(self, ax: Axes, items: Sequence[_ArtistHandle] = ()) -> None:
+    def __init__(
+        self, ax: Axes | _AxesMixinHost, items: Sequence[_ArtistHandle] = ()
+    ) -> None:
         super().__init__(items)
         self._ax = ax
 
@@ -391,7 +396,9 @@ class _ArtistList(list):
 class _SpineProxy:
     """Matplotlib-compatible spine proxy (`ax.spines['top']`, `'bottom'`, `'left'`, `'right'`)."""
 
-    def __init__(self, ax: Axes, side: str, *, visible: bool = True) -> None:
+    def __init__(
+        self, ax: Axes | _AxesMixinHost, side: str, *, visible: bool = True
+    ) -> None:
         self._ax = ax
         self._side = side
         self._visible = bool(visible)
@@ -410,19 +417,25 @@ class _SpineProxy:
     def get_visible(self) -> bool:
         return self._visible
 
-    def set_color(self, c: Any) -> None:
+    def set_color(self, c: ColorLike | ColorSequence) -> None:
         self._color = None if c is None else (_coerce_single_color(c) or str(c))
         if self._color is not None:
-            side_kw_map = {
-                "bottom": "spine_color_bottom",
-                "top": "spine_color_top",
-                "left": "spine_color_left",
-                "right": "spine_color_right",
-            }
-            kw_name = side_kw_map.get(self._side)
-            if kw_name is not None:
-                self._ax._format_meta[kw_name] = self._color
-                self._ax._handle.format_axes(self._ax._id, **{kw_name: self._color})
+            if self._side == "bottom":
+                self._ax._format_meta["spine_color_bottom"] = self._color
+                self._ax._handle.format_axes(
+                    self._ax._id, spine_color_bottom=self._color
+                )
+            elif self._side == "top":
+                self._ax._format_meta["spine_color_top"] = self._color
+                self._ax._handle.format_axes(self._ax._id, spine_color_top=self._color)
+            elif self._side == "left":
+                self._ax._format_meta["spine_color_left"] = self._color
+                self._ax._handle.format_axes(self._ax._id, spine_color_left=self._color)
+            elif self._side == "right":
+                self._ax._format_meta["spine_color_right"] = self._color
+                self._ax._handle.format_axes(
+                    self._ax._id, spine_color_right=self._color
+                )
 
     set_edgecolor = set_color
 
@@ -431,19 +444,27 @@ class _SpineProxy:
 
     get_edgecolor = get_color
 
-    def set_linewidth(self, w: Any) -> None:
+    def set_linewidth(self, w: ArrayLike) -> None:
         self._linewidth = None if w is None else float(w)
         if self._linewidth is not None:
-            side_kw_map = {
-                "bottom": "spine_lw_bottom",
-                "top": "spine_lw_top",
-                "left": "spine_lw_left",
-                "right": "spine_lw_right",
-            }
-            kw_name = side_kw_map.get(self._side)
-            if kw_name is not None:
-                self._ax._format_meta[kw_name] = self._linewidth
-                self._ax._handle.format_axes(self._ax._id, **{kw_name: self._linewidth})
+            if self._side == "bottom":
+                self._ax._format_meta["spine_lw_bottom"] = self._linewidth
+                self._ax._handle.format_axes(
+                    self._ax._id, spine_lw_bottom=self._linewidth
+                )
+            elif self._side == "top":
+                self._ax._format_meta["spine_lw_top"] = self._linewidth
+                self._ax._handle.format_axes(self._ax._id, spine_lw_top=self._linewidth)
+            elif self._side == "left":
+                self._ax._format_meta["spine_lw_left"] = self._linewidth
+                self._ax._handle.format_axes(
+                    self._ax._id, spine_lw_left=self._linewidth
+                )
+            elif self._side == "right":
+                self._ax._format_meta["spine_lw_right"] = self._linewidth
+                self._ax._handle.format_axes(
+                    self._ax._id, spine_lw_right=self._linewidth
+                )
             else:
                 self._ax._format_meta["spine_linewidth"] = self._linewidth
                 self._ax._handle.format_axes(
@@ -511,10 +532,10 @@ class _SpineProxy:
     def get_bounds(self) -> tuple[float, float] | None:
         return self._bounds
 
-    def set_alpha(self, alpha: Any) -> None:
+    def set_alpha(self, alpha: AlphaLike) -> None:
         self._alpha = None if alpha is None else float(alpha)
 
-    def set_linestyle(self, ls: Any) -> None:
+    def set_linestyle(self, ls: LineStyleLike) -> None:
         self._linestyle = None if ls is None else str(ls)
 
     def set_zorder(self, z: Any) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import LabelLike, LocatorLike
 from ._axes_helpers import (
     _coerce_geo_lines,
     _coerce_step_deg,
@@ -24,7 +25,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesFormatProjectionMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesFormatProjectionMixin(_MixinBase):
     """Axes format helpers for polar, ternary, Taylor, geo, and 3D globe projections."""
 
     def _format_apply_projection_kwargs(
@@ -42,7 +49,7 @@ class _AxesFormatProjectionMixin:
         thetalim: tuple[float, float] | None,
         thetamin: float | None,
         thetamax: float | None,
-        thetalines: Any,
+        thetalines: LocatorLike,
         theta_step_deg: float | None,
         rlabel: str | None,
         tlabel: str | None,
@@ -54,7 +61,7 @@ class _AxesFormatProjectionMixin:
         corrlabel: str | None,
         thetaunit: str | None,
         quadrant: int | str | None,
-        corrlocator: Any,
+        corrlocator: LocatorLike,
         corr_ticks: Sequence[float] | None,
         ref_std: float | None,
         refstd: float | None,
@@ -65,12 +72,12 @@ class _AxesFormatProjectionMixin:
         latlim: tuple[float, float] | None,
         boundinglat: float | None,
         extent: Sequence[float] | None,
-        lonlines: Any,
+        lonlines: LocatorLike,
         lon_step: float | None,
-        latlines: Any,
+        latlines: LocatorLike,
         lat_step: float | None,
-        lonlocator: Any,
-        latlocator: Any,
+        lonlocator: LocatorLike,
+        latlocator: LocatorLike,
         coast: bool | None,
         borders: bool | None,
         innerborders: bool | str | None,
@@ -89,9 +96,9 @@ class _AxesFormatProjectionMixin:
         latgrid: bool | None,
         geogridminor: bool | None,
         gridminor: bool | None,
-        labels: Any,
-        lonlabels: Any,
-        latlabels: Any,
+        labels: bool | LabelLike,
+        lonlabels: bool | str | Sequence[bool],
+        latlabels: bool | str | Sequence[bool],
         rotate_labels: bool | None,
         rotatelabels: bool | None,
         dms: bool | None,
@@ -433,11 +440,11 @@ class _AxesFormatProjectionMixin:
     def _format_sync_geo_gridliner(
         self,
         *,
-        lonlocator: Any,
-        latlocator: Any,
-        labels: Any,
-        lonlabels: Any,
-        latlabels: Any,
+        lonlocator: LocatorLike,
+        latlocator: LocatorLike,
+        labels: LabelLike,
+        lonlabels: bool | str | Sequence[bool],
+        latlabels: bool | str | Sequence[bool],
         show_geo_labels: bool | None,
     ) -> None:
         """Synchronize Cartopy-compatible gridliner proxy & toggle geo border labels."""

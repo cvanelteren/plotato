@@ -15,26 +15,45 @@ from ._axes_helpers import (
     _slice_nd_plane,
     _wrap_globe_grid,
 )
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColormapLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    ExtendKind,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+    TransformLike,
+)
 from .wcs import _is_wcs_transform
 
 if TYPE_CHECKING:
     pass
 
 
-class _Axes2DPcolormeshMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DPcolormeshMixin(_MixinBase):
     """Pseudocolor mesh rendering method (`pcolormesh`) for Plotato Axes."""
 
     def pcolormesh(
         self,
-        *args: Any,
-        x: Any = None,
-        y: Any = None,
-        z: Any = None,
-        data: Any = None,
+        *args: ArrayLike | str,
+        x: DataKeyOrArray | None = None,
+        y: DataKeyOrArray | None = None,
+        z: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
         transpose: bool = False,
-        cmap: Any = None,
-        colormap: Any = None,
-        colors: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
+        colors: ColorSequence | None = None,
         cmap_kw: dict[str, Any] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
@@ -43,36 +62,36 @@ class _Axes2DPcolormeshMixin:
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
-        values: Any = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
         positive: bool = False,
         negative: bool = False,
         nozero: bool = False,
-        extend: str | None = None,
+        extend: ExtendKind | str | None = None,
         globe: bool = False,
         slices: Sequence[str | int] | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
         alpha: float | None = 1.0,
-        edgecolor: Any = None,
-        edgecolors: Any = None,
-        ec: Any = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
+        edgecolors: ColorLike | ColorSequence | None = None,
+        ec: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         linewidths: float | None = None,
         lw: float | None = None,
         label: str | None = None,
-        labels: Any = None,
+        labels: bool | None = None,
         labels_kw: Mapping[str, Any] | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
@@ -247,7 +266,7 @@ class _Axes2DPcolormeshMixin:
                 coords = getattr(da, "coords", {})
                 if autoformat:
                     auto_cbar_label_pm = _format_xarray_label(da)
-                z_arr = np.asarray(da.values, dtype=np.float64)
+                z_arr = np.asarray(getattr(da, "values", da), dtype=np.float64)
                 if transpose:
                     z_arr = z_arr.T
                     dims = tuple(reversed(dims))
@@ -327,25 +346,25 @@ class _Axes2DPcolormeshMixin:
                             self._maybe_auto_reverse(
                                 x_arr=x_coord_arr, y_arr=y_coord_arr
                             )
-                z = z_arr
+                z_grid = z_arr
             else:
-                z = np.asarray(z_src, dtype=np.float64)
+                z_grid = np.asarray(z_src, dtype=np.float64)
                 if transpose:
-                    z = z.T
+                    z_grid = z_grid.T
             if slices is not None:
-                z = _slice_nd_plane(z, slices)
+                z_grid = _slice_nd_plane(z_grid, slices)
             if curv_x2d is not None and curv_y2d is not None:
                 is_curvilinear = True
                 x_edges = curv_x2d
                 y_edges = curv_y2d
             elif _is_wcs_transform(transform):
-                px_1d, py_1d, z = _reproject_wcs_2d_grid(
-                    self, x_coord_arr, y_coord_arr, z, transform
+                px_1d, py_1d, z_grid = _reproject_wcs_2d_grid(
+                    self, x_coord_arr, y_coord_arr, z_grid, transform
                 )
                 x_edges = _centers_to_edges(px_1d)
                 y_edges = _centers_to_edges(py_1d)
             else:
-                nrows, ncols = z.shape
+                nrows, ncols = z_grid.shape
                 if x_coord_arr is not None and x_coord_arr.size in (ncols, ncols + 1):
                     x_edges = (
                         _centers_to_edges(x_coord_arr)
@@ -364,21 +383,21 @@ class _Axes2DPcolormeshMixin:
                     y_edges = np.arange(nrows + 1, dtype=np.float64) - 0.5
         elif len(eff_args) == 3:
             x_raw = np.asarray(
-                eff_args[0].values
+                getattr(eff_args[0], "values", eff_args[0])
                 if _is_duck_xarray_dataarray(eff_args[0])
                 else eff_args[0],
                 dtype=np.float64,
             )
             y_raw = np.asarray(
-                eff_args[1].values
+                getattr(eff_args[1], "values", eff_args[1])
                 if _is_duck_xarray_dataarray(eff_args[1])
                 else eff_args[1],
                 dtype=np.float64,
             )
             if autoformat and _is_duck_xarray_dataarray(eff_args[2]):
                 auto_cbar_label_pm = _format_xarray_label(eff_args[2])
-            z = np.asarray(
-                eff_args[2].values
+            z_grid = np.asarray(
+                getattr(eff_args[2], "values", eff_args[2])
                 if _is_duck_xarray_dataarray(eff_args[2])
                 else eff_args[2],
                 dtype=np.float64,
@@ -387,10 +406,10 @@ class _Axes2DPcolormeshMixin:
                 if x_raw.ndim == 2 and y_raw.ndim == 2 and x_raw.shape == y_raw.shape:
                     x_raw = x_raw.T
                     y_raw = y_raw.T
-                z = z.T
+                z_grid = z_grid.T
             if slices is not None:
-                z = _slice_nd_plane(z, slices)
-            nrows, ncols = z.shape
+                z_grid = _slice_nd_plane(z_grid, slices)
+            nrows, ncols = z_grid.shape
 
             use_curvilinear_2d = False
             if x_raw.ndim == 2 and y_raw.ndim == 2 and not _is_wcs_transform(transform):
@@ -432,8 +451,8 @@ class _Axes2DPcolormeshMixin:
                 x_1d = x_raw[0, :] if x_raw.ndim == 2 else x_raw
                 y_1d = y_raw[:, 0] if y_raw.ndim == 2 else y_raw
                 if _is_wcs_transform(transform):
-                    px_1d, py_1d, z = _reproject_wcs_2d_grid(
-                        self, x_1d, y_1d, z, transform
+                    px_1d, py_1d, z_grid = _reproject_wcs_2d_grid(
+                        self, x_1d, y_1d, z_grid, transform
                     )
                     x_edges = _centers_to_edges(px_1d)
                     y_edges = _centers_to_edges(py_1d)
@@ -441,17 +460,17 @@ class _Axes2DPcolormeshMixin:
                     if autoformat:
                         self._maybe_auto_reverse(x_arr=x_1d, y_arr=y_1d)
                     if globe:
-                        x_1d, y_1d, z = _wrap_globe_grid(x_1d, y_1d, z)
-                        nrows, ncols = z.shape
+                        x_1d, y_1d, z_grid = _wrap_globe_grid(x_1d, y_1d, z_grid)
+                        nrows, ncols = z_grid.shape
                     x_edges = _centers_to_edges(x_1d) if x_1d.size == ncols else x_1d
                     y_edges = _centers_to_edges(y_1d) if y_1d.size == nrows else y_1d
                     # Keep QuadMesh edges ascending for Rust while preserving data alignment
                     if x_edges.size >= 2 and float(x_edges[0]) > float(x_edges[-1]):
                         x_edges = x_edges[::-1].copy()
-                        z = z[:, ::-1].copy()
+                        z_grid = z_grid[:, ::-1].copy()
                     if y_edges.size >= 2 and float(y_edges[0]) > float(y_edges[-1]):
                         y_edges = y_edges[::-1].copy()
-                        z = z[::-1, :].copy()
+                        z_grid = z_grid[::-1, :].copy()
                     if globe:
                         x_edges = np.clip(x_edges, -180.0, 180.0)
                         y_edges = np.clip(y_edges, -90.0, 90.0)
@@ -459,11 +478,11 @@ class _Axes2DPcolormeshMixin:
             raise TypeError("pcolormesh() expects (Z,) or (X, Y, Z)")
 
         # inbounds=True: compute auto vmin/vmax from cells inside current xlim/ylim
-        z_for_style = z
+        z_for_style = z_grid
         eff_inbounds = bool(inbounds) if inbounds is not None else False
         if eff_inbounds and (self._user_xlim or self._user_ylim):
             if is_curvilinear:
-                if x_edges.shape == z.shape:
+                if x_edges.shape == z_grid.shape:
                     xc2, yc2 = x_edges, y_edges
                 else:
                     xc2 = 0.25 * (
@@ -478,7 +497,7 @@ class _Axes2DPcolormeshMixin:
                         + y_edges[1:, :-1]
                         + y_edges[1:, 1:]
                     )
-                mask2 = np.ones(z.shape, dtype=bool)
+                mask2 = np.ones(z_grid.shape, dtype=bool)
                 if self._user_xlim:
                     xlo, xhi = self.get_xlim()
                     mask2 &= (xc2 >= min(xlo, xhi)) & (xc2 <= max(xlo, xhi))
@@ -486,7 +505,7 @@ class _Axes2DPcolormeshMixin:
                     ylo, yhi = self.get_ylim()
                     mask2 &= (yc2 >= min(ylo, yhi)) & (yc2 <= max(ylo, yhi))
                 if np.any(mask2):
-                    z_for_style = z[mask2]
+                    z_for_style = z_grid[mask2]
             else:
                 xc = 0.5 * (x_edges[:-1] + x_edges[1:])
                 yc = 0.5 * (y_edges[:-1] + y_edges[1:])
@@ -499,7 +518,7 @@ class _Axes2DPcolormeshMixin:
                     ylo, yhi = self.get_ylim()
                     ymask = (yc >= min(ylo, yhi)) & (yc <= max(ylo, yhi))
                 if np.any(xmask) and np.any(ymask):
-                    z_for_style = z[np.ix_(ymask, xmask)]
+                    z_for_style = z_grid[np.ix_(ymask, xmask)]
 
         mappable = self._resolve_2d_style(
             z_for_style,
@@ -531,7 +550,7 @@ class _Axes2DPcolormeshMixin:
             mappable.cbar_label = auto_cbar_label_pm
         x_edges = np.ascontiguousarray(x_edges, dtype=np.float64)
         y_edges = np.ascontiguousarray(y_edges, dtype=np.float64)
-        z = np.ascontiguousarray(z, dtype=np.float64)
+        z_grid = np.ascontiguousarray(z_grid, dtype=np.float64)
         raw_ec = (
             edgecolor
             if edgecolor is not None
@@ -567,7 +586,7 @@ class _Axes2DPcolormeshMixin:
             self._id,
             x_edges,
             y_edges,
-            z,
+            z_grid,
             colormap=mappable.colormap,
             vmin=mappable.vmin,
             vmax=mappable.vmax,
@@ -582,7 +601,7 @@ class _Axes2DPcolormeshMixin:
             x_centers = 0.5 * (x_edges[:-1] + x_edges[1:])
             y_centers = 0.5 * (y_edges[:-1] + y_edges[1:])
             self._annotate_2d_cells(
-                z,
+                z_grid,
                 x_centers,
                 y_centers,
                 mappable,

@@ -3,7 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    GuidePlacement,
+    NormLike,
+    SizeLike,
+)
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -13,16 +22,22 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _Axes2D3DMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2D3DMixin(_MixinBase):
     """Terrain drape, 3D scatter/line/trisurf/bar/quiver/contour/voxels, and camera methods for Plotato Axes."""
 
     def drape_terrain(
         self,
-        X: Any,
-        Y: Any,
-        Z: Any,
+        X: ArrayLike,
+        Y: ArrayLike,
+        Z: ArrayLike,
         *,
-        cmap: Any = "topo_hypsometric",
+        cmap: ColormapLike = "topo_hypsometric",
         azdeg: float = 315.0,
         altdeg: float = 45.0,
         multidirectional: bool = True,
@@ -35,10 +50,10 @@ class _Axes2D3DMixin:
         fraction: float = 1.0,
         vmin: float | None = None,
         vmax: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         wireframe: bool = False,
         alpha: float = 1.0,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
     ) -> Mappable:
@@ -154,7 +169,7 @@ class _Axes2D3DMixin:
 
         eff_norm = norm
         norm_spec = (
-            eff_norm.to_plotato_spec()
+            getattr(eff_norm, "to_plotato_spec")()
             if eff_norm is not None and hasattr(eff_norm, "to_plotato_spec")
             else eff_norm
         )
@@ -162,9 +177,9 @@ class _Axes2D3DMixin:
         eff_vmax = vmax
         if eff_norm is not None:
             if eff_vmin is None and getattr(eff_norm, "vmin", None) is not None:
-                eff_vmin = float(eff_norm.vmin)
+                eff_vmin = float(getattr(eff_norm, "vmin", None))
             if eff_vmax is None and getattr(eff_norm, "vmax", None) is not None:
-                eff_vmax = float(eff_norm.vmax)
+                eff_vmax = float(getattr(eff_norm, "vmax", None))
 
         lo, hi = self._handle.add_drape_terrain(
             self._id,
@@ -221,12 +236,12 @@ class _Axes2D3DMixin:
 
     def scatter3d(
         self,
-        x: Any,
-        y: Any,
-        z: Any,
+        x: ArrayLike,
+        y: ArrayLike,
+        z: ArrayLike,
         *,
-        s: Any = None,
-        c: Any = None,
+        s: SizeLike | None = None,
+        c: ColorLike | ColorSequence | None = None,
         color: str | None = None,
         cmap: str | None = None,
         colormap: str | None = None,
@@ -326,9 +341,9 @@ class _Axes2D3DMixin:
 
     def plot3d(
         self,
-        x: Any,
-        y: Any,
-        z: Any,
+        x: ArrayLike,
+        y: ArrayLike,
+        z: ArrayLike,
         *,
         color: str | None = None,
         c: str | None = None,
@@ -392,7 +407,7 @@ class _Axes2D3DMixin:
             alpha=float(alpha),
             label=label,
         )
-        return self
+        return cast("Axes", self)
 
     line3d = plot3d
 
@@ -401,8 +416,8 @@ class _Axes2D3DMixin:
         vertices: Any,
         indices: Any = None,
         *,
-        z: Any = None,
-        triangles: Any = None,
+        z: ArrayLike | None = None,
+        triangles: ArrayLike | None = None,
         vertex_colors: Any = None,
         color: str | None = None,
         face_color: str | None = None,
@@ -480,15 +495,15 @@ class _Axes2D3DMixin:
             alpha=float(alpha),
             label=label,
         )
-        return self
+        return cast("Axes", self)
 
     mesh3d = plot_trisurf
 
     def bar3d(
         self,
-        x: Any,
-        y: Any,
-        z: Any,
+        x: ArrayLike,
+        y: ArrayLike,
+        z: ArrayLike,
         dx: Any,
         dy: Any,
         dz: Any,
@@ -536,13 +551,15 @@ class _Axes2D3DMixin:
         """
         from . import plot3d as _plot3d
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot3d.bar3d(self, x, y, z, dx, dy, dz, **kwargs)
 
     def quiver3d(
         self,
-        X: Any,
-        Y: Any,
-        Z: Any,
+        X: ArrayLike,
+        Y: ArrayLike,
+        Z: ArrayLike,
         U: Any,
         V: Any,
         W: Any,
@@ -590,13 +607,15 @@ class _Axes2D3DMixin:
         """
         from . import plot3d as _plot3d
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot3d.quiver3d(self, X, Y, Z, U, V, W, **kwargs)
 
     def contour3d(
         self,
-        X: Any,
-        Y: Any,
-        Z: Any,
+        X: ArrayLike,
+        Y: ArrayLike,
+        Z: ArrayLike,
         **kwargs: Any,
     ) -> Any:
         r"""Render 3D contour isolines with optional wall projection via ``zdir``/``offset``.
@@ -636,6 +655,8 @@ class _Axes2D3DMixin:
         """
         from . import plot3d as _plot3d
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot3d.contour3d(self, X, Y, Z, **kwargs)
 
     def voxels(
@@ -674,6 +695,8 @@ class _Axes2D3DMixin:
         """
         from . import plot3d as _plot3d
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _plot3d.voxels(self, filled, **kwargs)
 
     def view_init(
@@ -728,4 +751,4 @@ class _Axes2D3DMixin:
             fov=fov,
             orthographic=orthographic,
         )
-        return self
+        return cast("Axes", self)

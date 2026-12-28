@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .figure import Figure
 
 from ._patches_coerce import _transform_points_with_state
 from ._patches_scale_bridge import (
@@ -15,7 +18,7 @@ from ._spec_tree import find_axes_layout_with_host as _find_axes_layout_with_hos
 from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_and_host
 
 
-def sync_transformed_patches_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+def sync_transformed_patches_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
     """Recompute non-data-transform patch, line, and scatter vertices against solved limits and scales.
 
     Updates polygon, polyline, and scatter marker coordinates in ``spec_doc``
@@ -245,7 +248,7 @@ def sync_transformed_patches_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool
     return dirty
 
 
-def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+def sync_fancy_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
     """Recompute live ``FancyArrowPatch`` shaft, head, and endpoint geometry against the solved layout.
 
     Parameters
@@ -423,7 +426,7 @@ def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
     return dirty
 
 
-def sync_fancy_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> bool:
+def sync_fancy_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> bool:
     """Recompute live ``FancyArrowPatch`` geometry directly in Rust without full JSON round-trips.
 
     Parameters

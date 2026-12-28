@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import ArrayLike, DataContainer, DataKeyOrArray, GuidePlacement
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 
@@ -83,7 +87,7 @@ def _normalize_event_list(raw_events: Any) -> list[dict[str, Any]]:
 
 
 def _group_events_by_patient(
-    events: Any,
+    events: ArrayLike,
     patient_ids: Sequence[str],
 ) -> list[list[dict[str, Any]]]:
     """Normalize per-patient, mapping, or long-form table events aligned with ``patient_ids``."""
@@ -162,15 +166,15 @@ def _group_events_by_patient(
 
 
 def swimmer(
-    ax: Any,
+    ax: Axes,
     durations: Any,
     *,
     patient_ids: Any = None,
-    events: Any = None,
+    events: DataKeyOrArray | None = None,
     ongoing: Any = None,
     categories: Any = None,
     start_times: Any = None,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     sort_by_duration: bool = True,
     bar_height: float = 0.68,
     alpha: float = 0.86,
@@ -187,7 +191,7 @@ def swimmer(
     xlabel: str | None = None,
     ylabel: str | None = None,
     title: str | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> SwimmerResult:
     """Plot a horizontal clinical swimmer timeline with milestones and ongoing arrows.

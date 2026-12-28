@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from typing import TYPE_CHECKING, Any, cast
+from .._typing import ArrayLike, NumericScalar
 
 from ..axes import _coerce_single_color
 from ..data import coerce_coord_scalar
@@ -74,7 +75,7 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
 
     def axhline(
         self,
-        y: Any = 0.0,
+        y: NumericScalar | ArrayLike = 0.0,
         xmin: float = 0.0,
         xmax: float = 1.0,
         *,
@@ -122,7 +123,7 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
 
     def axvline(
         self,
-        x: Any = 0.0,
+        x: NumericScalar | ArrayLike = 0.0,
         ymin: float = 0.0,
         ymax: float = 1.0,
         *,
@@ -170,8 +171,8 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
 
     def axhspan(
         self,
-        ymin: Any,
-        ymax: Any,
+        ymin: NumericScalar | ArrayLike,
+        ymax: NumericScalar | ArrayLike,
         xmin: float = 0.0,
         xmax: float = 1.0,
         *,
@@ -226,8 +227,8 @@ class _BrokenAxesRefsMixin(_BrokenAxesFormatMixin):
 
     def axvspan(
         self,
-        xmin: Any,
-        xmax: Any,
+        xmin: NumericScalar | ArrayLike,
+        xmax: NumericScalar | ArrayLike,
         ymin: float = 0.0,
         ymax: float = 1.0,
         *,
