@@ -1,7 +1,8 @@
 //! Interactive 3D Globe projection framing, graticules, coastlines, and spherical series.
 
 use glam::Vec3;
-use plotato_core::{AxesSpec, Camera3D, SeriesSpec};
+use plotato_core::scene3d::Frame3D;
+use plotato_core::{AxesSpec, Camera3D, DisplayRect, SeriesSpec};
 use plotato_geo::{
     build_globe_mesh, lonlat_to_sphere3d, world_borders, world_coastlines, world_rivers,
 };
@@ -11,7 +12,7 @@ use plotato_style::Color;
 use crate::WgpuError;
 use crate::scene::{DrawBatchGlobe, SceneItem};
 use crate::tessellate::{
-    Mapper3D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax, tessellate_mesh_3d,
+    SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax, tessellate_mesh_3d,
     tessellate_scatter_3d, tessellate_surface_3d,
 };
 
@@ -177,21 +178,14 @@ pub(crate) fn tessellate_axes_globe3d(
 
     let solid_start = sb.b3.idx_pos();
     let z_bounds = al.z_bounds.unwrap_or((-1.0, 1.0));
-    let mapper3d = Mapper3D {
-        cam: &effective_camera,
-        pb_x: pb.x,
-        pb_y: pb.y,
-        pb_w: pb.width,
-        pb_h: pb.height,
-        x_bounds: al.x_bounds,
-        y_bounds: al.y_bounds,
+    let frame3d = Frame3D::from_axes_spec(
+        effective_camera.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ax,
+        al.x_bounds,
+        al.y_bounds,
         z_bounds,
-        xscale: &ax.config.xscale,
-        yscale: &ax.config.yscale,
-        zscale: &ax.config.zscale,
-        invert_x: ax.config.invert_x,
-        invert_y: ax.config.invert_y,
-    };
+    );
     let color_norm = &ax.config.color_norm;
     let pb_scale = pb.width.min(pb.height).max(40.0);
     let default_area = theme.marker_size * theme.marker_size;
@@ -273,7 +267,7 @@ pub(crate) fn tessellate_axes_globe3d(
                 tessellate_surface_3d(
                     &mut sb.b3,
                     sb.spec,
-                    &mapper3d,
+                    &frame3d,
                     x,
                     y,
                     z,
@@ -298,7 +292,7 @@ pub(crate) fn tessellate_axes_globe3d(
             } => {
                 tessellate_mesh_3d(
                     &mut sb.b3,
-                    &mapper3d,
+                    &frame3d,
                     vertices,
                     indices,
                     vertex_colors.as_deref(),
@@ -327,7 +321,7 @@ pub(crate) fn tessellate_axes_globe3d(
                 tessellate_scatter_3d(
                     &mut sb.b3,
                     sb.spec,
-                    &mapper3d,
+                    &frame3d,
                     x,
                     y,
                     z,
