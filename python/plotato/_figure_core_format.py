@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ColorLike, LabelLike
 import numpy as np
 from . import axes as _axes_mod
 
@@ -36,7 +37,13 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureCoreFormatMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureCoreFormatMixin(_MixinBase):
     """Figure-wide formatting broadcast method (`Figure.format`)."""
 
     def format(
@@ -48,7 +55,7 @@ class _FigureCoreFormatMixin:
         suptitlesize: Any = None,
         suptitleweight: Any = None,
         suptitlepad: Any = None,
-        suptitlecolor: Any = None,
+        suptitlecolor: ColorLike | None = None,
         abc: bool | int | str | None = None,
         abcloc: str | None = None,
         abc_loc: str | None = None,
@@ -56,19 +63,19 @@ class _FigureCoreFormatMixin:
         abcbbox: Any = None,
         abcsize: Any = None,
         abcweight: Any = None,
-        abccolor: Any = None,
+        abccolor: ColorLike | None = None,
         abcpad: Any = None,
         align_row_titles: bool | None = None,
         theme: str | None = None,
         dpi: float | None = None,
         size_in: tuple[Any, Any] | None = None,
         figsize: tuple[Any, Any] | None = None,
-        leftlabels: Any = None,
-        rightlabels: Any = None,
-        toplabels: Any = None,
-        bottomlabels: Any = None,
-        collabels: Any = None,
-        rowlabels: Any = None,
+        leftlabels: LabelLike | None = None,
+        rightlabels: LabelLike | None = None,
+        toplabels: LabelLike | None = None,
+        bottomlabels: LabelLike | None = None,
+        collabels: LabelLike | None = None,
+        rowlabels: LabelLike | None = None,
         toplabelweight: Any = None,
         leftlabelweight: Any = None,
         rightlabelweight: Any = None,
@@ -77,9 +84,9 @@ class _FigureCoreFormatMixin:
         leftlabelsize: Any = None,
         rightlabelsize: Any = None,
         bottomlabelsize: Any = None,
-        wspace: Any = None,
-        hspace: Any = None,
-        space: Any = None,
+        wspace: float | str | Sequence[float | str] | None = None,
+        hspace: float | str | Sequence[float | str] | None = None,
+        space: float | str | Sequence[float | str] | None = None,
         left: Any = None,
         right: Any = None,
         top: Any = None,
@@ -283,27 +290,32 @@ class _FigureCoreFormatMixin:
             if abc_col is not None:
                 theme_ov["abc_color"] = abc_col
         if axs is None:
-            if axes_kwargs.get("titleweight") is not None:
-                theme_ov["title_weight"] = str(axes_kwargs["titleweight"])
-            if axes_kwargs.get("titlecolor") is not None:
-                t_col = _coerce_color_arg(axes_kwargs["titlecolor"])
+            tw = axes_kwargs.get("titleweight")
+            if tw is not None:
+                theme_ov["title_weight"] = str(tw)
+            tc = axes_kwargs.get("titlecolor")
+            if tc is not None:
+                t_col = _coerce_color_arg(tc)
                 if t_col is not None:
                     theme_ov["title_color"] = t_col
-            if axes_kwargs.get("titlesize") is not None:
-                t_fs = _axes_mod._coerce_fontsize_pt(axes_kwargs["titlesize"])
+            ts = axes_kwargs.get("titlesize")
+            if ts is not None:
+                t_fs = _axes_mod._coerce_fontsize_pt(ts)
                 if t_fs is not None:
                     theme_ov["title_size"] = t_fs
-            if axes_kwargs.get("labelpad") is not None:
+            lp = axes_kwargs.get("labelpad")
+            if lp is not None:
                 theme_ov["label_pad"] = float(
                     units(
-                        axes_kwargs["labelpad"],
+                        lp,
                         numeric="pt",
                         dest="pt",
                         fontsize=float(rc["font.size"]),
                     )
                 )
-            if axes_kwargs.get("gridlinestyle") is not None:
-                theme_ov["grid_linestyle"] = str(axes_kwargs["gridlinestyle"])
+            gls = axes_kwargs.get("gridlinestyle")
+            if gls is not None:
+                theme_ov["grid_linestyle"] = str(gls)
         if theme_ov:
             self._handle.set_theme_override(theme_ov)
 
@@ -454,4 +466,4 @@ class _FigureCoreFormatMixin:
                     f"axs must be Axes, AxesGrid, int, or sequence of Axes, got {type(axs).__name__}"
                 )
             _format_axes_list(target_axes, axes_kwargs)
-        return self
+        return cast("Figure", self)

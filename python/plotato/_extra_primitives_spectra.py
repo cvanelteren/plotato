@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -13,9 +18,9 @@ from ._extra_stats import vlines
 
 
 def _corr_impl(
-    ax: Any,
-    x: Any,
-    y: Any,
+    ax: Axes | _AxesMixinHost,
+    x: ArrayLike,
+    y: ArrayLike,
     *,
     normed: bool = True,
     detrend: Any = None,
@@ -65,8 +70,8 @@ def _corr_impl(
 
 
 def acorr(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: ArrayLike,
     *,
     normed: bool = True,
     detrend: Any = None,
@@ -141,9 +146,9 @@ def acorr(
 
 
 def xcorr(
-    ax: Any,
-    x: Any,
-    y: Any,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
     *,
     normed: bool = True,
     detrend: Any = None,
@@ -216,7 +221,7 @@ def xcorr(
 
 
 def _spectrum_fft(
-    x: Any,
+    x: ArrayLike,
     *,
     Fs: float = 2.0,
     window: Any = None,
@@ -246,8 +251,8 @@ def _spectrum_fft(
 
 
 def magnitude_spectrum(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: ArrayLike,
     *,
     Fs: float = 2.0,
     window: Any = None,
@@ -315,8 +320,8 @@ def magnitude_spectrum(
 
 
 def phase_spectrum(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: ArrayLike,
     *,
     Fs: float = 2.0,
     window: Any = None,
@@ -387,8 +392,8 @@ def phase_spectrum(
 
 
 def angle_spectrum(
-    ax: Any,
-    x: Any,
+    ax: Axes,
+    x: ArrayLike,
     *,
     Fs: float = 2.0,
     window: Any = None,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 
 from ._bridge import figure_bridge
 from ._facet_extract import _FIGURE_FORMAT_KEYS, _VALID_LEGEND_LOCS
@@ -15,7 +15,13 @@ if TYPE_CHECKING:
     from .facet import FacetGrid
 
 
-class _FacetGridStyleMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _FacetGridMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FacetGridStyleMixin(_MixinBase):
     """Mixin providing methods for ``FacetGrid``."""
 
     def set_titles(
@@ -98,7 +104,7 @@ class _FacetGridStyleMixin:
                 ]
             if fig_kw:
                 self.fig.format(**fig_kw)
-            return self
+            return cast("FacetGrid", self)
 
         # Per-panel titles.
         if self.row_var is not None and self.col_var is not None:
@@ -147,7 +153,7 @@ class _FacetGridStyleMixin:
                     template.format(row_var="", row_name="", col_var="", col_name="")
                 )
 
-        return self
+        return cast("FacetGrid", self)
 
     def set_axis_labels(
         self,
@@ -206,7 +212,7 @@ class _FacetGridStyleMixin:
                 else:
                     ax.set_ylabel("")
 
-        return self
+        return cast("FacetGrid", self)
 
     def format(self, **kwargs: Any) -> FacetGrid:
         """Format the facet grid (forwards to ``self.axs.format(**kwargs)``).
@@ -235,7 +241,7 @@ class _FacetGridStyleMixin:
         """
         if not self._unused_axes:
             self.axs.format(**kwargs)
-            return self
+            return cast("FacetGrid", self)
 
         kw = dict(kwargs)
         fig_kw: dict[str, Any] = {}
@@ -261,7 +267,7 @@ class _FacetGridStyleMixin:
             for ax in self._active_axes:
                 ax.format(**kw)
 
-        return self
+        return cast("FacetGrid", self)
 
     def add_legend(
         self,
@@ -454,4 +460,4 @@ class _FacetGridStyleMixin:
 
                 tracked_slot.setdefault("on_flush", []).append(_on_flush)
 
-        return self
+        return cast("FacetGrid", self)

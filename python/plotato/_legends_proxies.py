@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 from ._bridge import FigureBridge, figure_bridge
 from ._legends_entries import LegendEntry
@@ -140,7 +145,10 @@ class _LegendRef:
             return None
 
     def set_text_color(
-        self, color: Any, item_index: int | None = None, is_title: bool = False
+        self,
+        color: ColorLike | ColorSequence,
+        item_index: int | None = None,
+        is_title: bool = False,
     ) -> bool:
         from .colors import _normalize_color_string
 
@@ -174,7 +182,9 @@ class _LegendRef:
             )
         )
 
-    def set_entry_color(self, key: tuple[Any, ...], color: Any) -> bool:
+    def set_entry_color(
+        self, key: tuple[Any, ...], color: ColorLike | ColorSequence
+    ) -> bool:
         """Color one entry by its stable identity: `("eid", entry_id)` for an emitted
         entry or `("tok", token)` (see `_entry_tokens`) for an entry first seen queued.
 
@@ -349,7 +359,9 @@ def _legend_ref_for(owner: Any) -> _LegendRef | None:
     return _ref_for_slot(owner, fig, *val)
 
 
-def _queued_slots_for(owner: Any, fig: Any) -> list[tuple[int, Any, Any, Any]]:
+def _queued_slots_for(
+    owner: Any, fig: Figure | _FigureMixinHost
+) -> list[tuple[int, Any, Any, Any]]:
     """`(seq, target_key, norm_loc, slot)` of every queued legend slot targeting `owner`, in
     queue order."""
     queue = getattr(fig, "_guide_queue", None)
@@ -370,7 +382,13 @@ def _queued_slots_for(owner: Any, fig: Any) -> list[tuple[int, Any, Any, Any]]:
     return out
 
 
-def _ref_for_slot(owner: Any, fig: Any, target_key: Any, norm_loc: Any, slot: Any):
+def _ref_for_slot(
+    owner: Any,
+    fig: Figure | _FigureMixinHost,
+    target_key: Any,
+    norm_loc: Any,
+    slot: Any,
+):
     for ref in getattr(fig, "_queued_legend_refs", None) or ():
         if ref._owner is owner and ref._slot is slot:
             return ref

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence, LabelLike
 
 from ._figure_grid_subplots import subplots
 from ._figure_helpers import _normalize_figure_facecolor
@@ -20,7 +21,7 @@ def figure(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
-    facecolor: Any = None,
+    facecolor: ColorLike | ColorSequence | None = None,
     backend: BackendName | str | None = None,
     suptitle: str | None = None,
     figtitle: str | None = None,
@@ -43,19 +44,19 @@ def figure(
     hratios: Sequence[float] | None = None,
     width_ratios: Sequence[float] | None = None,
     height_ratios: Sequence[float] | None = None,
-    wspace: Any = None,
-    hspace: Any = None,
-    space: Any = None,
+    wspace: float | str | Sequence[float | str] | None = None,
+    hspace: float | str | Sequence[float | str] | None = None,
+    space: float | str | Sequence[float | str] | None = None,
     left: Any = None,
     right: Any = None,
     top: Any = None,
     bottom: Any = None,
-    leftlabels: Any = None,
-    rightlabels: Any = None,
-    toplabels: Any = None,
-    bottomlabels: Any = None,
-    collabels: Any = None,
-    rowlabels: Any = None,
+    leftlabels: LabelLike | None = None,
+    rightlabels: LabelLike | None = None,
+    toplabels: LabelLike | None = None,
+    bottomlabels: LabelLike | None = None,
+    collabels: LabelLike | None = None,
+    rowlabels: LabelLike | None = None,
     share: bool | int | str | None = None,
     sharex: bool | int | str | None = None,
     sharey: bool | int | str | None = None,

@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import LineStyleLike, MarkerLike, TransformLike
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -144,7 +149,7 @@ def _apply_alpha_to_color(color: str | None, alpha: float) -> str | None:
         return color
 
 
-def _normalize_linestyle(ls: Any) -> str | None:
+def _normalize_linestyle(ls: LineStyleLike) -> str | None:
     """Normalize Matplotlib linestyle strings or dash tuples to Plotato specs."""
     if ls is None:
         return None
@@ -176,7 +181,7 @@ def _normalize_linestyle(ls: Any) -> str | None:
     return "-"
 
 
-def _normalize_marker(marker: Any) -> str | None:
+def _normalize_marker(marker: MarkerLike) -> str | None:
     """Normalize Matplotlib marker specs to Plotato's supported marker set."""
     if marker is None:
         return None
@@ -189,7 +194,7 @@ def _normalize_marker(marker: Any) -> str | None:
     return mapped
 
 
-def _normalize_hatch(hatch: Any) -> str | None:
+def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
     """Normalize Matplotlib hatch strings to Plotato's supported hatch patterns."""
     if hatch is None:
         return None
@@ -203,7 +208,7 @@ def _normalize_hatch(hatch: Any) -> str | None:
     return None
 
 
-def _is_axes_transform(ax: Any, transform: Any) -> bool:
+def _is_axes_transform(ax: Axes | _AxesMixinHost, transform: TransformLike) -> bool:
     if transform is None:
         return False
     if isinstance(transform, str):
@@ -225,7 +230,7 @@ def _is_axes_transform(ax: Any, transform: Any) -> bool:
     return trans_axes is not None and transform is trans_axes
 
 
-def _is_geo_or_wcs_transform(transform: Any) -> bool:
+def _is_geo_or_wcs_transform(transform: TransformLike) -> bool:
     if transform is None:
         return False
     if hasattr(transform, "proj4_init") or hasattr(transform, "to_proj4"):
@@ -236,7 +241,7 @@ def _is_geo_or_wcs_transform(transform: Any) -> bool:
     return False
 
 
-def _needs_point_transform(ax: Any, transform: Any) -> bool:
+def _needs_point_transform(ax: Axes | _AxesMixinHost, transform: TransformLike) -> bool:
     """Return True when ``transform`` maps non-data coordinates onto ``ax``."""
     if transform is None or _is_geo_or_wcs_transform(transform):
         return False
@@ -251,9 +256,9 @@ def _needs_point_transform(ax: Any, transform: Any) -> bool:
 
 
 def _transform_points_with_state(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     points: Sequence[tuple[float, float]],
-    transform: Any,
+    transform: TransformLike,
     *,
     state: dict[str, Any] | None = None,
     layout_doc: dict[str, Any] | None = None,
@@ -389,14 +394,14 @@ def _transform_points_with_state(
 
 
 def _transform_points(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     points: Sequence[tuple[float, float]],
-    transform: Any,
+    transform: TransformLike,
 ) -> list[tuple[float, float]]:
     return _transform_points_with_state(ax, points, transform)
 
 
-def _axes_limits(ax: Any, axis: str) -> tuple[float, float]:
+def _axes_limits(ax: Axes | _AxesMixinHost, axis: str) -> tuple[float, float]:
     getter = getattr(ax, f"get_{axis}lim", None)
     if callable(getter):
         try:

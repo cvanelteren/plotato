@@ -3,7 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import NumericScalar
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    CycleLike,
+    GuidePlacement,
+    LabelLike,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -20,34 +32,34 @@ from .rc import rc
 
 
 def area(
-    ax: Any,
-    x: Any,
-    y: Any,
-    y2: Any = 0.0,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike,
+    y2: NumericScalar | ArrayLike = 0.0,
     *,
-    color: Any = None,
-    colors: Any = None,
+    color: ColorLike | ColorSequence | None = None,
+    colors: ColorLike | ColorSequence | None = None,
     alpha: float = 0.35,
     edgecolor: str | None = None,
     edgewidth: float | None = None,
     line: bool = True,
     linewidth: float | None = None,
     lw: float | None = None,
-    label: Any = None,
+    label: LabelLike | None = None,
     labels: Sequence[str] | None = None,
     hatch: str | None = None,
     stacked: bool = False,
     stack: bool | None = None,
-    where: Any = None,
+    where: ArrayLike | None = None,
     negpos: bool = False,
     negcolor: str | None = None,
     poscolor: str | None = None,
-    cycle: Any = None,
+    cycle: CycleLike | None = None,
     cycle_kw: Mapping[str, Any] | None = None,
     zorder: int | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: Mapping[str, Any] | None = None,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
     r"""Fill vertical area between ``(x, y)`` and baseline ``(x, y2)`` with optional stacking or sign splitting.
@@ -347,34 +359,34 @@ def area(
 
 
 def areax(
-    ax: Any,
-    y: Any,
-    x: Any,
-    x2: Any = 0.0,
+    ax: Axes,
+    y: ArrayLike,
+    x: ArrayLike,
+    x2: NumericScalar | ArrayLike = 0.0,
     *,
-    color: Any = None,
-    colors: Any = None,
+    color: ColorLike | ColorSequence | None = None,
+    colors: ColorLike | ColorSequence | None = None,
     alpha: float = 0.35,
     edgecolor: str | None = None,
     edgewidth: float | None = None,
     line: bool = True,
     linewidth: float | None = None,
     lw: float | None = None,
-    label: Any = None,
+    label: LabelLike | None = None,
     labels: Sequence[str] | None = None,
     hatch: str | None = None,
     stacked: bool = False,
     stack: bool | None = None,
-    where: Any = None,
+    where: ArrayLike | None = None,
     negpos: bool = False,
     negcolor: str | None = None,
     poscolor: str | None = None,
-    cycle: Any = None,
+    cycle: CycleLike | None = None,
     cycle_kw: Mapping[str, Any] | None = None,
     zorder: int | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: Mapping[str, Any] | None = None,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
     r"""Fill horizontal area between ``(x, y)`` and baseline ``(x2, y)`` along the y-axis.

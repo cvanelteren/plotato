@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from typing import Any
+from ._typing import NormLike
 
 import numpy as np
 
@@ -113,7 +114,7 @@ class DiscreteNorm:
     def __init__(
         self,
         levels: Sequence[float] | int,
-        norm: Any = None,
+        norm: NormLike | None = None,
         unique: str | None = None,
         step: float | None = None,
         clip: bool = False,
@@ -479,7 +480,7 @@ class SegmentedNorm:
         )
 
 
-def _coerce_mpl_norm(norm: Any) -> Any | None:
+def _coerce_mpl_norm(norm: NormLike) -> Any | None:
     """Convert a `matplotlib.colors.Normalize` instance to a Plotato norm when applicable."""
     try:
         import matplotlib.colors as mcolors
@@ -535,7 +536,7 @@ _NORM_TYPES = (
 )
 
 
-def Norm(norm: Any, *args: Any, **kwargs: Any) -> Any:
+def Norm(norm: NormLike, *args: Any, **kwargs: Any) -> Any:
     """Factory returning a color normalization descriptor from a name, tuple, levels, or instance.
 
     Parameters

@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost, _FigureMixinHost
+    from .axes import Axes
+    from .figure import Figure
 
 import numpy as np
 
@@ -25,7 +30,7 @@ from ._spec_tree import iter_live_axes as _iter_live_axes
 
 
 def _collect_tracked_live_axes(
-    fig: Any,
+    fig: Figure | _FigureMixinHost,
     tracked_attr: str,
     record_attr: str,
 ) -> list[Any]:
@@ -50,7 +55,9 @@ def _collect_tracked_live_axes(
     return [a for a in live if getattr(a, record_attr, None)]
 
 
-def _register_custom_arrow_record(ax: Any, record: dict[str, Any]) -> None:
+def _register_custom_arrow_record(
+    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+) -> None:
     """Attach a live custom styled-arrow record on ``ax`` and register ``ax`` on its figure."""
     if not hasattr(ax, "_custom_arrows"):
         ax._custom_arrows = []
@@ -65,12 +72,14 @@ def _register_custom_arrow_record(ax: Any, record: dict[str, Any]) -> None:
             tracked.append(ax)
 
 
-def _collect_custom_arrow_axes(fig: Any) -> list[Any]:
+def _collect_custom_arrow_axes(fig: Figure | _FigureMixinHost) -> list[Any]:
     """Return all live Axes (main, panels, twins, insets) attached to ``fig`` with custom arrows."""
     return _collect_tracked_live_axes(fig, "_custom_arrow_axes", "_custom_arrows")
 
 
-def _register_blended_annotation_record(ax: Any, record: dict[str, Any]) -> None:
+def _register_blended_annotation_record(
+    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+) -> None:
     """Attach a live blended-transform annotation record on ``ax`` for post-layout sync."""
     if not hasattr(ax, "_blended_annotations"):
         ax._blended_annotations = []
@@ -85,13 +94,13 @@ def _register_blended_annotation_record(ax: Any, record: dict[str, Any]) -> None
             tracked.append(ax)
 
 
-def _collect_blended_annotation_axes(fig: Any) -> list[Any]:
+def _collect_blended_annotation_axes(fig: Figure | _FigureMixinHost) -> list[Any]:
     return _collect_tracked_live_axes(
         fig, "_blended_annotation_axes", "_blended_annotations"
     )
 
 
-def sync_blended_annotations_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
     """Recompute blended-transform annotations in ``spec_doc`` against final limits and scales.
 
     Updates annotations placed with ``ax.get_xaxis_transform()`` or
@@ -202,7 +211,7 @@ def sync_blended_annotations_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool
     return dirty
 
 
-def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+def sync_custom_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
     """Recompute custom styled-arrow shaft and head geometry in ``spec_doc``.
 
     Synchronizes point-space curved/bar arrow paths and shrink margins whenever
@@ -326,7 +335,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
     return dirty
 
 
-def sync_custom_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> bool:
+def sync_custom_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> bool:
     """Recompute custom styled-arrow shaft and head geometry directly in the Rust handle.
 
     Avoids full JSON round-trips by patching updated arrow polylines and heads

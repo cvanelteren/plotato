@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+from ._typing import ColorLike, ColorSequence
 
 import numpy as np
 
@@ -533,7 +534,9 @@ class Colormap(_ColormapOpsMixin):
             return self._stops[idx]
         return _interpolate_stops(self._stops, self._map_t(t))
 
-    def set_under(self, color: Any = "k", alpha: float | None = None) -> Colormap:
+    def set_under(
+        self, color: ColorLike | ColorSequence = "k", alpha: float | None = None
+    ) -> Colormap:
         """Set the color for out-of-range low values below ``vmin``.
 
         Parameters
@@ -554,7 +557,9 @@ class Colormap(_ColormapOpsMixin):
         self._under = (r, g, b, a)
         return self
 
-    def set_over(self, color: Any = "k", alpha: float | None = None) -> Colormap:
+    def set_over(
+        self, color: ColorLike | ColorSequence = "k", alpha: float | None = None
+    ) -> Colormap:
         """Set the color for out-of-range high values above ``vmax``.
 
         Parameters
@@ -576,7 +581,9 @@ class Colormap(_ColormapOpsMixin):
         return self
 
     def set_bad(
-        self, color: Any = (0.0, 0.0, 0.0, 0.0), alpha: float | None = None
+        self,
+        color: ColorLike | ColorSequence = (0.0, 0.0, 0.0, 0.0),
+        alpha: float | None = None,
     ) -> Colormap:
         """Set the color for masked or ``NaN`` values.
 

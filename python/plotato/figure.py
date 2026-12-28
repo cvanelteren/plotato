@@ -133,6 +133,7 @@ from ._figure_helpers import (
 from ._plotato import FigureHandle, available_backends
 from ._typing import (
     BackendName,
+    ColorLike,
 )
 from .axes import (
     Axes,
@@ -521,7 +522,7 @@ class Figure(
         self._selection_callbacks: dict[str, list[Any]] = {}
         _CURRENT_FIGURE = self
 
-    def set_facecolor(self, color: Any) -> Figure:
+    def set_facecolor(self, color: ColorLike | None) -> Figure:
         """Set or reset the figure background color.
 
         Parameters
@@ -654,7 +655,7 @@ class Figure(
             _CURRENT_FIGURE = None
 
 
-def close(fig: Any = None) -> None:
+def close(fig: Figure | str | None = None) -> None:
     """Close a figure (and any open live viewer window) and release the current-figure reference.
 
     Parameters

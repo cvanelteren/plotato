@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 import numpy as np
 from ._figure_grid import AxesGrid
 from ._figure_helpers import (
@@ -24,11 +24,17 @@ from .legends import (
 from .rc import rc
 
 if TYPE_CHECKING:
-    pass
+    from .figure import Figure
 from ._figure_guides_proxies import _ColorbarProxy
 
 
-class _FigureGuidesQueueMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureGuidesQueueMixin(_MixinBase):
     """Guide target resolution and legend/colorbar queue flushing helpers for Plotato Figure."""
 
     def _cell_map_by_id(self) -> dict[int, tuple[int, int, int, int]]:
@@ -591,7 +597,7 @@ class _FigureGuidesQueueMixin:
         fallback: Any = None,
     ) -> _ColorbarProxy:
         proxy = _ColorbarProxy(
-            self,
+            cast("Figure", self),
             cb_id,
             slot_ref=slot_ref,
             host_ax=host_ax,

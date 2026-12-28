@@ -4,6 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
+from .._typing import (
+    ColorLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+)
 
 import numpy as np
 
@@ -31,13 +39,13 @@ class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
     def plot(
         self,
         *args: Any,
-        data: Any = None,
-        x: Any = None,
-        y: Any = None,
-        hue: Any = None,
-        by: Any = None,
-        label: Any = None,
-        color: Any = None,
+        data: DataContainer | None = None,
+        x: DataKeyOrArray | None = None,
+        y: DataKeyOrArray | None = None,
+        hue: DataKeyOrArray | None = None,
+        by: DataKeyOrArray | None = None,
+        label: LabelLike | None = None,
+        color: ColorLike | ColorSequence | None = None,
         linewidth: float | None = None,
         linestyle: str | None = None,
         marker: str | None = None,
@@ -45,7 +53,7 @@ class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
         alpha: float = 1.0,
         step: str | None = None,
         zorder: int | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> _BrokenArtistList:
@@ -126,7 +134,7 @@ class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
         eff_label = first_not_none(kw.pop("labels", None), label)
 
         if len(args) > 3 and data is None and x is None and y is None:
-            fwd = dict(
+            fwd: dict[str, Any] = dict(
                 color=color,
                 linewidth=linewidth,
                 linestyle=linestyle,
@@ -187,9 +195,9 @@ class _BrokenAxesPlotMixin(_BrokenAxesScatterMixin):
 
         if data is None and x is None and y is not None and hasattr(y, "index"):
             if hasattr(y, "columns"):
-                x = y.index
+                x = getattr(y, "index")
             elif hasattr(y, "name"):
-                x = y.index
+                x = getattr(y, "index")
                 if eff_label is None and getattr(y, "name", None) is not None:
                     eff_label = str(y.name)
 

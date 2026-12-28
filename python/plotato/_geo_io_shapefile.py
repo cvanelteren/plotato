@@ -7,6 +7,7 @@ import os
 import struct
 from pathlib import Path
 from typing import Any
+from ._typing import TransformLike
 
 from ._geo_io_crs import _is_geographic_crs, parse_builtin_crs
 from ._geo_io_warp import _get_pyproj_transformer, reproject_geojson_to_wgs84
@@ -30,7 +31,7 @@ def read_shapefile(
     path: str | os.PathLike[str],
     *,
     allow_projected: bool = False,
-    crs: Any = None,
+    crs: TransformLike | None = None,
 ) -> dict[str, Any]:
     """Read an ESRI Shapefile (``.shp`` + optional ``.dbf`` / ``.prj``) in pure Rust.
 
@@ -173,7 +174,7 @@ def read_geopackage(
     layer: str | None = None,
     *,
     allow_projected: bool = False,
-    crs: Any = None,
+    crs: TransformLike | None = None,
 ) -> dict[str, Any]:
     """Read a vector feature layer from an OGC GeoPackage (``.gpkg``) in pure Rust.
 

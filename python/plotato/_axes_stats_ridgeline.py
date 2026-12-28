@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, DataContainer
 import numpy as np
 from .colors import Colormap, resolve_cmap_name
 
@@ -11,26 +12,32 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesStatsRidgelineMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesStatsRidgelineMixin(_MixinBase):
     """Ridgeline, bxp, chord, graph, phylogeny, circos, BED, and ECDF methods for Plotato Axes."""
 
     def ridgeline(
         self,
-        data: Any,
+        data: ArrayLike | DataContainer,
         labels: Sequence[str] | None = None,
         overlap: float = 1.5,
         *,
         bandwidth: float | None = None,
         bw: float | None = None,
         show_medians: bool = False,
-        cmap: Any = None,
-        colors: Any = None,
-        facecolor: Any = None,
-        fc: Any = None,
-        color: Any = None,
+        cmap: ColormapLike | None = None,
+        colors: ColorLike | ColorSequence | None = None,
+        facecolor: ColorLike | ColorSequence | None = None,
+        fc: ColorLike | ColorSequence | None = None,
+        color: ColorLike | ColorSequence | None = None,
         alpha: float = 0.85,
-        edgecolor: Any = None,
-        ec: Any = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
+        ec: ColorLike | ColorSequence | None = None,
         linewidth: float = 1.1,
         lw: float | None = None,
         kde_points: int = 160,
@@ -141,6 +148,8 @@ class _AxesStatsRidgelineMixin:
         if any(kwargs.get(k) is not None for k in legacy_keys):
             from . import extra_plots as _extra_plots
 
+            if TYPE_CHECKING:
+                self = cast("Axes", self)
             return _extra_plots.ridgeline(
                 self,
                 data,
@@ -231,7 +240,7 @@ class _AxesStatsRidgelineMixin:
 
     joyplot = ridgeline
 
-    def ridgelineh(self, dataset: Any, **kwargs: Any) -> Axes:
+    def ridgelineh(self, dataset: ArrayLike | DataContainer, **kwargs: Any) -> Axes:
         r"""Draw a horizontal overlapping KDE or histogram ridgeline plot.
 
         Convenience method delegating to :func:`plotato.extra_plots.ridgelineh`.
@@ -263,6 +272,8 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.ridgelineh(self, dataset, **kwargs)
 
     def bxp(self, bxpstats: Any, **kwargs: Any) -> Axes:
@@ -300,9 +311,11 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.bxp(self, bxpstats, **kwargs)
 
-    def chord(self, matrix: Any, **kwargs: Any) -> Axes:
+    def chord(self, matrix: ArrayLike, **kwargs: Any) -> Axes:
         r"""Draw a circular chord diagram showing weighted flows between nodes.
 
         Convenience method delegating to :func:`plotato.extra_plots.chord`.
@@ -339,6 +352,8 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.chord(self, matrix, **kwargs)
 
     chord_diagram = chord
@@ -375,6 +390,8 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.graph(self, edges_or_adj, **kwargs)
 
     def phylogeny(self, tree: Any, **kwargs: Any) -> Axes:
@@ -409,6 +426,8 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.phylogeny(self, tree, **kwargs)
 
     def circos(self, chromosomes: Any, **kwargs: Any) -> Any:
@@ -469,9 +488,13 @@ class _AxesStatsRidgelineMixin:
         if use_legacy:
             from . import extra_plots as _extra_plots
 
+            if TYPE_CHECKING:
+                self = cast("Axes", self)
             return _extra_plots.circos(self, chromosomes, **kwargs)
         from .bio import cytometry_circos as _cytometry_circos
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _cytometry_circos.circos(self, chromosomes, **kwargs)
 
     def circos_bed(self, sectors: Any, bed_records: Any, **kwargs: Any) -> Axes:
@@ -508,6 +531,8 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.circos_bed(self, sectors, bed_records, **kwargs)
 
     def bed(self, bed_records: Any, **kwargs: Any) -> Axes:
@@ -545,9 +570,11 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.bed(self, bed_records, **kwargs)
 
-    def ecdf(self, data: Any, **kwargs: Any) -> Axes:
+    def ecdf(self, data: ArrayLike | DataContainer, **kwargs: Any) -> Axes:
         r"""Draw an empirical cumulative distribution function (ECDF) or CCDF.
 
         Convenience method delegating to :func:`plotato.extra_plots.ecdf`.
@@ -581,4 +608,6 @@ class _AxesStatsRidgelineMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.ecdf(self, data, **kwargs)

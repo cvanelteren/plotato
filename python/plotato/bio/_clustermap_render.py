@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, cast
+from .._typing import ArrayLike, ColormapLike, DataContainer, NormLike
 
 import numpy as np
 
@@ -72,7 +73,7 @@ class _ClustermapPanels:
 
 
 def _prepare_clustermap_inputs(
-    data: Any,
+    data: ArrayLike | DataContainer,
     *,
     metric: str,
     method: str,
@@ -396,7 +397,7 @@ def _draw_clustermap_heatmap(
     row_cluster: bool,
     z_score: _AxisSpec | None,
     standard_scale: _AxisSpec | None,
-    cmap: Any,
+    cmap: ColormapLike,
     robust: bool,
     fmt: str | None,
     annot_fontsize: float,
@@ -413,7 +414,7 @@ def _draw_clustermap_heatmap(
     yrotation: float | None,
     row_color_edgecolor: str,
     col_color_edgecolor: str,
-    norm: Any,
+    norm: NormLike,
     linewidths: float,
     linecolor: str,
 ) -> tuple[Mappable, dict[str, dict[str, str]], dict[str, dict[str, str]]]:

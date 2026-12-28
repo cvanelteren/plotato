@@ -5,7 +5,7 @@ from __future__ import annotations
 import colorsys
 import math
 from collections.abc import Callable
-from typing import Any
+from ._typing import ColorLike, ColorSequence
 
 import numpy as np
 
@@ -22,7 +22,7 @@ from ._colors_convert import (
 
 
 def to_xyza(
-    color: Any,
+    color: ColorLike | ColorSequence,
     space: str = "hcl",
 ) -> tuple[float, float, float, float]:
     """Convert a color into ``(x, y, z, alpha)`` channels in the requested perceptual or RGB space.
@@ -62,7 +62,7 @@ def to_xyza(
 
 
 def to_xyz(
-    color: Any,
+    color: ColorLike | ColorSequence,
     space: str = "hcl",
 ) -> tuple[float, float, float]:
     """Convert a color into ``(x, y, z)`` channels in the requested perceptual or RGB space.
@@ -84,7 +84,7 @@ def to_xyz(
 
 def _transform_color(
     fn: Callable[[list[float]], list[float]],
-    color: Any,
+    color: ColorLike | ColorSequence,
     space: str = "hcl",
 ) -> str:
     x, y, z, a = to_xyza(color, space=space)
@@ -93,7 +93,7 @@ def _transform_color(
     return rgba_to_hex(rgba, include_alpha=(a < 1.0))
 
 
-def set_alpha(color: Any, alpha: float) -> str:
+def set_alpha(color: ColorLike | ColorSequence, alpha: float) -> str:
     """Return a hex color with opacity replaced by ``alpha`` in ``[0, 1]``.
 
     Parameters
@@ -120,7 +120,7 @@ def set_alpha(color: Any, alpha: float) -> str:
     return rgba_to_hex((r, g, b, _clamp01(a)), include_alpha=True)
 
 
-def set_hue(color: Any, hue: float, space: str = "hcl") -> str:
+def set_hue(color: ColorLike | ColorSequence, hue: float, space: str = "hcl") -> str:
     """Return a hex color with its hue replaced by ``hue`` degrees (modulo 360).
 
     Parameters
@@ -141,7 +141,9 @@ def set_hue(color: Any, hue: float, space: str = "hcl") -> str:
     return _transform_color(lambda ch: [h, ch[1], ch[2]], color, space=space)
 
 
-def set_saturation(color: Any, sat: float, space: str = "hcl") -> str:
+def set_saturation(
+    color: ColorLike | ColorSequence, sat: float, space: str = "hcl"
+) -> str:
     """Return a hex color with its saturation or chroma channel set to ``sat``.
 
     Parameters
@@ -162,7 +164,9 @@ def set_saturation(color: Any, sat: float, space: str = "hcl") -> str:
     return _transform_color(lambda ch: [ch[0], s, ch[2]], color, space=space)
 
 
-def set_luminance(color: Any, lum: float, space: str = "hcl") -> str:
+def set_luminance(
+    color: ColorLike | ColorSequence, lum: float, space: str = "hcl"
+) -> str:
     """Return a hex color with its luminance or lightness channel set to ``lum``.
 
     Parameters
@@ -183,7 +187,9 @@ def set_luminance(color: Any, lum: float, space: str = "hcl") -> str:
     return _transform_color(lambda ch: [ch[0], ch[1], val], color, space=space)
 
 
-def shift_hue(color: Any, shift: float = 0.0, space: str = "hcl") -> str:
+def shift_hue(
+    color: ColorLike | ColorSequence, shift: float = 0.0, space: str = "hcl"
+) -> str:
     """Offset the hue channel of ``color`` by ``shift`` degrees (modulo 360).
 
     Parameters
@@ -206,7 +212,9 @@ def shift_hue(color: Any, shift: float = 0.0, space: str = "hcl") -> str:
     )
 
 
-def scale_saturation(color: Any, scale: float = 1.0, space: str = "hcl") -> str:
+def scale_saturation(
+    color: ColorLike | ColorSequence, scale: float = 1.0, space: str = "hcl"
+) -> str:
     """Scale the saturation or chroma channel of ``color`` by ``scale``.
 
     Parameters
@@ -234,7 +242,7 @@ def scale_saturation(color: Any, scale: float = 1.0, space: str = "hcl") -> str:
     return _transform_color(lambda ch: [ch[0], ch[1] * s, ch[2]], color, space=space)
 
 
-def relative_luminance(color: Any) -> float:
+def relative_luminance(color: ColorLike | ColorSequence) -> float:
     """Compute WCAG 2.1 relative luminance in ``[0, 1]`` for an sRGB color.
 
     Parameters
@@ -255,7 +263,7 @@ def relative_luminance(color: Any) -> float:
     )
 
 
-def contrasting_text_color(color: Any) -> str:
+def contrasting_text_color(color: ColorLike | ColorSequence) -> str:
     """Return ``'#000000'`` or ``'#ffffff'`` for maximum WCAG contrast over ``color``.
 
     Parameters
@@ -271,7 +279,9 @@ def contrasting_text_color(color: Any) -> str:
     return "#000000" if relative_luminance(color) > 0.179 else "#ffffff"
 
 
-def scale_luminance(color: Any, scale: float, space: str | None = None) -> str:
+def scale_luminance(
+    color: ColorLike | ColorSequence, scale: float, space: str | None = None
+) -> str:
     """Scale the luminance of ``color`` by ``scale`` (``>= 0``) and return hex.
 
     Parameters

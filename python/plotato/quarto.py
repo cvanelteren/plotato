@@ -22,7 +22,11 @@ import os
 import re
 import struct
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 __all__ = [
     "QuartoEmbed",
@@ -228,7 +232,7 @@ def _quarto_allows_mime(
 
 
 def _render_figure_html_with_once_runtime(
-    fig: Any,
+    fig: Figure | _FigureMixinHost,
     *,
     facecolor: str | None = None,
 ) -> str:
@@ -495,7 +499,7 @@ class QuartoEmbed:
 
     def __init__(
         self,
-        fig: Any,
+        fig: Figure,
         *,
         include_js: bool | None = None,
         facecolor: str | None = None,
@@ -664,7 +668,7 @@ class QuartoEmbed:
 
 
 def quarto_embed(
-    fig: Any,
+    fig: Figure,
     *,
     include_js: bool | None = None,
     facecolor: str | None = None,

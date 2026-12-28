@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -131,7 +135,7 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
     }
 
 
-def _next_patch_idx(ax: Any) -> int | None:
+def _next_patch_idx(ax: Axes | _AxesMixinHost) -> int | None:
     handle = getattr(ax, "_handle", None)
     if handle is None or not (
         hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json")
@@ -154,7 +158,7 @@ def _next_patch_idx(ax: Any) -> int | None:
     return None
 
 
-def _next_series_idx(ax: Any) -> int | None:
+def _next_series_idx(ax: Axes | _AxesMixinHost) -> int | None:
     handle = getattr(ax, "_handle", None)
     if handle is None or not (
         hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json")
@@ -177,7 +181,9 @@ def _next_series_idx(ax: Any) -> int | None:
     return None
 
 
-def _register_transformed_patch_record(ax: Any, record: dict[str, Any]) -> None:
+def _register_transformed_patch_record(
+    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+) -> None:
     """Attach a live non-data-transform patch/line record on ``ax`` for post-layout sync."""
     if not hasattr(ax, "_transformed_patches"):
         ax._transformed_patches = []
@@ -193,7 +199,7 @@ def _register_transformed_patch_record(ax: Any, record: dict[str, Any]) -> None:
 
 
 def _emit_closed_polygon(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     pts: Sequence[tuple[float, float]],
     style: dict[str, Any],
     *,
@@ -292,7 +298,7 @@ def _emit_closed_polygon(
         )
 
 
-def _record_label(ax: Any, artist: Any) -> None:
+def _record_label(ax: Axes | _AxesMixinHost, artist: Any) -> None:
     get_lbl = getattr(artist, "get_label", None)
     lbl = get_lbl() if callable(get_lbl) else getattr(artist, "label", None)
     if (
@@ -305,7 +311,9 @@ def _record_label(ax: Any, artist: Any) -> None:
         ax._labeled_handles.append(artist)
 
 
-def _record_collection(ax: Any, artist: Any, *, is_line: bool = False) -> None:
+def _record_collection(
+    ax: Axes | _AxesMixinHost, artist: Any, *, is_line: bool = False
+) -> None:
     attr = "lines" if is_line else "patches"
     container = getattr(ax, attr, None)
     if isinstance(container, list) and not any(

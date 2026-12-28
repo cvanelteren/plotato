@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, DataContainer
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -14,8 +18,8 @@ from .rc import rc
 
 def _pick_colors(
     n: int,
-    colors: Any = None,
-    cmap: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
+    cmap: ColormapLike | None = None,
 ) -> list[str]:
     if n <= 0:
         return []
@@ -67,7 +71,7 @@ def _gaussian_kde(
     return density * norm_factor
 
 
-def _normalize_group_arrays(data: Any) -> list[np.ndarray]:
+def _normalize_group_arrays(data: ArrayLike | DataContainer) -> list[np.ndarray]:
     if isinstance(data, np.ndarray) and data.ndim == 2:
         return [np.asarray(data[:, i], dtype=np.float64) for i in range(data.shape[1])]
     if is_sequence_of_sequences(data):
@@ -78,11 +82,11 @@ def _normalize_group_arrays(data: Any) -> list[np.ndarray]:
 
 
 def raincloud(
-    ax: Any,
-    data: Any,
+    ax: Axes,
+    data: ArrayLike | DataContainer,
     positions: Sequence[float] | None = None,
     labels: Sequence[str] | None = None,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     orientation: str = "v",
     jitter: float = 0.075,
     width: float = 0.36,

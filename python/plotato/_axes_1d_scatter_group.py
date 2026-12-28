@@ -21,7 +21,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes1DScatterGroupMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DScatterGroupMixin(_MixinBase):
     """Grouped hue/by scatter emission helper for Plotato Axes."""
 
     def _scatter_emit_grouped(

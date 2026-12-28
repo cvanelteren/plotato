@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any, TypeAlias, TypedDict, cast
+from typing import Any, TYPE_CHECKING, TypeAlias, TypedDict, cast
+from .._typing import ArrayLike
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
+    from ..axes import Axes
 
 import numpy as np
 import numpy.typing as npt
@@ -93,11 +98,13 @@ class HyperbolicTilingSpec(TypedDict, total=False):
 TilingLike: TypeAlias = tuple[int, int, int] | Sequence[int] | HyperbolicTilingSpec
 
 
-def _resolve_axes(ax: Any) -> Any:
+def _resolve_axes(ax: Axes | _AxesMixinHost) -> Any:
     return resolve_axes_handle(ax, allow_1x1_grid=True)[0]
 
 
-def _coerce_1d_float64(values: Any, *, name: str = "values") -> npt.NDArray[np.float64]:
+def _coerce_1d_float64(
+    values: ArrayLike, *, name: str = "values"
+) -> npt.NDArray[np.float64]:
     return _common_coerce_1d_float64(values, name=name, allow_scalar=True)
 
 

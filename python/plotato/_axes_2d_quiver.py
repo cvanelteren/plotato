@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+)
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -15,21 +23,27 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _Axes2DQuiverMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DQuiverMixin(_MixinBase):
     """Quiver vector field and datashade refresh helpers for Plotato Axes."""
 
     def quiver(
         self,
         *args: Any,
         color: str | None = None,
-        c: Any = None,
-        cmap: Any = None,
-        colormap: Any = None,
+        c: ColorLike | ColorSequence | None = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         cmap_kw: dict[str, Any] | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
-        values: Any = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
@@ -55,9 +69,9 @@ class _Axes2DQuiverMixin:
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
         r"""Plot a 2D vector field of straight arrows with optional scalar color mapping.
@@ -358,7 +372,7 @@ class _Axes2DQuiverMixin:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return self
+        return cast("Axes", self)
 
     @staticmethod
     def _resolve_datashade_mappable_style(

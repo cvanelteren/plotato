@@ -6,6 +6,8 @@ import math
 import struct
 from collections.abc import Mapping, Sequence
 from typing import Any
+from ._typing import ArrayLike
+from ._typing import TransformLike
 
 import numpy as np
 
@@ -22,12 +24,12 @@ from ._geo_io_crs import (
 
 
 def detect_xarray_geo_metadata(
-    da: Any,
+    da: ArrayLike,
     *,
     orient: bool = True,
     orient_lon: bool | None = None,
     orient_lat: bool | None = None,
-    crs: Any = None,
+    crs: TransformLike | None = None,
     affine: Sequence[float] | None = None,
 ) -> dict[str, Any]:
     """Inspect an ``xarray.DataArray`` and extract array, geo extent, CRS, and nodata.
@@ -71,7 +73,7 @@ def detect_xarray_geo_metadata(
     attrs = getattr(da, "attrs", {}) or {}
     encoding = getattr(da, "encoding", {}) or {}
 
-    raw = np.asarray(da.values)
+    raw = np.asarray(getattr(da, "values"))
     if raw.ndim not in (2, 3):
         raise ValueError(
             f"geo_raster expects a 2D (or 3D RGB/RGBA) xarray.DataArray, got {raw.ndim}D with dims {dims}"

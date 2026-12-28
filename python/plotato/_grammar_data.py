@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
+from ._typing import ArrayLike, DataContainer
 
 import numpy as np
 
@@ -18,7 +19,7 @@ def _has_arrow_c_stream(obj: Any) -> bool:
     return callable(getattr(obj, "__arrow_c_stream__", None))
 
 
-def _prepare_native_data(data: Any) -> Any:
+def _prepare_native_data(data: ArrayLike | DataContainer) -> Any:
     """Prepare `data` for `_native.compile_grammar_py`.
 
     Prefers direct zero-copy Arrow C Stream ingestion (`__arrow_c_stream__`) for

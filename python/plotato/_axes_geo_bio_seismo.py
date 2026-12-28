@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike
+from ._typing import ColorLike, ColorSequence
 import numpy as np
 from ._axes_helpers import _coerce_single_color
 from ._typing import ScalebarUnits
@@ -12,7 +14,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioSeismoMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioSeismoMixin(_MixinBase):
     """Seismology, stratigraphy, geodesic, and cartographic furniture methods for Plotato Axes."""
 
     def beachball(
@@ -88,6 +96,8 @@ class _AxesGeoBioSeismoMixin:
         """
         from . import geo_seismo_strat as _geo_seismo_strat
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _geo_seismo_strat.beachball(
             self,
             focal_mechanism,
@@ -147,6 +157,8 @@ class _AxesGeoBioSeismoMixin:
         """
         from . import geo_seismo_strat as _geo_seismo_strat
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _geo_seismo_strat.beachballs(
             self,
             focal_mechanisms,
@@ -236,6 +248,8 @@ class _AxesGeoBioSeismoMixin:
         """
         from . import geo_seismo_strat as _geo_seismo_strat
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _geo_seismo_strat.stratigraphic_column(
             self,
             beds,
@@ -262,7 +276,7 @@ class _AxesGeoBioSeismoMixin:
         lon1: float,
         lat1: float,
         *,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         lw: float = 1.8,
         linewidth: float | None = None,
         ls: str = "-",
@@ -347,12 +361,12 @@ class _AxesGeoBioSeismoMixin:
 
     def tissot(
         self,
-        lons: Any,
-        lats: Any,
+        lons: ArrayLike,
+        lats: ArrayLike,
         *,
         radius_km: float = 500.0,
-        color: Any = None,
-        edgecolor: Any = None,
+        color: ColorLike | ColorSequence | None = None,
+        edgecolor: ColorLike | ColorSequence | None = None,
         edgewidth: float = 0.8,
         alpha: float = 0.35,
         n_points: int = 64,
@@ -425,7 +439,7 @@ class _AxesGeoBioSeismoMixin:
         y: float = 0.86,
         size: float = 0.10,
         label: str = "N",
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         accent_color: Any = None,
     ) -> Axes:
         """Add a two-tone cartographic compass north arrow in axes-fraction coordinates.
@@ -468,7 +482,7 @@ class _AxesGeoBioSeismoMixin:
             color=str(eff_color) if eff_color is not None else None,
             accent_color=str(eff_accent) if eff_accent is not None else None,
         )
-        return self
+        return cast("Axes", self)
 
     def geo_scalebar(
         self,
@@ -477,7 +491,7 @@ class _AxesGeoBioSeismoMixin:
         y: float = 0.08,
         length: float | None = None,
         units: ScalebarUnits | str = "km",
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         bg_color: Any = None,
         segments: int = 4,
     ) -> float:

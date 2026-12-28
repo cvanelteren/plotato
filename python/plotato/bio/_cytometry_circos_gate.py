@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import DataContainer, DataKeyOrArray
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 from numpy.typing import NDArray
@@ -73,12 +77,12 @@ def _normalize_logicle_spec(
 
 
 def cytometry_gate(
-    ax: Any,
-    x: Any,
-    y: Any,
+    ax: Axes,
+    x: DataKeyOrArray,
+    y: DataKeyOrArray,
     polygon: Any,
     *,
-    data: Any = None,
+    data: DataContainer | None = None,
     label: str | None = None,
     logicle: bool | Mapping[str, float] | Sequence[float] = False,
     x_logicle: bool | Mapping[str, float] | Sequence[float] | None = None,

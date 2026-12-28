@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
+from .._typing import ArrayLike, DataContainer
 
 from ._common import (
     coerce_alpha as _coerce_alpha,
@@ -53,7 +54,7 @@ def bode(
     fig: Figure | None = None,
     axes: Sequence[Axes] | None = None,
     z_imag: ArrayOrColumn | None = None,
-    data: Any = None,
+    data: DataContainer | None = None,
     color: ColorLike | None = None,
     linewidth: float | None = None,
     lw: float | None = None,
@@ -72,7 +73,7 @@ def bode(
     figsize: tuple[float, float] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
-    hspace: Any = None,
+    hspace: float | str | Sequence[float | str] | None = None,
     title: str | None = None,
     legend: bool | str | None = None,
     legend_kw: Mapping[str, Any] | None = None,
@@ -291,7 +292,7 @@ def arrhenius(
     *,
     top_celsius: bool = True,
     show_ea: bool = True,
-    data: Any = None,
+    data: ArrayLike | DataContainer | None = None,
     mode: ArrheniusMode | str = "arrhenius_ln",
     color: ColorLike | None = None,
     fit_color: ColorLike | None = None,

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ColorLike, ColorSequence, SizeLike
 from . import axes as _axes_mod
 
 
@@ -42,7 +43,13 @@ def _isinteractive() -> bool:
     return sys.modules[f"{__package__}.figure"].isinteractive()
 
 
-class _FigureCoreShowMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureCoreShowMixin(_MixinBase):
     """Display (`show`), `suptitle`, and border-axes helpers for Plotato Figure."""
 
     def show(
@@ -139,7 +146,7 @@ class _FigureCoreShowMixin:
                 and self._live_viewer.update(spec_json)
             ):
                 self._attach_live_sync()
-                return self
+                return cast("Figure", self)
             if (
                 _viewer_mod.launch_detached_window
                 is not _viewer_mod._ORIG_LAUNCH_DETACHED_WINDOW
@@ -154,7 +161,7 @@ class _FigureCoreShowMixin:
                     spec_json, title=title, detached=True
                 )
                 self._attach_live_sync()
-        return self
+        return cast("Figure", self)
 
     def suptitle(
         self,
@@ -165,10 +172,10 @@ class _FigureCoreShowMixin:
         ha: str | None = None,
         horizontalalignment: str | None = None,
         fontsize: Any = None,
-        size: Any = None,
+        size: SizeLike | None = None,
         weight: Any = None,
         fontweight: Any = None,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         x: float | None = None,
         y: float | None = None,
         pad: Any = None,
@@ -214,7 +221,7 @@ class _FigureCoreShowMixin:
         """
         self._handle.set_suptitle(None if title is None else str(title))
         if title is None:
-            return self
+            return cast("Figure", self)
         st_ov: dict[str, Any] = {}
         eff_fs = fontsize if fontsize is not None else size
         if eff_fs is not None:
@@ -250,7 +257,7 @@ class _FigureCoreShowMixin:
                 ha=None if eff_ha is None else str(eff_ha),
                 va=None if eff_va is None else str(eff_va),
             )
-        return self
+        return cast("Figure", self)
 
     def _get_border_axes(
         self,

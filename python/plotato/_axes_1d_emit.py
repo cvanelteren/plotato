@@ -3,6 +3,14 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from ._typing import (
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LabelLike,
+    NormLike,
+)
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -20,7 +28,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes1DEmitMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DEmitMixin(_MixinBase):
     """Line emission, autoformat labels, and rasterized plot helpers for Plotato Axes."""
 
     def _emit_line_or_negpos(
@@ -229,11 +243,11 @@ class _Axes1DEmitMixin:
         *,
         caller: str,
         has_values: bool,
-        cmap: Any = None,
-        colormap: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         pop_cmap_and_norm: bool = False,
     ) -> dict[str, Any]:
         """Extract and validate shared ``datashade`` options for ``plot/scatter(..., rasterize=True)``."""
@@ -279,18 +293,18 @@ class _Axes1DEmitMixin:
         self,
         args: tuple[Any, ...],
         *,
-        data: Any,
-        x: Any,
-        y: Any,
-        hue: Any,
-        by: Any,
-        label: Any,
-        labels: Any,
+        data: DataContainer,
+        x: DataKeyOrArray,
+        y: DataKeyOrArray,
+        hue: DataKeyOrArray,
+        by: DataKeyOrArray,
+        label: LabelLike,
+        labels: LabelLike,
         alpha: float,
         zorder: int | None,
-        colorbar: Any,
+        colorbar: GuidePlacement,
         colorbar_kw: dict[str, Any] | None,
-        legend: Any,
+        legend: GuidePlacement,
         legend_kw: dict[str, Any] | None,
         extra_kwargs: dict[str, Any],
     ) -> Mappable:

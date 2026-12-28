@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from .._typing import ArrayLike, ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
+    from ..axes import Axes
 
 import numpy as np
 
@@ -37,7 +42,7 @@ def _outward_alignment(ux: float, uy: float) -> tuple[str, str]:
 
 
 def _emit_smith_labels(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     handle: Any,
     axes_id: int,
     *,
@@ -128,7 +133,7 @@ def _emit_smith_labels(
 
 
 def smith_grid(
-    ax: Any,
+    ax: Axes,
     admittance: bool = False,
     vswr: float | Sequence[float] | np.ndarray | Any | None = None,
     *,
@@ -294,12 +299,12 @@ def smith_grid(
 
 
 def smith_impedance(
-    ax: Any,
-    z: Any,
+    ax: Axes,
+    z: ArrayLike,
     z0: float = 50.0,
     freqs: Any | None = None,
     *,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     linewidth: float = 1.8,
     linestyle: str = "-",
     alpha: float = 0.95,

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 from typing import Any
+from ._typing import ArrayLike, DataContainer
 
 from ._grammar_data import _build_axis_scale as _build_axis_scale
 from ._grammar_data import _figure_from_handle as _figure_from_handle
@@ -78,7 +79,7 @@ class Grammar(_GrammarGeomsMixin, _GrammarScalesMixin, _GrammarRenderMixin):
 
     def __init__(
         self,
-        data: Any,
+        data: ArrayLike | DataContainer,
         x: str | None = None,
         y: str | None = None,
         *,
@@ -237,7 +238,7 @@ class Grammar(_GrammarGeomsMixin, _GrammarScalesMixin, _GrammarRenderMixin):
 
 
 def grammar(
-    data: Any,
+    data: ArrayLike | DataContainer,
     x: str | None = None,
     y: str | None = None,
     *,

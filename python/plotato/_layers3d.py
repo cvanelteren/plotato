@@ -11,15 +11,13 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ArrayLike, ColorLike, ColorSequence, ColormapLike, NormLike
 
 import numpy as np
 
 from ._axes_helpers import Mappable, _unwrap_plotato_spec
 from .colors import Colormap, parse_color_rgba
 from .rc import rc
-
-if TYPE_CHECKING:
-    from .axes import Axes
 
 _VALID_SHADING = frozenset({"smooth", "flat", "unlit"})
 _VALID_VOLUME_MODES = frozenset({"mip", "alpha", "shaded"})
@@ -28,7 +26,7 @@ _VALID_INTERP = frozenset({"nearest", "bilinear", "linear", "none"})
 
 
 def _as_c_f32(
-    arr: Any, name: str, *, expected_ndim: int | tuple[int, ...]
+    arr: ArrayLike, name: str, *, expected_ndim: int | tuple[int, ...]
 ) -> np.ndarray:
     """Validate shape and return a C-contiguous little-endian float32 array without copying when already contiguous."""
     a = np.asarray(arr)
@@ -40,7 +38,7 @@ def _as_c_f32(
     return np.ascontiguousarray(a, dtype=np.dtype("<f4"))
 
 
-def _as_c_u32(arr: Any, name: str, *, expected_ndim: int) -> np.ndarray:
+def _as_c_u32(arr: ArrayLike, name: str, *, expected_ndim: int) -> np.ndarray:
     """Validate integer dtype/shape and return a C-contiguous little-endian uint32 array."""
     a = np.asarray(arr)
     if a.ndim != expected_ndim:
@@ -54,7 +52,7 @@ def _as_c_u32(arr: Any, name: str, *, expected_ndim: int) -> np.ndarray:
     return np.ascontiguousarray(a, dtype=np.dtype("<u4"))
 
 
-def _serialize_color_norm(norm: Any) -> Any:
+def _serialize_color_norm(norm: NormLike) -> Any:
     """Convert a string, Plotato Norm object, or dict into a Plotato `ColorNorm` JSON value."""
     if norm is None:
         return "Linear"
@@ -75,7 +73,7 @@ def _serialize_color_norm(norm: Any) -> Any:
     raise ValueError(f"unsupported norm specification: {norm!r}")
 
 
-def _resolve_cmap_name(cmap: Any) -> str:
+def _resolve_cmap_name(cmap: ColormapLike | None) -> str:
     """Resolve a Colormap instance or colormap name string to its Plotato name."""
     if cmap is None:
         return str(rc["cmap"])
@@ -85,8 +83,8 @@ def _resolve_cmap_name(cmap: Any) -> str:
 
 
 def _build_scalar_map(
-    cmap: Any,
-    norm: Any,
+    cmap: ColormapLike,
+    norm: NormLike,
     vmin: float | None,
     vmax: float | None,
 ) -> dict[str, Any]:
@@ -102,17 +100,17 @@ def _build_scalar_map(
     return out
 
 
-def _rgba_dict(color: Any) -> dict[str, float]:
+def _rgba_dict(color: ColorLike | ColorSequence) -> dict[str, float]:
     """Parse any CSS/hex/tuple color into Plotato's `{r, g, b, a}` JSON object."""
     r, g, b, a = parse_color_rgba(color)
     return {"r": float(r), "g": float(g), "b": float(b), "a": float(a)}
 
 
 def _encode_layer_color(
-    color: Any,
-    values: Any,
-    cmap: Any,
-    norm: Any,
+    color: ColorLike | ColorSequence,
+    values: ArrayLike,
+    cmap: ColormapLike,
+    norm: NormLike,
     vmin: float | None,
     vmax: float | None,
     n_expected: int,
@@ -232,16 +230,22 @@ def _normalize_wireframe(
     )
 
 
-class _AxesLayers3DMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesLayers3DMixin(_MixinBase):
     """Unified v0.8.0 3D layer and image-cube plotting methods mixed onto :class:`Axes`."""
 
-    def _ensure_3d_layer_axes(self: Axes) -> None:
+    def _ensure_3d_layer_axes(self) -> None:
         if not getattr(self, "_is_3d", False):
             self._is_3d = True
             self._handle.set_camera3d(self._id)
 
     def _submit_layer(
-        self: Axes,
+        self,
         meta: dict[str, Any],
         buffers: dict[str, Any],
         *,
@@ -254,7 +258,7 @@ class _AxesLayers3DMixin:
         )
 
     def _make_layer_mappable(
-        self: Axes,
+        self,
         values: np.ndarray | None,
         cmap_name: str | None,
         vmin: float | None,
@@ -277,11 +281,12 @@ class _AxesLayers3DMixin:
             colormap=eff_cmap,
             vmin=float(vmin) if vmin is not None else dmin,
             vmax=float(vmax) if vmax is not None else dmax,
+            axes_id=self._id,
             levels=levels,
         )
 
     def mesh(
-        self: Axes,
+        self,
         positions: np.ndarray | Sequence[Sequence[float]],
         indices: np.ndarray | Sequence[Sequence[int]],
         *,
@@ -391,7 +396,7 @@ class _AxesLayers3DMixin:
         return self._make_layer_mappable(val_arr, cmap_name, vmin, vmax)
 
     def points3d(
-        self: Axes,
+        self,
         positions: np.ndarray | Sequence[Sequence[float]],
         *,
         color: str | Sequence[float] | np.ndarray | None = None,
@@ -480,7 +485,7 @@ class _AxesLayers3DMixin:
         return self._make_layer_mappable(val_arr, cmap_name, vmin, vmax)
 
     def volume(
-        self: Axes,
+        self,
         data: np.ndarray,
         *,
         extent: Sequence[float] | None = None,
@@ -572,7 +577,7 @@ class _AxesLayers3DMixin:
         return self._make_layer_mappable(vol, smap["colormap"], vmin, vmax)
 
     def isosurface(
-        self: Axes,
+        self,
         data: np.ndarray,
         levels: float | Sequence[float],
         *,
@@ -670,7 +675,7 @@ class _AxesLayers3DMixin:
         return self._make_layer_mappable(vol, cmap_name, vmin, vmax, levels=lvl_list)
 
     def image_cube(
-        self: Axes,
+        self,
         data: np.ndarray,
         *,
         extent: Sequence[float] | None = None,

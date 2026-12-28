@@ -5,7 +5,8 @@ from __future__ import annotations
 import sys
 import json
 import math
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, NumericScalar
 import numpy as np
 from . import data as _mp_data
 from ._axes_helpers import (
@@ -24,7 +25,13 @@ def _coerce_single_color(val: Any) -> str | None:
     return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
 
 
-class _AxesFormatSettersMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesFormatSettersMixin(_MixinBase):
     """Title, axis label, ternary label, and x/y limit getter and setter methods."""
 
     def set_title(
@@ -109,7 +116,7 @@ class _AxesFormatSettersMixin:
             raise ValueError(
                 f"title loc must be 'left', 'center', or 'right', got {eff_loc_raw!r}"
             )
-        return self
+        return cast("Axes", self)
 
     def get_title(self, loc: str | None = None) -> str:
         """Return the current outer title text for this axes.
@@ -191,7 +198,7 @@ class _AxesFormatSettersMixin:
         if kwargs.get("labelpad") is not None:
             fmt_kw["label_pad_x"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
-        return self
+        return cast("Axes", self)
 
     def get_xlabel(self) -> str:
         """Return the current horizontal x-axis label text.
@@ -257,7 +264,7 @@ class _AxesFormatSettersMixin:
         if kwargs.get("labelpad") is not None:
             fmt_kw["label_pad_y"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
-        return self
+        return cast("Axes", self)
 
     def get_ylabel(self) -> str:
         """Return the current vertical y-axis label text.
@@ -284,9 +291,11 @@ class _AxesFormatSettersMixin:
         """
         self._format_meta["zlabel"] = str(zlabel)
         self._handle.format_axes(self._id, zlabel=zlabel)
-        return self
+        return cast("Axes", self)
 
-    def _project_ternary(self, t: Any, l: Any, r: Any) -> tuple[np.ndarray, np.ndarray]:
+    def _project_ternary(
+        self, t: Any, l: Any, r: ArrayLike
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Project barycentric `(t, l, r)` simplex coordinates onto 2D equilateral triangle `(x, y)`."""
         from .ternary import barycentric_to_cartesian
 
@@ -316,7 +325,7 @@ class _AxesFormatSettersMixin:
 
         self._format_meta["tlabel"] = str(label)
         set_ternary_label(self, "t", label, color=color, fontsize=fontsize)
-        return self
+        return cast("Axes", self)
 
     def set_llabel(
         self, label: str, *, color: str | None = None, fontsize: float = 9.5
@@ -341,7 +350,7 @@ class _AxesFormatSettersMixin:
 
         self._format_meta["llabel"] = str(label)
         set_ternary_label(self, "l", label, color=color, fontsize=fontsize)
-        return self
+        return cast("Axes", self)
 
     def set_rlabel(
         self, label: str, *, color: str | None = None, fontsize: float = 9.5
@@ -366,7 +375,7 @@ class _AxesFormatSettersMixin:
 
         self._format_meta["rlabel"] = str(label)
         set_ternary_label(self, "r", label, color=color, fontsize=fontsize)
-        return self
+        return cast("Axes", self)
 
     def _live_axes_inversion(self) -> tuple[bool, bool]:
         try:
@@ -382,8 +391,8 @@ class _AxesFormatSettersMixin:
         *,
         emit: bool = True,
         auto: bool | None = None,
-        xmin: Any = None,
-        xmax: Any = None,
+        xmin: NumericScalar | ArrayLike | None = None,
+        xmax: NumericScalar | ArrayLike | None = None,
     ) -> Axes:
         """Set the horizontal x-axis view limits (supports numeric or datetime bounds).
 
@@ -414,13 +423,13 @@ class _AxesFormatSettersMixin:
         if right is None and xmax is not None:
             right = xmax
         if left is None and right is None:
-            return self
+            return cast("Axes", self)
         if right is None and isinstance(left, (tuple, list, np.ndarray)):
             raw_lo, raw_hi = left[0], left[1]
         else:
             raw_lo, raw_hi = left, right
         if raw_lo is None and raw_hi is None:
-            return self
+            return cast("Axes", self)
         has_dt = _mp_data.is_datetime_scalar(raw_lo) or _mp_data.is_datetime_scalar(
             raw_hi
         )
@@ -457,7 +466,7 @@ class _AxesFormatSettersMixin:
             self._update_data_insets()
         if self._datashade_layers:
             self._refresh_datashade_layers()
-        return self
+        return cast("Axes", self)
 
     def get_xlim(self) -> tuple[float, float]:
         """Return the current horizontal x-axis view limits ``(left, right)``.
@@ -490,8 +499,8 @@ class _AxesFormatSettersMixin:
         *,
         emit: bool = True,
         auto: bool | None = None,
-        ymin: Any = None,
-        ymax: Any = None,
+        ymin: NumericScalar | ArrayLike | None = None,
+        ymax: NumericScalar | ArrayLike | None = None,
     ) -> Axes:
         """Set the vertical y-axis view limits (supports numeric or datetime bounds).
 
@@ -522,13 +531,13 @@ class _AxesFormatSettersMixin:
         if top is None and ymax is not None:
             top = ymax
         if bottom is None and top is None:
-            return self
+            return cast("Axes", self)
         if top is None and isinstance(bottom, (tuple, list, np.ndarray)):
             raw_lo, raw_hi = bottom[0], bottom[1]
         else:
             raw_lo, raw_hi = bottom, top
         if raw_lo is None and raw_hi is None:
-            return self
+            return cast("Axes", self)
         has_dt = _mp_data.is_datetime_scalar(raw_lo) or _mp_data.is_datetime_scalar(
             raw_hi
         )
@@ -565,7 +574,7 @@ class _AxesFormatSettersMixin:
             self._update_data_insets()
         if self._datashade_layers:
             self._refresh_datashade_layers()
-        return self
+        return cast("Axes", self)
 
     def get_ylim(self) -> tuple[float, float]:
         """Return the current vertical y-axis view limits ``(bottom, top)``.

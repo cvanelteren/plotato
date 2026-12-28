@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, GuidePlacement, LabelLike
 from ._axes_helpers import (
     _coerce_single_color,
 )
@@ -11,14 +12,20 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesStatsClinicalMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesStatsClinicalMixin(_MixinBase):
     """Volcano, forest, Q-Q, and Bland-Altman statistical plot methods for Plotato Axes."""
 
     def volcano(
         self,
         log2fc: Any,
-        pvalues: Any,
-        labels: Any = None,
+        pvalues: ArrayLike,
+        labels: LabelLike | None = None,
         *,
         fc_thresh: float = 1.0,
         p_thresh: float = 0.05,
@@ -35,7 +42,7 @@ class _AxesStatsClinicalMixin:
         up_label: str = "Up",
         down_label: str = "Down",
         ns_label: str = "NS",
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
         r"""Draw a differential-expression volcano plot (``log2fc`` vs ``-log10(pvalues)``).
@@ -138,16 +145,16 @@ class _AxesStatsClinicalMixin:
         )
         if legend is not None and legend is not False:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
-        return self
+        return cast("Axes", self)
 
     def forest(
         self,
-        labels: Any,
+        labels: LabelLike,
         estimates: Any,
         ci_low: Any,
         ci_high: Any,
         *,
-        weights: Any = None,
+        weights: ArrayLike | None = None,
         is_summary: Any = None,
         null_value: float = 0.0,
         show_null_line: bool = True,
@@ -156,7 +163,7 @@ class _AxesStatsClinicalMixin:
         show_pooled: bool = False,
         pooled_label: str = "Overall",
         pooled_override: tuple[float, float, float] | None = None,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         summary_color: Any = None,
         min_marker_size: float = 24.0,
         max_marker_size: float = 120.0,
@@ -281,11 +288,11 @@ class _AxesStatsClinicalMixin:
             fontsize=float(fontsize),
             xlabel=str(xlabel) if xlabel is not None else None,
         )
-        return self
+        return cast("Axes", self)
 
     def qqplot(
         self,
-        samples: Any,
+        samples: ArrayLike,
         *,
         quartile_line: bool = True,
         show_ci: bool = True,
@@ -297,7 +304,7 @@ class _AxesStatsClinicalMixin:
         linewidth: float = 1.4,
         alpha: float = 0.82,
         band_alpha: float = 0.18,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
         r"""Draw a Normal Q-Q plot with reference line and pointwise confidence envelope.
@@ -371,7 +378,7 @@ class _AxesStatsClinicalMixin:
         )
         if legend is not None and legend is not False:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
-        return self
+        return cast("Axes", self)
 
     def bland_altman(
         self,
@@ -390,7 +397,7 @@ class _AxesStatsClinicalMixin:
         alpha: float = 0.80,
         band_alpha: float = 0.10,
         fontsize: float = 7.8,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
         r"""Draw a Bland-Altman method-agreement plot (``(m1 + m2) / 2`` vs ``m1 - m2``).
@@ -474,4 +481,4 @@ class _AxesStatsClinicalMixin:
         )
         if legend is not None and legend is not False:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
-        return self
+        return cast("Axes", self)

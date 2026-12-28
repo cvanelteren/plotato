@@ -8,7 +8,13 @@ if TYPE_CHECKING:
     from ._grammar import Grammar
 
 
-class _GrammarGeomsMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _GrammarMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _GrammarGeomsMixin(_MixinBase):
     """Mixin providing methods for ``Grammar``."""
 
     def geom_point(

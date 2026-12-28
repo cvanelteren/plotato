@@ -7,7 +7,10 @@ external dependencies.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .figure import Figure
 
 from ._widget_esm import _CSS as _CSS
 from ._widget_esm import _ESM as _ESM
@@ -37,7 +40,7 @@ class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
 
     def __init__(
         self,
-        fig: Any | None = None,
+        fig: Figure | None = None,
         *,
         width: int | float | str | None = None,
         height: int | float | str | None = None,
@@ -140,7 +143,7 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
 
         def __init__(
             self,
-            fig: Any | None = None,
+            fig: Figure | None = None,
             *,
             width: int | float | str | None = None,
             height: int | float | str | None = None,
@@ -317,7 +320,7 @@ else:
 
         def __init__(
             self,
-            fig: Any | None = None,
+            fig: Figure | None = None,
             *,
             width: int | float | str | None = None,
             height: int | float | str | None = None,

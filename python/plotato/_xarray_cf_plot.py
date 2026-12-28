@@ -3,7 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColormapLike,
+    DataContainer,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -12,7 +23,7 @@ from ._xarray_cf_metadata import CFMetadata, extract_cf_metadata
 
 
 def _prepare_geo_field(
-    da: Any,
+    da: ArrayLike,
     meta: CFMetadata,
     *,
     cyclic_wrap: bool | None = None,
@@ -23,7 +34,7 @@ def _prepare_geo_field(
             "DataArray does not contain recognizable CF longitude/latitude coordinates"
         )
 
-    vals = np.asarray(da.values, dtype=np.float64)
+    vals = np.asarray(getattr(da, "values"), dtype=np.float64)
     dims = list(getattr(da, "dims", ()))
 
     # Squeeze singleton non-spatial dimensions (e.g. time=1) cleanly.
@@ -84,25 +95,25 @@ def _select_cftime_ticks(
 
 
 def cf_plot(
-    da: Any,
+    da: ArrayLike,
     *,
     kind: str | None = None,
     proj: str | None = None,
     proj_kw: Mapping[str, Any] | None = None,
-    ax: Any = None,
-    dataset: Any = None,
+    ax: Axes | None = None,
+    dataset: ArrayLike | DataContainer | None = None,
     coast: bool | None = None,
     borders: bool = False,
     grid: bool | None = None,
     labels: bool | None = None,
     cyclic_wrap: bool | None = None,
-    cmap: Any = None,
+    cmap: ColormapLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     vcenter: float | None = None,
-    norm: Any = None,
-    levels: Any = None,
-    colorbar: Any = True,
+    norm: NormLike | None = None,
+    levels: LevelsLike | None = None,
+    colorbar: GuidePlacement = True,
     colorbar_kw: Mapping[str, Any] | None = None,
     title: str | None = None,
     figsize: tuple[float, float] | None = None,
@@ -200,7 +211,7 @@ def cf_plot(
     from .figure import subplots
 
     meta = extract_cf_metadata(da, dataset=dataset)
-    vals_raw = np.asarray(da.values)
+    vals_raw = np.asarray(getattr(da, "values"))
     dims = tuple(str(d) for d in getattr(da, "dims", ()))
     coords = getattr(da, "coords", {}) or {}
 

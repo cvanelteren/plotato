@@ -12,24 +12,41 @@ from ._axes_helpers import (
     _reproject_wcs_2d_grid,
     _slice_nd_plane,
 )
+from ._typing import (
+    ColormapLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    ExtendKind,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+    TransformLike,
+)
 from .wcs import _is_wcs_transform
 
 if TYPE_CHECKING:
     pass
 
 
-class _Axes2DImshowMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DImshowMixin(_MixinBase):
     """Image rendering method (`imshow`) for Plotato Axes."""
 
     def imshow(
         self,
-        X: Any = None,
+        X: DataKeyOrArray | None = None,
         *,
-        z: Any = None,
-        data: Any = None,
-        cmap: Any = None,
-        colormap: Any = None,
-        colors: Any = None,
+        z: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
+        colors: ColorSequence | None = None,
         cmap_kw: dict[str, Any] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
@@ -38,33 +55,33 @@ class _Axes2DImshowMixin:
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        levels: Any = None,
-        values: Any = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
         positive: bool = False,
         negative: bool = False,
         nozero: bool = False,
-        extend: str | None = None,
+        extend: ExtendKind | str | None = None,
         extent: Sequence[float] | None = None,
         origin: str = "upper",
         origin_lower: bool | None = None,
         interpolation: str = "nearest",
         slices: Sequence[str | int] | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
         alpha: float = 1.0,
         label: str | None = None,
-        labels: Any = None,
+        labels: bool | None = None,
         labels_kw: Mapping[str, Any] | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
@@ -235,7 +252,7 @@ class _Axes2DImshowMixin:
                     ).ravel()
                     if cy_raw.dtype.kind in "iuf" and cy_raw.size >= 2:
                         y_coord_im = cy_raw.astype(np.float64)
-            src_obj = da_im.values
+            src_obj = getattr(da_im, "values")
         arr = np.asarray(src_obj, dtype=np.float64)
         if slices is not None:
             arr = _slice_nd_plane(arr, slices)

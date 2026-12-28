@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 import numpy as np
 
@@ -149,7 +153,7 @@ def _compile_density_only_grammar(
     return compiled_spec, kde_table
 
 
-def _overlay_density_layers(plot: Grammar, fig: Any) -> None:
+def _overlay_density_layers(plot: Grammar, fig: Figure | _FigureMixinHost) -> None:
     """Overlay `geom_density` KDE curves onto a compiled `Figure` containing other layers."""
     cols = _extract_columns_dict(plot._data)
     spec = plot.to_spec_dict()

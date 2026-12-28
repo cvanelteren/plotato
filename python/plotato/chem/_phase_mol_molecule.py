@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal, TYPE_CHECKING, TypeAlias
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 
@@ -329,7 +332,7 @@ def _resolve_molecule_placement(
 
 
 def molecule2d(
-    ax: Any,
+    ax: Axes,
     atoms_or_preset: MoleculePreset | str | Sequence[Any] | Mapping[str, Any] | Any,
     bonds: Sequence[Any] | Mapping[str, Any] | np.ndarray | Any | None = None,
     *,

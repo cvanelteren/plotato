@@ -7,7 +7,7 @@ import math
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
 from ._plotato import FigureHandle
 from .axes import Axes
 
@@ -16,7 +16,13 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureExportQaMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureExportQaMixin(_MixinBase):
     """QA check, CVD simulation, and spec reconstruction methods for Plotato Figure."""
 
     def _preview_legend_slot(
@@ -42,7 +48,7 @@ class _FigureExportQaMixin:
         """Return a detached `FigureHandle` with deferred guides flushed WITHOUT mutating `self`."""
         from ._spec_tree import iter_live_axes
 
-        all_axes: list[Axes] = iter_live_axes(self)
+        all_axes: list[Axes] = iter_live_axes(cast("Figure", self))
 
         orig_handle = self._handle
         tmp_handle = orig_handle.clone_handle()

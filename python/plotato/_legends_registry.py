@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import ColorLike, ColorSequence
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 import numpy as np
 
@@ -136,7 +141,7 @@ class _LegendTextProxy:
     def get_color(self) -> Any:
         return self._color
 
-    def set_color(self, color: Any) -> None:
+    def set_color(self, color: ColorLike | ColorSequence) -> None:
         from .colors import _normalize_color_string
 
         norm = _normalize_color_string(color)
@@ -168,7 +173,7 @@ def _is_rgb_tuple(obj: Any) -> bool:
     )
 
 
-def _parse_labelcolor(labelcolor: Any) -> tuple[Any, ...] | None:
+def _parse_labelcolor(labelcolor: ColorLike) -> tuple[Any, ...] | None:
     """Normalize a Matplotlib `labelcolor` value.
 
     Returns `None` (no override), `("single", hex)`, `("seq", [hex, ...])`, or
@@ -355,7 +360,7 @@ def _apply_slot_text_colors(
                     _set_item_color(handle, info, i, c, query)
 
 
-def _next_legend_seq(fig: Any) -> int:
+def _next_legend_seq(fig: Figure | _FigureMixinHost) -> int:
     seq = int(getattr(fig, "_legend_seq", 0) or 0) + 1
     try:
         fig._legend_seq = seq
@@ -364,7 +369,7 @@ def _next_legend_seq(fig: Any) -> int:
     return seq
 
 
-def _legend_seq_map(fig: Any) -> dict[int, int]:
+def _legend_seq_map(fig: Figure | _FigureMixinHost) -> dict[int, int]:
     """`legend_id -> creation sequence` for legends created (or flushed) on `fig`."""
     m = getattr(fig, "_legend_seq_by_id", None)
     if not isinstance(m, dict):
@@ -385,7 +390,7 @@ def _token_axes_id(token: Any) -> int | None:
     return None
 
 
-def _token_generation(fig: Any, token: Any) -> int:
+def _token_generation(fig: Figure | _FigureMixinHost, token: Any) -> int:
     """Clear generation of the axes a series / patch provenance token belongs to."""
     aid = _token_axes_id(token)
     if aid is None:
@@ -394,7 +399,7 @@ def _token_generation(fig: Any, token: Any) -> int:
     return int(gens.get(aid, 0)) if isinstance(gens, dict) else 0
 
 
-def _forget_cleared_axes(fig: Any, axes_ids: Any) -> None:
+def _forget_cleared_axes(fig: Figure | _FigureMixinHost, axes_ids: Any) -> None:
     """Called by `Axes.cla()`: bump the clear generation of `axes_ids` (invalidating saved
     pre-clear text handles) and drop pending queued per-entry colors of their series."""
     ids = {int(a) for a in axes_ids}

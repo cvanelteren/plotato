@@ -17,7 +17,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _FigureGuidesLayoutMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureGuidesLayoutMixin(_MixinBase):
     """Complex layout rules JSON synchronization helper for Plotato Figure."""
 
     def _sync_complex_layout_rules_json(self) -> None:

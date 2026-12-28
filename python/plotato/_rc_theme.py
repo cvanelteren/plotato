@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from ._rc_aliases import _FONT_SCALINGS
 
 
-class _RcConfiguratorThemeMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _RcConfiguratorMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _RcConfiguratorThemeMixin(_MixinBase):
     """Mixin providing methods for ``RcConfigurator``."""
 
     def to_theme_override(self) -> dict[str, Any]:

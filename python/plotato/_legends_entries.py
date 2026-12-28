@@ -7,6 +7,7 @@ import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+from ._typing import ColorLike, ColorSequence
 
 import numpy as np
 
@@ -241,13 +242,15 @@ def _is_single_color_sequence(obj: Any) -> bool:
     return False
 
 
-def _color_to_hex(color: Any) -> str:
+def _color_to_hex(color: ColorLike | ColorSequence) -> str:
     if isinstance(color, str):
         return color
     return rgba_to_hex(parse_color_rgba(color), include_alpha=True)
 
 
-def _resolve_entry_color_with_alpha(color: Any, alpha: float) -> str:
+def _resolve_entry_color_with_alpha(
+    color: ColorLike | ColorSequence, alpha: float
+) -> str:
     if alpha >= 1.0 and isinstance(color, str):
         return color
     r, g, b, a = parse_color_rgba(color)

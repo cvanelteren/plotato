@@ -6,6 +6,7 @@ import inspect
 import itertools
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+from ._typing import CycleLike
 
 import numpy as np
 
@@ -80,7 +81,7 @@ def _index_groups(
 def _resolve_hue_palette(
     hue_names: Sequence[Any],
     palette: Any = None,
-    cycle: Any = None,
+    cycle: CycleLike | None = None,
 ) -> dict[Any, str]:
     """Resolve a deterministic `{hue_level: hex_color}` mapping for all `hue_names`."""
     if not hue_names:

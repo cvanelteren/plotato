@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import NumericScalar
+from ._typing import ArrayLike, CycleLike, GuidePlacement
 import numpy as np
 from . import data as _mp_data
 from . import plot_types as _plot_types
@@ -20,13 +22,19 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesBarsSpansMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesBarsSpansMixin(_MixinBase):
     """Spans, area charts, `fill_betweenx`, `bar_label`, `broken_barh`, and `fill` methods."""
 
     def axhspan(
         self,
-        ymin: Any,
-        ymax: Any,
+        ymin: NumericScalar | ArrayLike,
+        ymax: NumericScalar | ArrayLike,
         xmin: float = 0.0,
         xmax: float = 1.0,
         *,
@@ -127,12 +135,12 @@ class _AxesBarsSpansMixin:
             hatch=hatch,
             zorder=None if zorder is None else int(round(float(zorder))),
         )
-        return self
+        return cast("Axes", self)
 
     def axvspan(
         self,
-        xmin: Any,
-        xmax: Any,
+        xmin: NumericScalar | ArrayLike,
+        xmax: NumericScalar | ArrayLike,
         ymin: float = 0.0,
         ymax: float = 1.0,
         *,
@@ -233,9 +241,15 @@ class _AxesBarsSpansMixin:
             hatch=hatch,
             zorder=None if zorder is None else int(round(float(zorder))),
         )
-        return self
+        return cast("Axes", self)
 
-    def area(self, x: Any, y: Any = None, y2: Any = 0.0, **kwargs: Any) -> Any:
+    def area(
+        self,
+        x: ArrayLike,
+        y: ArrayLike | None = None,
+        y2: NumericScalar | ArrayLike = 0.0,
+        **kwargs: Any,
+    ) -> Any:
         r"""Draw a vertical filled area plot between ``(x, y)`` and baseline ``y2``.
 
         Delegates to :func:`plotato.plot_types.area` with support for single
@@ -287,6 +301,8 @@ class _AxesBarsSpansMixin:
             x = np.arange(
                 y_probe.shape[0] if y_probe.ndim >= 1 else 1, dtype=np.float64
             )
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         res = _plot_types.area(self, x, y, y2=y2, **kwargs)
         if legend is not None or colorbar is not None:
             self._maybe_add_guides(
@@ -298,7 +314,13 @@ class _AxesBarsSpansMixin:
             )
         return res
 
-    def areax(self, y: Any, x: Any = None, x2: Any = 0.0, **kwargs: Any) -> Any:
+    def areax(
+        self,
+        y: ArrayLike,
+        x: ArrayLike | None = None,
+        x2: NumericScalar | ArrayLike = 0.0,
+        **kwargs: Any,
+    ) -> Any:
         r"""Draw a horizontal filled area plot between ``(x, y)`` and baseline ``x2``.
 
         Delegates to :func:`plotato.plot_types.areax` to fill horizontal bands
@@ -349,6 +371,8 @@ class _AxesBarsSpansMixin:
             y = np.arange(
                 x_probe.shape[0] if x_probe.ndim >= 1 else 1, dtype=np.float64
             )
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         res = _plot_types.areax(self, y, x, x2=x2, **kwargs)
         if legend is not None or colorbar is not None:
             self._maybe_add_guides(
@@ -362,17 +386,17 @@ class _AxesBarsSpansMixin:
 
     def fill_betweenx(
         self,
-        y: Any,
-        x1: Any = None,
-        x2: Any = 0.0,
+        y: ArrayLike,
+        x1: NumericScalar | ArrayLike | None = None,
+        x2: NumericScalar | ArrayLike = 0.0,
         *,
         stack: bool = False,
         stacked: bool = False,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> Axes:
@@ -489,7 +513,7 @@ class _AxesBarsSpansMixin:
             if isinstance(eff_label, (list, tuple)):
                 col_labels = [str(l) if l is not None else None for l in eff_label]
             elif hasattr(raw_x1, "columns") and eff_label is None:
-                col_labels = [str(c) for c in raw_x1.columns]
+                col_labels = [str(c) for c in getattr(raw_x1, "columns")]
             else:
                 col_labels = [
                     str(eff_label) if (eff_label is not None and i == 0) else None
@@ -522,7 +546,7 @@ class _AxesBarsSpansMixin:
                 )
                 col_lbl = col_labels[col_idx] if col_idx < len(col_labels) else None
                 _extra_plots.fill_betweenx(
-                    self,
+                    cast("Axes", self),
                     y_num,
                     x_high,
                     x2=x_low,
@@ -537,8 +561,10 @@ class _AxesBarsSpansMixin:
                 legend=legend,
                 legend_kw=legend_kw,
             )
-            return self
+            return cast("Axes", self)
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         _extra_plots.fill_betweenx(self, y, raw_x1, x2=x2, **kwargs)
         self._maybe_add_guides(
             None,
@@ -547,9 +573,9 @@ class _AxesBarsSpansMixin:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return self
+        return cast("Axes", self)
 
-    def bar_label(self, xs: Any, heights: Any, **kwargs: Any) -> Axes:
+    def bar_label(self, xs: ArrayLike, heights: ArrayLike, **kwargs: Any) -> Axes:
         r"""Annotate formatted numeric heights/values just outside vertical or horizontal bars.
 
         Convenience method delegating to :func:`plotato.extra_plots.bar_label`.
@@ -585,6 +611,8 @@ class _AxesBarsSpansMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.bar_label(self, xs, heights, **kwargs)
 
     def broken_barh(self, xranges: Any, yrange: Any, **kwargs: Any) -> Axes:
@@ -622,6 +650,8 @@ class _AxesBarsSpansMixin:
         """
         from . import extra_plots as _extra_plots
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.broken_barh(self, xranges, yrange, **kwargs)
 
     def fill(self, *args: Any, **kwargs: Any) -> Axes:
@@ -662,4 +692,6 @@ class _AxesBarsSpansMixin:
         if self._is_ternary and len(args) >= 3 and not isinstance(args[2], str):
             tx, ty = self._project_ternary(args[0], args[1], args[2])
             args = (tx, ty, *args[3:])
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _extra_plots.fill(self, *args, **kwargs)

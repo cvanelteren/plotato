@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, CycleLike
 import numpy as np
 from .colors import Cycle
 from .data import (
@@ -17,17 +18,23 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesBarsPieMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesBarsPieMixin(_MixinBase):
     """Pie chart, pie label, and stackplot methods for Plotato Axes."""
 
     def pie(
         self,
-        x: Any,
+        x: ArrayLike,
         *,
         explode: Any = None,
         labels: Sequence[str] | None = None,
         colors: Sequence[str] | None = None,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
         edgecolor: str | None = None,
         ec: str | None = None,
@@ -110,7 +117,7 @@ class _AxesBarsPieMixin:
             and not isinstance(x, (list, tuple, np.ndarray))
         ):
             try:
-                eff_labels = [str(v) for v in x.index]
+                eff_labels = [str(v) for v in getattr(x, "index")]
             except Exception:
                 eff_labels = None
         vals = np.asarray(x, dtype=np.float64)
@@ -148,13 +155,13 @@ class _AxesBarsPieMixin:
             else None,
             "start_angle_deg": ang,
         }
-        return self
+        return cast("Axes", self)
 
     def pie_label(
         self,
         labels: Sequence[str] | str | Callable[[float], str] | None = None,
         *,
-        values: Any = None,
+        values: ArrayLike | None = None,
         fmt: str | Callable[[float], str] | None = None,
         autopct: str | Callable[[float], str] | None = None,
         distance: float = 0.62,
@@ -262,7 +269,7 @@ class _AxesBarsPieMixin:
         pos_mask = np.isfinite(vals) & (vals > 0.0)
         total = float(np.sum(vals[pos_mask]))
         if total <= 0.0:
-            return self
+            return cast("Axes", self)
 
         eff_fmt = fmt if fmt is not None else autopct
         if isinstance(labels, str) or callable(labels):
@@ -345,11 +352,11 @@ class _AxesBarsPieMixin:
                 in_axes_fraction=True,
                 **text_kw,
             )
-        return self
+        return cast("Axes", self)
 
     def stackplot(
         self,
-        x: Any,
+        x: ArrayLike,
         *args: Any,
         labels: Sequence[str] | None = None,
         colors: Sequence[str] | None = None,
@@ -463,4 +470,4 @@ class _AxesBarsPieMixin:
                 zorder=zorder,
             )
             cum = next_cum
-        return self
+        return cast("Axes", self)

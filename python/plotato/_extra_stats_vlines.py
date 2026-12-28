@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import NumericScalar
+from ._typing import ArrayLike, ColorLike, ColorSequence, LabelLike
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -16,12 +21,12 @@ from .rc import rc
 
 
 def vlines(
-    ax: Any,
-    x: Any,
-    ymin: Any,
-    ymax: Any,
-    colors: Any = None,
-    color: Any = None,
+    ax: Axes,
+    x: ArrayLike,
+    ymin: NumericScalar | ArrayLike,
+    ymax: NumericScalar | ArrayLike,
+    colors: ColorLike | ColorSequence | None = None,
+    color: ColorLike | ColorSequence | None = None,
     linestyles: str | Sequence[str] = "solid",
     lw: float = 1.2,
     alpha: float = 1.0,
@@ -174,16 +179,16 @@ def vlines(
 
 
 def lollipop(
-    ax: Any,
-    x: Any,
-    y: Any = None,
+    ax: Axes,
+    x: ArrayLike,
+    y: ArrayLike | None = None,
     baseline: float = 0.0,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     linecolor: str | None = "#22252A",
     marker: str = "o",
     markersize: float = 5.6,
     linewidth: float = 0.95,
-    label: Any = None,
+    label: LabelLike | None = None,
     horizontal: bool = False,
     *,
     stemcolor: str | None = None,
@@ -332,7 +337,7 @@ def lollipop(
 
     if y is None:
         if hasattr(x, "columns") and hasattr(x, "to_numpy"):
-            arr_2d = np.asarray(x.to_numpy(), dtype=np.float64)
+            arr_2d = np.asarray(getattr(x, "to_numpy")(), dtype=np.float64)
             if arr_2d.ndim == 1:
                 arr_2d = arr_2d[:, None]
             idx_obj = getattr(x, "index", None)
@@ -346,14 +351,14 @@ def lollipop(
                     axis_label = str(idx_name)
             else:
                 base_pos = np.arange(arr_2d.shape[0], dtype=np.float64)
-            col_labels = [str(c) for c in x.columns]
+            col_labels = [str(c) for c in getattr(x, "columns")]
         elif hasattr(x, "index") and hasattr(x, "to_numpy"):
-            vals = np.asarray(x.to_numpy(), dtype=np.float64).ravel()
-            base_pos_raw, cat_lbls, _ = to_numeric_or_categorical(x.index)
+            vals = np.asarray(getattr(x, "to_numpy")(), dtype=np.float64).ravel()
+            base_pos_raw, cat_lbls, _ = to_numeric_or_categorical(getattr(x, "index"))
             pos = np.asarray(base_pos_raw, dtype=np.float64).ravel()
             if cat_lbls is not None:
                 tick_labels = [str(lbl) for lbl in cat_lbls]
-            idx_name = getattr(x.index, "name", None)
+            idx_name = getattr(getattr(x, "index"), "name", None)
             if idx_name is not None and str(idx_name) != "":
                 axis_label = str(idx_name)
             _emit_single(
@@ -392,7 +397,7 @@ def lollipop(
                 return ax
     else:
         y_is_df = hasattr(y, "columns") and hasattr(y, "to_numpy")
-        y_arr = np.asarray(y.to_numpy() if y_is_df else y, dtype=np.float64)
+        y_arr = np.asarray(getattr(y, "to_numpy")() if y_is_df else y, dtype=np.float64)
         pos_raw, cat_lbls, _ = to_numeric_or_categorical(x)
         pos = np.asarray(pos_raw, dtype=np.float64).ravel()
         if cat_lbls is not None:
@@ -401,7 +406,7 @@ def lollipop(
             arr_2d = y_arr
             base_pos = pos
             if y_is_df:
-                col_labels = [str(c) for c in y.columns]
+                col_labels = [str(c) for c in getattr(y, "columns")]
         else:
             vals = y_arr.ravel()
             if pos.size != vals.size:
@@ -479,16 +484,16 @@ def lollipop(
 
 
 def lollipoph(
-    ax: Any,
-    y: Any,
-    x: Any = None,
+    ax: Axes,
+    y: ArrayLike,
+    x: ArrayLike | None = None,
     baseline: float = 0.0,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     linecolor: str | None = "#22252A",
     marker: str = "o",
     markersize: float = 5.6,
     linewidth: float = 1.0,
-    label: Any = None,
+    label: LabelLike | None = None,
     **kwargs: Any,
 ) -> Any:
     r"""Plot a horizontal lollipop chart (convenience wrapper for ``lollipop(..., horizontal=True)``).

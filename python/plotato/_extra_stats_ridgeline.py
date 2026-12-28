@@ -3,7 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    DataContainer,
+    GuidePlacement,
+    NormLike,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -13,23 +25,23 @@ from .data import is_sequence_of_sequences
 
 
 def ridgeline(
-    ax: Any,
-    dataset: Any,
+    ax: Axes,
+    dataset: ArrayLike | DataContainer,
     labels: Sequence[str] | None = None,
     overlap: float = 0.65,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     alpha: float = 0.78,
-    edgecolor: Any = "#22252A",
+    edgecolor: ColorLike | ColorSequence = "#22252A",
     linewidth: float = 0.9,
     horizontal: bool = False,
     bw: float | None = None,
     *,
-    cmap: Any = None,
-    facecolor: Any = None,
-    fc: Any = None,
-    ec: Any = None,
+    cmap: ColormapLike | None = None,
+    facecolor: ColorLike | ColorSequence | None = None,
+    fc: ColorLike | ColorSequence | None = None,
+    ec: ColorLike | ColorSequence | None = None,
     lw: float | None = None,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     linestyle: str | None = None,
     ls: str | None = None,
     hist: bool = False,
@@ -42,10 +54,10 @@ def ridgeline(
     bw_method: str | float | None = None,
     kde_kw: Mapping[str, Any] | None = None,
     hist_kw: Mapping[str, Any] | None = None,
-    norm: Any = None,
+    norm: NormLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> list[Any]:
     r"""Plot stacked overlapping KDE or histogram ridgeline ("joy") distributions.
@@ -467,13 +479,13 @@ def ridgeline(
 
 
 def ridgelineh(
-    ax: Any,
-    dataset: Any,
+    ax: Axes,
+    dataset: ArrayLike | DataContainer,
     labels: Sequence[str] | None = None,
     overlap: float = 0.65,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     alpha: float = 0.78,
-    edgecolor: Any = "#22252A",
+    edgecolor: ColorLike | ColorSequence = "#22252A",
     linewidth: float = 0.9,
     bw: float | None = None,
     **kwargs: Any,

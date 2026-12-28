@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import FormatterLike, LocatorLike
+from ._typing import ColormapLike, LevelsLike, NormLike
 import numpy as np
 from ._figure_grid import AxesGrid
 from ._figure_helpers import (
@@ -30,7 +32,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _FigureGuidesColorbarMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureGuidesColorbarMixin(_MixinBase):
     """Figure-level colorbar placement method (`Figure.colorbar`)."""
 
     def colorbar(
@@ -46,11 +54,11 @@ class _FigureGuidesColorbarMixin:
         col: Any = None,
         rows: Any = None,
         cols: Any = None,
-        cmap: Any = None,
+        cmap: ColormapLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         label: str | None = None,
-        ticks: Any = None,
+        ticks: LocatorLike | None = None,
         ticklabels: Sequence[str] | None = None,
         width: float | str | None = None,
         pad: float | str | None = None,
@@ -78,10 +86,10 @@ class _FigureGuidesColorbarMixin:
         frameon: bool | None = None,
         framealpha: float | None = None,
         discrete: bool | None = None,
-        levels: Any = None,
-        norm: Any = None,
-        locator: Any = None,
-        formatter: Any = None,
+        levels: LevelsLike | None = None,
+        norm: NormLike | None = None,
+        locator: LocatorLike | None = None,
+        formatter: FormatterLike | None = None,
         format: Any = None,
         align: str | None = None,
         queue: bool = False,
@@ -391,7 +399,7 @@ class _FigureGuidesColorbarMixin:
         eff_tick_loc = tick_loc if tick_loc is not None else tickloc
 
         cb_norm: Any = (
-            norm.to_plotato_spec()
+            getattr(norm, "to_plotato_spec")()
             if (norm is not None and hasattr(norm, "to_plotato_spec"))
             else norm
         )
@@ -517,7 +525,7 @@ class _FigureGuidesColorbarMixin:
                     else _Formatter(eff_formatter)
                 )
                 spec = (
-                    fmt_obj.to_plotato_spec()
+                    getattr(fmt_obj, "to_plotato_spec")()
                     if hasattr(fmt_obj, "to_plotato_spec")
                     else None
                 )
@@ -537,7 +545,7 @@ class _FigureGuidesColorbarMixin:
                             )
                         ]
                     if hasattr(fmt_obj, "format_ticks"):
-                        labels = fmt_obj.format_ticks(eff_ticks)
+                        labels = getattr(fmt_obj, "format_ticks")(eff_ticks)
                     else:
                         labels = [str(fmt_obj(v)) for v in eff_ticks]
                     cb_formatter = {"kind": "fixed", "labels": labels}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
+from .._typing import CycleLike
 
 import numpy as np
 
@@ -239,7 +240,7 @@ class _BrokenAxesCore:
 
     def _resolve_call_cycle(
         self,
-        cycle: Any = None,
+        cycle: CycleLike | None = None,
         cycle_kw: dict[str, Any] | None = None,
         *,
         n_items: int = 1,

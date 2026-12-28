@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import TransformLike
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost, _FigureMixinHost
+    from .axes import Axes
+    from .figure import Figure
 
 import numpy as np
 
@@ -259,8 +265,8 @@ def _data_to_display_pt(
     state: dict[str, Any],
     *,
     is_axes_transform: bool = False,
-    transform: Any = None,
-    ax: Any = None,
+    transform: TransformLike | None = None,
+    ax: Axes | _AxesMixinHost | None = None,
 ) -> tuple[float, float]:
     """Map data ``(xd, yd)`` (or axes/figure/blended transform coords) to display Y-up point ``(px, py)``."""
     if transform is not None and ax is not None and not is_axes_transform:
@@ -293,8 +299,8 @@ def _compute_fancy_arrow_display_geometry(
     shrink_a: float,
     shrink_b: float,
     state: dict[str, Any],
-    transform: Any = None,
-    ax: Any = None,
+    transform: TransformLike | None = None,
+    ax: Axes | _AxesMixinHost | None = None,
 ) -> dict[str, Any] | None:
     """Compute signed display-point Bezier shaft, exact arc-length shrink, and arrowheads."""
     pa = _data_to_display_pt(
@@ -485,7 +491,9 @@ def _compute_fancy_arrow_display_geometry(
     }
 
 
-def _register_fancy_arrow_record(ax: Any, record: dict[str, Any]) -> None:
+def _register_fancy_arrow_record(
+    ax: Axes | _AxesMixinHost, record: dict[str, Any]
+) -> None:
     """Attach a live `FancyArrowPatch` record on `ax` and register `ax` on its parent figure."""
     if not hasattr(ax, "_fancy_arrows"):
         ax._fancy_arrows = []
@@ -500,7 +508,7 @@ def _register_fancy_arrow_record(ax: Any, record: dict[str, Any]) -> None:
             tracked.append(ax)
 
 
-def _collect_live_figure_axes(fig: Any) -> list[Any]:
+def _collect_live_figure_axes(fig: Figure | _FigureMixinHost) -> list[Any]:
     """Return all live Axes objects currently attached to `fig`'s active handle."""
     fig_handle = getattr(fig, "_handle", None)
     if fig_handle is None:

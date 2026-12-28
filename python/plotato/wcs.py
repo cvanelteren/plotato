@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from collections.abc import Sequence
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
+from ._typing import ArrayLike, TransformLike
 
 import numpy as np
 
@@ -82,7 +88,7 @@ def _resolve_coord_index(key: int | str) -> int:
     raise TypeError(f"WCS coordinate key must be int or str, got {type(key).__name__}")
 
 
-def _is_wcs_transform(transform: Any) -> bool:
+def _is_wcs_transform(transform: TransformLike | None) -> bool:
     if isinstance(transform, WcsTransform):
         return True
     if isinstance(transform, str):
@@ -93,7 +99,7 @@ def _is_wcs_transform(transform: Any) -> bool:
 class WcsTransform:
     """Coordinate transform token returned by `ax.get_transform(frame)`."""
 
-    def __init__(self, axes: Any, frame: str = "world") -> None:
+    def __init__(self, axes: Axes | _AxesMixinHost, frame: str = "world") -> None:
         self._axes = axes
         self.frame = str(frame).strip()
 
@@ -106,7 +112,7 @@ class WcsTransform:
         return self.frame.upper()
 
     def world_to_pixel(
-        self, lon: Any, lat: Any = None
+        self, lon: ArrayLike, lat: ArrayLike | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
         """Batch-transform world ``(lon, lat)`` degrees (or a ``SkyCoord``) into pixel ``(px, py)``.
 
@@ -175,7 +181,10 @@ class WcsAxisCoord:
     """Proxy for a single WCS axis coordinate (`ax.coords[0]` / `ax.coords['ra']`)."""
 
     def __init__(
-        self, axes: Any, axis_index: int, overlay_idx: int | None = None
+        self,
+        axes: Axes | _AxesMixinHost,
+        axis_index: int,
+        overlay_idx: int | None = None,
     ) -> None:
         self._axes = axes
         self._axis_index = int(axis_index)
@@ -235,7 +244,7 @@ class WcsAxisCoord:
         self,
         spacing: Any = None,
         *,
-        values: Any = None,
+        values: ArrayLike | None = None,
         number: int | None = None,
         **kwargs: Any,
     ) -> WcsAxisCoord:
@@ -425,7 +434,7 @@ class WcsAxisCoord:
 class WcsCoordsProxy:
     """Drop-in proxy for Astropy `WCSAxes.coords`."""
 
-    def __init__(self, axes: Any) -> None:
+    def __init__(self, axes: Axes | _AxesMixinHost) -> None:
         self._axes = axes
         self._lon = WcsAxisCoord(axes, 0)
         self._lat = WcsAxisCoord(axes, 1)
@@ -487,7 +496,9 @@ class WcsCoordsProxy:
 class WcsOverlayProxy:
     """Drop-in proxy for Astropy `WCSAxes.get_coords_overlay(frame)`."""
 
-    def __init__(self, axes: Any, overlay_idx: int, frame: str) -> None:
+    def __init__(
+        self, axes: Axes | _AxesMixinHost, overlay_idx: int, frame: str
+    ) -> None:
         self._axes = axes
         self._overlay_idx = int(overlay_idx)
         self.frame = str(frame)
@@ -553,10 +564,10 @@ class WcsOverlayProxy:
 
 
 def transform_xy_for_wcs(
-    axes: Any,
+    axes: Axes | _AxesMixinHost,
     x: Any,
     y: Any,
-    transform: Any,
+    transform: TransformLike | None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Transform ``(x, y)`` (or a ``SkyCoord``) from a world WCS frame into pixel coordinates.
 

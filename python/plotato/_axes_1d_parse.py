@@ -4,6 +4,14 @@ from __future__ import annotations
 
 import sys
 from typing import TYPE_CHECKING, Any
+from ._typing import (
+    CycleLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LineStyleLike,
+    TransformLike,
+)
 import numpy as np
 from . import data as _mp_data
 from ._axes_helpers import (
@@ -27,18 +35,24 @@ def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
     return sys.modules[f"{__package__}._axes_1d"]._parse_mpl_fmt(fmt)
 
 
-class _Axes1DParseMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes1DParseMixin(_MixinBase):
     """Plot input parsing, style resolution, and WCS/transform emission helpers for Plotato Axes."""
 
     def _plot_parse_inputs(
         self,
         args: tuple[Any, ...],
         *,
-        data: Any,
+        data: DataContainer,
         x: Any,
         y: Any,
-        hue: Any,
-        by: Any,
+        hue: DataKeyOrArray,
+        by: DataKeyOrArray,
         eff_label: Any,
         autoformat: bool,
     ) -> tuple[Any, Any, Any, str | None, Any, Any]:
@@ -183,10 +197,10 @@ class _Axes1DParseMixin:
     def _plot_resolve_style(
         self,
         *,
-        data: Any,
-        y: Any,
-        hue: Any,
-        by: Any,
+        data: DataContainer,
+        y: DataKeyOrArray,
+        hue: DataKeyOrArray,
+        by: DataKeyOrArray,
         eff_means: bool,
         eff_medians: bool,
         fmt: str | None,
@@ -194,8 +208,8 @@ class _Axes1DParseMixin:
         c: str | None,
         linewidth: float | None,
         lw: float | None,
-        linestyle: Any,
-        ls: Any,
+        linestyle: LineStyleLike,
+        ls: LineStyleLike,
         dashes: Any,
         solid_capstyle: str | None,
         dash_capstyle: str | None,
@@ -210,7 +224,7 @@ class _Axes1DParseMixin:
         markeredgewidth: float | None,
         step: str | None,
         drawstyle: str | None,
-        cycle: Any,
+        cycle: CycleLike,
         cycle_kw: dict[str, Any] | None,
     ) -> dict[str, Any]:
         """Resolve line/marker style properties and per-call cycle entries for ``plot()``."""
@@ -304,14 +318,14 @@ class _Axes1DParseMixin:
         *,
         x: Any,
         y: Any,
-        transform: Any,
+        transform: TransformLike,
         style: dict[str, Any],
         eff_label: Any,
         alpha: float,
         zorder: int | None,
-        colorbar: Any,
+        colorbar: GuidePlacement,
         colorbar_kw: dict[str, Any] | None,
-        legend: Any,
+        legend: GuidePlacement,
         legend_kw: dict[str, Any] | None,
     ) -> _ArtistList | None:
         """Emit WCS/SkyCoord or non-data transformed line series when applicable."""

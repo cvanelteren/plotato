@@ -3,14 +3,29 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import (
+    ArrayLike,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+)
 from ._axes_helpers import Mappable
 
 if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioBasemapMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioBasemapMixin(_MixinBase):
     """Basemap overlays, stippling, and meteorology section methods for Plotato Axes."""
 
     def add_basemap(
@@ -100,6 +115,8 @@ class _AxesGeoBioBasemapMixin:
         """
         from . import basemaps as _basemaps
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _basemaps.add_basemap(
             self,
             provider,
@@ -124,7 +141,7 @@ class _AxesGeoBioBasemapMixin:
         self,
         *args: Any,
         mask: Any = None,
-        pvalues: Any = None,
+        pvalues: ArrayLike | None = None,
         alpha_level: float | None = None,
         pole_safe: bool = True,
         marker: str = "o",
@@ -197,6 +214,8 @@ class _AxesGeoBioBasemapMixin:
         """
         from . import geo_recipes as _geo_recipes
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _geo_recipes.geo_stipple(
             self,
             *args,
@@ -217,24 +236,24 @@ class _AxesGeoBioBasemapMixin:
 
     def pressure_section(
         self,
-        x: Any,
+        x: DataKeyOrArray,
         pressure_hpa: Any = None,
-        data: Any = None,
+        data: DataContainer | None = None,
         *,
         kind: str = "contourf",
-        cmap: Any = None,
-        levels: Any = None,
+        cmap: ColormapLike | None = None,
+        levels: LevelsLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         contours: Any = None,
         contour_levels: int | Sequence[float] = 8,
         contour_color: str = "#111111",
         contour_linewidth: float = 0.8,
         contour_labels: bool = False,
-        u: Any = None,
-        w: Any = None,
+        u: DataKeyOrArray | None = None,
+        w: DataKeyOrArray | None = None,
         wind_kind: str = "quiver",
         wind_stride: int | tuple[int, int] = 2,
         w_scale: float = 1.0,
@@ -249,7 +268,7 @@ class _AxesGeoBioBasemapMixin:
         xlabel: str | None = None,
         ylabel: str = "Pressure ($p$, hPa)",
         title: str | None = None,
-        colorbar: Any = "b",
+        colorbar: GuidePlacement = "b",
         colorbar_kw: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable:
@@ -342,6 +361,8 @@ class _AxesGeoBioBasemapMixin:
         """
         from . import geo_recipes as _geo_recipes
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _geo_recipes.pressure_section(
             self,
             x,
@@ -382,19 +403,19 @@ class _AxesGeoBioBasemapMixin:
 
     def hovmoller(
         self,
-        x: Any,
+        x: DataKeyOrArray,
         time: Any = None,
-        data: Any = None,
+        data: DataContainer | None = None,
         *,
         orientation: str = "vertical",
         kind: str = "contourf",
-        cmap: Any = None,
-        levels: Any = None,
+        cmap: ColormapLike | None = None,
+        levels: LevelsLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
         diverging: bool | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         contours: Any = None,
         contour_levels: int | Sequence[float] = 6,
         contour_color: str = "#111111",
@@ -402,7 +423,7 @@ class _AxesGeoBioBasemapMixin:
         xlabel: str | None = None,
         ylabel: str | None = None,
         title: str | None = None,
-        colorbar: Any = "r",
+        colorbar: GuidePlacement = "r",
         colorbar_kw: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable:
@@ -472,6 +493,8 @@ class _AxesGeoBioBasemapMixin:
         """
         from . import geo_recipes as _geo_recipes
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _geo_recipes.hovmoller(
             self,
             x,
@@ -500,8 +523,8 @@ class _AxesGeoBioBasemapMixin:
 
     def weather_front(
         self,
-        lon: Any,
-        lat: Any,
+        lon: ArrayLike,
+        lat: ArrayLike,
         *,
         kind: str = "cold",
         side: int = 1,
@@ -570,6 +593,8 @@ class _AxesGeoBioBasemapMixin:
         """
         from . import geo_recipes as _geo_recipes
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _geo_recipes.weather_front(
             self,
             lon,

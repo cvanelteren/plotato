@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
+from ._typing import ArrayLike
 
 import numpy as np
 
@@ -407,7 +408,7 @@ def _extract_cartopy_crs_params(obj: Any) -> tuple[str, dict[str, Any]] | None:
 
 
 def _parse_mosaic_array(
-    arr: Any,
+    arr: ArrayLike,
 ) -> tuple[int, int, list[tuple[int, int, int, int]], list[int]]:
     """Convert a 1D/2D integer or string mosaic array into `(nrows, ncols, cells, sorted_ids)`.
 

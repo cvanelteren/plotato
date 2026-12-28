@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+from ._typing import ColorLike, ColorSequence
 
 import numpy as np
 
@@ -214,7 +215,7 @@ class PerceptualColormap(Colormap):
     def from_color(
         cls,
         name: str,
-        color: Any,
+        color: ColorLike | ColorSequence,
         fade: float = 98.0,
         space: str = "hcl",
         N: int = 256,

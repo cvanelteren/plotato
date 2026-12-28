@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import CycleLike, FormatterLike, LocatorLike
 from ._axes_helpers import (
     _coerce_unit_pt,
     _unwrap_plotato_spec,
@@ -15,10 +16,16 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesFormatTitlesMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesFormatTitlesMixin(_MixinBase):
     """Axes clearing, prop cycle, extra metadata, and title/abc resolution helpers."""
 
-    def set_prop_cycle(self, cycle: Any, **kwargs: Any) -> Axes:
+    def set_prop_cycle(self, cycle: CycleLike, **kwargs: Any) -> Axes:
         """Set the axes property/color cycle from a cycle name, :class:`Cycle`, or color sequence.
 
         Parameters
@@ -37,7 +44,7 @@ class _AxesFormatTitlesMixin:
         if cycle is None and "color" in kwargs:
             cycle = kwargs["color"]
         if cycle is None:
-            return self
+            return cast("Axes", self)
         return self.format(cycle=resolve_cycle_spec(cycle))
 
     def get_center_of_axes(self) -> tuple[float, float]:
@@ -299,7 +306,7 @@ class _AxesFormatTitlesMixin:
             self._format_meta.pop(_meta_k, None)
         self._nested_container_hidden = False
         self._broken_axis_converted = False
-        return self
+        return cast("Axes", self)
 
     clear = cla
 
@@ -352,12 +359,12 @@ class _AxesFormatTitlesMixin:
         inlinelabels: bool | None,
         lonticklen: float | str | None,
         latticklen: float | str | None,
-        lonminorlocator: Any,
-        latminorlocator: Any,
-        lonformatter: Any,
-        latformatter: Any,
-        xminorlocator: Any,
-        yminorlocator: Any,
+        lonminorlocator: LocatorLike,
+        latminorlocator: LocatorLike,
+        lonformatter: FormatterLike,
+        latformatter: FormatterLike,
+        xminorlocator: LocatorLike,
+        yminorlocator: LocatorLike,
         extra_format_kwargs: dict[str, Any],
     ) -> None:
         """Validate unit-bearing extra kwargs, record style aliases, and warn on unknown keys."""

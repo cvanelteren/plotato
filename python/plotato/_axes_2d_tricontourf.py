@@ -3,6 +3,18 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+    TransformLike,
+)
 import numpy as np
 from ._axes_helpers import (
     Mappable,
@@ -13,19 +25,25 @@ if TYPE_CHECKING:
     pass
 
 
-class _Axes2DTricontourfMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DTricontourfMixin(_MixinBase):
     """Filled triangular contours (`tricontourf`) and 3D surfaces (`plot_surface`) for Plotato Axes."""
 
     def tricontourf(
         self,
         *args: Any,
-        z: Any = None,
-        levels: Any = None,
-        triangles: Any = None,
-        data: Any = None,
-        cmap: Any = None,
-        colormap: Any = None,
-        colors: Any = None,
+        z: DataKeyOrArray | None = None,
+        levels: LevelsLike | None = None,
+        triangles: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
+        colors: ColorLike | ColorSequence | None = None,
         cmap_kw: dict[str, Any] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
@@ -34,9 +52,9 @@ class _Axes2DTricontourfMixin:
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
-        values: Any = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
@@ -48,13 +66,13 @@ class _Axes2DTricontourfMixin:
         labels_kw: dict[str, Any] | None = None,
         inbounds: bool | None = None,
         autoformat: bool = True,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
@@ -226,19 +244,19 @@ class _Axes2DTricontourfMixin:
 
     def plot_surface(
         self,
-        X: Any,
-        Y: Any,
-        Z: Any,
+        X: ArrayLike,
+        Y: ArrayLike,
+        Z: ArrayLike,
         *,
-        cmap: Any = None,
-        colormap: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         wireframe: bool = False,
         alpha: float = 1.0,
         label: str | None = None,
-        facecolors: Any = None,
+        facecolors: ColorLike | ColorSequence | None = None,
         shade: Any = None,
         lightsource: Any = None,
         azdeg: float = 315.0,
@@ -247,7 +265,7 @@ class _Axes2DTricontourfMixin:
         vert_exag: float = 1.0,
         blend_mode: str = "soft",
         fraction: float = 1.0,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
     ) -> Mappable:
         r"""Plot a 3D surface mesh on ``(X, Y, Z)`` with optional hillshading or ``facecolors``.
@@ -419,9 +437,9 @@ class _Axes2DTricontourfMixin:
         if norm is not None:
             self._handle.format_axes(self._id, color_norm=_unwrap_plotato_spec(norm))
             if vmin is None and getattr(norm, "vmin", None) is not None:
-                vmin = float(norm.vmin)
+                vmin = float(getattr(norm, "vmin", None))
             if vmax is None and getattr(norm, "vmax", None) is not None:
-                vmax = float(norm.vmax)
+                vmax = float(getattr(norm, "vmax", None))
 
         resolved_cmap = self._register_cmap(raw_cmap) if raw_cmap is not None else None
         mappable = self._record_mappable(z_arr, resolved_cmap, vmin, vmax)

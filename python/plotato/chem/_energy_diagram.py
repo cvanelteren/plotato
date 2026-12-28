@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from .._typing import ColorLike, ColorSequence, GuidePlacement
 
 import numpy as np
 
@@ -287,7 +288,7 @@ def energy_diagram(
     ylabel: str | None = _DEFAULT_YLABEL,
     xlabel: str | None = None,
     title: str | None = None,
-    color: Any = None,
+    color: ColorLike | ColorSequence | None = None,
     level_width: float = 0.42,
     level_linewidth: float = 3.2,
     connector_linewidth: float = 1.35,
@@ -311,7 +312,7 @@ def energy_diagram(
     show_legend: bool = True,
     clean_axes: bool = True,
     zorder: int | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> Axes:
     r"""Plot a reaction coordinate or potential energy surface (PES) diagram on ``ax``.

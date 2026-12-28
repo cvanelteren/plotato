@@ -4,7 +4,20 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColorSequence,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    LevelsLike,
+    NormLike,
+)
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -40,24 +53,24 @@ def _normalize_feature_groups(feature_values: Any, n_groups: int) -> list[np.nda
 
 
 def beeswarm(
-    ax: Any,
-    dataset: Any,
-    positions: Any = None,
+    ax: Axes,
+    dataset: ArrayLike | DataContainer,
+    positions: DataKeyOrArray | None = None,
     labels: Sequence[str] | None = None,
     orientation: str | None = None,
-    colors: Any = None,
+    colors: ColorLike | ColorSequence | None = None,
     s: float = 22.0,
     width: float = 0.72,
     alpha: float = 0.85,
     seed: int = 0,
     *,
-    levels: Any = None,
+    levels: LevelsLike | None = None,
     orient: str | None = None,
     vertical: bool | None = None,
     ss: float | None = None,
     feature_values: Any = None,
-    cmap: Any = None,
-    norm: Any = None,
+    cmap: ColormapLike | None = None,
+    norm: NormLike | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     colorbar: bool | str | None = None,
@@ -65,14 +78,14 @@ def beeswarm(
     sort: bool | None = None,
     max_display: int | None = None,
     zero_line: bool = False,
-    edgecolor: Any = None,
-    ec: Any = None,
+    edgecolor: ColorLike | ColorSequence | None = None,
+    ec: ColorLike | ColorSequence | None = None,
     linewidth: float | None = None,
     lw: float | None = None,
     edgewidth: float | None = None,
-    facecolor: Any = None,
-    fc: Any = None,
-    color: Any = None,
+    facecolor: ColorLike | ColorSequence | None = None,
+    fc: ColorLike | ColorSequence | None = None,
+    color: ColorLike | ColorSequence | None = None,
 ) -> Any:
     r"""Plot a deterministic Clarke-Eklund beeswarm or SHAP-style feature-colored beeswarm.
 

@@ -11,26 +11,45 @@ from ._axes_helpers import (
     _is_duck_xarray_dataarray,
     _wrap_globe_grid,
 )
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColormapLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    ExtendKind,
+    GuidePlacement,
+    LevelsLike,
+    NormLike,
+    TransformLike,
+)
 from .colors import Colormap
 
 if TYPE_CHECKING:
     pass
 
 
-class _Axes2DContourfMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DContourfMixin(_MixinBase):
     """Filled contour method (`contourf`) for Plotato Axes."""
 
     def contourf(
         self,
-        *args: Any,
-        z: Any = None,
-        data: Any = None,
-        levels: Any = None,
-        values: Any = None,
+        *args: ArrayLike | LevelsLike | str,
+        z: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
-        cmap: Any = None,
-        colormap: Any = None,
-        colors: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
+        colors: ColorSequence | None = None,
         cmap_kw: dict[str, Any] | None = None,
         sequential: bool = False,
         cyclic: bool = False,
@@ -39,17 +58,17 @@ class _Axes2DContourfMixin:
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
         positive: bool = False,
         negative: bool = False,
         nozero: bool = False,
-        extend: str | None = None,
+        extend: ExtendKind | str | None = None,
         globe: bool = False,
-        edgecolor: str | None = None,
-        ec: str | None = None,
+        edgecolor: ColorLike | None = None,
+        ec: ColorLike | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
         labels: bool = False,
@@ -57,13 +76,13 @@ class _Axes2DContourfMixin:
         inbounds: bool | None = None,
         autoformat: bool = True,
         slices: Sequence[str | int] | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
@@ -224,9 +243,9 @@ class _Axes2DContourfMixin:
                         and cy.dtype.kind in "iuf"
                     ):
                         if len(raw_args) == 1:
-                            raw_args = [cx, cy, da0.values]
+                            raw_args = [cx, cy, getattr(da0, "values")]
                         else:
-                            raw_args = [cx, cy, da0.values, raw_args[1]]
+                            raw_args = [cx, cy, getattr(da0, "values"), raw_args[1]]
         elif len(raw_args) >= 3 and autoformat:
             if _is_duck_xarray_dataarray(raw_args[0]):
                 auto_xlabel_f = _format_xarray_label(raw_args[0])
@@ -234,7 +253,10 @@ class _Axes2DContourfMixin:
                 auto_ylabel_f = _format_xarray_label(raw_args[1])
             if _is_duck_xarray_dataarray(raw_args[2]):
                 auto_cbar_label_cf = _format_xarray_label(raw_args[2])
-        raw_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in raw_args]
+        raw_args = [
+            getattr(a, "values") if _is_duck_xarray_dataarray(a) else a
+            for a in raw_args
+        ]
         if autoformat and (auto_xlabel_f is not None or auto_ylabel_f is not None):
             self._apply_autoformat_labels(auto_xlabel_f, auto_ylabel_f)
         eff_args: tuple[Any, ...] = tuple(raw_args)

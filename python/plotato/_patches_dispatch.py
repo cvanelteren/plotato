@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .axes import Axes
 
 import numpy as np
 
@@ -35,7 +38,7 @@ from ._patches_shapes import Arc, Circle, Ellipse, Polygon, RegularPolygon, Wedg
 # ---------------------------------------------------------------------------
 
 
-def draw_patch(ax: Any, patch: Any) -> Any:
+def draw_patch(ax: Axes, patch: Any) -> Any:
     """Render a Plotato ``Patch`` or duck-typed ``matplotlib.patches.*`` object onto ``ax``.
 
     Dispatches native Plotato patches (``Rectangle``, ``Circle``, ``Ellipse``,
@@ -181,7 +184,7 @@ def draw_patch(ax: Any, patch: Any) -> Any:
     return patch
 
 
-def draw_artist(ax: Any, artist: Any) -> Any:
+def draw_artist(ax: Axes, artist: Any) -> Any:
     """Render a Plotato or duck-typed Matplotlib ``Line2D`` or ``Patch`` onto ``ax``.
 
     Parameters

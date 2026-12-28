@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
+from .._typing import ColormapLike
 
 import numpy as np
 
@@ -258,7 +259,9 @@ def _to_float_2d_or_1d(val: Any, name: str = "matrix") -> np.ndarray:
     return np.ascontiguousarray(cleaned.reshape(np_arr.shape), dtype=np.float64)
 
 
-def _resolve_cmap(ax: Axes, cmap: Any, cmap_kw: Mapping[str, Any] | None = None) -> str:
+def _resolve_cmap(
+    ax: Axes, cmap: ColormapLike, cmap_kw: Mapping[str, Any] | None = None
+) -> str:
     reg_fn = getattr(ax, "_register_cmap", None)
     if callable(reg_fn):
         return str(reg_fn(cmap, cmap_kw=dict(cmap_kw) if cmap_kw else None))

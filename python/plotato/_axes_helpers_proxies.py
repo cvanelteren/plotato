@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence, SizeLike
 
 if TYPE_CHECKING:
     from .axes import Axes
@@ -102,7 +103,7 @@ class _TickLabelProxy:
 
     get_weight = get_fontweight
 
-    def set_color(self, color: Any) -> None:
+    def set_color(self, color: ColorLike | ColorSequence) -> None:
         self._color = color
         if self._ax is not None and self._axis in ("x", "y") and color is not None:
             col_str = _coerce_single_color(color) or str(color)
@@ -116,7 +117,7 @@ class _TickLabelProxy:
     def get_color(self) -> Any:
         return self._color
 
-    def set_fontsize(self, size: Any) -> None:
+    def set_fontsize(self, size: SizeLike) -> None:
         self._fontsize = size
         if self._ax is not None and self._axis in ("x", "y") and size is not None:
             fs_pt = _coerce_fontsize_pt(size)
@@ -251,7 +252,7 @@ class _TextProxy:
 
     get_weight = get_fontweight
 
-    def set_color(self, color: Any) -> None:
+    def set_color(self, color: ColorLike | ColorSequence) -> None:
         cb = getattr(self, "_on_color_change", None)
         if cb is None:
             self._color = color
@@ -265,7 +266,7 @@ class _TextProxy:
     def get_color(self) -> Any:
         return self._color
 
-    def set_fontsize(self, size: Any) -> None:
+    def set_fontsize(self, size: SizeLike) -> None:
         self._fontsize = size
 
     set_size = set_fontsize

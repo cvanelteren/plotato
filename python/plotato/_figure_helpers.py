@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from typing import Any
+from ._typing import ColorLike, ColorSequence, LabelLike
 
 import numpy as np
 
@@ -138,7 +139,7 @@ def _opt_bool(val: Any) -> bool | None:
     return bool(val)
 
 
-def _coerce_color_arg(color: Any) -> str | None:
+def _coerce_color_arg(color: ColorLike | ColorSequence | None) -> str | None:
     if color is None:
         return None
     if isinstance(color, str):
@@ -161,7 +162,7 @@ def _format_figure_facecolor_rgba(r: float, g: float, b: float, a: float) -> str
     return f"#{ri:02x}{gi:02x}{bi:02x}"
 
 
-def _normalize_figure_facecolor(color: Any) -> str | None:
+def _normalize_figure_facecolor(color: ColorLike | ColorSequence) -> str | None:
     """Validate and normalize a figure facecolor specification to hex, ``'none'``, or ``None``."""
 
     def _coerce_unit_float(val: Any, context: Any) -> float:
@@ -304,9 +305,9 @@ def _is_per_axes_dict(val: Any) -> bool:
 
 
 def _parse_geo_side_flags(
-    labels: Any = None,
-    lonlabels: Any = None,
-    latlabels: Any = None,
+    labels: LabelLike | None = None,
+    lonlabels: bool | str | Sequence[bool] | None = None,
+    latlabels: bool | str | Sequence[bool] | None = None,
     *,
     init: tuple[bool, bool, bool, bool] = (False, False, False, False),
 ) -> tuple[bool, bool, bool, bool]:

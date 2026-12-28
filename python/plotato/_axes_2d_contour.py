@@ -12,29 +12,49 @@ from ._axes_helpers import (
     _reproject_wcs_2d_grid,
     _slice_nd_plane,
 )
+from ._typing import (
+    ArrayLike,
+    ColorLike,
+    ColormapLike,
+    ColorSequence,
+    DataContainer,
+    DataKeyOrArray,
+    ExtendKind,
+    GuidePlacement,
+    LevelsLike,
+    LineStyleLike,
+    NormLike,
+    TransformLike,
+)
 from .wcs import _is_wcs_transform
 
 if TYPE_CHECKING:
     pass
 
 
-class _Axes2DContourMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _Axes2DContourMixin(_MixinBase):
     """Contour line implementation and `contour` method for Plotato Axes."""
 
     def _contour_impl(
         self,
         args: tuple[Any, ...],
         filled: bool,
-        levels: Any,
-        cmap: Any,
-        colormap: Any,
+        levels: LevelsLike | None,
+        cmap: ColormapLike | None,
+        colormap: ColormapLike | None,
         cmap_kw: dict[str, Any] | None,
         vmin: float | None,
         vmax: float | None,
         vcenter: float | None,
-        norm: Any,
+        norm: NormLike | None,
         norm_kw: dict[str, Any] | None,
-        values: Any,
+        values: LevelsLike | None,
         discrete: bool | None,
         robust: bool | float | tuple[float, float] | None,
         symmetric: bool,
@@ -46,12 +66,12 @@ class _Axes2DContourMixin:
         alpha: float,
         label: str | None,
         zorder: int | None,
-        colorbar: Any,
+        colorbar: GuidePlacement | None,
         colorbar_kw: dict[str, Any] | None,
-        legend: Any,
+        legend: GuidePlacement | None,
         legend_kw: dict[str, Any] | None,
         slices: Sequence[str | int] | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         cbar_label: str | None = None,
         autoformat: bool = True,
         linestyles: list[str] | None = None,
@@ -182,8 +202,8 @@ class _Axes2DContourMixin:
     def _resolve_monochrome_contour_cmap(
         self,
         color: str | None,
-        colors: Any,
-        linestyles: Any,
+        colors: ColorLike | ColorSequence | None,
+        linestyles: LineStyleLike | Sequence[LineStyleLike] | None,
     ) -> str | None:
         raw = color if color is not None else colors
         if raw is None:
@@ -210,33 +230,33 @@ class _Axes2DContourMixin:
 
     def contour(
         self,
-        *args: Any,
-        z: Any = None,
-        data: Any = None,
-        levels: Any = None,
-        values: Any = None,
+        *args: ArrayLike | LevelsLike | str,
+        z: DataKeyOrArray | None = None,
+        data: DataContainer | None = None,
+        levels: LevelsLike | None = None,
+        values: LevelsLike | None = None,
         discrete: bool | None = None,
-        cmap: Any = None,
-        colormap: Any = None,
+        cmap: ColormapLike | None = None,
+        colormap: ColormapLike | None = None,
         cmap_kw: dict[str, Any] | None = None,
-        color: str | None = None,
-        colors: Any = None,
+        color: ColorLike | None = None,
+        colors: ColorLike | ColorSequence | None = None,
         sequential: bool = False,
         cyclic: bool = False,
         diverging: bool | None = None,
         qualitative: bool = False,
-        linestyles: Any = None,
+        linestyles: LineStyleLike | Sequence[LineStyleLike] | None = None,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
-        norm: Any = None,
+        norm: NormLike | None = None,
         norm_kw: dict[str, Any] | None = None,
         robust: bool | float | tuple[float, float] | None = None,
         symmetric: bool = False,
         positive: bool = False,
         negative: bool = False,
         nozero: bool = False,
-        extend: str | None = None,
+        extend: ExtendKind | str | None = None,
         linewidths: float = 1.3,
         linewidth: float | None = None,
         lw: float | None = None,
@@ -245,13 +265,13 @@ class _Axes2DContourMixin:
         inbounds: bool | None = None,
         autoformat: bool = True,
         slices: Sequence[str | int] | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: dict[str, Any] | None = None,
-        legend: Any = None,
+        legend: GuidePlacement | None = None,
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
@@ -414,9 +434,9 @@ class _Axes2DContourMixin:
                         and cy.dtype.kind in "iuf"
                     ):
                         if len(eff_args) == 1:
-                            eff_args = [cx, cy, da0.values]
+                            eff_args = [cx, cy, getattr(da0, "values")]
                         else:
-                            eff_args = [cx, cy, da0.values, eff_args[1]]
+                            eff_args = [cx, cy, getattr(da0, "values"), eff_args[1]]
         elif len(eff_args) >= 3 and autoformat:
             if _is_duck_xarray_dataarray(eff_args[0]):
                 auto_xlabel = _format_xarray_label(eff_args[0])
@@ -424,7 +444,10 @@ class _Axes2DContourMixin:
                 auto_ylabel = _format_xarray_label(eff_args[1])
             if _is_duck_xarray_dataarray(eff_args[2]):
                 auto_cbar_label_c = _format_xarray_label(eff_args[2])
-        eff_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in eff_args]
+        eff_args = [
+            getattr(a, "values") if _is_duck_xarray_dataarray(a) else a
+            for a in eff_args
+        ]
         if autoformat and (auto_xlabel is not None or auto_ylabel is not None):
             self._apply_autoformat_labels(auto_xlabel, auto_ylabel)
 

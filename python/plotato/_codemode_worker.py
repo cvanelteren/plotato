@@ -18,7 +18,11 @@ import struct
 import sys
 import time
 import traceback
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 # Safe builtin allowlist when running in restricted codemode (`allow_unsafe=False`).
 _SAFE_BUILTIN_NAMES: tuple[str, ...] = (
@@ -185,7 +189,7 @@ def _png_dimensions(png_bytes: bytes) -> tuple[int | None, int | None]:
 
 
 def _render_figure(
-    fig: Any,
+    fig: Figure | _FigureMixinHost,
     *,
     output_format: str,
     dpi: float,

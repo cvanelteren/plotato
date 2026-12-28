@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any, TypeAlias, TypedDict
+from typing import Any, TYPE_CHECKING, TypeAlias, TypedDict
+from .._typing import ArrayLike, DataContainer, NumericScalar
+
+if TYPE_CHECKING:
+    from .._typing_protocols import _AxesMixinHost
+    from ..axes import Axes
 
 import numpy as np
 
@@ -177,17 +182,22 @@ _DEFAULT_IR_SPLIT_CM1 = 2000.0
 _DEFAULT_IR_HIGH_SCALE = 0.5
 
 
-def _opt_float(v: Any) -> float | None:
+def _opt_float(v: NumericScalar | None) -> float | None:
     return None if v is None else float(v)
 
 
-def _sync_invert_x(ax: Any, invert_x: bool) -> None:
+def _sync_invert_x(ax: Axes | _AxesMixinHost, invert_x: bool) -> None:
     if hasattr(ax, "_invert_x"):
         ax._invert_x = bool(invert_x)
 
 
 def _extract_pair(
-    a: Any, b: Any, na: str, nb: str, *, data: Any = None
+    a: ArrayLike,
+    b: ArrayLike,
+    na: str,
+    nb: str,
+    *,
+    data: ArrayLike | DataContainer | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     return _coerce_equal_1d(a, b, na, nb, data=data, allow_scalar=True, ravel_nd=True)
 

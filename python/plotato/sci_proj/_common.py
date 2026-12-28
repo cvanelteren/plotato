@@ -5,9 +5,13 @@ from __future__ import annotations
 import json
 import math
 import os
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, TYPE_CHECKING
+from .._typing import ColorLike, ColorSequence, ColormapLike, GuidePlacement
+
+if TYPE_CHECKING:
+    from ..axes import Axes
 
 import numpy as np
 import numpy.typing as npt
@@ -22,17 +26,17 @@ from ..colors import (
     to_hex,
 )
 from ..data import (
-    coerce_1d as coerce_1d_float64,
+    coerce_1d as coerce_1d_float64,  # noqa: F401
     is_missing_scalar,
     raw_to_numpy_array,
     unwrap_container,
-    unwrap_raw,
+    unwrap_raw,  # noqa: F401
 )
 from ..rc import rc
 
 
 def resolve_axes_handle(
-    ax: Any,
+    ax: Axes,
     *,
     allow_1x1_grid: bool = False,
     required_method: str | None = None,
@@ -64,7 +68,7 @@ def resolve_axes_handle(
     return target, handle, int(axes_id)
 
 
-def unwrap_axes(ax: Any, *, required_method: str | None = None) -> tuple[Any, int]:
+def unwrap_axes(ax: Axes, *, required_method: str | None = None) -> tuple[Any, int]:
     """Validate and extract ``(FigureHandle, axes_id)`` from a Plotato ``Axes``."""
     _, handle, axes_id = resolve_axes_handle(ax, required_method=required_method)
     return handle, axes_id
@@ -80,7 +84,7 @@ def is_pandas_series(obj: Any) -> bool:
     )
 
 
-def coerce_single_color_str(color: Any) -> str | None:
+def coerce_single_color_str(color: ColorLike | ColorSequence | None) -> str | None:
     """Normalize an optional color spec via ``_coerce_single_color`` and enforce ``str | None``."""
     if color is None:
         return None
@@ -95,7 +99,7 @@ def coerce_single_color_str(color: Any) -> str | None:
 
 
 def normalize_color_str(
-    color: Any,
+    color: ColorLike | ColorSequence | None,
     *,
     strip_empty: bool = False,
     keep_alpha: bool = True,
@@ -108,7 +112,7 @@ def normalize_color_str(
     return to_hex(color, keep_alpha=keep_alpha)
 
 
-def coerce_palette_color(color: Any) -> str | None:
+def coerce_palette_color(color: ColorLike | ColorSequence | None) -> str | None:
     """Normalize a color spec (str, custom name, RGB/RGBA sequence) for clinical/phylo tracks."""
     if is_missing_scalar(color, nonfinite_is_missing=True):
         return None
@@ -179,8 +183,8 @@ def validate_int_min(value: int, name: str, *, minimum: int = 1) -> int:
 
 
 def resolve_colormap(
-    ax: Any,
-    cmap: Any,
+    ax: Axes,
+    cmap: ColormapLike,
     *,
     cmap_kw: dict[str, Any] | None = None,
     default: str | None = "Viridis",
@@ -199,12 +203,12 @@ def resolve_colormap(
 
 
 def maybe_add_guides(
-    ax: Any,
+    ax: Axes,
     mappable: Any = None,
     *,
-    colorbar: Any = None,
+    colorbar: GuidePlacement | None = None,
     colorbar_kw: dict[str, Any] | None = None,
-    legend: Any = None,
+    legend: GuidePlacement | None = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> None:
     """Forward optional ``colorbar`` / ``legend`` triggers through ``ax._maybe_add_guides``."""
@@ -219,7 +223,7 @@ def maybe_add_guides(
         )
 
 
-def mark_user_bounds(ax: Any, *, aspect: bool = False, invert_y: bool = False) -> None:
+def mark_user_bounds(ax: Axes, *, aspect: bool = False, invert_y: bool = False) -> None:
     """Mark projection-configured limits/aspect flags on ``ax`` when attributes exist."""
     for attr in (
         "_user_xlim",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence, TransformLike
 import numpy as np
 from . import axes as _axes_mod
 
@@ -10,7 +11,13 @@ if TYPE_CHECKING:
     pass
 
 
-class _FigureExportTextMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureExportTextMixin(_MixinBase):
     """Figure-level text placement method (`Figure.text`) for Plotato Figure."""
 
     def text(
@@ -19,8 +26,8 @@ class _FigureExportTextMixin:
         y: float,
         s: str,
         *,
-        color: Any = None,
-        c: Any = None,
+        color: ColorLike | ColorSequence | None = None,
+        c: ColorLike | ColorSequence | None = None,
         fontsize: float | str | None = None,
         font_size: float | str | None = None,
         size: float | str | None = None,
@@ -44,7 +51,7 @@ class _FigureExportTextMixin:
         bboxcolor: str | None = None,
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         zorder: float | None = None,
         **extra_kwargs: Any,
     ) -> Any:

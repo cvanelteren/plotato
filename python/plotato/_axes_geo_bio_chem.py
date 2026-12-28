@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike
 
 if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioChemMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioChemMixin(_MixinBase):
     """Chemistry, electrochemistry, survival, and genomics GWAS methods for Plotato Axes."""
 
     def energy_diagram(self, states_or_pathways: Any, **kwargs: Any) -> Axes:
@@ -40,9 +47,13 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import energy as _energy
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _energy.energy_diagram(self, states_or_pathways, **kwargs)
 
-    def spectrum(self, x: Any, y: Any, kind: str = "nmr", **kwargs: Any) -> Any:
+    def spectrum(
+        self, x: ArrayLike, y: ArrayLike, kind: str = "nmr", **kwargs: Any
+    ) -> Any:
         """Plot a chemical spectrum dispatched by ``kind`` (NMR, IR, MS, or generic).
 
         Parameters
@@ -77,9 +88,11 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import spectroscopy as _spectroscopy
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _spectroscopy.spectrum(self, x, y, kind=kind, **kwargs)
 
-    def nmr_spectrum(self, ppm: Any, intensity: Any, **kwargs: Any) -> Any:
+    def nmr_spectrum(self, ppm: Any, intensity: ArrayLike, **kwargs: Any) -> Any:
         """Plot an NMR spectrum with chemical-shift axis, peaks, and integrals.
 
         Parameters
@@ -110,9 +123,11 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import spectroscopy as _spectroscopy
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _spectroscopy.nmr_spectrum(self, ppm, intensity, **kwargs)
 
-    def ir_spectrum(self, wavenumber: Any, signal: Any, **kwargs: Any) -> Any:
+    def ir_spectrum(self, wavenumber: ArrayLike, signal: Any, **kwargs: Any) -> Any:
         """Plot an IR spectrum with diagnostic functional-group bands.
 
         Parameters
@@ -143,6 +158,8 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import spectroscopy as _spectroscopy
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _spectroscopy.ir_spectrum(self, wavenumber, signal, **kwargs)
 
     def ms_mirror(
@@ -188,9 +205,13 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import spectroscopy as _spectroscopy
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _spectroscopy.ms_mirror(self, mz_top, int_top, mz_bot, int_bot, **kwargs)
 
-    def cyclic_voltammetry(self, potential: Any, current: Any, **kwargs: Any) -> Any:
+    def cyclic_voltammetry(
+        self, potential: ArrayLike, current: ArrayLike, **kwargs: Any
+    ) -> Any:
         """Plot a cyclic voltammogram with sweep arrows and peak annotations.
 
         Parameters
@@ -223,6 +244,8 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import electrochem as _electrochem
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _electrochem.cyclic_voltammetry(self, potential, current, **kwargs)
 
     def nyquist(self, z_real: Any, z_imag: Any = None, **kwargs: Any) -> Any:
@@ -258,6 +281,8 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import electrochem as _electrochem
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _electrochem.nyquist(self, z_real, z_imag=z_imag, **kwargs)
 
     def arrhenius(self, temp_k: Any, rate_k: Any, **kwargs: Any) -> Any:
@@ -291,6 +316,8 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import electrochem as _electrochem
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _electrochem.arrhenius(self, temp_k, rate_k, **kwargs)
 
     def tie_line(
@@ -329,6 +356,8 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import phase_mol as _phase_mol
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _phase_mol.tie_line(self, p1, p2, x0=x0, **kwargs)
 
     def molecule2d(self, atoms_or_preset: Any, bonds: Any = None, **kwargs: Any) -> Any:
@@ -362,6 +391,8 @@ class _AxesGeoBioChemMixin:
         """
         from .chem import phase_mol as _phase_mol
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _phase_mol.molecule2d(self, atoms_or_preset, bonds=bonds, **kwargs)
 
     def stat_annotate(self, pairs: Any, **kwargs: Any) -> list[Any]:
@@ -410,6 +441,8 @@ class _AxesGeoBioChemMixin:
         """
         from .bio import stat_brackets as _stat_brackets
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _stat_brackets.stat_annotate(self, pairs, **kwargs)
 
     def kaplan_meier(self, *args: Any, **kwargs: Any) -> Any:
@@ -460,7 +493,10 @@ class _AxesGeoBioChemMixin:
         return _survival_dose.kaplan_meier(self, *args, **kwargs)
 
     def dose_response(
-        self, doses: Any = None, responses: Any = None, **kwargs: Any
+        self,
+        doses: ArrayLike | None = None,
+        responses: ArrayLike | None = None,
+        **kwargs: Any,
     ) -> Any:
         r"""Plot 4-parameter logistic (Hill) dose-response curves on a log10 dose axis.
 
@@ -511,7 +547,7 @@ class _AxesGeoBioChemMixin:
         return _survival_dose.dose_response(self, doses, responses, **kwargs)
 
     def manhattan(
-        self, chroms: Any, positions: Any, pvalues: Any, **kwargs: Any
+        self, chroms: ArrayLike, positions: ArrayLike, pvalues: ArrayLike, **kwargs: Any
     ) -> Axes:
         r"""Plot a GWAS Manhattan plot across chromosomes.
 
@@ -562,12 +598,14 @@ class _AxesGeoBioChemMixin:
         """
         from .bio import genomics as _genomics
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _genomics.manhattan(self, chroms, positions, pvalues, **kwargs)
 
     def miami(
         self,
-        chroms: Any,
-        positions: Any,
+        chroms: ArrayLike,
+        positions: ArrayLike,
         p_top: Any,
         p_bottom: Any,
         **kwargs: Any,
@@ -626,4 +664,6 @@ class _AxesGeoBioChemMixin:
         """
         from .bio import genomics as _genomics
 
+        if TYPE_CHECKING:
+            self = cast("Axes", self)
         return _genomics.miami(self, chroms, positions, p_top, p_bottom, **kwargs)

@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -357,7 +361,7 @@ def _resolve_artist_handle_from_spec(
 
 
 def _extract_axes_last_series_entry(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     figure_spec_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     cache = figure_spec_cache if figure_spec_cache is not None else {}

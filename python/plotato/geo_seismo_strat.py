@@ -18,7 +18,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 import numpy as np
 
@@ -282,7 +286,7 @@ def _extract_beachball_polygons(
 
 
 def _resolve_beachball_radii(
-    ax: Any,
+    ax: Axes | _AxesMixinHost,
     xy: tuple[float, float],
     *,
     radius: float,
@@ -321,7 +325,7 @@ def _resolve_beachball_radii(
 
 
 def beachball(
-    ax: Any,
+    ax: Axes,
     focal_mechanism: Sequence[float] | np.ndarray,
     *,
     xy: tuple[float, float] = (0.0, 0.0),
@@ -456,7 +460,7 @@ def beachball(
 
 
 def beachballs(
-    ax: Any,
+    ax: Axes,
     focal_mechanisms: Sequence[Sequence[float] | np.ndarray],
     xs: Sequence[float] | np.ndarray,
     ys: Sequence[float] | np.ndarray,

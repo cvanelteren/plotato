@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import TransformLike
 import numpy as np
 from ._axes_helpers import (
     _classify_transform,
@@ -20,7 +21,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGuidesInsetsMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGuidesInsetsMixin(_MixinBase):
     """Text repulsion, twin-y, side panels, and inset axes methods for Plotato Axes."""
 
     def adjust_text(
@@ -335,7 +342,7 @@ class _AxesGuidesInsetsMixin:
         self,
         bounds: Any,
         *,
-        transform: Any = None,
+        transform: TransformLike | None = None,
         indicate_zoom: bool | None = None,
         zoom: bool | None = None,
         indicator_color: str = "#22252A",

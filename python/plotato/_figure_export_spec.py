@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike
 from .axes import Axes
 
 if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _FigureExportSpecMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _FigureExportSpecMixin(_MixinBase):
     """Widget, spec JSON serialization, schema, patching, and layout methods for Plotato Figure."""
 
     def to_widget(
@@ -177,7 +184,7 @@ class _FigureExportSpecMixin:
         self._flush_guide_queue()
         self._handle.apply_patch(patch_json)
         self._sync_from_native_spec()
-        return self
+        return cast("Figure", self)
 
     def _sync_from_native_spec(self, parsed: dict[str, Any] | None = None) -> None:
         """Reconcile Python Axes wrapper state from the authoritative native JSON spec."""
@@ -280,9 +287,9 @@ class _FigureExportSpecMixin:
         axes_idx: int | Axes,
         series_idx: int,
         *,
-        x: Any | None = None,
-        y: Any | None = None,
-        z: Any | None = None,
+        x: ArrayLike | None = None,
+        y: ArrayLike | None = None,
+        z: ArrayLike | None = None,
     ) -> Figure:
         """Update series data arrays in place in Rust with zero JSON round-trips.
 
@@ -338,7 +345,7 @@ class _FigureExportSpecMixin:
             y=y,
             z=z,
         )
-        return self
+        return cast("Figure", self)
 
     def layout_json(self) -> str:
         """Solve and serialize the figure layout geometry to JSON.

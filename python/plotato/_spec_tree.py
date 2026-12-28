@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .figure import Figure
 
 
 def iter_axes(
@@ -177,7 +180,7 @@ _DEFAULT_EXTRA_FIG_AXES_ATTRS: tuple[str, ...] = (
 
 
 def iter_live_axes(
-    fig: Any,
+    fig: Figure,
     *,
     extra_fig_attrs: Sequence[str] = _DEFAULT_EXTRA_FIG_AXES_ATTRS,
     match_handle: bool = False,

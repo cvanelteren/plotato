@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, DataContainer, GuidePlacement
 import numpy as np
 from ._axes_helpers import Mappable, _coerce_single_color
 
@@ -12,7 +13,13 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _AxesGeoBioContourMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioContourMixin(_MixinBase):
     """Geographic projection helpers and 2D contour/pcolormesh methods for Plotato Axes."""
 
     def _is_geo_projection(self) -> bool:
@@ -73,7 +80,7 @@ class _AxesGeoBioContourMixin:
         resolution: str = "110m",
         *,
         cache_dir: Any = None,
-        color: Any = None,
+        color: ColorLike | ColorSequence | None = None,
         linewidth: float = 0.55,
         download: bool = False,
         **kwargs: Any,
@@ -130,16 +137,16 @@ class _AxesGeoBioContourMixin:
                         xs = [float(p[0]) for p in line]
                         ys = [float(p[1]) for p in line]
                         self.plot(xs, ys, color=col, linewidth=float(linewidth))
-                return self
+                return cast("Axes", self)
         self.format(coast=True)
-        return self
+        return cast("Axes", self)
 
     def transform_vectors(
         self,
-        lon: Any,
-        lat: Any,
-        u: Any,
-        v: Any,
+        lon: ArrayLike,
+        lat: ArrayLike,
+        u: ArrayLike,
+        v: ArrayLike,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Rotate zonal/meridional ``(u, v)`` vectors into this Geo axes' projected tangent frame.
 
@@ -236,12 +243,12 @@ class _AxesGeoBioContourMixin:
         method_name: str,
         args: tuple[Any, ...],
         *,
-        dataset: Any = None,
+        dataset: ArrayLike | DataContainer | None = None,
         cyclic_wrap: bool | None = None,
         coast: bool | None = None,
         title: str | None = None,
         autoformat: bool = True,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: Mapping[str, Any] | None = None,
         kwargs: dict[str, Any],
     ) -> Mappable:
@@ -379,12 +386,12 @@ class _AxesGeoBioContourMixin:
     def geo_contourf(
         self,
         *args: Any,
-        dataset: Any = None,
+        dataset: ArrayLike | DataContainer | None = None,
         cyclic_wrap: bool | None = None,
         coast: bool | None = None,
         title: str | None = None,
         autoformat: bool = True,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable:
@@ -448,12 +455,12 @@ class _AxesGeoBioContourMixin:
     def geo_pcolormesh(
         self,
         *args: Any,
-        dataset: Any = None,
+        dataset: ArrayLike | DataContainer | None = None,
         cyclic_wrap: bool | None = None,
         coast: bool | None = None,
         title: str | None = None,
         autoformat: bool = True,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable:
@@ -516,12 +523,12 @@ class _AxesGeoBioContourMixin:
     def geo_contour(
         self,
         *args: Any,
-        dataset: Any = None,
+        dataset: ArrayLike | DataContainer | None = None,
         cyclic_wrap: bool | None = None,
         coast: bool | None = None,
         title: str | None = None,
         autoformat: bool = True,
-        colorbar: Any = None,
+        colorbar: GuidePlacement | None = None,
         colorbar_kw: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable:

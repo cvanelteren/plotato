@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import ColorLike, ColorSequence, LabelLike
 
 import numpy as np
 
@@ -53,17 +54,17 @@ def _resolve_subplots_layout(
     columns: float,
     figwidth: float | str | None,
     figheight: float | str | None,
-    wspace: Any,
-    hspace: Any,
-    space: Any,
+    wspace: float | str | Sequence[float | str] | None,
+    hspace: float | str | Sequence[float | str] | None,
+    space: float | str | Sequence[float | str] | None,
     left: Any,
     right: Any,
     top: Any,
     bottom: Any,
-    leftlabels: Any,
-    toplabels: Any,
-    collabels: Any,
-    rowlabels: Any,
+    leftlabels: LabelLike | None,
+    toplabels: LabelLike | None,
+    collabels: LabelLike | None,
+    rowlabels: LabelLike | None,
     share: bool | int | str | None,
     sharex: bool | int | str | None,
     sharey: bool | int | str | None,
@@ -78,7 +79,7 @@ def _resolve_subplots_layout(
     size_in: tuple[Any, Any] | None,
     dpi: float | None,
     theme: str | None,
-    facecolor: Any,
+    facecolor: ColorLike | ColorSequence | None,
     backend: BackendName | str | None,
     proj: Any,
     projection: Any,

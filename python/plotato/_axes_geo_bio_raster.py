@@ -4,6 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from ._typing import (
+    ArrayLike,
+    ColormapLike,
+    DataContainer,
+    DataKeyOrArray,
+    GuidePlacement,
+    TransformLike,
+)
 import numpy as np
 from ._axes_helpers import Mappable, _format_xarray_label
 
@@ -11,26 +19,32 @@ if TYPE_CHECKING:
     pass
 
 
-class _AxesGeoBioRasterMixin:
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _AxesGeoBioRasterMixin(_MixinBase):
     """Geographic raster and geo_imshow methods for Plotato Axes."""
 
     def geo_raster(
         self,
-        data: Any,
+        data: ArrayLike | DataContainer,
         *,
         extent: Sequence[float] | None = None,
-        lon: Any = None,
-        lat: Any = None,
-        crs: Any = None,
+        lon: DataKeyOrArray | None = None,
+        lat: DataKeyOrArray | None = None,
+        crs: TransformLike | None = None,
         affine: Sequence[float] | None = None,
-        cmap: Any = "Viridis",
+        cmap: ColormapLike = "Viridis",
         vmin: float | None = None,
         vmax: float | None = None,
         interp: str = "bilinear",
         nodata: float | None = None,
         out_shape: tuple[int, int] = (256, 512),
         alpha: float = 1.0,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
         zorder: int | None = None,
@@ -433,15 +447,15 @@ class _AxesGeoBioRasterMixin:
 
     def geo_imshow(
         self,
-        data: Any,
+        data: ArrayLike | DataContainer,
         *,
         extent: Sequence[float] | None = None,
-        lon: Any = None,
-        lat: Any = None,
-        crs: Any = None,
+        lon: DataKeyOrArray | None = None,
+        lat: DataKeyOrArray | None = None,
+        crs: TransformLike | None = None,
         affine: Sequence[float] | None = None,
         origin: str = "upper",
-        cmap: Any = "Viridis",
+        cmap: ColormapLike = "Viridis",
         vmin: float | None = None,
         vmax: float | None = None,
         interpolation: str = "bilinear",
@@ -449,7 +463,7 @@ class _AxesGeoBioRasterMixin:
         nodata: float | None = None,
         out_shape: tuple[int, int] = (256, 512),
         alpha: float = 1.0,
-        colorbar: Any = False,
+        colorbar: GuidePlacement = False,
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
         zorder: int | None = None,

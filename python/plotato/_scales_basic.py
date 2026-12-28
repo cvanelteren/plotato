@@ -5,11 +5,14 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from typing import Any
+from ._typing import ArrayLike, NumericScalar
 
 import numpy as np
 
 
-def _apply_array_or_scalar(x: Any, fn: Callable[[np.ndarray], np.ndarray]) -> Any:
+def _apply_array_or_scalar(
+    x: NumericScalar | ArrayLike, fn: Callable[[np.ndarray], np.ndarray]
+) -> Any:
     is_scalar = np.isscalar(x)
     res = fn(np.asarray(x, dtype=np.float64))
     return float(res.item()) if is_scalar else res
@@ -26,7 +29,7 @@ class BaseScale:
     kind: str = "linear"
     name: str = "linear"
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Transform data coordinates ``x`` into axis-scale space.
 
         Parameters
@@ -41,7 +44,7 @@ class BaseScale:
         """
         return _apply_array_or_scalar(x, lambda a: a)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Transform scaled coordinates ``y`` back into data space.
 
         Parameters
@@ -130,7 +133,7 @@ class LogScale(BaseScale):
         self.base = b
         self.nonpositive = str(nonpositive)
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Compute ``log_base(x)`` with non-positive values mapped to ``NaN``.
 
         Parameters
@@ -152,7 +155,7 @@ class LogScale(BaseScale):
 
         return _apply_array_or_scalar(x, _fwd)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Compute ``base ** y`` to invert the logarithmic transform.
 
         Parameters
@@ -239,7 +242,7 @@ class SymmetricalLogScale(BaseScale):
         self.base = b
         self.linscale = ls
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Apply the forward symmetrical-log transformation to ``x``.
 
         Parameters
@@ -266,7 +269,7 @@ class SymmetricalLogScale(BaseScale):
 
         return _apply_array_or_scalar(x, _fwd)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Invert the symmetrical-log transformation from scale space ``y``.
 
         Parameters
@@ -346,7 +349,7 @@ class AsinhScale(BaseScale):
             )
         self.linear_width = lw
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Transform data coordinates ``x`` via ``linear_width * arcsinh(x / linear_width)``.
 
         Parameters
@@ -362,7 +365,7 @@ class AsinhScale(BaseScale):
         lw = self.linear_width
         return _apply_array_or_scalar(x, lambda a: lw * np.arcsinh(a / lw))
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Invert ``AsinhScale`` via ``linear_width * sinh(y / linear_width)``.
 
         Parameters
@@ -398,7 +401,7 @@ class LogitScale(BaseScale):
     kind = "logit"
     name = "logit"
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Apply the log-odds transform ``ln(x / (1 - x))`` on ``(0, 1)``.
 
         Parameters
@@ -421,7 +424,7 @@ class LogitScale(BaseScale):
 
         return _apply_array_or_scalar(x, _fwd)
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Apply the logistic sigmoid ``1 / (1 + exp(-y))`` to invert logit coordinates.
 
         Parameters
@@ -492,7 +495,7 @@ class PowerScale(BaseScale):
         self.inverse_mode = bool(inverse)
         self.inverse_flag = self.inverse_mode
 
-    def forward(self, x: Any) -> Any:
+    def forward(self, x: NumericScalar | ArrayLike) -> Any:
         """Apply the signed power transform ``sign(x) * |x| ** exp``.
 
         Parameters
@@ -510,7 +513,7 @@ class PowerScale(BaseScale):
             x, lambda a: np.sign(a) * np.power(np.abs(a), exp)
         )
 
-    def inverse(self, y: Any) -> Any:
+    def inverse(self, y: ArrayLike) -> Any:
         """Invert the signed power transform from scaled coordinate(s) ``y``.
 
         Parameters

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import numpy as np
 
@@ -21,7 +21,13 @@ from ._plotato import encode_rgba_apng as _rust_encode_rgba_apng
 from ._plotato import encode_rgba_gif as _rust_encode_rgba_gif
 
 
-class _BaseAnimationCoreMixin:
+if TYPE_CHECKING:
+    from ._typing_hosts import _BaseAnimationMixinHost as _MixinBase
+else:
+    _MixinBase = object
+
+
+class _BaseAnimationCoreMixin(_MixinBase):
     """Mixin providing methods for ``_BaseAnimation``."""
 
     fig: Any

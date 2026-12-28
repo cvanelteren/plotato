@@ -6,7 +6,11 @@ import io
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _FigureMixinHost
+    from .figure import Figure
 
 from .rc import rc
 from .rosti import rosti_error as _rosti_error
@@ -66,46 +70,46 @@ _BACKEND_ALIASES: dict[str, str] = {
 }
 
 
-def _render_wgpu(fig: Any, **kwargs: Any) -> bytes:
+def _render_wgpu(fig: Figure | _FigureMixinHost, **kwargs: Any) -> bytes:
     """Render a figure to PNG bytes using the hardware GPU ``wgpu`` rasterizer."""
     return fig.to_png(**kwargs)
 
 
-def _render_cpu(fig: Any, **kwargs: Any) -> bytes:
+def _render_cpu(fig: Figure | _FigureMixinHost, **kwargs: Any) -> bytes:
     """Render a figure to PNG bytes using the pure-Rust CPU rasterizer."""
     kw = dict(kwargs)
     kw["backend"] = "cpu"
     return fig.to_png(**kw)
 
 
-def _render_svg(fig: Any, **kwargs: Any) -> str:
+def _render_svg(fig: Figure | _FigureMixinHost, **kwargs: Any) -> str:
     """Render a figure to a native vector SVG string."""
     return fig.to_svg(**kwargs)
 
 
-def _render_pdf(fig: Any, **kwargs: Any) -> bytes:
+def _render_pdf(fig: Figure | _FigureMixinHost, **kwargs: Any) -> bytes:
     """Render a figure to native vector PDF bytes."""
     return fig.to_pdf(**kwargs)
 
 
-def _render_typst(fig: Any, **kwargs: Any) -> str:
+def _render_typst(fig: Figure | _FigureMixinHost, **kwargs: Any) -> str:
     """Render a figure to native Typst markup."""
     return fig.to_typst(**kwargs)
 
 
-def _render_html(fig: Any, **kwargs: Any) -> str:
+def _render_html(fig: Figure | _FigureMixinHost, **kwargs: Any) -> str:
     """Render a figure to standalone interactive HTML/WASM."""
     return fig.to_html(**kwargs)
 
 
-def _render_gpui(fig: Any, **kwargs: Any) -> Any:
+def _render_gpui(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
     """Display a figure in an interactive native Zed GPUI 0.3 window."""
     kw = dict(kwargs)
     kw.setdefault("window", True)
     return fig.show(**kw)
 
 
-def _render_matplotlib(fig: Any, **kwargs: Any) -> Any:
+def _render_matplotlib(fig: Figure | _FigureMixinHost, **kwargs: Any) -> Any:
     """Render a figure through the Matplotlib Agg/vector escape-hatch bridge."""
     try:
         from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -430,7 +434,7 @@ def backend_context(name: str) -> Iterator[str]:
             rc._explicit.discard("backend")
 
 
-def render_figure(fig: Any, backend: str | None = None, **kwargs: Any) -> Any:
+def render_figure(fig: Figure, backend: str | None = None, **kwargs: Any) -> Any:
     """Dispatch rendering of ``fig`` to ``backend`` (or the active backend if ``None``).
 
     Parameters

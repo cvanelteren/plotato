@@ -6,6 +6,7 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from .._typing import ScaleLike
 
 import numpy as np
 
@@ -240,8 +241,8 @@ def broken_axes_in_axes(
     ylabel: str | None = None,
     title: str | None = None,
     grid: bool | None = None,
-    xscale: Any = None,
-    yscale: Any = None,
+    xscale: ScaleLike | None = None,
+    yscale: ScaleLike | None = None,
     apply_ratios: bool = True,
     **format_kw: Any,
 ) -> BrokenAxes:
