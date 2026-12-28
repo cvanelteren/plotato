@@ -90,8 +90,19 @@ pub fn render_pdf_with_layout_and_compression(
 
     let _pdf_text_mode_guard =
         font::ActivePdfTextModeGuard::set(native_fallback_text_mode(spec.text_mode));
-    let family_spec = layout.theme.font_families.join(", ");
-    let fonts = font::load_fonts_for_family(&family_spec)?;
+    let fonts = if layout.theme.font_families.is_empty()
+        || (layout.theme.font_families.len() == 5
+            && layout.theme.font_families[0] == "TeX Gyre Heros"
+            && layout.theme.font_families[1] == "DejaVu Sans"
+            && layout.theme.font_families[2] == "Helvetica"
+            && layout.theme.font_families[3] == "Arial"
+            && layout.theme.font_families[4] == "sans-serif")
+    {
+        font::load_default_fonts()?
+    } else {
+        let family_spec = layout.theme.font_families.join(", ");
+        font::load_fonts_for_family(&family_spec)?
+    };
 
     let serialize_settings = SerializeSettings {
         compress_content_streams: compress,

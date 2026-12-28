@@ -3,6 +3,7 @@
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr};
 use plotato_core::{AxesProjection, AxesSpec};
 use plotato_layout::AxesLayout;
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, LineStyle, Theme};
 use std::fmt::Write as _;
 
@@ -133,12 +134,10 @@ impl CartesianGrid {
         }
         let pb = al.plot_box;
         let grid_alpha_x = (self.grid_color_x.a * self.grid_alpha_x_val).clamp(0.0, 1.0);
-        let grid_col_x = self.grid_color_x.to_svg_rgb();
         let minor_alpha_x = (grid_alpha_x * 0.45).clamp(0.0, 1.0);
         let minor_lw_x = (self.grid_lw_x * 0.75).max(0.25);
 
         let grid_alpha_y = (self.grid_color_y.a * self.grid_alpha_y_val).clamp(0.0, 1.0);
-        let grid_col_y = self.grid_color_y.to_svg_rgb();
         let minor_alpha_y = (grid_alpha_y * 0.45).clamp(0.0, 1.0);
         let minor_lw_y = (self.grid_lw_y * 0.75).max(0.25);
 
@@ -149,12 +148,19 @@ impl CartesianGrid {
             for &mv in &al.x_ticks.minor {
                 let px = mapper.map_x(mv);
                 if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{minor_lw_x:.2}\"",
-                        pb.y,
-                        pb.bottom()
-                    );
+                    out.push_str("<line x1=\"");
+                    push_fixed2(out, px);
+                    out.push_str("\" y1=\"");
+                    push_fixed2(out, pb.y);
+                    out.push_str("\" x2=\"");
+                    push_fixed2(out, px);
+                    out.push_str("\" y2=\"");
+                    push_fixed2(out, pb.bottom());
+                    out.push_str("\" stroke=\"");
+                    push_svg_rgb(out, self.grid_color_x);
+                    out.push_str("\" stroke-width=\"");
+                    push_fixed2(out, minor_lw_x);
+                    out.push('"');
                     push_opacity_attr(out, "stroke-opacity", minor_alpha_x);
                     push_dash_attr(out, self.grid_ls_x, minor_lw_x);
                     out.push_str("/>\n");
@@ -165,12 +171,19 @@ impl CartesianGrid {
             for &mv in &al.y_ticks.minor {
                 let py = mapper.map_y(mv);
                 if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{minor_lw_y:.2}\"",
-                        pb.x,
-                        pb.right()
-                    );
+                    out.push_str("<line x1=\"");
+                    push_fixed2(out, pb.x);
+                    out.push_str("\" y1=\"");
+                    push_fixed2(out, py);
+                    out.push_str("\" x2=\"");
+                    push_fixed2(out, pb.right());
+                    out.push_str("\" y2=\"");
+                    push_fixed2(out, py);
+                    out.push_str("\" stroke=\"");
+                    push_svg_rgb(out, self.grid_color_y);
+                    out.push_str("\" stroke-width=\"");
+                    push_fixed2(out, minor_lw_y);
+                    out.push('"');
                     push_opacity_attr(out, "stroke-opacity", minor_alpha_y);
                     push_dash_attr(out, self.grid_ls_y, minor_lw_y);
                     out.push_str("/>\n");
@@ -181,13 +194,19 @@ impl CartesianGrid {
             for t in &al.x_ticks.major {
                 let px = mapper.map_x(t.value);
                 if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{:.2}\"",
-                        pb.y,
-                        pb.bottom(),
-                        self.grid_lw_x
-                    );
+                    out.push_str("<line x1=\"");
+                    push_fixed2(out, px);
+                    out.push_str("\" y1=\"");
+                    push_fixed2(out, pb.y);
+                    out.push_str("\" x2=\"");
+                    push_fixed2(out, px);
+                    out.push_str("\" y2=\"");
+                    push_fixed2(out, pb.bottom());
+                    out.push_str("\" stroke=\"");
+                    push_svg_rgb(out, self.grid_color_x);
+                    out.push_str("\" stroke-width=\"");
+                    push_fixed2(out, self.grid_lw_x);
+                    out.push('"');
                     push_opacity_attr(out, "stroke-opacity", grid_alpha_x);
                     push_dash_attr(out, self.grid_ls_x, self.grid_lw_x);
                     out.push_str("/>\n");
@@ -198,13 +217,19 @@ impl CartesianGrid {
             for t in &al.y_ticks.major {
                 let py = mapper.map_y(t.value);
                 if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{:.2}\"",
-                        pb.x,
-                        pb.right(),
-                        self.grid_lw_y
-                    );
+                    out.push_str("<line x1=\"");
+                    push_fixed2(out, pb.x);
+                    out.push_str("\" y1=\"");
+                    push_fixed2(out, py);
+                    out.push_str("\" x2=\"");
+                    push_fixed2(out, pb.right());
+                    out.push_str("\" y2=\"");
+                    push_fixed2(out, py);
+                    out.push_str("\" stroke=\"");
+                    push_svg_rgb(out, self.grid_color_y);
+                    out.push_str("\" stroke-width=\"");
+                    push_fixed2(out, self.grid_lw_y);
+                    out.push('"');
                     push_opacity_attr(out, "stroke-opacity", grid_alpha_y);
                     push_dash_attr(out, self.grid_ls_y, self.grid_lw_y);
                     out.push_str("/>\n");

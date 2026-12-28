@@ -1,7 +1,7 @@
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch_color};
 use crate::markers::{MarkerStyle, push_marker};
-use crate::util::{SvgTextStyle, push_dash_attr, push_opacity_attr, push_text};
+use crate::util::{SvgTextStyle, push_dash_attr, push_opacity_attr, push_svg_cmd_xy, push_text};
 use plotato_core::polar_marks::{
     POLAR_PROFILE_SVG, PolarAccentColors, PolarArcStyle, PolarFrame, PolarLineStyle, PolarProfile,
     PolarQuiverArrow, PolarSink, PolarWedge, PolarWedgeStyle, compute_polar_axis_titles,
@@ -10,6 +10,7 @@ use plotato_core::polar_marks::{
 };
 use plotato_core::{AxesSpec, FigureSpec};
 use plotato_layout::AxesLayout;
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, FontWeight, HatchPattern, LineStyle, MarkerShape, Theme};
 use std::f64::consts::{PI, TAU};
 use std::fmt::Write as _;
@@ -86,12 +87,20 @@ pub(crate) fn push_polar_simple_line(
 ) {
     let (x1, y1) = a;
     let (x2, y2) = b;
-    if alpha > 0.0 && [x1, y1, x2, y2].iter().all(|v| v.is_finite()) {
-        let _ = write!(
-            out,
-            "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
-            color.to_svg_rgb()
-        );
+    if alpha > 0.0 && x1.is_finite() && y1.is_finite() && x2.is_finite() && y2.is_finite() {
+        out.push_str("<line x1=\"");
+        push_fixed2(out, x1);
+        out.push_str("\" y1=\"");
+        push_fixed2(out, y1);
+        out.push_str("\" x2=\"");
+        push_fixed2(out, x2);
+        out.push_str("\" y2=\"");
+        push_fixed2(out, y2);
+        out.push_str("\" stroke=\"");
+        push_svg_rgb(out, color);
+        out.push_str("\" stroke-width=\"");
+        push_fixed2(out, width);
+        out.push_str("\" stroke-linecap=\"round\"");
         push_opacity_attr(out, "stroke-opacity", alpha);
         out.push_str("/>\n");
     }
@@ -401,7 +410,8 @@ impl PolarSink for SvgPolarSink<'_> {
         if eff_alpha <= 0.0 {
             return;
         }
-        let mut path_d = String::new();
+        let est: usize = runs.iter().map(Vec::len).sum::<usize>().saturating_mul(16);
+        let mut path_d = String::with_capacity(est);
         for run in runs {
             if run.len() < 2 {
                 continue;
@@ -409,18 +419,20 @@ impl PolarSink for SvgPolarSink<'_> {
             if !path_d.is_empty() {
                 path_d.push(' ');
             }
-            let _ = write!(path_d, "M {:.2} {:.2}", run[0].0, run[0].1);
+            push_svg_cmd_xy(&mut path_d, "M ", run[0].0, run[0].1);
             for &(px, py) in &run[1..] {
-                let _ = write!(path_d, " L {px:.2} {py:.2}");
+                push_svg_cmd_xy(&mut path_d, " L ", px, py);
             }
         }
         if !path_d.is_empty() {
-            let _ = write!(
-                self.out,
-                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-                style.color.to_svg_rgb(),
-                style.linewidth
-            );
+            self.out.push_str("<path d=\"");
+            self.out.push_str(&path_d);
+            self.out.push_str("\" fill=\"none\" stroke=\"");
+            push_svg_rgb(self.out, style.color);
+            self.out.push_str("\" stroke-width=\"");
+            push_fixed2(self.out, style.linewidth);
+            self.out
+                .push_str("\" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
             push_opacity_attr(self.out, "stroke-opacity", eff_alpha);
             push_dash_attr(self.out, style.linestyle, style.linewidth);
             self.out.push_str("/>\n");
@@ -563,13 +575,13 @@ impl PolarSink for SvgPolarSink<'_> {
         bot: &[(f64, f64)],
         style: PolarWedgeStyle,
     ) {
-        let mut path_d = String::new();
-        let _ = write!(path_d, "M {:.2} {:.2}", top[0].0, top[0].1);
+        let mut path_d = String::with_capacity((top.len() + bot.len()) * 16);
+        push_svg_cmd_xy(&mut path_d, "M ", top[0].0, top[0].1);
         for &(px, py) in &top[1..] {
-            let _ = write!(path_d, " L {px:.2} {py:.2}");
+            push_svg_cmd_xy(&mut path_d, " L ", px, py);
         }
         for &(px, py) in bot.iter().rev() {
-            let _ = write!(path_d, " L {px:.2} {py:.2}");
+            push_svg_cmd_xy(&mut path_d, " L ", px, py);
         }
         path_d.push_str(" Z");
         emit_svg_filled_path(
@@ -591,9 +603,9 @@ impl PolarSink for SvgPolarSink<'_> {
         if !path.is_empty() {
             path.push(' ');
         }
-        let _ = write!(path, "M {:.2} {:.2}", pts[0].0, pts[0].1);
+        push_svg_cmd_xy(path, "M ", pts[0].0, pts[0].1);
         for &(mx, my) in &pts[1..] {
-            let _ = write!(path, " L {mx:.2} {my:.2}");
+            push_svg_cmd_xy(path, " L ", mx, my);
         }
         path.push_str(" Z");
     }

@@ -17,9 +17,9 @@ pub(crate) use text::{
 
 use plotato_core::{ColorNorm, ScaleKind, TextMode, scale_normalize};
 use plotato_layout::Rect;
+use plotato_style::fmt_fast::{push_fixed2, push_fixed3_f32};
 use plotato_style::{FontWeight, LineStyle, TextAlign, has_rich_mathtext};
 use std::cell::{Cell, RefCell};
-use std::fmt::Write as _;
 
 thread_local! {
     static ACTIVE_SVG_FONT_FAMILY: RefCell<String> = const { RefCell::new(String::new()) };
@@ -144,6 +144,7 @@ pub fn text_anchor_str(align: TextAlign) -> &'static str {
     }
 }
 
+#[inline]
 pub fn push_opacity_attr(out: &mut String, attr_name: &str, alpha: f32) {
     let a = if alpha.is_finite() {
         plotato_core::render_math::effective_alpha(f64::from(alpha), 1.0) as f32
@@ -151,8 +152,27 @@ pub fn push_opacity_attr(out: &mut String, attr_name: &str, alpha: f32) {
         alpha.clamp(0.0, 1.0)
     };
     if a < 0.999 {
-        let _ = write!(out, " {attr_name}=\"{a:.3}\"");
+        out.push(' ');
+        out.push_str(attr_name);
+        out.push_str("=\"");
+        push_fixed3_f32(out, a);
+        out.push('"');
     }
+}
+
+#[inline]
+pub(crate) fn push_svg_cmd_xy(out: &mut String, cmd: &str, x: f64, y: f64) {
+    out.push_str(cmd);
+    push_fixed2(out, x);
+    out.push(' ');
+    push_fixed2(out, y);
+}
+
+#[inline]
+pub(crate) fn push_svg_point_pair(out: &mut String, x: f64, y: f64) {
+    push_fixed2(out, x);
+    out.push(',');
+    push_fixed2(out, y);
 }
 
 pub fn push_dash_attr(out: &mut String, linestyle: LineStyle, linewidth: f64) {
@@ -161,11 +181,11 @@ pub fn push_dash_attr(out: &mut String, linestyle: LineStyle, linewidth: f64) {
         return;
     }
     out.push_str(" stroke-dasharray=\"");
-    for (i, d) in dashes.iter().enumerate() {
+    for (i, &d) in dashes.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(out, "{d:.2}");
+        push_fixed2(out, d);
     }
     out.push('"');
 }
@@ -181,16 +201,18 @@ pub fn push_custom_dash_attr(
         plotato_core::render_math::resolve_dashes_pt(linestyle, linewidth, dash_pattern);
     if !dashes.is_empty() {
         out.push_str(" stroke-dasharray=\"");
-        for (i, d) in dashes.iter().enumerate() {
+        for (i, &d) in dashes.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
-            let _ = write!(out, "{d:.2}");
+            push_fixed2(out, d);
         }
         out.push('"');
     }
     if let Some(off) = dash_offset.filter(|v| v.is_finite()) {
-        let _ = write!(out, " stroke-dashoffset=\"{off:.2}\"");
+        out.push_str(" stroke-dashoffset=\"");
+        push_fixed2(out, off);
+        out.push('"');
     }
 }
 

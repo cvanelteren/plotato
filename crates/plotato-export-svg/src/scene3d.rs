@@ -1,5 +1,5 @@
 use crate::SvgError;
-use crate::util::{SvgTextStyle, push_opacity_attr, push_text};
+use crate::util::{SvgTextStyle, push_opacity_attr, push_svg_point_pair, push_text};
 use glam::Vec3;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::frame_draw::{
@@ -8,6 +8,7 @@ use plotato_core::scene3d::frame_draw::{
 use plotato_core::scene3d::painter_3d::{Prim3dKind, Vector3dProfile, collect_sorted_3d_prims};
 use plotato_core::{AxesSpec, Camera3D, DisplayRect, FigureSpec};
 use plotato_layout::AxesLayout;
+use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
 use plotato_style::{Color, FontWeight, Theme};
 use std::fmt::Write as _;
 
@@ -101,27 +102,25 @@ pub fn render_axes_3d(
                     alpha,
                 } => {
                     let fill_alpha = (fill.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
-                        pts[0][0],
-                        pts[0][1],
-                        pts[1][0],
-                        pts[1][1],
-                        pts[2][0],
-                        pts[2][1],
-                        pts[3][0],
-                        pts[3][1],
-                        fill.to_svg_rgb()
-                    );
+                    out.push_str("<polygon points=\"");
+                    push_svg_point_pair(out, pts[0][0], pts[0][1]);
+                    out.push(' ');
+                    push_svg_point_pair(out, pts[1][0], pts[1][1]);
+                    out.push(' ');
+                    push_svg_point_pair(out, pts[2][0], pts[2][1]);
+                    out.push(' ');
+                    push_svg_point_pair(out, pts[3][0], pts[3][1]);
+                    out.push_str("\" fill=\"");
+                    push_svg_rgb(out, *fill);
+                    out.push('"');
                     push_opacity_attr(out, "fill-opacity", fill_alpha);
                     if let Some((sc, sw)) = stroke {
                         let sa = (sc.a * alpha).clamp(0.0, 1.0);
-                        let _ = write!(
-                            out,
-                            " stroke=\"{}\" stroke-width=\"{sw:.2}\" stroke-linejoin=\"round\"",
-                            sc.to_svg_rgb()
-                        );
+                        out.push_str(" stroke=\"");
+                        push_svg_rgb(out, *sc);
+                        out.push_str("\" stroke-width=\"");
+                        push_fixed2(out, *sw);
+                        out.push_str("\" stroke-linejoin=\"round\"");
                         push_opacity_attr(out, "stroke-opacity", sa);
                     } else {
                         out.push_str(" stroke=\"none\"");
@@ -135,25 +134,23 @@ pub fn render_axes_3d(
                     alpha,
                 } => {
                     let fill_alpha = (fill.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
-                        pts[0][0],
-                        pts[0][1],
-                        pts[1][0],
-                        pts[1][1],
-                        pts[2][0],
-                        pts[2][1],
-                        fill.to_svg_rgb()
-                    );
+                    out.push_str("<polygon points=\"");
+                    push_svg_point_pair(out, pts[0][0], pts[0][1]);
+                    out.push(' ');
+                    push_svg_point_pair(out, pts[1][0], pts[1][1]);
+                    out.push(' ');
+                    push_svg_point_pair(out, pts[2][0], pts[2][1]);
+                    out.push_str("\" fill=\"");
+                    push_svg_rgb(out, *fill);
+                    out.push('"');
                     push_opacity_attr(out, "fill-opacity", fill_alpha);
                     if let Some((sc, sw)) = stroke {
                         let sa = (sc.a * alpha).clamp(0.0, 1.0);
-                        let _ = write!(
-                            out,
-                            " stroke=\"{}\" stroke-width=\"{sw:.2}\" stroke-linejoin=\"round\"",
-                            sc.to_svg_rgb()
-                        );
+                        out.push_str(" stroke=\"");
+                        push_svg_rgb(out, *sc);
+                        out.push_str("\" stroke-width=\"");
+                        push_fixed2(out, *sw);
+                        out.push_str("\" stroke-linejoin=\"round\"");
                         push_opacity_attr(out, "stroke-opacity", sa);
                     } else {
                         out.push_str(" stroke=\"none\"");
@@ -168,15 +165,19 @@ pub fn render_axes_3d(
                     alpha,
                 } => {
                     let sa = (color.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
-                        p0[0],
-                        p0[1],
-                        p1[0],
-                        p1[1],
-                        color.to_svg_rgb()
-                    );
+                    out.push_str("<line x1=\"");
+                    push_fixed2(out, p0[0]);
+                    out.push_str("\" y1=\"");
+                    push_fixed2(out, p0[1]);
+                    out.push_str("\" x2=\"");
+                    push_fixed2(out, p1[0]);
+                    out.push_str("\" y2=\"");
+                    push_fixed2(out, p1[1]);
+                    out.push_str("\" stroke=\"");
+                    push_svg_rgb(out, *color);
+                    out.push_str("\" stroke-width=\"");
+                    push_fixed2(out, *width);
+                    out.push_str("\" stroke-linecap=\"round\"");
                     push_opacity_attr(out, "stroke-opacity", sa);
                     out.push_str("/>\n");
                 }
@@ -188,20 +189,22 @@ pub fn render_axes_3d(
                     alpha,
                 } => {
                     let fa = (color.a * alpha).clamp(0.0, 1.0);
-                    let _ = write!(
-                        out,
-                        "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{radius:.2}\" fill=\"{}\"",
-                        p[0],
-                        p[1],
-                        color.to_svg_rgb()
-                    );
+                    out.push_str("<circle cx=\"");
+                    push_fixed2(out, p[0]);
+                    out.push_str("\" cy=\"");
+                    push_fixed2(out, p[1]);
+                    out.push_str("\" r=\"");
+                    push_fixed2(out, *radius);
+                    out.push_str("\" fill=\"");
+                    push_svg_rgb(out, *color);
+                    out.push('"');
                     push_opacity_attr(out, "fill-opacity", fa);
                     if let Some((sc, sw)) = stroke {
-                        let _ = write!(
-                            out,
-                            " stroke=\"{}\" stroke-width=\"{sw:.2}\"",
-                            sc.to_svg_rgb()
-                        );
+                        out.push_str(" stroke=\"");
+                        push_svg_rgb(out, *sc);
+                        out.push_str("\" stroke-width=\"");
+                        push_fixed2(out, *sw);
+                        out.push('"');
                         push_opacity_attr(out, "stroke-opacity", sc.a.clamp(0.0, 1.0));
                     }
                     out.push_str("/>\n");

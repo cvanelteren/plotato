@@ -476,10 +476,9 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         let off = m.dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
         let c = eff(m.color, m.alpha);
         for run in runs {
-            let seg: Vec<[f64; 2]> = run.iter().map(|&(x, y)| [x, y]).collect();
-            stroke_polyline_styled(
+            stroke_polyline_tuples_styled(
                 self.surface,
-                &seg,
+                run,
                 PolylineStyle {
                     color: c,
                     width: m.linewidth,
@@ -536,8 +535,7 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         alpha: f32,
     ) {
         if let Some(batcher) = &mut self.geomesh_batcher {
-            let mapped: Vec<[f64; 2]> = pts.iter().map(|&(x, y)| [x, y]).collect();
-            push_polygon_to_builder(batcher.bucket_mut(eff(fill, alpha)), &mapped);
+            push_polygon_tuples_to_builder(batcher.bucket_mut(eff(fill, alpha)), pts);
         }
     }
 
@@ -555,8 +553,7 @@ impl MarkSink for PdfSink<'_, '_, '_> {
 
     fn contour_band_poly(&mut self, pts: &[(f64, f64)]) {
         if let Some(pb) = &mut self.contour_pb {
-            let mapped: Vec<[f64; 2]> = pts.iter().map(|&(x, y)| [x, y]).collect();
-            push_polygon_to_builder(pb, &mapped);
+            push_polygon_tuples_to_builder(pb, pts);
         }
     }
 
@@ -585,28 +582,39 @@ impl MarkSink for PdfSink<'_, '_, '_> {
             ContourLineStyle::Explicit(ls) => ls.dash_array(ink.width_pt),
             ContourLineStyle::MonoNegDash => vec![4.5, 3.0],
         };
+        let cap = if dash.is_empty() {
+            LineCap::Round
+        } else {
+            LineCap::Butt
+        };
         for run in runs {
-            let mapped: Vec<[f64; 2]> = run.iter().map(|&(x, y)| [x, y]).collect();
-            stroke_polyline(
+            stroke_polyline_tuples_styled(
                 self.surface,
-                &mapped,
-                stroke_col,
-                ink.width_pt,
-                &dash,
-                false,
+                run,
+                PolylineStyle {
+                    color: stroke_col,
+                    width: ink.width_pt,
+                    dash: &dash,
+                    dash_offset: 0.0,
+                    cap,
+                    closed: false,
+                },
             );
         }
     }
 
     fn solid_polyline(&mut self, pts: &[(f64, f64)], ink: Ink) {
-        let mapped: Vec<[f64; 2]> = pts.iter().map(|&(x, y)| [x, y]).collect();
-        stroke_polyline(
+        stroke_polyline_tuples_styled(
             self.surface,
-            &mapped,
-            eff(ink.color, ink.alpha),
-            ink.width_pt,
-            &[],
-            false,
+            pts,
+            PolylineStyle {
+                color: eff(ink.color, ink.alpha),
+                width: ink.width_pt,
+                dash: &[],
+                dash_offset: 0.0,
+                cap: LineCap::Round,
+                closed: false,
+            },
         );
     }
 

@@ -227,7 +227,7 @@ pub fn render_typst_with_layout_and_options(
 
     if options.svg_passthrough {
         let svg_full = plotato_export_svg::render_svg_with_layout(spec, layout)?;
-        let mut out = String::with_capacity(svg_full.len() + 256);
+        let mut out = String::with_capacity(svg_full.len() + svg_full.len() / 6 + 256);
         if options.standalone {
             let _ = writeln!(
                 out,
@@ -253,7 +253,6 @@ pub fn render_typst_with_layout_and_options(
     }
 
     let svg_full = plotato_export_svg::render_svg_for_typst_underlay(spec, layout)?;
-    let svg_vector_only = strip_svg_text_elements(&svg_full);
 
     let theme = &layout.theme;
     let base_pt = theme.font_size.max(1.0);
@@ -265,7 +264,8 @@ pub fn render_typst_with_layout_and_options(
     let has_cjk = labels.iter().any(|l| plotato_style::contains_cjk(&l.text));
     let font_list = format_typst_font_list(theme, has_cjk);
 
-    let mut out = String::with_capacity(svg_vector_only.len() + labels.len() * 96 + 512);
+    let mut out =
+        String::with_capacity(svg_full.len() + svg_full.len() / 6 + labels.len() * 96 + 1024);
     if options.standalone {
         let _ = writeln!(
             out,
@@ -318,7 +318,7 @@ pub fn render_typst_with_layout_and_options(
     }
 
     out.push_str("#place(top + left, image(bytes(\"");
-    write_typst_string_escaped(&mut out, &svg_vector_only);
+    write_svg_without_text_typst_escaped(&mut out, &svg_full);
     let _ = writeln!(
         out,
         "\"), format: \"svg\", width: {w:.2}pt, height: {h:.2}pt))"
@@ -459,67 +459,89 @@ fn run_typst_compile(typst_src: &str, args: &[&str]) -> Result<Vec<u8>, TypstErr
     Ok(output.stdout)
 }
 
-/// Strip `<text ...>...</text>` and `<text .../>` elements from an SVG string.
-fn strip_svg_text_elements(svg: &str) -> String {
-    let mut out = String::with_capacity(svg.len());
+/// Visit all non-`<text>` slices of `svg` in order with zero intermediate allocation.
+fn visit_svg_without_text(svg: &str, mut emit: impl FnMut(&str)) {
     let bytes = svg.as_bytes();
     let len = bytes.len();
     let mut i = 0;
 
-    while i < len {
-        if bytes[i] == b'<'
-            && svg[i..].starts_with("<text")
-            && bytes
-                .get(i + 5)
-                .is_some_and(|&b| b.is_ascii_whitespace() || b == b'>' || b == b'/')
-        {
-            let mut j = i + 5;
-            let mut quote: Option<u8> = None;
-            let mut self_closing = false;
+    while let Some(rel) = svg[i..].find("<text") {
+        let tag_start = i + rel;
+        let is_text_elem = bytes
+            .get(tag_start + 5)
+            .is_some_and(|&b| b.is_ascii_whitespace() || b == b'>' || b == b'/');
+        if !is_text_elem {
+            emit(&svg[i..tag_start + 5]);
+            i = tag_start + 5;
+            continue;
+        }
 
-            while j < len {
-                let b = bytes[j];
-                if let Some(q) = quote {
-                    if b == q {
-                        quote = None;
-                    }
-                    j += 1;
-                } else if b == b'"' || b == b'\'' {
-                    quote = Some(b);
-                    j += 1;
-                } else if b == b'>' {
-                    self_closing = j > i && bytes[j - 1] == b'/';
-                    j += 1;
-                    break;
-                } else {
-                    j += 1;
-                }
-            }
+        let mut j = tag_start + 5;
+        let mut quote: Option<u8> = None;
+        let mut self_closing = false;
 
-            if self_closing {
-                if bytes.get(j) == Some(&b'\n') {
-                    j += 1;
+        while j < len {
+            let b = bytes[j];
+            if let Some(q) = quote {
+                if b == q {
+                    quote = None;
                 }
-                i = j;
-                continue;
-            }
-
-            if let Some(close_rel) = svg[j..].find("</text>") {
-                let mut end = j + close_rel + "</text>".len();
-                if bytes.get(end) == Some(&b'\n') {
-                    end += 1;
-                }
-                i = end;
-                continue;
+                j += 1;
+            } else if b == b'"' || b == b'\'' {
+                quote = Some(b);
+                j += 1;
+            } else if b == b'>' {
+                self_closing = j > tag_start && bytes[j - 1] == b'/';
+                j += 1;
+                break;
+            } else {
+                j += 1;
             }
         }
 
-        let Some(ch) = svg[i..].chars().next() else {
-            break;
-        };
-        out.push(ch);
-        i += ch.len_utf8();
+        if self_closing {
+            if tag_start > i {
+                emit(&svg[i..tag_start]);
+            }
+            if bytes.get(j) == Some(&b'\n') {
+                j += 1;
+            }
+            i = j;
+            continue;
+        }
+
+        if let Some(close_rel) = svg[j..].find("</text>") {
+            if tag_start > i {
+                emit(&svg[i..tag_start]);
+            }
+            let mut end = j + close_rel + "</text>".len();
+            if bytes.get(end) == Some(&b'\n') {
+                end += 1;
+            }
+            i = end;
+            continue;
+        }
+
+        // Unclosed `<text`: preserve verbatim.
+        emit(&svg[i..tag_start + 5]);
+        i = tag_start + 5;
     }
 
+    if i < len {
+        emit(&svg[i..]);
+    }
+}
+
+/// Stream `svg` directly into `out` as a Typst-escaped string literal while skipping
+/// `<text ...>...</text>` and `<text .../>` elements in a single pass with zero intermediate
+/// SVG buffer allocation.
+fn write_svg_without_text_typst_escaped(out: &mut String, svg: &str) {
+    visit_svg_without_text(svg, |chunk| write_typst_string_escaped(out, chunk));
+}
+
+#[cfg(test)]
+fn strip_svg_text_elements(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    visit_svg_without_text(svg, |chunk| out.push_str(chunk));
     out
 }
