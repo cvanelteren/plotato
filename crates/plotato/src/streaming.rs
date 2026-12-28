@@ -621,6 +621,7 @@ impl StreamPlot {
     }
 }
 
+#[path = "streaming_axes.rs"]
 mod axes_handle;
 #[cfg(test)]
 mod tests;
