@@ -93,9 +93,7 @@ def _coerce_zorder(zorder: object) -> int | None:
         if not math.isfinite(zf):
             raise ValueError(f"zorder must be finite, got {zorder!r}")
         return round(zf)
-    raise TypeError(
-        f"zorder must be a finite real number, got {type(zorder).__name__}"
-    )
+    raise TypeError(f"zorder must be a finite real number, got {type(zorder).__name__}")
 
 
 def _coerce_unit_pt(value: Any) -> float | None:

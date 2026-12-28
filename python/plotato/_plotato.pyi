@@ -2716,7 +2716,10 @@ class FigureHandle:
     def compose_meta(
         self,
     ) -> tuple[
-        int, int, float, list[tuple[int, tuple[int, int, int, int], bool, list[tuple[str, int]]]]
+        int,
+        int,
+        float,
+        list[tuple[int, tuple[int, int, int, int], bool, list[tuple[str, int]]]],
     ]: ...
     def configure_broken_axes(
         self,

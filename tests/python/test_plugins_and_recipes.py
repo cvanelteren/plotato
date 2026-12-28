@@ -787,9 +787,7 @@ def test_unified_zorder_coercion_accepts_floats_across_plot_methods() -> None:
     assert "<svg" in fig.to_svg()
 
     spec = json.loads(fig.to_json())
-    bar_zorders = [
-        s["Bar"]["zorder"] for s in spec["axes"][1]["series"] if "Bar" in s
-    ]
+    bar_zorders = [s["Bar"]["zorder"] for s in spec["axes"][1]["series"] if "Bar" in s]
     assert bar_zorders == [3]
 
     with pytest.raises(TypeError, match="bool"):

@@ -267,7 +267,9 @@ def register_projection(
         | {str(p).lower() for p in available_geo_projections()}
     )
     with _LOCK:
-        if (key in _PROJECTION_REGISTRY or key in builtin_projections) and not overwrite:
+        if (
+            key in _PROJECTION_REGISTRY or key in builtin_projections
+        ) and not overwrite:
             raise ValueError(
                 f"Projection {name!r} is already registered; pass overwrite=True"
             )

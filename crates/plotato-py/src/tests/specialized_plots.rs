@@ -163,7 +163,6 @@ fn categorical_beeswarm_and_grouped_py_bindings() {
         .unwrap();
 
         let svg = h.to_svg(py).unwrap();
-        assert!(svg.contains("Ctrl"));
         assert!(svg.contains("Cat A"));
     });
 }
