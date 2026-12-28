@@ -341,10 +341,11 @@ pub(super) fn render_axes_geo(
             if lbl.draw_tick_mark && theme.tick_major_width > 0.0 && lbl.color.a > 0.0 {
                 stroke_line(
                     surface,
-                    lbl.anchor_x,
-                    lbl.anchor_y,
-                    lbl.anchor_x + lbl.normal[0] * tick_len,
-                    lbl.anchor_y + lbl.normal[1] * tick_len,
+                    [lbl.anchor_x, lbl.anchor_y],
+                    [
+                        lbl.anchor_x + lbl.normal[0] * tick_len,
+                        lbl.anchor_y + lbl.normal[1] * tick_len,
+                    ],
                     lbl.color,
                     theme.tick_major_width,
                     &[],
@@ -355,13 +356,14 @@ pub(super) fn render_axes_geo(
                 surface,
                 fonts,
                 &lbl.text,
-                lbl.x,
-                lbl.y,
-                lbl.font_size,
-                FontWeight::Normal,
-                lbl.color,
-                lbl.align,
-                lbl.rotation_deg,
+                [lbl.x, lbl.y],
+                AnchoredTextStyle {
+                    font_size: lbl.font_size,
+                    weight: FontWeight::Normal,
+                    color: lbl.color,
+                    align: lbl.align,
+                    rotation_deg: lbl.rotation_deg,
+                },
             );
         }
     }

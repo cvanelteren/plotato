@@ -73,10 +73,12 @@ where
                 spec,
                 &ax.series[idx],
                 mapper,
-                &ax.config.color_norm,
-                ax.config.hatch,
-                theme,
-                fonts,
+                &SeriesRenderCtx {
+                    color_norm: &ax.config.color_norm,
+                    axes_hatch: ax.config.hatch,
+                    theme,
+                    fonts,
+                },
             )?;
         } else if kind == 4 {
             if let Some(ref mut f) = mid_grid {
@@ -480,21 +482,20 @@ pub(super) fn render_wcs_overlays(
             surface,
             fonts,
             &lbl_text,
-            mid_x,
-            by + box_pad + 0.5 * th,
-            font_sz,
-            FontWeight::Normal,
-            fg,
-            TextAlign::Center,
-            0.0,
+            [mid_x, by + box_pad + 0.5 * th],
+            AnchoredTextStyle {
+                font_size: font_sz,
+                weight: FontWeight::Normal,
+                color: fg,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+            },
         );
         let bar_y = by + box_pad + th + gap + 0.5 * lw;
         stroke_line(
             surface,
-            mid_x - 0.5 * bar_len_pt,
-            bar_y,
-            mid_x + 0.5 * bar_len_pt,
-            bar_y,
+            [mid_x - 0.5 * bar_len_pt, bar_y],
+            [mid_x + 0.5 * bar_len_pt, bar_y],
             fg,
             lw,
             &[],

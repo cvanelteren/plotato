@@ -67,22 +67,32 @@ impl OrthoGlobe3dSink for PdfOrthoGlobeSink<'_, '_> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct Globe3dConfig<'a> {
+    pub(super) cam: &'a Camera3D,
+    pub(super) show_coastlines: bool,
+    pub(super) show_graticules: bool,
+    pub(super) ocean_color: Color,
+    pub(super) land_color: Color,
+    pub(super) show_borders: bool,
+    pub(super) show_rivers: bool,
+}
+
 pub(super) fn render_axes_globe3d(
     surface: &mut Surface<'_>,
     spec: &FigureSpec,
     ax: &AxesSpec,
     ax_layout: &AxesLayout,
-    cam: &Camera3D,
-    show_coastlines: bool,
-    show_graticules: bool,
-    ocean_color: Color,
-    land_color: Color,
-    show_borders: bool,
-    show_rivers: bool,
+    cfg: &Globe3dConfig<'_>,
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
+    let cam = cfg.cam;
+    let show_coastlines = cfg.show_coastlines;
+    let show_graticules = cfg.show_graticules;
+    let ocean_color = cfg.ocean_color;
+    let land_color = cfg.land_color;
+    let show_borders = cfg.show_borders;
+    let show_rivers = cfg.show_rivers;
     plotato_core::scene3d::ensure_no_unimplemented_layers(&ax.series, "pdf")
         .map_err(|e| PdfError::Generation(e.to_string()))?;
     let pb = ax_layout.plot_box;
@@ -352,17 +362,7 @@ pub(super) fn render_axes_3d(
         fill_stroke_polygon(surface, pts, Some(pane_fill), None);
     }
     for &(a, b) in &pdf_frame.grid_segments {
-        stroke_line(
-            surface,
-            a[0],
-            a[1],
-            b[0],
-            b[1],
-            grid_col,
-            0.5,
-            &[],
-            LineCap::Butt,
-        );
+        stroke_line(surface, a, b, grid_col, 0.5, &[], LineCap::Butt);
     }
 
     // 2. Wireframe bounding cube edges
@@ -370,10 +370,8 @@ pub(super) fn render_axes_3d(
     for &(a, b) in &pdf_frame.cube_edges {
         stroke_line(
             surface,
-            a[0],
-            a[1],
-            b[0],
-            b[1],
+            a,
+            b,
             edge_col,
             theme.axes_linewidth,
             &[],
@@ -411,17 +409,7 @@ pub(super) fn render_axes_3d(
                         width,
                         ..
                     } => {
-                        stroke_line(
-                            surface,
-                            p0[0],
-                            p0[1],
-                            p1[0],
-                            p1[1],
-                            color,
-                            width,
-                            &[],
-                            LineCap::Round,
-                        );
+                        stroke_line(surface, p0, p1, color, width, &[], LineCap::Round);
                     }
                     Prim3dKind::Point {
                         p,
@@ -451,13 +439,14 @@ pub(super) fn render_axes_3d(
             surface,
             fonts,
             &lbl.text,
-            lbl.x_pt,
-            lbl.y_pt,
-            lbl.font_size_pt,
-            FontWeight::Normal,
-            lbl.color,
-            lbl.align,
-            lbl.rotation_deg,
+            [lbl.x_pt, lbl.y_pt],
+            AnchoredTextStyle {
+                font_size: lbl.font_size_pt,
+                weight: FontWeight::Normal,
+                color: lbl.color,
+                align: lbl.align,
+                rotation_deg: lbl.rotation_deg,
+            },
         );
     }
 

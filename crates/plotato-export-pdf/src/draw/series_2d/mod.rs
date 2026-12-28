@@ -3,7 +3,6 @@
 mod lines;
 mod raster;
 mod sink;
-mod triangles;
 
 pub(super) use sink::PdfSink;
 
@@ -11,23 +10,32 @@ use super::axes_2d::*;
 use super::prelude::*;
 
 #[cfg(test)]
+use plotato_core::StepMode;
+#[cfg(test)]
 use plotato_core::marks::expand_step;
-pub(super) use triangles::clip_tri_scalar_band;
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct SeriesRenderCtx<'a> {
+    pub(super) color_norm: &'a ColorNorm,
+    pub(super) axes_hatch: HatchPattern,
+    pub(super) theme: &'a Theme,
+    pub(super) fonts: &'a FontPack,
+}
+
 pub(super) fn render_series_2d(
     surface: &mut Surface<'_>,
     spec: &FigureSpec,
     series: &SeriesSpec,
     mapper: &DataMapper2D<'_>,
-    color_norm: &ColorNorm,
-    axes_hatch: HatchPattern,
-    theme: &Theme,
-    fonts: &FontPack,
+    ctx: &SeriesRenderCtx<'_>,
 ) -> Result<(), PdfError> {
-    let mut sink = sink::PdfSink::new(surface, mapper, theme, fonts);
+    let mut sink = sink::PdfSink::new(surface, mapper, ctx.theme, ctx.fonts);
     plotato_core::marks::try_lower_cartesian_series(
-        series, spec, color_norm, axes_hatch, theme, &mut sink,
+        series,
+        spec,
+        ctx.color_norm,
+        ctx.axes_hatch,
+        ctx.theme,
+        &mut sink,
     )
     .map_err(|e| PdfError::Generation(e.to_string()))?;
     sink.take_error()

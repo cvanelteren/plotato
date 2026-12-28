@@ -1,6 +1,6 @@
 //! PDF `MarkSink`: paints shared 2D marks onto a krilla surface.
 
-use super::super::geo_series::render_geo_raster_pdf;
+use super::super::geo_series::{GeoRasterSpec, render_geo_raster_pdf};
 use super::super::prelude::*;
 use super::super::primitives::*;
 use super::DataMapper2D;
@@ -184,10 +184,8 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         };
         stroke_line(
             self.surface,
-            a.0,
-            a.1,
-            b.0,
-            b.1,
+            [a.0, a.1],
+            [b.0, b.1],
             eff(ink.color, ink.alpha),
             ink.width_pt,
             &[],
@@ -373,10 +371,8 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         let dash = style.dash_array(ink.width_pt);
         stroke_line(
             self.surface,
-            a.0,
-            a.1,
-            b.0,
-            b.1,
+            [a.0, a.1],
+            [b.0, b.1],
             eff(ink.color, ink.alpha),
             ink.width_pt,
             &dash,
@@ -398,23 +394,22 @@ impl MarkSink for PdfSink<'_, '_, '_> {
             self.surface,
             self.fonts,
             text,
-            x_pt,
-            y_pt,
-            font_size,
-            weight,
-            color,
-            align,
-            0.0,
+            [x_pt, y_pt],
+            AnchoredTextStyle {
+                font_size,
+                weight,
+                color,
+                align,
+                rotation_deg: 0.0,
+            },
         );
     }
 
     fn arrow_shaft(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink, _round_cap: bool) {
         stroke_line(
             self.surface,
-            a.0,
-            a.1,
-            b.0,
-            b.1,
+            [a.0, a.1],
+            [b.0, b.1],
             ink.color,
             ink.width_pt,
             &[],
@@ -482,7 +477,18 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         let c = eff(m.color, m.alpha);
         for run in runs {
             let seg: Vec<[f64; 2]> = run.iter().map(|&(x, y)| [x, y]).collect();
-            stroke_polyline_styled(self.surface, &seg, c, m.linewidth, &dash, off, cap, false);
+            stroke_polyline_styled(
+                self.surface,
+                &seg,
+                PolylineStyle {
+                    color: c,
+                    width: m.linewidth,
+                    dash: &dash,
+                    dash_offset: off,
+                    cap,
+                    closed: false,
+                },
+            );
         }
     }
 
@@ -645,17 +651,19 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         if let Err(err) = render_geo_raster_pdf(
             self.surface,
             spec,
-            m.values,
-            m.rgba,
-            m.nrows,
-            m.ncols,
-            m.x_bounds,
-            m.y_bounds,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            m.interpolation,
-            m.alpha,
+            &GeoRasterSpec {
+                values: m.values,
+                src_rgba: m.rgba,
+                nrows: m.nrows,
+                ncols: m.ncols,
+                x_bounds: m.x_bounds,
+                y_bounds: m.y_bounds,
+                colormap: m.colormap,
+                vmin: m.vmin,
+                vmax: m.vmax,
+                interpolation: m.interpolation,
+                alpha: m.alpha,
+            },
             self.mapper,
             color_norm,
             self.theme,
