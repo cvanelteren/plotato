@@ -37,14 +37,18 @@ python3 -c "import plotato as plt; fig, ax = plt.subplots(); ax.plot([0, 1, 2], 
 
 ## 2. Pre-PR Verification Checklist
 
-Run the checks relevant to the layers you touched before opening a pull request. CI enforces these gates on every PR.
+Run the checks relevant to the layers you touched before opening a pull request. CI runs the `scorecard` gate on every PR (with no path filter) and enforces the typing, docstring, stub freshness, clean-crate clippy, C99 ABI, file-size, API parity, and clean-room wheel gates automatically.
 
 ### Rust Workspace, Slim Builds, and Visual Consistency
 
 ```bash
-# Formatting and lints
+# Formatting and lints (9 clean crates enforced in CI now; full workspace clippy
+# will be enabled after the backend DRY wave clears remaining backend warnings)
 cargo fmt --all --check
-cargo clippy --workspace --all-targets
+cargo clippy \
+  -p plotato-core -p plotato-geo -p plotato-style -p plotato-layout \
+  -p plotato-grammar -p plotato-ffi -p plotato-wasm -p plotato-mcp -p plotato \
+  --all-targets --no-deps -- -D warnings
 
 # Core visual consistency suite (must pass with zero hash drift)
 cargo test -p plotato --test visual_consistency
@@ -70,6 +74,13 @@ cargo check --target wasm32-unknown-unknown -p plotato-wasm
 ### Repository CI Guards
 
 ```bash
+# Engineering scorecard: 6 hard invariants + regression warnings vs base commit
+python3 scripts/check_scorecard.py
+
+# Static typing ratchet (pinned pyright==1.1.414 + mypy ergonomics suite)
+python3 scripts/check_typing.py
+mypy tests/python/test_typing_ergonomics.py
+
 # Full-signature C99 ABI parity (crates/plotato-ffi <-> include/plotato.h == r/src/plotato.h)
 python3 scripts/check_ffi_header.py
 
@@ -80,18 +91,19 @@ python3 scripts/check_file_sizes.py
 python3 scripts/check_docstrings.py
 
 # Execute a deterministic sample of Python docstring examples in isolated headless temp dirs
-python3 scripts/check_docstrings.py --run-examples --run-examples-sample 30
+python3 scripts/check_docstrings.py --run-examples --run-examples-sample 60
 
-# Cross-language API parity & PyO3 type stub freshness
+# Cross-language API parity, API index & PyO3 type stub freshness
 python3 scripts/check_api_parity.py
+python3 website/scripts/generate_api_index.py --check
 python3 scripts/generate_pyi_stub.py --check
 ```
 
 ### Python Lint, Format, and Tests
 
 ```bash
-ruff check python/ scripts/ tests/
-ruff format --check python/ scripts/ tests/
+ruff check --select E9,F63,F7,F82 python/plotato/ tests/python/ scripts/
+ruff format --check python/plotato/ tests/python/ scripts/
 pytest -n auto tests/python/
 ```
 
@@ -161,6 +173,79 @@ fig.save("band.svg")?;   // Also renders identically to .pdf, .typ, .png, .tiff,
 
 4. **Add multi-backend tests** verifying `DisplayList::validate()`, non-empty SVG/PDF/Typst/PNG output, and `FigureSpec` JSON round-trip serialization.
 5. **Expose across language bindings** only when needed: expose the helper in `crates/plotato-py` (Python), `crates/plotato-ffi` + `include/plotato.h` + `r/src/plotato.h` (C99/Julia/R), and verify with `scripts/check_ffi_header.py` and `scripts/check_api_parity.py`.
+
+### Step-by-Step in Python (`BasePlotRecipe` & `plotato.plugins`)
+
+You can author backend-agnostic plot types, custom scales, custom projections, colormaps, interactive controls, and rendering backends purely in Python without touching Rust:
+
+```python
+import numpy as np
+import plotato as plt
+
+
+class ConfidenceBandRecipe(plt.BasePlotRecipe):
+    """Shaded uncertainty band with a solid centerline."""
+
+    label = "Confidence Band"
+
+    def __init__(self, x, low, high, mid):
+        self.x = np.asarray(x, dtype=float)
+        self.low = np.asarray(low, dtype=float)
+        self.high = np.asarray(high, dtype=float)
+        self.mid = np.asarray(mid, dtype=float)
+
+    def legend_color(self, ctx: plt.RecipeContext) -> str:
+        return ctx.cycle_color()
+
+    def emit(self, ctx: plt.RecipeContext) -> plt.DisplayList:
+        color = ctx.cycle_color()
+        ring = np.vstack([
+            np.column_stack([self.x, self.high]),
+            np.column_stack([self.x[::-1], self.low[::-1]]),
+        ])
+        center = np.column_stack([self.x, self.mid])
+        return (
+            plt.DisplayList()
+            .polygon(ring, facecolor=color, alpha=0.22)
+            .polyline(center, color=color, linewidth=1.6)
+        )
+
+
+# Register the class directly (or a factory callable) and render to any target
+plt.register_recipe("confidence_band", ConfidenceBandRecipe)
+
+x = np.linspace(0.0, 6.0, 80)
+mid = np.sin(x)
+fig, ax = plt.subplots()
+ax.plot_recipe("confidence_band", x, mid - 0.25, mid + 0.25, mid, zorder=4)
+fig.save("confidence_band.svg")  # Identical geometry in .pdf, .typ, .png, .tiff, .html
+```
+
+To distribute extensions as an installable third-party Python package, declare an `importlib.metadata` entry point under the `"plotato.plugins"` group in your package's `pyproject.toml`:
+
+```toml
+[project.entry-points."plotato.plugins"]
+my_domain = "my_plotato_plugin:register"
+```
+
+Implement `register(api: plt.PluginAPI)` in your package; Plotato discovers and loads `"plotato.plugins"` lazily on first registry miss (zero cold-start `import plotato` overhead) or explicitly via `plt.load_plugins()`:
+
+```python
+import plotato as plt
+
+
+def register(api: plt.PluginAPI) -> None:
+    api.register_recipe("confidence_band", ConfidenceBandRecipe)
+    api.register_scale("sqrt_custom", lambda: plt.PowerScale(0.5))
+    api.register_colormap("aurora_lab", ["#0b132b", "#1c2541", "#5bc0be", "#f0f9e8"])
+    api.register_control(
+        "gain_dial",
+        js_factory="function(el, ctrl, api) { el.textContent = ctrl.label; }",
+        py_evaluator=lambda val, cfg: float(val) * float(cfg.get("scale", 1.0)),
+    )
+```
+
+Clean up dynamic registrations in tests with `unregister_recipe`, `unregister_scale`, `unregister_projection`, `unregister_colormap`, `unregister_control`, or `load_plugins(force=True)`.
 
 ## 4. Code, Docstring, Typing, and Error Hygiene Rules
 

@@ -6,7 +6,10 @@ import io
 import json
 import subprocess
 import sys
+import threading
+import time
 import types
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -487,3 +490,250 @@ def test_lazy_entry_points_discovery_and_zero_cold_start_overhead(
     # Force reload triggers a fresh scan
     plt.load_plugins(force=True)
     assert scan_calls == 2
+
+
+def test_register_recipe_class_instantiates_zero_arg_and_parameterized() -> None:
+    """Bug 1: PlotRecipe subclasses passed as classes instantiate cleanly via plot_recipe/add_recipe."""
+
+    class ZeroArgBand(BasePlotRecipe):
+        label = "Zero-Arg Band"
+
+        def emit(self, ctx: RecipeContext) -> DisplayList:
+            return DisplayList().rect(0.0, 1.0, 4.0, 2.0, facecolor=ctx.cycle_color())
+
+    class DuckTypedBand:
+        label = "Duck Band"
+
+        def __init__(self, height: float = 1.5) -> None:
+            self.height = float(height)
+
+        def emit(self, ctx: RecipeContext) -> DisplayList:
+            return DisplayList().rect(
+                0.0, 0.0, 3.0, self.height, facecolor=ctx.cycle_color()
+            )
+
+    plt.register_recipe("zero_arg_band", ZeroArgBand)
+    plt.register_recipe("duck_band", DuckTypedBand)
+
+    fig, ax = plt.subplots()
+    h1 = ax.plot_recipe("zero_arg_band")
+    h2 = ax.plot_recipe("duck_band")
+    h3 = ax.plot_recipe("duck_band", 2.5)
+    h4 = ax.add_recipe(ZeroArgBand)
+    assert h1.label == "Zero-Arg Band"
+    assert h2.label == "Duck Band"
+    assert h3.label == "Duck Band"
+    assert h4.label == "Zero-Arg Band"
+    assert "<svg" in fig.to_svg()
+
+
+def test_plot_recipe_coerces_numpy_and_float_zorder() -> None:
+    """Bug 2: numpy integral and float zorder values are preserved instead of dropped to 0."""
+    plt.register_recipe(
+        "zbox",
+        lambda: DisplayList().rect(0.5, 0.5, 2.0, 1.5, facecolor="#2563eb"),
+    )
+    fig, ax = plt.subplots()
+    ax.plot_recipe("zbox", zorder=np.int64(7))
+    ax.plot_recipe("zbox", zorder=9.0)
+    ax.add_display_list(
+        DisplayList().rect(1.0, 1.0, 1.0, 1.0, facecolor="#dc2626"),
+        zorder=np.int32(11),
+    )
+
+    spec = json.loads(fig.to_json())
+    series = spec["axes"][0]["series"]
+    zorders = [s["DisplayList"]["zorder"] for s in series]
+    assert zorders == [7, 9, 11]
+
+    with pytest.raises(TypeError, match="bool"):
+        ax.plot_recipe("zbox", zorder=True)
+    with pytest.raises(ValueError, match="finite"):
+        ax.plot_recipe("zbox", zorder=float("nan"))
+
+
+def test_load_plugins_concurrent_threads_run_entry_point_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bug 3: concurrent threads calling load_plugins() execute each entry point exactly once."""
+    group = "plotato.plugins.concurrent_test"
+    _plugins_mod._LOADED_GROUPS.pop(group, None)
+    _plugins_mod._GROUP_REGISTRATIONS.pop(group, None)
+
+    invocations = 0
+
+    def _register(api: PluginAPI) -> None:
+        nonlocal invocations
+        time.sleep(0.02)
+        invocations += 1
+        # Default overwrite=False would fail if executed more than once concurrently
+        api.register_recipe(
+            "concurrent_box",
+            lambda: DisplayList().rect(0.0, 0.0, 2.0, 2.0, facecolor="#0ea5e9"),
+        )
+
+    class _EP:
+        name = "thread_safe_plugin"
+        value = "thread_pkg:register"
+
+        def load(self) -> Any:
+            return _register
+
+    monkeypatch.setattr(
+        _plugins_mod.importlib.metadata,
+        "entry_points",
+        lambda *, group="": (
+            [_EP()] if group == "plotato.plugins.concurrent_test" else []
+        ),
+    )
+
+    barrier = threading.Barrier(4)
+
+    def _worker() -> dict[str, PluginLoadResult]:
+        barrier.wait()
+        return plt.load_plugins(group=group)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        outcomes = list(pool.map(lambda _: _worker(), range(4)))
+
+    assert invocations == 1
+    for res in outcomes:
+        assert res["thread_safe_plugin"].loaded is True
+        assert res["thread_safe_plugin"].error is None
+    _plugins_mod._LOADED_GROUPS.pop(group, None)
+    _plugins_mod._GROUP_REGISTRATIONS.pop(group, None)
+
+
+def test_load_plugins_force_reload_succeeds_with_default_overwrite_false(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bug 4: load_plugins(force=True) cleans tracked entries so default overwrite=False reloads succeed."""
+    group = "plotato.plugins.force_test"
+    _plugins_mod._LOADED_GROUPS.pop(group, None)
+    _plugins_mod._GROUP_REGISTRATIONS.pop(group, None)
+
+    loads = 0
+
+    def _register(api: PluginAPI) -> None:
+        nonlocal loads
+        loads += 1
+        api.register_recipe(
+            "force_rec",
+            lambda: DisplayList().rect(0.0, 0.0, 1.0, 1.0, facecolor="#10b981"),
+        )
+        api.register_scale("force_scale", lambda: PowerScale(2.0))
+        api.register_projection("force_proj", lambda ax, **kw: None)
+        api.register_colormap("force_cmap", ["#111827", "#f9fafb"])
+        api.register_control("force_ctrl", js_factory="function(el, c, api) {}")
+        api.register_backend("force_backend", lambda fig, **kw: b"ok")
+
+    class _EP:
+        name = "force_plugin"
+        value = "force_pkg:register"
+
+        def load(self) -> Any:
+            return _register
+
+    monkeypatch.setattr(
+        _plugins_mod.importlib.metadata,
+        "entry_points",
+        lambda *, group="": [_EP()] if group == "plotato.plugins.force_test" else [],
+    )
+
+    first = plt.load_plugins(group=group)
+    assert first["force_plugin"].loaded is True
+    second = plt.load_plugins(group=group, force=True)
+    assert second["force_plugin"].loaded is True
+    assert second["force_plugin"].error is None
+    assert loads == 2
+
+    # PluginAPI.register_backend defaults to overwrite=False like all other register_* methods
+    with pytest.raises(ValueError, match="already registered"):
+        PluginAPI().register_backend("force_backend", lambda fig, **kw: b"dup")
+
+    _plugins_mod._unregister_group_registrations(group)
+    _plugins_mod._LOADED_GROUPS.pop(group, None)
+
+
+def test_custom_control_py_evaluator_and_case_insensitive_script_escape() -> None:
+    """py_evaluator runs via Figure/widget dispatch and </SCRIPT> is escaped case-insensitively."""
+    from plotato.widget import HeadlessPlotatoWidget
+
+    plt.register_control(
+        "scaled_dial",
+        js_factory='function(el, c, api) { el.dataset.tag = "</SCRIPT></ScRiPt></script>"; }',
+        py_evaluator=lambda val, cfg: float(val) * float(cfg.get("scale", 1.0)),
+    )
+    evaluated_direct = plt.plugins.evaluate_custom_control(
+        "scaled_dial", 2.5, {"scale": 4.0}
+    )
+    assert evaluated_direct == 10.0
+
+    fig, ax = plt.subplots()
+    ax.plot([0.0, 2.5, 5.0], [1.0, 3.0, 2.0])
+    seen: list[object] = []
+    fig.add_custom_control(
+        "gain",
+        "scaled_dial",
+        label="Gain",
+        value=1.0,
+        config={"scale": 10.0},
+        on_change=lambda v: seen.append(v),
+    )
+    assert fig.evaluate_custom_control("gain", 3.0) == 30.0
+
+    widget = HeadlessPlotatoWidget(fig)
+    widget.dispatch_event("plotato:control", {"control_id": "gain", "value": 2.5})
+    assert seen == [25.0]
+
+    # Also works when on_change is omitted (py_evaluator invoked directly on widget event)
+    side_effects: list[tuple[object, object]] = []
+    plt.register_control(
+        "side_effect_dial",
+        py_evaluator=lambda val, cfg: side_effects.append((val, dict(cfg))) or val,
+    )
+    fig2, ax2 = plt.subplots()
+    ax2.plot([0.0, 2.5, 5.0], [2.0, 1.0, 3.0])
+    fig2.add_custom_control("offset", "side_effect_dial", value=0.0, config={"k": 5})
+    widget2 = HeadlessPlotatoWidget(fig2)
+    widget2.dispatch_event("plotato:control", {"control_id": "offset", "value": 7.0})
+    assert side_effects == [(7.0, {"k": 5})]
+
+    # Case-insensitive </script> escaping in both standalone HTML and embed HTML
+    for html_out in (fig.to_html(), fig.to_embed_html()):
+        assert "</SCRIPT>" not in html_out
+        assert "</ScRiPt>" not in html_out
+        assert "<\\/SCRIPT>" in html_out
+        assert "<\\/ScRiPt>" in html_out
+        assert "<\\/script>" in html_out
+
+
+def test_unregister_colormap_and_failed_plugin_diagnostics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """unregister_colormap removes custom colormaps cleanly; failed plugins surface on unknown recipe."""
+    assert "unregister_colormap" in plt.__all__
+    plt.register_colormap("transient_aurora", ["#0b132b", "#5bc0be", "#f0f9e8"])
+    assert "transient_aurora" in plt.list_plugins()["colormaps"]
+    assert plt.unregister_colormap("transient_aurora") is True
+    assert plt.unregister_colormap("transient_aurora") is False
+    assert "transient_aurora" not in plt.list_plugins()["colormaps"]
+
+    _plugins_mod._LOADED_GROUPS.clear()
+
+    class _BrokenEP:
+        name = "broken_dep_plugin"
+        value = "broken_dep:register"
+
+        def load(self) -> Any:
+            raise ImportError("No module named 'missing_dep'")
+
+    monkeypatch.setattr(
+        _plugins_mod.importlib.metadata,
+        "entry_points",
+        lambda *, group="": [_BrokenEP()] if group == "plotato.plugins" else [],
+    )
+
+    _fig, ax = plt.subplots()
+    with pytest.raises(ValueError, match="broken_dep_plugin.*missing_dep"):
+        ax.plot_recipe("never_registered_recipe")

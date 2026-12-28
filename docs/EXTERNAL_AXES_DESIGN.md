@@ -1,7 +1,7 @@
 # External Axes Embedding Design (`Matplotlib` / `Cartopy` / `Astropy-WCS` / `Seaborn`)
 
 **Status:** Research & Prototype Complete (v0.3.0 / v0.4.0 Architecture Proposal)  
-**Prototype Script:** `scratch/proto_external_axes.py` (tested in `ultraplot-dev`: Matplotlib 3.11.2, Cartopy 0.25.0, Astropy 8.0.1, Seaborn 0.13.2)
+**Prototype Script:** `scratch/proto_external_axes.py` (tested with Matplotlib 3.11.2, Cartopy 0.25.0, Astropy 8.0.1, Seaborn 0.13.2)
 
 ---
 

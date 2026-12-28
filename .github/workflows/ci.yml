@@ -27,6 +27,7 @@ jobs:
     outputs:
       fmt: ${{ steps.filter.outputs.fmt }}
       version: ${{ steps.filter.outputs.version }}
+      typing: ${{ steps.filter.outputs.typing }}
       rust: ${{ steps.filter.outputs.rust }}
       wasm: ${{ steps.filter.outputs.wasm }}
       python: ${{ steps.filter.outputs.python }}
@@ -52,6 +53,16 @@ jobs:
               - 'website/scripts/generate_api_index.py'
               - 'website/src/data/api_reference.json'
               - '.github/docstring_baseline.json'
+              - '.github/file_size_baseline.json'
+              - '.github/scorecard_baseline.json'
+              - '.github/typing_baseline.json'
+              - '.github/workflows/ci.yml'
+            typing:
+              - 'python/**'
+              - 'tests/python/test_typing_ergonomics.py'
+              - 'scripts/check_typing.py'
+              - 'pyproject.toml'
+              - '.github/typing_baseline.json'
               - '.github/workflows/ci.yml'
             version:
               - 'Cargo.toml'
@@ -94,6 +105,9 @@ jobs:
               - 'website/scripts/generate_api_index.py'
               - 'website/src/data/api_reference.json'
               - '.github/docstring_baseline.json'
+              - '.github/file_size_baseline.json'
+              - '.github/scorecard_baseline.json'
+              - '.github/typing_baseline.json'
               - 'pyproject.toml'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -166,7 +180,47 @@ jobs:
           node --check packages/plotato-wasm/src/index.js
 
   # ---------------------------------------------------------------------------
-  # 0b. Version manifest consistency (Cargo, PyPI, Julia, CITATION, website)
+  # 0a. Engineering scorecard (NO path filter — runs on every PR)
+  # ---------------------------------------------------------------------------
+  scorecard:
+    name: Engineering scorecard (hard invariants & regression warnings)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # HEAD^1 is the base commit of the PR merge ref
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check scorecard against base commit
+        run: python3 scripts/check_scorecard.py --base-ref HEAD^1
+
+  # ---------------------------------------------------------------------------
+  # 0b. Static typing ratchet (pinned pyright + mypy ergonomics suite)
+  # ---------------------------------------------------------------------------
+  typing:
+    name: Static typing ratchet (pyright + mypy)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.typing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install pinned pyright, mypy, and typed optional deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyright==1.1.414" mypy "numpy<2.4" "pillow<11" matplotlib sphinx
+      - name: Run Pyright ratcheting gate
+        run: python scripts/check_typing.py
+      - name: Run mypy on typing ergonomics suite
+        run: mypy tests/python/test_typing_ergonomics.py
+
+  # ---------------------------------------------------------------------------
+  # 0c. Version manifest consistency (Cargo, PyPI, Julia, CITATION, website)
   # ---------------------------------------------------------------------------
   version-sync:
     name: Version manifest consistency
@@ -211,8 +265,17 @@ jobs:
             mesa-vulkan-drivers \
             fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - uses: typst-community/setup-typst@v5
+      - name: Run cargo clippy on clean workspace crates (-D warnings)
+        if: runner.os == 'Linux'
+        run: >
+          cargo clippy
+          -p plotato-core -p plotato-geo -p plotato-style -p plotato-layout
+          -p plotato-grammar -p plotato-ffi -p plotato-wasm -p plotato-mcp -p plotato
+          --all-targets --no-deps -- -D warnings
       - name: Run Rust workspace test suite
         run: cargo test --workspace --exclude plotato-py
       - name: Verify internal Rust visual consistency baselines
@@ -402,6 +465,44 @@ jobs:
           else
             python -m pip install --force-reinstall "${WHEEL}[test]"
           fi
+      - name: Clean-room out-of-tree wheel smoke test (SVG, PDF, PNG, DisplayList)
+        run: |
+          set -euo pipefail
+          TMP_SMOKE="$(mktemp -d)"
+          trap 'rm -rf "$TMP_SMOKE"' EXIT
+          (
+            cd "$TMP_SMOKE"
+            python -c '
+          from pathlib import Path
+          import plotato as plt
+          mod_path = Path(plt.__file__).resolve()
+          assert "site-packages" in mod_path.parts or "dist-packages" in mod_path.parts, mod_path
+          fig, ax = plt.subplots()
+          ax.plot([0.0, 1.5, 3.0], [1.0, 2.5, 1.8], label="Line")
+          dl = plt.DisplayList().rect(0.2, 0.2, 1.0, 0.8, facecolor="#2563eb")
+          ax.add_display_list(dl, label="Box")
+          svg = fig.to_svg()
+          pdf = fig.to_pdf()
+          png = fig.to_png(dpi=96)
+          assert svg.startswith("<svg") and svg.strip().endswith("</svg>")
+          assert pdf.startswith(b"%PDF-") and len(pdf) > 500
+          assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 500
+          print(f"Clean-room wheel smoke OK from {mod_path}")
+          '
+          )
+      - name: Verify _plotato.pyi stub freshness and run docstring examples
+        if: matrix.python-version == '3.12'
+        run: |
+          set -euo pipefail
+          python -m pip install -q ruff
+          WHEEL="$(ls dist/plotato-*.whl | head -n 1)"
+          WHEEL_TMP="$RUNNER_TEMP/wheel_stub_check"
+          rm -rf "$WHEEL_TMP"
+          python -m zipfile -e "$WHEEL" "$WHEEL_TMP"
+          cp "$WHEEL_TMP"/plotato/_plotato*.so python/plotato/
+          trap 'rm -f python/plotato/_plotato*.so' EXIT
+          python scripts/generate_pyi_stub.py --check
+          python scripts/check_docstrings.py --run-examples --run-examples-sample 60
       - name: Run Python test suite (fail on unexpected Plotato deprecations)
         run: |
           pytest -n auto tests/python/ -W error::plotato.PlotatoDeprecationWarning --junitxml=pytest-results.xml -q

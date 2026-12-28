@@ -315,6 +315,7 @@ if TYPE_CHECKING:
     from .plugins import register_projection as register_projection
     from .plugins import register_recipe as register_recipe
     from .plugins import register_scale as register_scale
+    from .plugins import unregister_colormap as unregister_colormap
     from .plugins import unregister_control as unregister_control
     from .plugins import unregister_projection as unregister_projection
     from .plugins import unregister_recipe as unregister_recipe
@@ -419,6 +420,10 @@ if TYPE_CHECKING:
     from .xarray_cf import format_cf_label as format_cf_label
 
 # Auto-load user/project plotatorc (and ultraplotrc fallback) unless PLOTATO_NO_RC=1
+if "unregister_colormap" not in _LAZY_IMPORTS:
+    _LAZY_IMPORTS["unregister_colormap"] = (".plugins", "unregister_colormap")
+if "unregister_colormap" not in __all__:
+    __all__ = [*__all__, "unregister_colormap"]
 load_user_rc()
 
 __version__: str = version()

@@ -1,0 +1,47 @@
+{
+  "metrics": {
+    "backend_dup_ratio": 0.2212,
+    "backend_identical_fn_loc": 775,
+    "ci_gates": 1.0,
+    "eager_import_modules": 15,
+    "extensibility_checks": 0.85,
+    "files_over_800": 45,
+    "functions_over_650": 22,
+    "loc_in_files_over_800": 64542,
+    "max_function_loc": 1650,
+    "max_js_loc": 526,
+    "py_any": 5089,
+    "py_swallowed_excepts": 91,
+    "pyi_any": 240,
+    "pyright_errors": 645,
+    "rust_allow_attrs": 626,
+    "rust_unwrap_expect": 96,
+    "series_arm_copies": 73
+  },
+  "reference_v080": {
+    "backend_dup_ratio": 0.2212,
+    "backend_identical_fn_loc": 775,
+    "ci_gates": 0.2,
+    "eager_import_modules": 5,
+    "extensibility_checks": 0.05,
+    "files_over_800": 193,
+    "functions_over_650": 31,
+    "loc_in_files_over_800": 339583,
+    "max_function_loc": 1650,
+    "max_js_loc": 3712,
+    "py_any": 6390,
+    "py_swallowed_excepts": 135,
+    "pyi_any": 1519,
+    "pyright_errors": 2003,
+    "rust_allow_attrs": 533,
+    "rust_unwrap_expect": 231,
+    "series_arm_copies": 73
+  },
+  "schema_version": 1,
+  "scores": {
+    "D1 Correctness, CI, typing": 8.03,
+    "D2 Modularity": 7.13,
+    "D3 Backend DRY": 5.0,
+    "D4 Extensibility": 8.5
+  }
+}
