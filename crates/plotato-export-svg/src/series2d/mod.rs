@@ -22,7 +22,7 @@ use plotato_style::{Color, HatchPattern, Theme};
 use points_and_vectors::{
     render_barbs, render_hexbin, render_quiver, render_scatter, render_streamplot,
 };
-use sink::SvgSink;
+pub(crate) use sink::SvgSink;
 use std::fmt::Write as _;
 
 pub fn render_series_2d(
