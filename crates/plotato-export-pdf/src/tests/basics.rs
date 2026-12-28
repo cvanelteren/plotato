@@ -210,6 +210,7 @@ fn multi_subplot_scientific_figure_with_3d_renders_cleanly() {
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
     fig.add_legend(

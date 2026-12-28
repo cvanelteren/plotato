@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
 
 from ._typing import TransformLike
@@ -11,6 +12,7 @@ import numpy as np
 from . import data as _mp_data
 from ._axes_helpers import (
     _classify_transform,
+    _coerce_font_family,
     _coerce_fontsize_pt,
     _resolve_text_style,
     _TextProxy,
@@ -52,6 +54,8 @@ class _AxesGuidesTextMixin(_MixinBase):
         fontweight: str | None = None,
         fontstyle: str | None = None,
         style: str | None = None,
+        family: str | Sequence[str] | None = None,
+        fontfamily: str | Sequence[str] | None = None,
         linespacing: float | None = None,
         align: str | None = None,
         transform: TransformLike | None = None,
@@ -104,6 +108,11 @@ class _AxesGuidesTextMixin(_MixinBase):
             Font slant style.
         style : {'normal', 'italic', 'oblique'}, optional
             Alias for ``fontstyle``.
+        family : str or sequence of str, optional
+            Explicit font family name or fallback stack (e.g. ``"Georgia"`` or
+            ``["JetBrains Mono", "monospace"]``) overriding the figure theme font.
+        fontfamily : str or sequence of str, optional
+            Matplotlib-compatible alias for ``family``.
         linespacing : float, optional
             Line-height multiplier for multi-line text blocks.
         align : {'left', 'center', 'right'}, optional
@@ -275,6 +284,7 @@ class _AxesGuidesTextMixin(_MixinBase):
         )
         eff_valign = va if va is not None else verticalalignment
         eff_weight = fontweight if fontweight is not None else weight
+        eff_font_family = _coerce_font_family(fontfamily=fontfamily, family=family)
         style_kw = _resolve_text_style(
             rotation=rotation,
             rotation_deg=rotation_deg,
@@ -305,6 +315,7 @@ class _AxesGuidesTextMixin(_MixinBase):
                 valign=eff_valign,
                 font_weight=str(eff_weight) if eff_weight is not None else None,
                 linespacing=float(linespacing) if linespacing is not None else None,
+                font_family=eff_font_family,
                 **fig_style_kw,
             )
         else:
@@ -349,6 +360,7 @@ class _AxesGuidesTextMixin(_MixinBase):
                 linespacing=float(linespacing) if linespacing is not None else None,
                 in_axes_fraction=frac,
                 clip_on=bool(clip_on) if clip_on is not None else None,
+                font_family=eff_font_family,
                 **style_kw,
             )
             if blended_record is not None and ann_idx_before is not None:
@@ -359,7 +371,7 @@ class _AxesGuidesTextMixin(_MixinBase):
         txt_proxy = _TextProxy(
             str(s),
             position=(tx, ty),
-            fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
+            fontfamily=fontfamily if fontfamily is not None else family,
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
         )
         if color is not None:

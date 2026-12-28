@@ -178,6 +178,7 @@ pub(super) fn bio_push_text(
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
 }
 

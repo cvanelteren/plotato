@@ -283,6 +283,7 @@ pub(super) fn compile_xy_layer(
                                 bbox_radius_pt: None,
                                 bbox_linewidth: None,
                                 clip_on: None,
+                                font_family: None,
                             });
                         }
                     }

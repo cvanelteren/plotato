@@ -434,6 +434,7 @@ fn unclipped_outside_annotation_reserves_layout_margin_and_clipped_does_not() {
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
                 clip_on,
+                font_family: None,
             }
         };
 

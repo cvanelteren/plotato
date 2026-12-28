@@ -437,6 +437,7 @@ fn alignment_wave1_renderer_fixes_wgpu() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
     let title_layout = solve_layout(&title_fig).unwrap();
     let title_scene = SceneCache::build(&title_fig, &title_layout).unwrap();

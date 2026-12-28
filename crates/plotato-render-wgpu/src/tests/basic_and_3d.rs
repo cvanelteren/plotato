@@ -131,6 +131,7 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
 

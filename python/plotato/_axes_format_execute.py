@@ -45,6 +45,51 @@ _LOGGER = logging.getLogger("plotato")
 class _AxesFormatExecuteMixin(_MixinBase):
     """Internal execution body for `Axes.format`."""
 
+    def _format_lookup_ax_layout(self) -> dict[str, object] | None:
+        """Read and locate this axes entry from the compiled figure layout JSON."""
+        try:
+            full_layout = json.loads(self._handle.layout_json())
+            return _find_axes_layout_entry(full_layout, self._id)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Failed to read layout_json during format: %s", exc)
+            return None
+
+    def _format_apply_post_hooks(
+        self,
+        *,
+        resolved_norm: object,
+        pending_spine_offsets: Sequence[tuple[str, float | None, float | None]],
+        eff_xlim: tuple[float, float] | None,
+        eff_ylim: tuple[float, float] | None,
+        has_scale_update: bool,
+        extra_titles: Mapping[str, str | None],
+    ) -> None:
+        """Apply post-format state hooks (color norm, spine offsets, insets, datashade, extra titles)."""
+        if resolved_norm is not None:
+            self._record_color_norm_kind(resolved_norm)
+        for oside, afrac, opt in pending_spine_offsets:
+            self._handle.set_spine_offset(
+                self._id, oside, axes_frac=afrac, outward_pt=opt
+            )
+        if (eff_xlim is not None or eff_ylim is not None) and self._data_insets:
+            self._update_data_insets()
+        if self._datashade_layers and (
+            eff_xlim is not None or eff_ylim is not None or has_scale_update
+        ):
+            self._refresh_datashade_layers()
+        if any(t is not None for t in extra_titles.values()):
+            self._handle.set_axes_extra_titles(
+                self._id,
+                ltitle=extra_titles["ltitle"],
+                rtitle=extra_titles["rtitle"],
+                ultitle=extra_titles["ultitle"],
+                uctitle=extra_titles["uctitle"],
+                urtitle=extra_titles["urtitle"],
+                lltitle=extra_titles["lltitle"],
+                lctitle=extra_titles["lctitle"],
+                lrtitle=extra_titles["lrtitle"],
+            )
+
     def _format_execute(
         self,
         extra_format_kwargs: dict[str, object],
@@ -367,24 +412,12 @@ class _AxesFormatExecuteMixin(_MixinBase):
         )
         resolved_cycle = resolve_cycle_spec(cycle)
 
-        # Lazy layout lookup only when needed for partial xlim/ylim, xmin/xmax/ymin/ymax, or fallback locator/formatter
         cached_layout: dict[str, object] | None = None
 
         def _get_ax_layout() -> dict[str, object] | None:
             nonlocal cached_layout
             if cached_layout is None:
-                try:
-                    full_layout = json.loads(self._handle.layout_json())
-                    cached_layout = _find_axes_layout_entry(full_layout, self._id)
-                except (
-                    AttributeError,
-                    KeyError,
-                    RuntimeError,
-                    TypeError,
-                    ValueError,
-                ) as exc:
-                    _LOGGER.debug("Failed to read layout_json during format: %s", exc)
-                    return None
+                cached_layout = self._format_lookup_ax_layout()
             return cached_layout
 
         scale_info = self._format_resolve_scales_and_limits(
@@ -670,37 +703,15 @@ class _AxesFormatExecuteMixin(_MixinBase):
             tick_label_color_y=extra_styles["eff_yticklabel_color"],
         )
         self._handle.format_axes(self._id, **fmt_call_kw)
-        if resolved_norm is not None:
-            self._record_color_norm_kind(resolved_norm)
-
-        for oside, afrac, opt in spine_info["pending_spine_offsets"]:
-            self._handle.set_spine_offset(
-                self._id,
-                oside,
-                axes_frac=afrac,
-                outward_pt=opt,
-            )
-
-        if (eff_xlim is not None or eff_ylim is not None) and self._data_insets:
-            self._update_data_insets()
-        if self._datashade_layers and (
-            eff_xlim is not None
-            or eff_ylim is not None
-            or fmt_call_kw.get("xscale") is not None
-            or fmt_call_kw.get("yscale") is not None
-        ):
-            self._refresh_datashade_layers()
-
-        if any(t is not None for t in extra_titles.values()):
-            self._handle.set_axes_extra_titles(
-                self._id,
-                ltitle=extra_titles["ltitle"],
-                rtitle=extra_titles["rtitle"],
-                ultitle=extra_titles["ultitle"],
-                uctitle=extra_titles["uctitle"],
-                urtitle=extra_titles["urtitle"],
-                lltitle=extra_titles["lltitle"],
-                lctitle=extra_titles["lctitle"],
-                lrtitle=extra_titles["lrtitle"],
-            )
+        self._format_apply_post_hooks(
+            resolved_norm=resolved_norm,
+            pending_spine_offsets=spine_info["pending_spine_offsets"],
+            eff_xlim=eff_xlim,
+            eff_ylim=eff_ylim,
+            has_scale_update=(
+                fmt_call_kw.get("xscale") is not None
+                or fmt_call_kw.get("yscale") is not None
+            ),
+            extra_titles=extra_titles,
+        )
         return cast("Axes", self)

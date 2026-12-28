@@ -371,6 +371,7 @@ fn push_card_annotation(
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
 }
 

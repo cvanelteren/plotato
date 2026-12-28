@@ -1,4 +1,4 @@
-use super::text::{SvgTextStyle, svg_baseline_y, svg_math_run_offset_pt};
+use super::text::{SvgTextStyle, push_font_family_attr, svg_baseline_y, svg_math_run_offset_pt};
 use super::{
     active_svg_text_mode, font_weight_str, push_opacity_attr, with_active_svg_font_family,
     write_escaped_xml,
@@ -196,6 +196,7 @@ pub(crate) fn push_chunk_isolated_text(
         "<text x=\"{x:.2}\" y=\"{baseline_y:.2}\" font-size=\"{:.2}\"",
         style.font_size
     );
+    push_font_family_attr(out, style.font_family_attr);
     if let Some(w) = font_weight_str(style.weight) {
         let _ = write!(out, " font-weight=\"{w}\"");
     }

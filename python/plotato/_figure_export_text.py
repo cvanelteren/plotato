@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 from ._typing import ColorLike, ColorSequence, TransformLike
 import numpy as np
 from . import axes as _axes_mod
+from ._axes_helpers import _coerce_font_family
 
 if TYPE_CHECKING:
     pass
@@ -39,6 +41,8 @@ class _FigureExportTextMixin(_MixinBase):
         fontweight: str | None = None,
         fontstyle: str | None = None,
         style: str | None = None,
+        family: str | Sequence[str] | None = None,
+        fontfamily: str | Sequence[str] | None = None,
         linespacing: float | None = None,
         align: str | None = None,
         rotation: float | str | None = None,
@@ -94,6 +98,10 @@ class _FigureExportTextMixin(_MixinBase):
             Font slant style.
         style : {'normal', 'italic', 'oblique'}, optional
             Alias for ``fontstyle``.
+        family : str or sequence of str, optional
+            Explicit font family name or fallback stack overriding the figure theme font.
+        fontfamily : str or sequence of str, optional
+            Matplotlib-compatible alias for ``family``.
         linespacing : float, optional
             Line-height multiplier for multi-line text blocks.
         align : {'left', 'center', 'right'}, optional
@@ -165,6 +173,7 @@ class _FigureExportTextMixin(_MixinBase):
         )
         eff_valign = va if va is not None else verticalalignment
         eff_weight = fontweight if fontweight is not None else weight
+        eff_font_family = _coerce_font_family(fontfamily=fontfamily, family=family)
         style_kw = _axes_mod._resolve_text_style(
             rotation=rotation,
             rotation_deg=rotation_deg,
@@ -213,6 +222,7 @@ class _FigureExportTextMixin(_MixinBase):
                     font_weight=str(eff_weight) if eff_weight is not None else None,
                     linespacing=float(linespacing) if linespacing is not None else None,
                     in_axes_fraction=True,
+                    font_family=eff_font_family,
                     **style_kw,
                 )
             else:
@@ -226,6 +236,7 @@ class _FigureExportTextMixin(_MixinBase):
                     valign=eff_valign,
                     font_weight=str(eff_weight) if eff_weight is not None else None,
                     linespacing=float(linespacing) if linespacing is not None else None,
+                    font_family=eff_font_family,
                     **fig_style_kw,
                 )
         elif tf_kind in ("data", "xaxis", "yaxis") and tf_owner is not None:
@@ -240,6 +251,8 @@ class _FigureExportTextMixin(_MixinBase):
                 weight=eff_weight,
                 fontstyle=fontstyle,
                 style=style,
+                family=family,
+                fontfamily=fontfamily,
                 linespacing=linespacing,
                 rotation=rotation,
                 rotation_deg=rotation_deg,
@@ -273,6 +286,7 @@ class _FigureExportTextMixin(_MixinBase):
                 valign=eff_valign,
                 font_weight=str(eff_weight) if eff_weight is not None else None,
                 linespacing=float(linespacing) if linespacing is not None else None,
+                font_family=eff_font_family,
                 **fig_style_kw,
             )
         else:
@@ -286,12 +300,13 @@ class _FigureExportTextMixin(_MixinBase):
                 valign=eff_valign,
                 font_weight=str(eff_weight) if eff_weight is not None else None,
                 linespacing=float(linespacing) if linespacing is not None else None,
+                font_family=eff_font_family,
                 **fig_style_kw,
             )
         txt_proxy = _axes_mod._TextProxy(
             str(s),
             position=(pos_x, pos_y),
-            fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
+            fontfamily=fontfamily if fontfamily is not None else family,
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
         )
         if eff_col is not None:

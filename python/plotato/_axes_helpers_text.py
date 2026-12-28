@@ -37,6 +37,24 @@ def _coerce_mpl_rotation_to_svg_deg(rotation: object) -> float:
     return 0.0 if val == 0.0 else -val
 
 
+def _coerce_font_family(
+    fontfamily: str | Sequence[str] | None = None,
+    family: str | Sequence[str] | None = None,
+) -> str | None:
+    """Normalize explicit ``fontfamily`` / ``family`` argument to a trimmed font stack string."""
+    raw = fontfamily if fontfamily is not None else family
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        cleaned = raw.strip()
+        return cleaned or None
+    if isinstance(raw, Sequence):
+        parts = [str(item).strip() for item in raw if str(item).strip()]
+        return ", ".join(parts) if parts else None
+    cleaned = str(raw).strip()
+    return cleaned or None
+
+
 def _coerce_fontstyle_italic(
     fontstyle: str | None = None,
     style: str | None = None,

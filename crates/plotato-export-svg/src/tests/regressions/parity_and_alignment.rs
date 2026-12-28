@@ -358,6 +358,7 @@ fn alignment_wave1_renderer_fixes_svg() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
     let title_svg = render_svg(&title_fig).unwrap();
     let ann_pos = title_svg.find("UNDER_TEXT").expect("annotation rendered");

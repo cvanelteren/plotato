@@ -2,7 +2,7 @@ use super::fallback::{
     SegmentRunStyle, str_needs_chunk_isolation, write_svg_escaped_text,
     write_svg_positioned_segments,
 };
-use super::text::SvgTextStyle;
+use super::text::{SvgTextStyle, push_font_family_attr};
 use super::{push_opacity_attr, with_active_svg_font_family};
 use plotato_style::{
     FontWeight, MathFontStyle, MathPrimitive, TextAlign, layout_mathtext_with_linespacing_styled,
@@ -34,15 +34,16 @@ pub(crate) fn push_rich_mathtext_svg(
     }
 
     let rotated = style.rotation_deg.is_finite() && style.rotation_deg.abs() > 1e-6;
+    out.push_str("<g");
+    push_font_family_attr(out, style.font_family_attr);
     if rotated {
-        let _ = writeln!(
+        let _ = write!(
             out,
-            "<g transform=\"rotate({:.2}, {pivot_x:.2}, {pivot_y:.2})\">",
+            " transform=\"rotate({:.2}, {pivot_x:.2}, {pivot_y:.2})\"",
             style.rotation_deg
         );
-    } else {
-        out.push_str("<g>\n");
     }
+    out.push_str(">\n");
 
     let rgb = style.color.to_svg_rgb();
     let halo_active = style

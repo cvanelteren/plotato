@@ -211,6 +211,7 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
 

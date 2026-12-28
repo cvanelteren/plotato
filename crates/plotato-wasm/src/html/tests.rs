@@ -878,6 +878,7 @@ fn adaptive_embed_never_tags_explicit_colors_or_inner_text() {
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     let html = render_embed_html_with_options_impl(&fig, &EmbedHtmlOptions::default()).unwrap();
     let svg = svg_part(&html);

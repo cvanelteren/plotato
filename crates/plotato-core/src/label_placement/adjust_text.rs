@@ -296,6 +296,7 @@ pub fn apply_adjust_text_with_bounds(
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
 
