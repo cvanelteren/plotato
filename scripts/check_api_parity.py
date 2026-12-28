@@ -658,15 +658,46 @@ def _extract_julia_defined_fns(julia_jl: str) -> set[str]:
     )
 
 
+def _read_rust_module_prod(module_stem: Path) -> str:
+    """Read production Rust source for a module (`foo.rs` or `foo/mod.rs` + submodules).
+
+    Excludes `tests.rs`, `*_tests.rs`, `*_test.rs`, `tests/` subdirectories, and
+    everything after `#[cfg(test)]` in each file.
+    """
+    parts: list[str] = []
+    single_file = module_stem.with_suffix(".rs")
+    if single_file.is_file():
+        parts.append(single_file.read_text(encoding="utf-8").split("#[cfg(test)]")[0])
+    if module_stem.is_dir():
+        mod_rs = module_stem / "mod.rs"
+        ordered: list[Path] = []
+        if mod_rs.is_file():
+            ordered.append(mod_rs)
+        for p in sorted(module_stem.rglob("*.rs")):
+            if p == mod_rs:
+                continue
+            rel_parts = p.relative_to(module_stem).parts
+            if "tests" in rel_parts[:-1]:
+                continue
+            if p.name == "tests.rs" or p.name.endswith(("_tests.rs", "_test.rs")):
+                continue
+            ordered.append(p)
+        for p in ordered:
+            parts.append(p.read_text(encoding="utf-8").split("#[cfg(test)]")[0])
+    if not parts:
+        raise FileNotFoundError(
+            f"Neither {single_file} nor {module_stem}/ exists"
+        )
+    return "\n".join(parts)
+
+
 def main() -> int:
-    sci_rs = (REPO_ROOT / "crates/plotato/src/sci.rs").read_text(encoding="utf-8")
+    sci_prod = _read_rust_module_prod(REPO_ROOT / "crates/plotato/src/sci")
     ffi_src_dir = REPO_ROOT / "crates/plotato-ffi/src"
     plotato_h = (REPO_ROOT / "include/plotato.h").read_text(encoding="utf-8")
     julia_jl = read_julia_source(REPO_ROOT / "julia/src/Plotato.jl")
     r_c = (REPO_ROOT / "r/src/plotato_r.c").read_text(encoding="utf-8")
 
-    # Strip #[cfg(test)] block from sci.rs before scanning pub fns.
-    sci_prod = sci_rs.split("#[cfg(test)]")[0]
     rust_fns = sorted(set(re.findall(r"\bpub\s+fn\s+([a-zA-Z0-9_]+)\s*\(", sci_prod)))
     ffi_exports = _extract_ffi_exports_dir(ffi_src_dir)
     ffi_fns = set(ffi_exports)
@@ -685,10 +716,10 @@ def main() -> int:
 
     rust_core_corpus = "\n".join(
         [
-            (REPO_ROOT / "crates/plotato/src/figure.rs").read_text(encoding="utf-8"),
-            (REPO_ROOT / "crates/plotato/src/streaming.rs").read_text(encoding="utf-8"),
-            (REPO_ROOT / "crates/plotato/src/grammar.rs").read_text(encoding="utf-8"),
-            (REPO_ROOT / "crates/plotato-style/src/cvd.rs").read_text(encoding="utf-8"),
+            _read_rust_module_prod(REPO_ROOT / "crates/plotato/src/figure"),
+            _read_rust_module_prod(REPO_ROOT / "crates/plotato/src/streaming"),
+            _read_rust_module_prod(REPO_ROOT / "crates/plotato/src/grammar"),
+            _read_rust_module_prod(REPO_ROOT / "crates/plotato-style/src/cvd"),
         ]
     )
 
