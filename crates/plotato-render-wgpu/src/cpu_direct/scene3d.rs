@@ -5,7 +5,8 @@
 //! occlusion and zero z-fighting on pure-Rust CPU (`backend="cpu"`).
 
 use glam::Vec3;
-use plotato_core::{AxesSpec, Camera3D, FigureSpec, SeriesSpec, scale_normalize};
+use plotato_core::scene3d::Frame3D;
+use plotato_core::{AxesSpec, Camera3D, DisplayRect, FigureSpec, SeriesSpec};
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use resvg::tiny_skia::{
@@ -16,76 +17,6 @@ use crate::WgpuError;
 use crate::text::TextLabel;
 
 use super::primitives::{push_positioned_label, resolve_vmin_vmax, solid_paint, stroke_segment};
-
-struct Mapper3DDirect<'a> {
-    cam: &'a Camera3D,
-    pb_x: f64,
-    pb_y: f64,
-    pb_w: f64,
-    pb_h: f64,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    z_bounds: (f64, f64),
-    ax: &'a AxesSpec,
-    sx: f64,
-    sy: f64,
-}
-
-impl<'a> Mapper3DDirect<'a> {
-    #[inline]
-    fn norm_x(&self, x: f64) -> Option<f32> {
-        let mut t = scale_normalize(x, self.x_bounds.0, self.x_bounds.1, &self.ax.config.xscale);
-        if !t.is_finite() {
-            return None;
-        }
-        if self.ax.config.invert_x {
-            t = 1.0 - t;
-        }
-        Some((t - 0.5) as f32)
-    }
-
-    #[inline]
-    fn norm_y(&self, y: f64) -> Option<f32> {
-        let mut t = scale_normalize(y, self.y_bounds.0, self.y_bounds.1, &self.ax.config.yscale);
-        if !t.is_finite() {
-            return None;
-        }
-        if self.ax.config.invert_y {
-            t = 1.0 - t;
-        }
-        Some((t - 0.5) as f32)
-    }
-
-    #[inline]
-    fn norm_z(&self, z: f64) -> Option<f32> {
-        let t = scale_normalize(z, self.z_bounds.0, self.z_bounds.1, &self.ax.config.zscale);
-        if !t.is_finite() {
-            return None;
-        }
-        Some((t - 0.5) as f32)
-    }
-
-    #[inline]
-    fn to_norm(&self, x: f64, y: f64, z: f64) -> Option<Vec3> {
-        Some(Vec3::new(self.norm_x(x)?, self.norm_y(y)?, self.norm_z(z)?))
-    }
-
-    #[inline]
-    fn project_pt(&self, p: Vec3) -> [f64; 3] {
-        self.cam
-            .project_normalized(p, self.pb_x, self.pb_y, self.pb_w, self.pb_h)
-    }
-
-    #[inline]
-    fn project_px(&self, p: Vec3) -> [f32; 3] {
-        let pt = self.project_pt(p);
-        [
-            (pt[0] * self.sx) as f32,
-            (pt[1] * self.sy) as f32,
-            pt[2] as f32,
-        ]
-    }
-}
 
 /// Premultiplied RGBA8 pixel blend (`src_straight` over `dst_premul`).
 #[inline]
@@ -394,18 +325,17 @@ pub(super) fn render_axes_3d_direct(
     }
 
     let z_bounds = al.z_bounds.unwrap_or((0.0, 1.0));
-    let mapper = Mapper3DDirect {
-        cam,
-        pb_x: pb.x,
-        pb_y: pb.y,
-        pb_w: pb.width,
-        pb_h: pb.height,
-        x_bounds: al.x_bounds,
-        y_bounds: al.y_bounds,
-        z_bounds,
+    let frame = Frame3D::from_axes_spec(
+        cam.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
         ax,
-        sx,
-        sy,
+        al.x_bounds,
+        al.y_bounds,
+        z_bounds,
+    );
+    let project_px = |p: Vec3| -> [f32; 3] {
+        let pt = frame.project_pt(p);
+        [(pt[0] * sx) as f32, (pt[1] * sy) as f32, pt[2] as f32]
     };
 
     let eye = cam.eye_position();
@@ -440,10 +370,10 @@ pub(super) fn render_axes_3d_direct(
     ];
     for face in back_faces {
         let mut path_b = PathBuilder::new();
-        let p0 = mapper.project_px(face[0]);
-        let p1 = mapper.project_px(face[1]);
-        let p2 = mapper.project_px(face[2]);
-        let p3 = mapper.project_px(face[3]);
+        let p0 = project_px(face[0]);
+        let p1 = project_px(face[1]);
+        let p2 = project_px(face[2]);
+        let p3 = project_px(face[3]);
         path_b.move_to(p0[0], p0[1]);
         path_b.line_to(p1[0], p1[1]);
         path_b.line_to(p2[0], p2[1]);
@@ -470,12 +400,12 @@ pub(super) fn render_axes_3d_direct(
     };
     let draw_bg_line =
         |pixmap: &mut Pixmap, a: Vec3, b: Vec3, col: Color, alpha: f32, st: &Stroke| {
-            let pa = mapper.project_px(a);
-            let pb_p = mapper.project_px(b);
+            let pa = project_px(a);
+            let pb_p = project_px(b);
             stroke_segment(pixmap, pa[0], pa[1], pb_p[0], pb_p[1], col, alpha, st, None);
         };
     for t in &al.x_ticks.major {
-        if let Some(nx) = mapper.norm_x(t.value)
+        if let Some(nx) = frame.norm_x(t.value)
             && (-0.501..=0.501).contains(&nx)
         {
             draw_bg_line(
@@ -497,7 +427,7 @@ pub(super) fn render_axes_3d_direct(
         }
     }
     for t in &al.y_ticks.major {
-        if let Some(ny) = mapper.norm_y(t.value)
+        if let Some(ny) = frame.norm_y(t.value)
             && (-0.501..=0.501).contains(&ny)
         {
             draw_bg_line(
@@ -520,7 +450,7 @@ pub(super) fn render_axes_3d_direct(
     }
     if let Some(zt) = &al.z_ticks {
         for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
+            if let Some(nz) = frame.norm_z(t.value)
                 && (-0.501..=0.501).contains(&nz)
             {
                 draw_bg_line(
@@ -639,9 +569,9 @@ pub(super) fn render_axes_3d_direct(
                                 (x[idx], y[idx])
                             };
                             let zv = z[idx];
-                            let np = mapper.to_norm(xv, yv, zv);
+                            let np = frame.to_unit([xv, yv, zv]);
                             if let Some(p) = np {
-                                proj_pts.push(mapper.project_px(p));
+                                proj_pts.push(project_px(p));
                             } else {
                                 proj_pts.push([f32::NAN; 3]);
                             }
@@ -767,11 +697,9 @@ pub(super) fn render_axes_3d_direct(
                         ) else {
                             continue;
                         };
-                        let (Some(n0), Some(n1), Some(n2)) = (
-                            mapper.to_norm(v0[0], v0[1], v0[2]),
-                            mapper.to_norm(v1[0], v1[1], v1[2]),
-                            mapper.to_norm(v2[0], v2[1], v2[2]),
-                        ) else {
+                        let (Some(n0), Some(n1), Some(n2)) =
+                            (frame.to_unit(v0), frame.to_unit(v1), frame.to_unit(v2))
+                        else {
                             continue;
                         };
                         let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
@@ -788,9 +716,9 @@ pub(super) fn render_axes_3d_direct(
                         let c0 = shade_vert_color(bc0, normal, light_dir, *alpha);
                         let c1 = shade_vert_color(bc1, normal, light_dir, *alpha);
                         let c2 = shade_vert_color(bc2, normal, light_dir, *alpha);
-                        let p0 = mapper.project_px(n0);
-                        let p1 = mapper.project_px(n1);
-                        let p2 = mapper.project_px(n2);
+                        let p0 = project_px(n0);
+                        let p1 = project_px(n1);
+                        let p2 = project_px(n2);
                         let is_opaque = c0[3] >= 0.999 && c1[3] >= 0.999 && c2[3] >= 0.999;
                         if is_opaque {
                             rasterize_tri_zbuf(
@@ -843,7 +771,7 @@ pub(super) fn render_axes_3d_direct(
                     ];
                     let mut pts: Vec<([f32; 3], f32, [f32; 4])> = Vec::with_capacity(n);
                     for i in 0..n {
-                        let Some(np) = mapper.to_norm(x[i], y[i], z[i]) else {
+                        let Some(np) = frame.to_unit([x[i], y[i], z[i]]) else {
                             continue;
                         };
                         let area = if sizes.is_empty() {
@@ -865,7 +793,7 @@ pub(super) fn render_axes_3d_direct(
                         } else {
                             *color
                         };
-                        let p = mapper.project_px(np);
+                        let p = project_px(np);
                         let r_px = (0.5 * area.sqrt() as f32) * scale;
                         pts.push((p, r_px, [pt_col.r, pt_col.g, pt_col.b, pt_col.a * alpha]));
                     }
@@ -899,8 +827,8 @@ pub(super) fn render_axes_3d_direct(
                     let n = x.len().min(y.len()).min(z.len());
                     let mut prev: Option<[f32; 3]> = None;
                     for i in 0..n {
-                        if let Some(np) = mapper.to_norm(x[i], y[i], z[i]) {
-                            let cur = mapper.project_px(np);
+                        if let Some(np) = frame.to_unit([x[i], y[i], z[i]]) {
+                            let cur = project_px(np);
                             if let Some(p0) = prev {
                                 rasterize_line_zbuf(
                                     pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1,
@@ -945,7 +873,7 @@ pub(super) fn render_axes_3d_direct(
                         } else {
                             (x[idx], y[idx])
                         };
-                        Some(mapper.project_px(mapper.to_norm(xv, yv, z[idx])?))
+                        Some(project_px(frame.to_unit([xv, yv, z[idx]])?))
                     };
                     for r in 0..*nrows {
                         for c in 0..*ncols {
@@ -1011,14 +939,14 @@ pub(super) fn render_axes_3d_direct(
     };
 
     if al.show_x_ticklabels {
-        let p_in = mapper.project_pt(Vec3::new(0.0, by, bz));
-        let p_out = mapper.project_pt(Vec3::new(0.0, fy, bz));
+        let p_in = frame.project_pt(Vec3::new(0.0, by, bz));
+        let p_out = frame.project_pt(Vec3::new(0.0, fy, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         for t in &al.x_ticks.major {
-            if let Some(nx) = mapper.norm_x(t.value)
+            if let Some(nx) = frame.norm_x(t.value)
                 && (-0.501..=0.501).contains(&nx)
             {
-                let p = mapper.project_pt(Vec3::new(nx, fy, bz));
+                let p = frame.project_pt(Vec3::new(nx, fy, bz));
                 stroke_segment(
                     pixmap,
                     (p[0] * sx) as f32,
@@ -1051,14 +979,14 @@ pub(super) fn render_axes_3d_direct(
     }
 
     if al.show_y_ticklabels {
-        let p_in = mapper.project_pt(Vec3::new(bx, 0.0, bz));
-        let p_out = mapper.project_pt(Vec3::new(fx, 0.0, bz));
+        let p_in = frame.project_pt(Vec3::new(bx, 0.0, bz));
+        let p_out = frame.project_pt(Vec3::new(fx, 0.0, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         for t in &al.y_ticks.major {
-            if let Some(ny) = mapper.norm_y(t.value)
+            if let Some(ny) = frame.norm_y(t.value)
                 && (-0.501..=0.501).contains(&ny)
             {
-                let p = mapper.project_pt(Vec3::new(fx, ny, bz));
+                let p = frame.project_pt(Vec3::new(fx, ny, bz));
                 stroke_segment(
                     pixmap,
                     (p[0] * sx) as f32,
@@ -1091,15 +1019,15 @@ pub(super) fn render_axes_3d_direct(
     }
 
     if let Some(zt) = &al.z_ticks {
-        let cand_a = mapper.project_pt(Vec3::new(fx, by, 0.0));
-        let cand_b = mapper.project_pt(Vec3::new(bx, fy, 0.0));
-        let center = mapper.project_pt(Vec3::ZERO);
+        let cand_a = frame.project_pt(Vec3::new(fx, by, 0.0));
+        let cand_b = frame.project_pt(Vec3::new(bx, fy, 0.0));
+        let center = frame.project_pt(Vec3::ZERO);
         let (zx, zy) = if (cand_a[0] - center[0]).abs() >= (cand_b[0] - center[0]).abs() {
             (fx, by)
         } else {
             (bx, fy)
         };
-        let edge_pt = mapper.project_pt(Vec3::new(zx, zy, 0.0));
+        let edge_pt = frame.project_pt(Vec3::new(zx, zy, 0.0));
         let ox = if edge_pt[0] >= center[0] { 1.0 } else { -1.0 };
         let align = if ox > 0.0 {
             TextAlign::Left
@@ -1107,10 +1035,10 @@ pub(super) fn render_axes_3d_direct(
             TextAlign::Right
         };
         for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
+            if let Some(nz) = frame.norm_z(t.value)
                 && (-0.501..=0.501).contains(&nz)
             {
-                let p = mapper.project_pt(Vec3::new(zx, zy, nz));
+                let p = frame.project_pt(Vec3::new(zx, zy, nz));
                 stroke_segment(
                     pixmap,
                     (p[0] * sx) as f32,
@@ -1147,7 +1075,7 @@ pub(super) fn render_axes_3d_direct(
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            let p_mid = mapper.project_pt(Vec3::new(zx, zy, 0.0));
+            let p_mid = frame.project_pt(Vec3::new(zx, zy, 0.0));
             let label_offset = tick_len + theme.tick_major_pad + 26.0;
             labels.push(TextLabel {
                 text: zlabel.to_string(),
