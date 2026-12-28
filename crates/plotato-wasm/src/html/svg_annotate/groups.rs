@@ -2,7 +2,8 @@ use super::super::metadata::{map_x_pt, map_y_pt};
 use super::super::write_escaped_attr;
 use crate::WasmError;
 use crate::hit_test::series_kind_name;
-use plotato_core::{AxesSpec, FigureSpec, SeriesSpec, TickLoc};
+use plotato_core::render_math::series_zorder;
+use plotato_core::{AxesSpec, FigureSpec, TickLoc};
 use plotato_export_svg::render_svg_with_layout;
 use plotato_layout::{AxesLayout, LayoutResult, Rect};
 use std::fmt::Write as _;
@@ -39,38 +40,6 @@ pub(super) fn find_matching_g_end(s: &str, body_start: usize) -> Option<usize> {
         }
     }
     None
-}
-
-pub(super) fn series_zorder(s: &SeriesSpec) -> i32 {
-    match s {
-        SeriesSpec::Line { zorder, .. }
-        | SeriesSpec::Scatter { zorder, .. }
-        | SeriesSpec::Bar { zorder, .. }
-        | SeriesSpec::Histogram { zorder, .. }
-        | SeriesSpec::BoxPlot { zorder, .. }
-        | SeriesSpec::ViolinPlot { zorder, .. }
-        | SeriesSpec::FillBetween { zorder, .. }
-        | SeriesSpec::ErrorBar { zorder, .. }
-        | SeriesSpec::Image { zorder, .. }
-        | SeriesSpec::GeoRaster { zorder, .. }
-        | SeriesSpec::QuadMesh { zorder, .. }
-        | SeriesSpec::GeoMesh { zorder, .. }
-        | SeriesSpec::Contour { zorder, .. }
-        | SeriesSpec::Quiver { zorder, .. }
-        | SeriesSpec::HexBin { zorder, .. }
-        | SeriesSpec::Stem { zorder, .. }
-        | SeriesSpec::Pie { zorder, .. }
-        | SeriesSpec::StreamPlot { zorder, .. }
-        | SeriesSpec::Barbs { zorder, .. }
-        | SeriesSpec::TriColor { zorder, .. }
-        | SeriesSpec::TriContour { zorder, .. }
-        | SeriesSpec::DisplayList { zorder, .. } => *zorder,
-        SeriesSpec::Layer(l) => l.zorder(),
-        SeriesSpec::Surface3D { .. }
-        | SeriesSpec::Scatter3D { .. }
-        | SeriesSpec::Line3D { .. }
-        | SeriesSpec::Mesh3D { .. } => 0,
-    }
 }
 
 pub(super) fn render_per_series_groups(

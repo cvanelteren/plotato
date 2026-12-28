@@ -131,28 +131,7 @@ pub(super) fn render_geo_quiver(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn push_geo_simple_line(
-    out: &mut String,
-    x1: f64,
-    y1: f64,
-    x2: f64,
-    y2: f64,
-    color: Color,
-    width: f64,
-    alpha: f32,
-) {
-    if alpha <= 0.0 || !x1.is_finite() || !y1.is_finite() || !x2.is_finite() || !y2.is_finite() {
-        return;
-    }
-    let _ = write!(
-        out,
-        "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
-        color.to_svg_rgb()
-    );
-    push_opacity_attr(out, "stroke-opacity", alpha);
-    out.push_str("/>\n");
-}
+use crate::polar::push_polar_simple_line as push_geo_simple_line;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_geo_barbs(

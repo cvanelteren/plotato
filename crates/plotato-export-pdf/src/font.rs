@@ -12,6 +12,12 @@ use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use plotato_core::TextMode;
 use plotato_layout::PositionedText;
+use plotato_style::font_metrics::{
+    load_best_font_with_user_priority, load_best_normal_font_with, load_fallback_cjk_with,
+    load_fallback_math_with, load_fallback_sans_italic_with, load_fallback_sans_with,
+    load_family_spec_ordered_with, load_mono_face_with, load_styled_face_with, registered_font_db,
+    system_font_db,
+};
 use plotato_style::{
     Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
     TextAlign, TextVAlign, estimate_text_size, has_rich_mathtext, is_combining_mark,
@@ -60,52 +66,6 @@ fn pdf_parse_lines(text: &str) -> Vec<Vec<MathRun>> {
 fn pdf_has_rich_mathtext(text: &str) -> bool {
     active_pdf_text_mode() == TextMode::MathText && has_rich_mathtext(text)
 }
-
-const SANS_CANDIDATES: &[&str] = &[
-    "TeX Gyre Heros",
-    "DejaVu Sans",
-    "Helvetica",
-    "Arial",
-    "Liberation Sans",
-    "Noto Sans",
-    "Nimbus Sans",
-];
-
-const SERIF_CANDIDATES: &[&str] = &[
-    "STIXGeneral",
-    "STIX Two Text",
-    "DejaVu Serif",
-    "Liberation Serif",
-    "Noto Serif",
-    "TeX Gyre Termes",
-    "Times New Roman",
-    "Times",
-    "Nimbus Roman",
-    "Georgia",
-];
-
-const MONO_CANDIDATES: &[&str] = &[
-    "DejaVu Sans Mono",
-    "Liberation Mono",
-    "Noto Sans Mono",
-    "JetBrains Mono",
-    "Courier New",
-    "Nimbus Mono PS",
-];
-
-const FALLBACK_SANS_CANDIDATES: &[&str] =
-    &["DejaVu Sans", "Noto Sans", "FreeSans", "Liberation Sans"];
-
-const FALLBACK_MATH_CANDIDATES: &[&str] = &[
-    "DejaVu Math TeX Gyre",
-    "TeX Gyre Termes Math",
-    "STIX Two Math",
-    "STIXGeneral",
-    "Noto Sans Math",
-    "Noto Sans Symbols 2",
-    "Noto Sans Symbols",
-    "Cambria Math",
-];
 
 #[derive(Clone)]
 pub(crate) struct LoadedFont {
@@ -169,90 +129,26 @@ impl FontPack {
 
 type CustomDefaultFontsCache = RwLock<Option<(u64, &'static FontPack)>>;
 type FamilyFontsCache = RwLock<HashMap<(u64, String), &'static FontPack>>;
-type RegisteredFontDbCache = RwLock<Option<(u64, Arc<fontdb::Database>)>>;
 
-static FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
 static DEFAULT_FONTS: OnceLock<Result<FontPack, String>> = OnceLock::new();
 static CUSTOM_DEFAULT_FONTS: OnceLock<CustomDefaultFontsCache> = OnceLock::new();
 static FAMILY_FONTS_CACHE: OnceLock<FamilyFontsCache> = OnceLock::new();
-static REGISTERED_FONT_DB: OnceLock<RegisteredFontDbCache> = OnceLock::new();
-
-fn system_font_db() -> &'static fontdb::Database {
-    FONT_DB.get_or_init(|| {
-        let mut db = fontdb::Database::new();
-        db.load_system_fonts();
-        db
-    })
-}
-
-fn registered_font_db(generation: u64) -> Arc<fontdb::Database> {
-    let lock = REGISTERED_FONT_DB.get_or_init(|| RwLock::new(None));
-    if let Some((cached_gen, cached_db)) = lock.read().unwrap_or_else(|e| e.into_inner()).as_ref()
-        && *cached_gen == generation
-    {
-        return Arc::clone(cached_db);
-    }
-
-    let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
-    if let Some((cached_gen, cached_db)) = guard.as_ref()
-        && *cached_gen == generation
-    {
-        return Arc::clone(cached_db);
-    }
-
-    let mut db = fontdb::Database::new();
-    for path in plotato_style::registered_font_paths() {
-        let _ = db.load_font_file(&path);
-    }
-    for (_name, bytes) in plotato_style::registered_font_bytes() {
-        db.load_font_source(fontdb::Source::Binary(bytes));
-    }
-    let db = Arc::new(db);
-    *guard = Some((generation, Arc::clone(&db)));
-    db
-}
 
 fn load_system_default_fonts() -> Result<&'static FontPack, PdfError> {
     let res = DEFAULT_FONTS.get_or_init(|| {
         let db = system_font_db();
-        let regular = load_best_font(db, fontdb::Weight::NORMAL).ok_or_else(|| {
-            "no usable TrueType/OpenType font found in system font database".to_string()
-        })?;
-        let bold = load_best_font(db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
+        let regular = load_best_normal_font_with(db, fontdb::Weight::NORMAL, try_load_face)
+            .ok_or_else(|| {
+                "no usable TrueType/OpenType font found in system font database".to_string()
+            })?;
+        let bold = load_best_normal_font_with(db, fontdb::Weight::BOLD, try_load_face)
+            .unwrap_or_else(|| regular.clone());
         Ok(FontPack::new(regular, bold, String::new(), None))
     });
     match res {
         Ok(pack) => Ok(pack),
         Err(msg) => Err(PdfError::Generation(msg.clone())),
     }
-}
-
-fn load_best_font_with_user_priority(
-    user_db: &fontdb::Database,
-    sys_db: &fontdb::Database,
-    weight: fontdb::Weight,
-) -> Option<LoadedFont> {
-    for &family in SANS_CANDIDATES {
-        if let Some(loaded) = query_family_face(user_db, family, weight) {
-            return Some(loaded);
-        }
-        let query = fontdb::Query {
-            families: &[fontdb::Family::Name(family)],
-            weight,
-            stretch: fontdb::Stretch::Normal,
-            style: fontdb::Style::Normal,
-        };
-        if let Some(id) = sys_db.query(&query)
-            && let Some(loaded) = try_load_face(sys_db, id)
-        {
-            return Some(loaded);
-        }
-    }
-
-    if let Some(loaded) = load_best_font(user_db, weight) {
-        return Some(loaded);
-    }
-    load_best_font(sys_db, weight)
 }
 
 pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
@@ -280,14 +176,24 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
         load_system_default_fonts()?
     } else {
         let sys_db = system_font_db();
-        let regular = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::NORMAL)
-            .ok_or_else(|| {
+        let regular = load_best_font_with_user_priority(
+            &user_db,
+            sys_db,
+            fontdb::Weight::NORMAL,
+            try_load_face,
+        )
+        .ok_or_else(|| {
             PdfError::Generation(
                 "no usable TrueType/OpenType font found in registered or system fonts".to_string(),
             )
         })?;
-        let bold = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::BOLD)
-            .unwrap_or_else(|| regular.clone());
+        let bold = load_best_font_with_user_priority(
+            &user_db,
+            sys_db,
+            fontdb::Weight::BOLD,
+            try_load_face,
+        )
+        .unwrap_or_else(|| regular.clone());
         Box::leak(Box::new(FontPack::new(
             regular,
             bold,
@@ -298,77 +204,6 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
 
     *guard = Some((generation, pack));
     Ok(pack)
-}
-
-fn load_font_for_family_spec(
-    user_db: Option<&fontdb::Database>,
-    sys_db: &fontdb::Database,
-    family_spec: &str,
-    weight: fontdb::Weight,
-) -> Option<LoadedFont> {
-    let query_name = |name: &str| -> Option<LoadedFont> {
-        if let Some(udb) = user_db
-            && let Some(loaded) = query_family_face(udb, name, weight)
-        {
-            return Some(loaded);
-        }
-        query_family_face(sys_db, name, weight)
-    };
-    let query_generic = |generic: fontdb::Family<'_>, candidates: &[&str]| -> Option<LoadedFont> {
-        for &cand in candidates {
-            if let Some(loaded) = query_name(cand) {
-                return Some(loaded);
-            }
-        }
-        let q = fontdb::Query {
-            families: &[generic],
-            weight,
-            stretch: fontdb::Stretch::Normal,
-            style: fontdb::Style::Normal,
-        };
-        if let Some(udb) = user_db
-            && let Some(id) = udb.query(&q)
-            && let Some(loaded) = try_load_face(udb, id)
-        {
-            return Some(loaded);
-        }
-        if let Some(id) = sys_db.query(&q)
-            && let Some(loaded) = try_load_face(sys_db, id)
-        {
-            return Some(loaded);
-        }
-        None
-    };
-
-    for raw in family_spec.split(',') {
-        let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
-        if tok.is_empty() {
-            continue;
-        }
-        match tok.to_ascii_lowercase().as_str() {
-            "serif" => {
-                if let Some(f) = query_generic(fontdb::Family::Serif, SERIF_CANDIDATES) {
-                    return Some(f);
-                }
-            }
-            "sans-serif" | "sans" | "sans serif" => {
-                if let Some(f) = query_generic(fontdb::Family::SansSerif, SANS_CANDIDATES) {
-                    return Some(f);
-                }
-            }
-            "monospace" | "mono" => {
-                if let Some(f) = query_generic(fontdb::Family::Monospace, MONO_CANDIDATES) {
-                    return Some(f);
-                }
-            }
-            _ => {
-                if let Some(f) = query_name(tok) {
-                    return Some(f);
-                }
-            }
-        }
-    }
-    None
 }
 
 /// Load a [`FontPack`] matching a theme's `font_family` (supporting comma-separated CSS/rc
@@ -393,7 +228,6 @@ pub(crate) fn load_fonts_for_family(family_spec: &str) -> Result<&'static FontPa
         return Ok(pack);
     }
 
-    let sys_db = system_font_db();
     let user_db_arc = if generation > 0 {
         Some(registered_font_db(generation))
     } else {
@@ -401,10 +235,24 @@ pub(crate) fn load_fonts_for_family(family_spec: &str) -> Result<&'static FontPa
     };
     let user_db = user_db_arc.as_deref().filter(|db| !db.is_empty());
 
-    let regular = load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::NORMAL);
+    let regular = load_family_spec_ordered_with(
+        user_db,
+        None,
+        trimmed,
+        fontdb::Weight::NORMAL,
+        fontdb::Style::Normal,
+        try_load_face,
+    );
     let pack: &'static FontPack = if let Some(reg) = regular {
-        let bold = load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::BOLD)
-            .unwrap_or_else(|| reg.clone());
+        let bold = load_family_spec_ordered_with(
+            user_db,
+            None,
+            trimmed,
+            fontdb::Weight::BOLD,
+            fontdb::Style::Normal,
+            try_load_face,
+        )
+        .unwrap_or_else(|| reg.clone());
         Box::leak(Box::new(FontPack::new(
             reg,
             bold,
@@ -421,59 +269,6 @@ pub(crate) fn load_fonts_for_family(family_spec: &str) -> Result<&'static FontPa
     Ok(pack)
 }
 
-fn query_family_face(
-    db: &fontdb::Database,
-    family: &str,
-    weight: fontdb::Weight,
-) -> Option<LoadedFont> {
-    let query = fontdb::Query {
-        families: &[fontdb::Family::Name(family)],
-        weight,
-        stretch: fontdb::Stretch::Normal,
-        style: fontdb::Style::Normal,
-    };
-    if let Some(id) = db.query(&query)
-        && let Some(loaded) = try_load_face(db, id)
-    {
-        return Some(loaded);
-    }
-
-    let mut fallback_normal: Option<fontdb::ID> = None;
-    let mut fallback_any: Option<fontdb::ID> = None;
-    for face in db.faces() {
-        let matches_family = face
-            .families
-            .iter()
-            .any(|(name, _)| name.eq_ignore_ascii_case(family));
-        if !matches_family {
-            continue;
-        }
-        if face.style == fontdb::Style::Normal
-            && face.weight == weight
-            && let Some(loaded) = try_load_face(db, face.id)
-        {
-            return Some(loaded);
-        }
-        if fallback_normal.is_none() && face.style == fontdb::Style::Normal {
-            fallback_normal = Some(face.id);
-        }
-        if fallback_any.is_none() {
-            fallback_any = Some(face.id);
-        }
-    }
-    if let Some(id) = fallback_normal
-        && let Some(loaded) = try_load_face(db, id)
-    {
-        return Some(loaded);
-    }
-    if let Some(id) = fallback_any
-        && let Some(loaded) = try_load_face(db, id)
-    {
-        return Some(loaded);
-    }
-    None
-}
-
 fn try_load_face(db: &fontdb::Database, id: fontdb::ID) -> Option<LoadedFont> {
     db.with_face_data(id, |bytes, index| {
         let owned = Arc::new(bytes.to_vec());
@@ -482,59 +277,6 @@ fn try_load_face(db: &fontdb::Database, id: fontdb::ID) -> Option<LoadedFont> {
         Some(LoadedFont { font, metrics })
     })
     .flatten()
-}
-
-fn load_best_font(db: &fontdb::Database, weight: fontdb::Weight) -> Option<LoadedFont> {
-    for &family in SANS_CANDIDATES {
-        let query = fontdb::Query {
-            families: &[fontdb::Family::Name(family)],
-            weight,
-            stretch: fontdb::Stretch::Normal,
-            style: fontdb::Style::Normal,
-        };
-        if let Some(id) = db.query(&query)
-            && let Some(loaded) = try_load_face(db, id)
-        {
-            return Some(loaded);
-        }
-    }
-
-    let generic_sans = fontdb::Query {
-        families: &[fontdb::Family::SansSerif],
-        weight,
-        stretch: fontdb::Stretch::Normal,
-        style: fontdb::Style::Normal,
-    };
-    if let Some(id) = db.query(&generic_sans)
-        && let Some(loaded) = try_load_face(db, id)
-    {
-        return Some(loaded);
-    }
-
-    // Fallback: prefer matching weight + normal style, then any usable face in the DB.
-    let mut best_fallback: Option<fontdb::ID> = None;
-    for face in db.faces() {
-        if face.style == fontdb::Style::Normal
-            && face.weight == weight
-            && let Some(loaded) = try_load_face(db, face.id)
-        {
-            return Some(loaded);
-        }
-        if best_fallback.is_none() && face.style == fontdb::Style::Normal {
-            best_fallback = Some(face.id);
-        }
-    }
-    if let Some(id) = best_fallback
-        && let Some(loaded) = try_load_face(db, id)
-    {
-        return Some(loaded);
-    }
-    for face in db.faces() {
-        if let Some(loaded) = try_load_face(db, face.id) {
-            return Some(loaded);
-        }
-    }
-    None
 }
 
 impl FontPack {
@@ -547,54 +289,14 @@ impl FontPack {
     }
 
     fn load_styled_face(&self, weight: fontdb::Weight, style: fontdb::Style) -> Option<LoadedFont> {
-        let sys_db = system_font_db();
-        let udb = self.user_db.as_deref();
-        let try_in = |db: &fontdb::Database, fam: &str| -> Option<LoadedFont> {
-            for st in [style, fontdb::Style::Oblique] {
-                let q = fontdb::Query {
-                    families: &[fontdb::Family::Name(fam)],
-                    weight,
-                    stretch: fontdb::Stretch::Normal,
-                    style: st,
-                };
-                if let Some(id) = db.query(&q)
-                    && let Some(loaded) = try_load_face(db, id)
-                {
-                    return Some(loaded);
-                }
-                if style == fontdb::Style::Normal {
-                    break;
-                }
-            }
-            None
-        };
-        if !self.family_spec.is_empty() {
-            for raw in self.family_spec.split(',') {
-                let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
-                if tok.is_empty() {
-                    continue;
-                }
-                if let Some(u) = udb
-                    && let Some(f) = try_in(u, tok)
-                {
-                    return Some(f);
-                }
-                if let Some(f) = try_in(sys_db, tok) {
-                    return Some(f);
-                }
-            }
-        }
-        for &cand in SANS_CANDIDATES {
-            if let Some(u) = udb
-                && let Some(f) = try_in(u, cand)
-            {
-                return Some(f);
-            }
-            if let Some(f) = try_in(sys_db, cand) {
-                return Some(f);
-            }
-        }
-        None
+        load_styled_face_with(
+            &self.family_spec,
+            self.user_db.as_deref(),
+            false,
+            weight,
+            style,
+            try_load_face,
+        )
     }
 
     fn select_math_style(&self, style: MathFontStyle) -> &LoadedFont {
@@ -615,15 +317,7 @@ impl FontPack {
                 .unwrap_or(&self.bold),
             MathFontStyle::Mono => self
                 .mono
-                .get_or_init(|| {
-                    let sys_db = system_font_db();
-                    for &cand in MONO_CANDIDATES {
-                        if let Some(f) = query_family_face(sys_db, cand, fontdb::Weight::NORMAL) {
-                            return Some(f);
-                        }
-                    }
-                    None
-                })
+                .get_or_init(|| load_mono_face_with(try_load_face))
                 .as_ref()
                 .unwrap_or(&self.regular),
         }
@@ -631,122 +325,25 @@ impl FontPack {
 
     fn fallback_sans_font(&self) -> Option<&LoadedFont> {
         self.fallback_sans
-            .get_or_init(|| {
-                let sys_db = system_font_db();
-                for &cand in FALLBACK_SANS_CANDIDATES {
-                    if let Some(f) = query_family_face(sys_db, cand, fontdb::Weight::NORMAL) {
-                        return Some(f);
-                    }
-                }
-                None
-            })
+            .get_or_init(|| load_fallback_sans_with(None, false, try_load_face))
             .as_ref()
     }
 
     fn fallback_sans_italic_font(&self) -> Option<&LoadedFont> {
         self.fallback_sans_italic
-            .get_or_init(|| {
-                let sys_db = system_font_db();
-                for &cand in FALLBACK_SANS_CANDIDATES {
-                    for st in [fontdb::Style::Italic, fontdb::Style::Oblique] {
-                        let q = fontdb::Query {
-                            families: &[fontdb::Family::Name(cand)],
-                            weight: fontdb::Weight::NORMAL,
-                            stretch: fontdb::Stretch::Normal,
-                            style: st,
-                        };
-                        if let Some(id) = sys_db.query(&q)
-                            && let Some(f) = try_load_face(sys_db, id)
-                        {
-                            return Some(f);
-                        }
-                    }
-                }
-                None
-            })
+            .get_or_init(|| load_fallback_sans_italic_with(false, try_load_face))
             .as_ref()
     }
 
     fn fallback_math_font(&self) -> Option<&LoadedFont> {
         self.fallback_math
-            .get_or_init(|| {
-                let sys_db = system_font_db();
-                for &cand in FALLBACK_MATH_CANDIDATES {
-                    if let Some(f) = query_family_face(sys_db, cand, fontdb::Weight::NORMAL) {
-                        return Some(f);
-                    }
-                }
-                None
-            })
+            .get_or_init(|| load_fallback_math_with(try_load_face))
             .as_ref()
     }
 
     fn fallback_cjk_fonts(&self) -> &[LoadedFont] {
-        fn push_family(
-            out: &mut Vec<LoadedFont>,
-            seen_families: &mut Vec<String>,
-            db: &fontdb::Database,
-            fam: &str,
-        ) {
-            if out.len() >= 16 || seen_families.iter().any(|s| s.eq_ignore_ascii_case(fam)) {
-                return;
-            }
-            if let Some(f) = query_family_face(db, fam, fontdb::Weight::NORMAL) {
-                seen_families.push(fam.to_string());
-                out.push(f);
-            }
-        }
-        self.fallback_cjk.get_or_init(|| {
-            let mut out = Vec::new();
-            let mut seen_families: Vec<String> = Vec::new();
-            if let Some(udb) = &self.user_db {
-                for face in udb.faces() {
-                    if let Some((fam, _)) = face.families.first() {
-                        push_family(&mut out, &mut seen_families, udb, fam);
-                    }
-                }
-            }
-            let sys_db = system_font_db();
-            for &cand in plotato_style::font_metrics::FALLBACK_CJK_CANDIDATES {
-                push_family(&mut out, &mut seen_families, sys_db, cand);
-            }
-            for face in sys_db.faces() {
-                if out.len() >= 16 {
-                    break;
-                }
-                if face.style != fontdb::Style::Normal || face.weight != fontdb::Weight::NORMAL {
-                    continue;
-                }
-                let Some((fam, _)) = face.families.first() else {
-                    continue;
-                };
-                let low = fam.to_ascii_lowercase();
-                let looks_cjk = low.contains("cjk")
-                    || low.contains("han")
-                    || low.contains("jp")
-                    || low.contains("kr")
-                    || low.contains("nanum")
-                    || low.contains("gothic")
-                    || low.contains("mincho")
-                    || low.contains("meiryo")
-                    || low.contains("pingfang")
-                    || low.contains("hiragino")
-                    || low.contains("malgun")
-                    || low.contains("yahei")
-                    || low.contains("simsun")
-                    || low.contains("simhei")
-                    || low.contains("wenquanyi")
-                    || low.contains("m+ ")
-                    || low.starts_with("ipa")
-                    || low.contains("takao")
-                    || low.contains("uming")
-                    || low.contains("ukai");
-                if looks_cjk {
-                    push_family(&mut out, &mut seen_families, sys_db, fam);
-                }
-            }
-            out
-        })
+        self.fallback_cjk
+            .get_or_init(|| load_fallback_cjk_with(self.user_db.as_deref(), try_load_face))
     }
 
     fn pick_face_for_char_styled<'a>(
@@ -959,6 +556,7 @@ fn draw_text_with_fallback(
     pen_x - start_x
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_rich_mathtext_pdf(
     surface: &mut Surface<'_>,
     fonts: &FontPack,
@@ -1096,7 +694,7 @@ fn draw_rich_mathtext_pdf(
                     let x0 = (start_x + cx) as f32;
                     let y0 = (base_y + cy) as f32;
                     let r = *radius as f32;
-                    let c = r * 0.55228475_f32;
+                    let c = r * 0.5522848_f32;
                     let mut pb = PathBuilder::new();
                     pb.move_to(x0 + r, y0);
                     pb.cubic_to(x0 + r, y0 + c, x0 + c, y0 + r, x0, y0 + r);
@@ -1507,7 +1105,7 @@ pub(crate) fn draw_annotation_styled(
                 let x1 = (bx + bw) as f32;
                 let y1 = (by + bh) as f32;
                 let r = rad as f32;
-                let c = r * 0.55228475_f32;
+                let c = r * 0.5522848_f32;
                 pb.move_to(x0 + r, y0);
                 pb.line_to(x1 - r, y0);
                 pb.cubic_to(x1 - r + c, y0, x1, y0 + r - c, x1, y0 + r);

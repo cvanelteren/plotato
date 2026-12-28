@@ -5,7 +5,8 @@ use crate::series2d::clip_tri_to_band;
 use crate::util::{push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
 use plotato_core::{
     AxesSpec, ColorbarExtend, FigureSpec, FormatterSpec, LocatorSpec, ScaleKind, SeriesSpec,
-    StepMode, compute_contours, compute_ticks, format_tick_with_spec,
+    StepMode, compute_contours, compute_ticks, format_tick_with_spec, polar_log_lo,
+    polar_r_to_radius,
 };
 use plotato_layout::AxesLayout;
 use plotato_style::{
@@ -70,42 +71,19 @@ impl PolarMapper {
 
     #[inline]
     fn log_lo(&self) -> f64 {
-        if self.r_origin > 0.0 {
-            self.r_origin
-        } else if self.r_min > 0.0 {
-            self.r_min
-        } else {
-            (self.r_max * 1e-3).min(1.0).max(1e-12)
-        }
+        polar_log_lo(self.r_origin, self.r_min, self.r_max)
     }
 
     #[inline]
     pub fn r_to_px(&self, r: f64) -> Option<f64> {
-        if !r.is_finite() {
-            return None;
-        }
-        if self.r_scale_log {
-            if r <= 0.0 || !self.r_max.is_finite() || self.r_max <= 0.0 {
-                return None;
-            }
-            let lo = self.log_lo();
-            if self.r_max <= lo {
-                return None;
-            }
-            let log_span = self.r_max.log10() - lo.log10();
-            if !log_span.is_finite() || log_span.abs() < 1e-30 {
-                return None;
-            }
-            let frac = ((r.log10() - lo.log10()) / log_span).max(0.0);
-            Some(frac * self.radius)
-        } else {
-            let span = self.r_max - self.r_origin;
-            if !span.is_finite() || span.abs() < 1e-30 {
-                return None;
-            }
-            let frac = ((r - self.r_origin) / span).max(0.0);
-            Some(frac * self.radius)
-        }
+        polar_r_to_radius(
+            r,
+            self.r_origin,
+            self.r_min,
+            self.r_max,
+            self.r_scale_log,
+            self.radius,
+        )
     }
 
     #[inline]
@@ -172,6 +150,7 @@ fn polar_region_path(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_axes_polar(
     out: &mut String,
     spec: &FigureSpec,
@@ -1265,7 +1244,7 @@ fn render_polar_fill_between(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn push_polar_simple_line(
+pub(crate) fn push_polar_simple_line(
     out: &mut String,
     x1: f64,
     y1: f64,

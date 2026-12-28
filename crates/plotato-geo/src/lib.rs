@@ -18,6 +18,7 @@ pub mod innerborders;
 pub mod lakes;
 pub mod mesh;
 pub mod natural_earth;
+pub mod orthographic_clip;
 pub mod projections;
 pub mod raster;
 pub mod satellite;
@@ -73,6 +74,10 @@ pub use natural_earth::{
     NaturalEarthCountriesResult, NaturalEarthLayer, NaturalEarthLinesResult,
     NaturalEarthResolution, default_natural_earth_cache_dir, load_natural_earth_countries,
     load_natural_earth_lines, natural_earth_cache_path, store_natural_earth_cache,
+};
+pub use orthographic_clip::{
+    ClippedOrthoPoly, OrthoBasis, globe_disc_bounds, has_non_meridian_seam, map_globe_3d_unit,
+    orthographic_clip_polygon, orthographic_clip_polyline, project_seam_safe_polygon_rings,
 };
 pub use projections::{
     GeoLabelSide, GeoLabelSides, GeoProjection, GeoTickLabel, format_geo_tick_label,
