@@ -2,7 +2,7 @@ use super::helpers::{TypstLabel, has_user_x_ticklabels, has_user_y_ticklabels};
 use glam::Vec3;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::{
-    AxesSpec, DisplayRect, FormatterSpec, LocatorSpec, ScaleKind, compute_ticks,
+    AxesProjection, AxesSpec, DisplayRect, FormatterSpec, LocatorSpec, ScaleKind, compute_ticks,
     format_tick_with_spec,
 };
 use plotato_layout::{AxesLayout, Rect};
@@ -63,7 +63,7 @@ pub(super) fn collect_axes_polar_labels<'a>(
     } else if r_min > 0.0 {
         r_min
     } else {
-        (r_max * 1e-3).min(1.0).max(1e-12)
+        (r_max * 1e-3).clamp(1e-12, 1.0)
     };
     let r_to_px = |r: f64| -> Option<f64> {
         if !r.is_finite() {
@@ -356,19 +356,32 @@ pub(super) fn taylor_geometry(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn collect_axes_taylor_labels<'a>(
+    ax: &'a AxesSpec,
     al: &'a AxesLayout,
-    quadrant: u8,
-    std_max: Option<f64>,
-    ref_std: Option<f64>,
-    show_rmsd: bool,
-    corr_ticks: &[f64],
-    theta_unit: Option<&str>,
-    corr_label: Option<&'a str>,
     theme: &Theme,
     out: &mut Vec<TypstLabel<'a>>,
 ) {
+    let AxesProjection::Taylor {
+        quadrant,
+        std_max,
+        ref_std,
+        show_rmsd,
+        corr_ticks,
+        theta_unit,
+        corr_label,
+    } = &ax.projection
+    else {
+        return;
+    };
+    let (quadrant, std_max, ref_std, show_rmsd, theta_unit, corr_label) = (
+        *quadrant,
+        *std_max,
+        *ref_std,
+        *show_rmsd,
+        theta_unit.as_deref(),
+        corr_label.as_deref(),
+    );
     let pb = al.plot_box;
     let g = taylor_geometry(pb, al.y_bounds.1, quadrant, std_max, theme);
     let q = g.q;
@@ -491,9 +504,7 @@ pub(super) fn collect_axes_taylor_labels<'a>(
             }
             let theta = r.clamp(-1.0, 1.0).acos();
             corr_samples.push((theta, r));
-            if q == 3 && (-1.0 + 1e-6..=1e-6).contains(&r) {
-                corr_samples.push((tau - theta, r));
-            } else if q == 4 && r.abs() < 1.0 - 1e-6 {
+            if (q == 3 && (-1.0 + 1e-6..=1e-6).contains(&r)) || (q == 4 && r.abs() < 1.0 - 1e-6) {
                 corr_samples.push((tau - theta, r));
             }
         }
@@ -517,9 +528,7 @@ pub(super) fn collect_axes_taylor_labels<'a>(
         for &r in base {
             let theta = r.clamp(-1.0, 1.0).acos();
             corr_samples.push((theta, r));
-            if q == 3 && r <= 1e-6 {
-                corr_samples.push((tau - theta, r));
-            } else if q == 4 {
+            if (q == 3 && r <= 1e-6) || q == 4 {
                 corr_samples.push((tau - theta, r));
             }
         }

@@ -1,5 +1,5 @@
 use crate::SvgError;
-use crate::util::{push_opacity_attr, push_text};
+use crate::util::{SvgTextStyle, push_opacity_attr, push_text};
 use glam::Vec3;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::frame_draw::{
@@ -265,26 +265,28 @@ pub fn render_axes_3d(
         push_text(
             out,
             &lbl.text,
-            lbl.x_pt,
-            lbl.y_pt,
-            lbl.font_size_pt,
-            FontWeight::Normal,
-            lbl.color,
-            lbl.align,
-            lbl.rotation_deg,
+            (lbl.x_pt, lbl.y_pt),
+            SvgTextStyle::plain(
+                lbl.font_size_pt,
+                FontWeight::Normal,
+                lbl.color,
+                lbl.align,
+                lbl.rotation_deg,
+            ),
         );
     }
     if let Some(lbl) = &ticks_layout.z_axis_label {
         push_text(
             out,
             &lbl.text,
-            lbl.x_pt,
-            lbl.y_pt,
-            lbl.font_size_pt,
-            FontWeight::Normal,
-            lbl.color,
-            lbl.align,
-            lbl.rotation_deg,
+            (lbl.x_pt, lbl.y_pt),
+            SvgTextStyle::plain(
+                lbl.font_size_pt,
+                FontWeight::Normal,
+                lbl.color,
+                lbl.align,
+                lbl.rotation_deg,
+            ),
         );
     }
 

@@ -514,7 +514,9 @@ fn strip_svg_text_elements(svg: &str) -> String {
             }
         }
 
-        let ch = svg[i..].chars().next().unwrap();
+        let Some(ch) = svg[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }

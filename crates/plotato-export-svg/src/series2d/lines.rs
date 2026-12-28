@@ -1,4 +1,4 @@
-use crate::markers::push_marker;
+use crate::markers::{MarkerStyle, push_marker};
 use crate::util::{DataMapper2D, push_custom_dash_attr, push_opacity_attr};
 use plotato_core::StepMode;
 use plotato_core::marks::LineMark;
@@ -65,26 +65,65 @@ fn push_cmd_xy4(out: &mut String, prefix: &str, x: f64, y: f64) {
     push_fixed4(out, y);
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy)]
+pub(super) struct SvgLineStyle<'a> {
+    pub color: Color,
+    pub linewidth: f64,
+    pub linestyle: LineStyle,
+    pub dash_pattern: Option<&'a [f64]>,
+    pub dash_offset: Option<f64>,
+    pub capstyle: Option<LineCap>,
+    pub marker: MarkerShape,
+    pub markersize: f64,
+    pub markerfacecolor: Option<Color>,
+    pub markeredgecolor: Option<Color>,
+    pub markeredgewidth: Option<f64>,
+    pub alpha: f32,
+    pub step: StepMode,
+}
+
+impl<'a> SvgLineStyle<'a> {
+    pub(super) fn solid(color: Color, linewidth: f64, alpha: f32) -> Self {
+        Self {
+            color,
+            linewidth,
+            linestyle: LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha,
+            step: StepMode::None,
+        }
+    }
+}
+
 pub(super) fn render_line(
     out: &mut String,
     x: &[f64],
     y: &[f64],
-    color: Color,
-    linewidth: f64,
-    linestyle: LineStyle,
-    dash_pattern: Option<&[f64]>,
-    dash_offset: Option<f64>,
-    capstyle: Option<LineCap>,
-    marker: MarkerShape,
-    markersize: f64,
-    markerfacecolor: Option<Color>,
-    markeredgecolor: Option<Color>,
-    markeredgewidth: Option<f64>,
-    alpha: f32,
-    step: StepMode,
+    style: SvgLineStyle<'_>,
     mapper: &DataMapper2D<'_>,
 ) {
+    let SvgLineStyle {
+        color,
+        linewidth,
+        linestyle,
+        dash_pattern,
+        dash_offset,
+        capstyle,
+        marker,
+        markersize,
+        markerfacecolor,
+        markeredgecolor,
+        markeredgewidth,
+        alpha,
+        step,
+    } = style;
     let n = x.len().min(y.len());
     if n == 0 {
         return;
@@ -221,7 +260,18 @@ pub(super) fn render_line(
             .unwrap_or(if mec.is_some() { 0.8 } else { 0.0 });
         for i in 0..n {
             if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
-                push_marker(out, marker, px, py, markersize, mfc, mec, mew, alpha);
+                push_marker(
+                    out,
+                    marker,
+                    (px, py),
+                    MarkerStyle {
+                        size_pt: markersize,
+                        fill: mfc,
+                        edgecolor: mec,
+                        edgewidth: mew,
+                        alpha,
+                    },
+                );
             }
         }
     }
@@ -236,19 +286,21 @@ pub(super) fn render_line_stroke_svg(
         out,
         m.x,
         m.y,
-        m.color,
-        m.linewidth,
-        m.linestyle,
-        m.dash_pattern,
-        m.dash_offset,
-        m.capstyle,
-        MarkerShape::None,
-        0.0,
-        None,
-        None,
-        None,
-        m.alpha,
-        m.step,
+        SvgLineStyle {
+            color: m.color,
+            linewidth: m.linewidth,
+            linestyle: m.linestyle,
+            dash_pattern: m.dash_pattern,
+            dash_offset: m.dash_offset,
+            capstyle: m.capstyle,
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: m.alpha,
+            step: m.step,
+        },
         mapper,
     );
 }
@@ -308,19 +360,7 @@ mod tests {
             &mut svg_small,
             &xs_small,
             &ys_small,
-            Color::BLACK,
-            1.2,
-            LineStyle::Solid,
-            None,
-            None,
-            None,
-            MarkerShape::None,
-            0.0,
-            None,
-            None,
-            None,
-            1.0,
-            StepMode::None,
+            SvgLineStyle::solid(Color::BLACK, 1.2, 1.0),
             &mapper,
         );
         assert!(svg_small.contains("M 10.00 120.00"));
@@ -340,19 +380,7 @@ mod tests {
             &mut svg_dense,
             &xs_dense,
             &ys_dense,
-            Color::BLACK,
-            1.2,
-            LineStyle::Solid,
-            None,
-            None,
-            None,
-            MarkerShape::None,
-            0.0,
-            None,
-            None,
-            None,
-            1.0,
-            StepMode::None,
+            SvgLineStyle::solid(Color::BLACK, 1.2, 1.0),
             &mapper,
         );
         assert!(svg_dense.contains("M 10.0000 "));

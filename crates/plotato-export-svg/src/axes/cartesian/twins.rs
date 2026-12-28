@@ -1,28 +1,28 @@
 //! Twin-X, Twin-Y, and extra-twin axis chrome (spines, ticks, labels) for SVG.
 
 use super::super::{push_spine_line, push_tick_line, tick_endpoints};
+use super::spines::SpineGeometry;
 use crate::util::{
-    ChromeKind, DataMapper2D, adaptive_chrome_ctx, chrome_mark, chrome_tag_since,
+    ChromeKind, DataMapper2D, SvgTextStyle, adaptive_chrome_ctx, chrome_mark, chrome_tag_since,
     push_positioned_text, push_text,
 };
 use plotato_core::{AxesSpec, Side, TwinKind};
 use plotato_layout::{AxesLayout, TwinAxisLayout, resolve_spine_coord};
 use plotato_style::{FontWeight, TextAlign, Theme, TickDirection, estimate_text_size};
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_twin_chrome(
     out: &mut String,
     host_ax: &AxesSpec,
     al: &AxesLayout,
-    twin: &AxesSpec,
-    tl: &TwinAxisLayout,
-    kind: TwinKind,
+    twin_target: (&AxesSpec, &TwinAxisLayout, TwinKind),
     theme: &Theme,
-    host_left_drawn: bool,
-    host_right_drawn: bool,
-    host_top_drawn: bool,
-    host_bottom_drawn: bool,
+    host_spines: &SpineGeometry,
 ) {
+    let (twin, tl, kind) = twin_target;
+    let host_left_drawn = host_spines.spines.left;
+    let host_right_drawn = host_spines.draw_right;
+    let host_top_drawn = host_spines.draw_top;
+    let host_bottom_drawn = host_spines.spines.bottom;
     let pb = al.plot_box;
     // Adaptive embed chrome flags for this twin (explicit colors / inward ticks stay fixed).
     let tc = &twin.config;
@@ -210,13 +210,14 @@ pub(super) fn render_twin_chrome(
                     push_text(
                         out,
                         &t.label,
-                        label_x,
-                        py,
-                        tick_fs,
-                        FontWeight::Normal,
-                        tick_label_col,
-                        align,
-                        rot_y,
+                        (label_x, py),
+                        SvgTextStyle::plain(
+                            tick_fs,
+                            FontWeight::Normal,
+                            tick_label_col,
+                            align,
+                            rot_y,
+                        ),
                     );
                     chrome_tag_since(out, cm, ChromeKind::Text);
                 }
@@ -390,13 +391,14 @@ pub(super) fn render_twin_chrome(
                     push_text(
                         out,
                         &t.label,
-                        px,
-                        anchor_y,
-                        tick_fs,
-                        FontWeight::Normal,
-                        tick_label_col,
-                        align,
-                        rot_x,
+                        (px, anchor_y),
+                        SvgTextStyle::plain(
+                            tick_fs,
+                            FontWeight::Normal,
+                            tick_label_col,
+                            align,
+                            rot_x,
+                        ),
                     );
                     chrome_tag_since(out, cm, ChromeKind::Text);
                 }

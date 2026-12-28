@@ -7,7 +7,8 @@ mod series;
 
 use crate::SvgError;
 use crate::util::{
-    ChromeKind, DataMapper2D, adaptive_chrome_ctx, emit_chrome, push_opacity_attr, push_text,
+    ChromeKind, DataMapper2D, SvgTextStyle, adaptive_chrome_ctx, emit_chrome, push_opacity_attr,
+    push_text,
 };
 pub(crate) use orthographic::globe_disc_rect;
 pub use orthographic::{
@@ -58,7 +59,6 @@ pub struct GeoRenderOptions<'a> {
     pub innerborders_color: Option<Color>,
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn render_axes_geo(
     out: &mut String,
     spec: &FigureSpec,
@@ -66,9 +66,9 @@ pub fn render_axes_geo(
     al: &AxesLayout,
     opts: &GeoRenderOptions<'_>,
     theme: &Theme,
-    clip_id: &str,
-    series_order: &[usize],
+    clip_order: (&str, &[usize]),
 ) -> Result<(), SvgError> {
+    let (clip_id, series_order) = clip_order;
     let mapper = DataMapper2D {
         plot_box: al.plot_box,
         x_bounds: al.x_bounds,
@@ -427,13 +427,14 @@ pub fn render_axes_geo(
                 push_text(
                     out,
                     &lbl.text,
-                    lbl.x,
-                    lbl.y,
-                    lbl.font_size,
-                    FontWeight::Normal,
-                    lbl.color,
-                    lbl.align,
-                    lbl.rotation_deg,
+                    (lbl.x, lbl.y),
+                    SvgTextStyle::plain(
+                        lbl.font_size,
+                        FontWeight::Normal,
+                        lbl.color,
+                        lbl.align,
+                        lbl.rotation_deg,
+                    ),
                 );
             });
         }

@@ -40,8 +40,11 @@ pub(super) fn split_top_level_rows(body: &str) -> Vec<&str> {
                 start = i;
                 continue;
             }
-            let next_ch = body[i + 1..].chars().next().unwrap();
-            i += 1 + next_ch.len_utf8();
+            if let Some(next_ch) = body[i + 1..].chars().next() {
+                i += 1 + next_ch.len_utf8();
+            } else {
+                break;
+            }
             continue;
         }
         if bytes[i] == b'{' {
@@ -49,7 +52,9 @@ pub(super) fn split_top_level_rows(body: &str) -> Vec<&str> {
         } else if bytes[i] == b'}' {
             brace_depth = brace_depth.saturating_sub(1);
         }
-        let ch = rest.chars().next().unwrap();
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
         i += ch.len_utf8();
     }
     rows.push(&body[start..]);
@@ -90,8 +95,11 @@ pub(super) fn split_top_level_cols(row: &str) -> Vec<&str> {
             continue;
         }
         if bytes[i] == b'\\' && i + 1 < bytes.len() {
-            let next_ch = row[i + 1..].chars().next().unwrap();
-            i += 1 + next_ch.len_utf8();
+            if let Some(next_ch) = row[i + 1..].chars().next() {
+                i += 1 + next_ch.len_utf8();
+            } else {
+                break;
+            }
             continue;
         }
         if bytes[i] == b'{' {
@@ -104,7 +112,9 @@ pub(super) fn split_top_level_cols(row: &str) -> Vec<&str> {
             start = i;
             continue;
         }
-        let ch = rest.chars().next().unwrap();
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
         i += ch.len_utf8();
     }
     cols.push(&row[start..]);

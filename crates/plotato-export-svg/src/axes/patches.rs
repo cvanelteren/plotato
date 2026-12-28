@@ -7,12 +7,9 @@ use plotato_core::marks::{is_bg_raster_series, try_lower_patch};
 use plotato_core::{AxesSpec, FigureSpec, PatchSpec};
 use plotato_style::{HatchPattern, Theme};
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_interleaved_series_and_patches_with_grid<F>(
     out: &mut String,
-    spec: &FigureSpec,
-    ax: &AxesSpec,
-    series_order: &[usize],
+    target: (&FigureSpec, &AxesSpec, &[usize]),
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
     hatches: &mut HatchRegistry,
@@ -21,6 +18,7 @@ pub(super) fn render_interleaved_series_and_patches_with_grid<F>(
 where
     F: FnMut(&mut String),
 {
+    let (spec, ax, series_order) = target;
     let max_bg_raster_z = ax
         .series
         .iter()
@@ -116,9 +114,7 @@ pub(super) fn render_interleaved_series_and_patches(
 ) -> Result<(), SvgError> {
     render_interleaved_series_and_patches_with_grid(
         out,
-        spec,
-        ax,
-        series_order,
+        (spec, ax, series_order),
         mapper,
         theme,
         hatches,

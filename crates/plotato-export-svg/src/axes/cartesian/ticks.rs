@@ -3,7 +3,9 @@
 use super::super::{clamp_tick_width_pt, push_tick_line, tick_endpoints};
 use super::spines::SpineGeometry;
 use crate::chrome::CartesianChromeFlags;
-use crate::util::{ChromeKind, DataMapper2D, chrome_mark, chrome_tag_since, push_text};
+use crate::util::{
+    ChromeKind, DataMapper2D, SvgTextStyle, chrome_mark, chrome_tag_since, push_text,
+};
 use plotato_core::{AxesSpec, TickLoc};
 use plotato_layout::{
     AxesLayout, resolve_x_tick_label_sides, resolve_x_tick_sides, resolve_y_tick_label_sides,
@@ -219,13 +221,8 @@ pub(super) fn render_ticks(
                 push_text(
                     out,
                     &t.label,
-                    px,
-                    ay,
-                    tick_fs_x,
-                    tick_w_x_font,
-                    x_tick_label_col,
-                    aln,
-                    rot,
+                    (px, ay),
+                    SvgTextStyle::plain(tick_fs_x, tick_w_x_font, x_tick_label_col, aln, rot),
                 );
                 chrome_tag_since(out, cm, ChromeKind::Text);
             }
@@ -243,13 +240,8 @@ pub(super) fn render_ticks(
                 push_text(
                     out,
                     &t.label,
-                    px,
-                    ay,
-                    tick_fs_x,
-                    tick_w_x_font,
-                    x_tick_label_col,
-                    aln,
-                    rot,
+                    (px, ay),
+                    SvgTextStyle::plain(tick_fs_x, tick_w_x_font, x_tick_label_col, aln, rot),
                 );
                 chrome_tag_since(out, cm, ChromeKind::Text);
             }
@@ -343,13 +335,8 @@ pub(super) fn render_ticks(
                 push_text(
                     out,
                     &t.label,
-                    label_x,
-                    py,
-                    tick_fs_y,
-                    tick_w_y_font,
-                    y_tick_label_col,
-                    align,
-                    rot_y,
+                    (label_x, py),
+                    SvgTextStyle::plain(tick_fs_y, tick_w_y_font, y_tick_label_col, align, rot_y),
                 );
                 chrome_tag_since(out, cm, ChromeKind::Text);
             }
@@ -370,13 +357,8 @@ pub(super) fn render_ticks(
                 push_text(
                     out,
                     &t.label,
-                    label_x,
-                    py,
-                    tick_fs_y,
-                    tick_w_y_font,
-                    y_tick_label_col,
-                    align,
-                    rot_y,
+                    (label_x, py),
+                    SvgTextStyle::plain(tick_fs_y, tick_w_y_font, y_tick_label_col, align, rot_y),
                 );
                 chrome_tag_since(out, cm, ChromeKind::Text);
             }

@@ -120,7 +120,9 @@ pub fn latex_to_typst_content(input: &str) -> String {
             continue;
         }
 
-        let ch = input[i..].chars().next().unwrap();
+        let Some(ch) = input[i..].chars().next() else {
+            break;
+        };
         match ch {
             ' ' | '\t' => {
                 out.push(ch);
@@ -160,8 +162,7 @@ fn find_closing_dollar(s: &str) -> Option<usize> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'\\' {
-            if i + 1 < bytes.len() {
-                let next_ch = s[i + 1..].chars().next().unwrap();
+            if let Some(next_ch) = s[i + 1..].chars().next() {
                 i += 1 + next_ch.len_utf8();
             } else {
                 i += 1;
@@ -171,7 +172,9 @@ fn find_closing_dollar(s: &str) -> Option<usize> {
         if bytes[i] == b'$' {
             return Some(i);
         }
-        let ch = s[i..].chars().next().unwrap();
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
         i += ch.len_utf8();
     }
     None
@@ -182,8 +185,7 @@ fn find_closing_double_dollar(s: &str) -> Option<usize> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'\\' {
-            if i + 1 < bytes.len() {
-                let next_ch = s[i + 1..].chars().next().unwrap();
+            if let Some(next_ch) = s[i + 1..].chars().next() {
                 i += 1 + next_ch.len_utf8();
             } else {
                 i += 1;
@@ -193,7 +195,9 @@ fn find_closing_double_dollar(s: &str) -> Option<usize> {
         if bytes[i] == b'$' && i + 1 < bytes.len() && bytes[i + 1] == b'$' {
             return Some(i);
         }
-        let ch = s[i..].chars().next().unwrap();
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
         i += ch.len_utf8();
     }
     None

@@ -104,7 +104,7 @@ fn collect_annotations_with_bounds<'a>(
                         } else if r_min > 0.0 {
                             r_min
                         } else {
-                            (r_max * 1e-3).min(1.0).max(1e-12)
+                            (r_max * 1e-3).clamp(1e-12, 1.0)
                         };
                         if ann.y > 0.0 && r_max > lo {
                             let ls = r_max.log10() - lo.log10();

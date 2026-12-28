@@ -27,18 +27,16 @@ fn is_pie_only(ax: &AxesSpec) -> bool {
             .all(|s| matches!(s, SeriesSpec::Pie { .. }))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_2d(
     out: &mut String,
-    spec: &FigureSpec,
-    ax: &AxesSpec,
-    al: &AxesLayout,
+    target: (&FigureSpec, &AxesSpec, &AxesLayout),
     theme: &Theme,
-    clip_id: &str,
-    is_inset: bool,
+    clip: (&str, bool),
     series_order: &[usize],
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
+    let (spec, ax, al) = target;
+    let (clip_id, is_inset) = clip;
     let pb = al.plot_box;
     let pie_only = is_pie_only(ax);
     let mapper = DataMapper2D {
@@ -105,9 +103,7 @@ pub(super) fn render_axes_2d(
         if need_mid_grid {
             render_interleaved_series_and_patches_with_grid(
                 out,
-                spec,
-                ax,
-                series_order,
+                (spec, ax, series_order),
                 &mapper,
                 theme,
                 hatches,
@@ -116,9 +112,7 @@ pub(super) fn render_axes_2d(
         } else {
             render_interleaved_series_and_patches_with_grid(
                 out,
-                spec,
-                ax,
-                series_order,
+                (spec, ax, series_order),
                 &mapper,
                 theme,
                 hatches,
@@ -195,7 +189,17 @@ pub(super) fn render_axes_2d(
         .map(|ctx| crate::chrome::cartesian_chrome_flags(&ctx, theme, ax, al, is_inset))
         .unwrap_or_default();
     let spine_geom = spines::render_spines(
-        out, ax, al, &mapper, theme, is_inset, has_twin_x, has_twin_y, &chrome,
+        out,
+        ax,
+        al,
+        &mapper,
+        theme,
+        spines::SpineFlags {
+            is_inset,
+            has_twin_x,
+            has_twin_y,
+        },
+        &chrome,
     );
 
     // 5. Major & minor ticks + tick labels
@@ -207,14 +211,9 @@ pub(super) fn render_axes_2d(
             out,
             ax,
             al,
-            tx,
-            tx_layout,
-            TwinKind::TwinX,
+            (tx, tx_layout, TwinKind::TwinX),
             theme,
-            spine_geom.spines.left,
-            spine_geom.draw_right,
-            spine_geom.draw_top,
-            spine_geom.spines.bottom,
+            &spine_geom,
         );
     }
 
@@ -223,47 +222,20 @@ pub(super) fn render_axes_2d(
             out,
             ax,
             al,
-            ty,
-            ty_layout,
-            TwinKind::TwinY,
+            (ty, ty_layout, TwinKind::TwinY),
             theme,
-            spine_geom.spines.left,
-            spine_geom.draw_right,
-            spine_geom.draw_top,
-            spine_geom.spines.bottom,
+            &spine_geom,
         );
     }
 
     for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
         let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
-        twins::render_twin_chrome(
-            out,
-            ax,
-            al,
-            twin,
-            tl,
-            kind,
-            theme,
-            spine_geom.spines.left,
-            spine_geom.draw_right,
-            spine_geom.draw_top,
-            spine_geom.spines.bottom,
-        );
+        twins::render_twin_chrome(out, ax, al, (twin, tl, kind), theme, &spine_geom);
     }
 
     // 8. Secondary axes (spines if hidden, outward ticks, tick labels, and positioned label)
     if !al.secondary_axes.is_empty() {
-        secondary::render_secondary_axes(
-            out,
-            ax,
-            al,
-            &mapper,
-            theme,
-            spine_geom.spines.left,
-            spine_geom.spines.bottom,
-            spine_geom.draw_top,
-            spine_geom.draw_right,
-        );
+        secondary::render_secondary_axes(out, ax, al, &mapper, theme, &spine_geom);
     }
 
     Ok(())
