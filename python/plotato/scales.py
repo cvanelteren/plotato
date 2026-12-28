@@ -20,16 +20,10 @@ from .norms import (
 )
 
 
-def _apply_array_or_scalar(
-    x: Any,
-    fn: Callable[[np.ndarray], np.ndarray],
-) -> Any:
+def _apply_array_or_scalar(x: Any, fn: Callable[[np.ndarray], np.ndarray]) -> Any:
     is_scalar = np.isscalar(x)
-    arr = np.asarray(x, dtype=np.float64)
-    res = fn(arr)
-    if is_scalar:
-        return float(res.item())
-    return res
+    res = fn(np.asarray(x, dtype=np.float64))
+    return float(res.item()) if is_scalar else res
 
 
 class BaseScale:
@@ -1557,6 +1551,11 @@ def Scale(
             cls = _SCALE_REGISTRY[preset_name]
             return cls(*preset_args)
         cls = _SCALE_REGISTRY.get(key)
+        if cls is None:
+            from .plugins import _ensure_default_plugins_loaded
+
+            _ensure_default_plugins_loaded()
+            cls = _SCALE_REGISTRY.get(key)
         if cls is None:
             available = sorted((*_SCALE_REGISTRY.keys(), *SCALES_PRESETS.keys()))
             raise ValueError(

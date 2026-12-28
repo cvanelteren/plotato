@@ -41,21 +41,38 @@ if TYPE_CHECKING:
         haversine_km as haversine_km,
         hypsometric_colormaps as hypsometric_colormaps,
     )
-    from . import animation as animation
-    from . import annotate_helpers as annotate_helpers
-    from . import axes as axes
-    from . import backends as backends
-    from . import basemaps as basemaps
-    from . import bio as bio
-    from . import card as card
-    from . import chem as chem
-    from . import codemode as codemode
-    from . import colors as colors
-    from . import cvd as cvd
-    from . import data as data
-    from . import demos as demos
-    from . import external as external
-    from . import extra_plots as extra_plots
+    from . import (
+        animation as animation,
+        annotate_helpers as annotate_helpers,
+        axes as axes,
+    )
+    from . import backends as backends, basemaps as basemaps, bio as bio, card as card
+    from . import chem as chem, codemode as codemode, colors as colors, cvd as cvd
+    from . import data as data, demos as demos, external as external
+    from . import (
+        extra_plots as extra_plots,
+        geo_io as geo_io,
+        geo_recipes as geo_recipes,
+    )
+    from . import geo_seismo_strat as geo_seismo_strat, grammar_plus as grammar_plus
+    from . import (
+        gridspec as gridspec,
+        hsluv as hsluv,
+        legends as legends,
+        magic as magic,
+    )
+    from . import norms as norms, palettes as palettes, pandas_backend as pandas_backend
+    from . import patches as patches, plot3d as plot3d, plot_types as plot_types
+    from . import (
+        plugins as plugins,
+        quarto as quarto,
+        recipes as recipes,
+        rosti as rosti,
+    )
+    from . import scales as scales, sci_proj as sci_proj, sphinx_ext as sphinx_ext
+    from . import streaming as streaming, terrain as terrain, ternary as ternary
+    from . import tickers as tickers, viewer as viewer, wcs as wcs, widget as widget
+    from . import xarray_accessor as xarray_accessor, xarray_cf as xarray_cf
     from .geo_io import (
         add_cyclic as add_cyclic,
         list_geopackage_layers as list_geopackage_layers,
@@ -66,40 +83,28 @@ if TYPE_CHECKING:
         split_antimeridian_polygon as split_antimeridian_polygon,
         split_antimeridian_polyline as split_antimeridian_polyline,
     )
-    from . import geo_io as geo_io
-    from . import geo_recipes as geo_recipes
-    from . import geo_seismo_strat as geo_seismo_strat
-    from .basemaps import (
-        available_basemap_providers as available_basemap_providers,
+    from .basemaps import available_basemap_providers as available_basemap_providers
+    from .geo_seismo_strat import moment_tensor_from_sdr as moment_tensor_from_sdr
+    from .plugins import PluginAPI as PluginAPI, PluginLoadResult as PluginLoadResult
+    from .plugins import (
+        list_plugins as list_plugins,
+        list_projections as list_projections,
     )
-    from .geo_seismo_strat import (
-        moment_tensor_from_sdr as moment_tensor_from_sdr,
-    )
-    from . import grammar_plus as grammar_plus
-    from . import gridspec as gridspec
-    from . import hsluv as hsluv
-    from . import legends as legends
-    from . import magic as magic
-    from . import norms as norms
-    from . import palettes as palettes
-    from . import pandas_backend as pandas_backend
-    from . import patches as patches
-    from . import plot3d as plot3d
-    from . import plot_types as plot_types
-    from . import quarto as quarto
-    from . import rosti as rosti
-    from . import scales as scales
-    from . import sci_proj as sci_proj
-    from . import sphinx_ext as sphinx_ext
-    from . import streaming as streaming
-    from . import terrain as terrain
-    from . import ternary as ternary
-    from . import tickers as tickers
-    from . import viewer as viewer
-    from . import wcs as wcs
-    from . import widget as widget
-    from . import xarray_accessor as xarray_accessor
-    from . import xarray_cf as xarray_cf
+    from .plugins import list_scales as list_scales, load_plugins as load_plugins
+    from .plugins import register_colormap as register_colormap
+    from .plugins import register_control as register_control
+    from .plugins import register_projection as register_projection
+    from .plugins import register_recipe as register_recipe
+    from .plugins import register_scale as register_scale
+    from .plugins import unregister_control as unregister_control
+    from .plugins import unregister_projection as unregister_projection
+    from .plugins import unregister_recipe as unregister_recipe
+    from .plugins import unregister_scale as unregister_scale
+    from .recipes import BasePlotRecipe as BasePlotRecipe, CoordSpace as CoordSpace
+    from .recipes import DisplayList as DisplayList, DisplayRect as DisplayRect
+    from .recipes import FillStyle as FillStyle, PlotRecipe as PlotRecipe
+    from .recipes import RecipeContext as RecipeContext, StrokeStyle as StrokeStyle
+    from .recipes import TextStyle as TextStyle
     from .animation import (
         Animation as Animation,
         ArtistAnimation as ArtistAnimation,
@@ -109,18 +114,10 @@ if TYPE_CHECKING:
         save_animation as save_animation,
         save_gif as save_gif,
     )
-    from .widget import (
-        PlotatoWidget as PlotatoWidget,
-    )
-    from .streaming import (
-        StreamLoopStats as StreamLoopStats,
-        StreamPlot as StreamPlot,
-        StreamSyncInfo as StreamSyncInfo,
-    )
-    from .axes import (
-        Axes as Axes,
-        Mappable as Mappable,
-    )
+    from .widget import PlotatoWidget as PlotatoWidget
+    from .streaming import StreamLoopStats as StreamLoopStats, StreamPlot as StreamPlot
+    from .streaming import StreamSyncInfo as StreamSyncInfo
+    from .axes import Axes as Axes, Mappable as Mappable
     from .backends import (
         BackendSpec as BackendSpec,
         backend_context as backend_context,
@@ -130,10 +127,7 @@ if TYPE_CHECKING:
         render_figure as render_figure,
         unregister_backend as unregister_backend,
     )
-    from .card import (
-        CardHandle as CardHandle,
-        draw_card as draw_card,
-    )
+    from .card import CardHandle as CardHandle, draw_card as draw_card
     from .colors import (
         Colormap as Colormap,
         ContinuousColormap as ContinuousColormap,
@@ -219,14 +213,8 @@ if TYPE_CHECKING:
         triplot as triplot,
         xcorr as xcorr,
     )
-    from .facet import (
-        FacetGrid as FacetGrid,
-        facet as facet,
-    )
-    from ._grammar import (
-        Grammar as Grammar,
-        grammar as grammar,
-    )
+    from .facet import FacetGrid as FacetGrid, facet as facet
+    from ._grammar import Grammar as Grammar, grammar as grammar
     from .grammar_plus import (
         Aes as Aes,
         GeomLayer as GeomLayer,
@@ -302,22 +290,12 @@ if TYPE_CHECKING:
         use_style as use_style,
         adjust_text as adjust_text,
     )
-    from .gridspec import (
-        GridSpec as GridSpec,
-        SubplotSpec as SubplotSpec,
-    )
-    from .legends import (
-        LegendEntry as LegendEntry,
-        catlegend as catlegend,
-        entrylegend as entrylegend,
-        geolegend as geolegend,
-        numlegend as numlegend,
-        sizelegend as sizelegend,
-    )
-    from .magic import (
-        load_ipython_extension as load_ipython_extension,
-        try_auto_register_magic as try_auto_register_magic,
-    )
+    from .gridspec import GridSpec as GridSpec, SubplotSpec as SubplotSpec
+    from .legends import LegendEntry as LegendEntry, catlegend as catlegend
+    from .legends import entrylegend as entrylegend, geolegend as geolegend
+    from .legends import numlegend as numlegend, sizelegend as sizelegend
+    from .magic import load_ipython_extension as load_ipython_extension
+    from .magic import try_auto_register_magic as try_auto_register_magic
     from .quarto import (
         QuartoEmbed as QuartoEmbed,
         disable_quarto as disable_quarto,
@@ -340,12 +318,8 @@ if TYPE_CHECKING:
         RegularPolygon as RegularPolygon,
         Wedge as Wedge,
     )
-    from .plot3d import (
-        bar3d as bar3d,
-        contour3d as contour3d,
-        quiver3d as quiver3d,
-        voxels as voxels,
-    )
+    from .plot3d import bar3d as bar3d, contour3d as contour3d
+    from .plot3d import quiver3d as quiver3d, voxels as voxels
     from .scales import (
         AsinhScale as AsinhScale,
         BaseScale as BaseScale,
@@ -379,9 +353,7 @@ if TYPE_CHECKING:
         SymmetricalLogScale as SymmetricalLogScale,
         TwoSlopeNorm as TwoSlopeNorm,
     )
-    from .terrain import (
-        LightSource as LightSource,
-    )
+    from .terrain import LightSource as LightSource
     from .ternary import (
         barycentric_to_cartesian as barycentric_to_cartesian,
         cartesian_to_barycentric as cartesian_to_barycentric,
@@ -431,12 +403,9 @@ if TYPE_CHECKING:
         register_xarray_accessor as register_xarray_accessor,
         xarray_plot as xarray_plot,
     )
-    from .xarray_cf import (
-        CFMetadata as CFMetadata,
-        cf_plot as cf_plot,
-        extract_cf_metadata as extract_cf_metadata,
-        format_cf_label as format_cf_label,
-    )
+    from .xarray_cf import CFMetadata as CFMetadata, cf_plot as cf_plot
+    from .xarray_cf import extract_cf_metadata as extract_cf_metadata
+    from .xarray_cf import format_cf_label as format_cf_label
     from .bio.clustermap import clustermap as clustermap
     from .bio.genomics import upset as upset
     from .bio.survival_dose import kaplan_meier as kaplan_meier
@@ -865,6 +834,10 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "ce": (".chem.formula", "ce"),
     "kaplan_meier": (".bio.survival_dose", "kaplan_meier"),
 }
+_RECIPE_NAMES = "BasePlotRecipe CoordSpace DisplayList DisplayRect FillStyle PlotRecipe RecipeContext StrokeStyle TextStyle".split()
+_PLUGIN_NAMES = "PluginAPI PluginLoadResult list_plugins list_projections list_scales load_plugins register_colormap register_control register_projection register_recipe register_scale unregister_control unregister_projection unregister_recipe unregister_scale".split()
+_LAZY_IMPORTS.update({k: (".recipes", k) for k in _RECIPE_NAMES})
+_LAZY_IMPORTS.update({k: (".plugins", k) for k in _PLUGIN_NAMES})
 
 # Submodules accessible lazily as `plotato.<submodule>` (excluding names shadowed by top-level exports).
 _LAZY_SUBMODULES: frozenset[str] = frozenset(
@@ -897,7 +870,9 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "patches",
         "plot3d",
         "plot_types",
+        "plugins",
         "quarto",
+        "recipes",
         "rosti",
         "scales",
         "sci_proj",
@@ -1368,5 +1343,9 @@ __all__ = [
     "bode",
     "ce",
     "kaplan_meier",
+    "plugins",
+    "recipes",
+    *_RECIPE_NAMES,
+    *_PLUGIN_NAMES,
     "__version__",
 ]

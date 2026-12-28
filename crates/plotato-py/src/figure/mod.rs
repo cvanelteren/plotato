@@ -1,6 +1,7 @@
 //! PyO3 `FigureHandle` class wrapping `plotato_core::FigureSpec`.
 
 mod axes_setup;
+mod display_list;
 pub(crate) mod export_compose;
 mod format_guides;
 mod helpers;

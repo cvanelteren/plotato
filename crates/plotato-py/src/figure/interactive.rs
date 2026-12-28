@@ -226,6 +226,54 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        id,
+        label,
+        plugin_kind,
+        value_json = "null",
+        config_json = "{}",
+        bindings_json = None,
+        host_callback = false
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_custom_control(
+        &mut self,
+        id: String,
+        label: String,
+        plugin_kind: String,
+        value_json: &str,
+        config_json: &str,
+        bindings_json: Option<&str>,
+        host_callback: bool,
+    ) -> PyResult<()> {
+        if plugin_kind.trim().is_empty() {
+            return Err(PyValueError::new_err("plugin_kind must not be empty"));
+        }
+        let value: serde_json::Value = serde_json::from_str(value_json)
+            .map_err(|e| PyValueError::new_err(format!("invalid value_json: {e}")))?;
+        let config: serde_json::Value = serde_json::from_str(config_json)
+            .map_err(|e| PyValueError::new_err(format!("invalid config_json: {e}")))?;
+        let bindings = parse_bindings_json(bindings_json)?;
+        let mut candidate = self.spec.clone();
+        candidate
+            .interactive_mut()
+            .controls
+            .push(ControlSpec::Custom {
+                id,
+                label,
+                plugin_kind,
+                value,
+                config,
+                bindings,
+                host_callback,
+            });
+        candidate
+            .validate()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        self.spec = candidate;
+        Ok(())
+    }
+
     pub fn add_keyframes(&mut self, track_json: &str) -> PyResult<()> {
         let track: KeyframeTrackSpec = serde_json::from_str(track_json)
             .map_err(|e| PyValueError::new_err(format!("invalid track_json: {e}")))?;
