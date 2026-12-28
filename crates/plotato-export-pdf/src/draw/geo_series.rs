@@ -294,10 +294,12 @@ impl GeoSink for PdfGeoSink<'_, '_> {
             self.spec,
             series,
             self.mapper,
-            self.color_norm,
-            HatchPattern::None,
-            self.theme,
-            self.fonts,
+            &SeriesRenderCtx {
+                color_norm: self.color_norm,
+                axes_hatch: HatchPattern::None,
+                theme: self.theme,
+                fonts: self.fonts,
+            },
         )
         .map_err(|e| CoreError::InvalidSpec(e.to_string()))?;
         Ok(true)
@@ -307,17 +309,19 @@ impl GeoSink for PdfGeoSink<'_, '_> {
         render_geo_raster_pdf(
             self.surface,
             self.spec,
-            r.values,
-            r.rgba,
-            r.nrows,
-            r.ncols,
-            r.x_bounds,
-            r.y_bounds,
-            r.colormap,
-            r.vmin,
-            r.vmax,
-            r.interpolation,
-            r.alpha,
+            &GeoRasterSpec {
+                values: r.values,
+                src_rgba: r.rgba,
+                nrows: r.nrows,
+                ncols: r.ncols,
+                x_bounds: r.x_bounds,
+                y_bounds: r.y_bounds,
+                colormap: r.colormap,
+                vmin: r.vmin,
+                vmax: r.vmax,
+                interpolation: r.interpolation,
+                alpha: r.alpha,
+            },
             self.mapper,
             self.color_norm,
             self.theme,
@@ -422,17 +426,7 @@ impl GeoSink for PdfGeoSink<'_, '_> {
         let hl = style.head_length.max(1.5);
         let hw = style.head_width.max(1.0);
         if let Some(base) = draw_arrowhead(self.surface, tail, tip, c, hl, hw, 0.65) {
-            stroke_line(
-                self.surface,
-                tail[0],
-                tail[1],
-                base[0],
-                base[1],
-                c,
-                lw,
-                &[],
-                LineCap::Round,
-            );
+            stroke_line(self.surface, tail, base, c, lw, &[], LineCap::Round);
         }
     }
 
@@ -458,17 +452,7 @@ impl GeoSink for PdfGeoSink<'_, '_> {
 
     fn barb_segment(&mut self, a: [f64; 2], b: [f64; 2], color: Color, linewidth: f64, alpha: f32) {
         let c = color.with_alpha((color.a * alpha).clamp(0.0, 1.0));
-        stroke_line(
-            self.surface,
-            a[0],
-            a[1],
-            b[0],
-            b[1],
-            c,
-            linewidth,
-            &[],
-            LineCap::Round,
-        );
+        stroke_line(self.surface, a, b, c, linewidth, &[], LineCap::Round);
     }
 
     fn barb_flag(&mut self, tri: &[[f64; 2]; 3], color: Color, alpha: f32) {
@@ -485,17 +469,7 @@ impl GeoSink for PdfGeoSink<'_, '_> {
         alpha: f32,
     ) {
         let sc = color.with_alpha((color.a * alpha).clamp(0.0, 1.0));
-        stroke_line(
-            self.surface,
-            a[0],
-            a[1],
-            b[0],
-            b[1],
-            sc,
-            linewidth,
-            &[],
-            LineCap::Round,
-        );
+        stroke_line(self.surface, a, b, sc, linewidth, &[], LineCap::Round);
     }
 
     fn stream_polyline(&mut self, pts: &[[f64; 2]], color: Color, linewidth: f64, alpha: f32) {
@@ -548,10 +522,8 @@ impl GeoSink for PdfGeoSink<'_, '_> {
             ) {
                 stroke_line(
                     self.surface,
-                    tail[0],
-                    tail[1],
-                    base[0],
-                    base[1],
+                    tail,
+                    base,
                     style.color,
                     style.linewidth.max(0.5),
                     &[],
@@ -574,13 +546,14 @@ impl GeoSink for PdfGeoSink<'_, '_> {
                 self.surface,
                 self.fonts,
                 txt,
-                tail[0],
-                tail[1],
-                style.font_size,
-                FontWeight::Normal,
-                style.color,
-                TextAlign::Center,
-                0.0,
+                tail,
+                AnchoredTextStyle {
+                    font_size: style.font_size,
+                    weight: FontWeight::Normal,
+                    color: style.color,
+                    align: TextAlign::Center,
+                    rotation_deg: 0.0,
+                },
             );
         }
     }
@@ -601,33 +574,38 @@ pub(super) fn render_geo_series(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct GeoRasterSpec<'a> {
+    pub(super) values: &'a [f64],
+    pub(super) src_rgba: Option<&'a [u8]>,
+    pub(super) nrows: usize,
+    pub(super) ncols: usize,
+    pub(super) x_bounds: (f64, f64),
+    pub(super) y_bounds: (f64, f64),
+    pub(super) colormap: &'a str,
+    pub(super) vmin: Option<f64>,
+    pub(super) vmax: Option<f64>,
+    pub(super) interpolation: Interpolation,
+    pub(super) alpha: f32,
+}
+
 pub(super) fn render_geo_raster_pdf(
     surface: &mut Surface<'_>,
     spec: &FigureSpec,
-    values: &[f64],
-    src_rgba: Option<&[u8]>,
-    nrows: usize,
-    ncols: usize,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    interpolation: Interpolation,
-    alpha: f32,
+    raster: &GeoRasterSpec<'_>,
     mapper: &DataMapper2D<'_>,
     color_norm: &ColorNorm,
     theme: &Theme,
 ) -> Result<(), PdfError> {
+    let nrows = raster.nrows;
+    let ncols = raster.ncols;
     if nrows == 0 || ncols == 0 {
         return Ok(());
     }
     let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
-        mapper.map_x(x_bounds.0),
-        mapper.map_x(x_bounds.1),
-        mapper.map_y(y_bounds.0),
-        mapper.map_y(y_bounds.1),
+        mapper.map_x(raster.x_bounds.0),
+        mapper.map_x(raster.x_bounds.1),
+        mapper.map_y(raster.y_bounds.0),
+        mapper.map_y(raster.y_bounds.1),
     ) else {
         return Ok(());
     };
@@ -641,13 +619,13 @@ pub(super) fn render_geo_raster_pdf(
 
     let x_flipped = x1 < x0;
     let y_flipped = y0 < y1;
-    let a_mul = alpha.clamp(0.0, 1.0);
+    let a_mul = raster.alpha.clamp(0.0, 1.0);
     if a_mul <= 0.0 {
         return Ok(());
     }
 
     let mut rgba = vec![0_u8; nrows * ncols * 4];
-    if let Some(buf) = src_rgba {
+    if let Some(buf) = raster.src_rgba {
         if buf.len() != nrows * ncols * 4 {
             return Ok(());
         }
@@ -664,18 +642,18 @@ pub(super) fn render_geo_raster_pdf(
             }
         }
     } else {
-        if values.len() != nrows * ncols {
+        if raster.values.len() != nrows * ncols {
             return Ok(());
         }
-        let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
-        let (dmin, dmax) = finite_minmax(values);
-        let lo = vmin.unwrap_or(dmin);
-        let hi = vmax.unwrap_or(dmax);
+        let cmap = resolve_colormap(spec, raster.colormap, &theme.cmap_sequential);
+        let (dmin, dmax) = finite_minmax(raster.values);
+        let lo = raster.vmin.unwrap_or(dmin);
+        let hi = raster.vmax.unwrap_or(dmax);
         for py in 0..nrows {
             let src_r = if y_flipped { nrows - 1 - py } else { py };
             for px in 0..ncols {
                 let src_c = if x_flipped { ncols - 1 - px } else { px };
-                let val = values[src_r * ncols + src_c];
+                let val = raster.values[src_r * ncols + src_c];
                 let out_idx = (py * ncols + px) * 4;
                 if !val.is_finite() {
                     rgba[out_idx..out_idx + 4].copy_from_slice(&[0, 0, 0, 0]);
@@ -706,7 +684,7 @@ pub(super) fn render_geo_raster_pdf(
 
     let krilla_img = Image::from_png(
         png_bytes.into(),
-        matches!(interpolation, Interpolation::Bilinear),
+        matches!(raster.interpolation, Interpolation::Bilinear),
     )
     .map_err(|e| PdfError::Generation(format!("krilla image error: {e}")))?;
 
