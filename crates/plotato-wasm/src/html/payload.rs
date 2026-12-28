@@ -1,7 +1,46 @@
 use super::interactive::InteractiveHtmlMeta;
 use plotato_core::{Camera3D, ScaleKind, Side};
 use plotato_layout::Rect;
+use plotato_style::Color;
 use serde::Serialize;
+
+/// Stack-allocated `#rrggbb` SVG hex color with zero heap allocation on creation or serialization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct HexColor([u8; 7]);
+
+impl HexColor {
+    #[inline]
+    pub(super) fn from_color(c: Color) -> Self {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let [r, g, b, _] = c.to_rgba8();
+        Self([
+            b'#',
+            HEX[(r >> 4) as usize],
+            HEX[(r & 0x0f) as usize],
+            HEX[(g >> 4) as usize],
+            HEX[(g & 0x0f) as usize],
+            HEX[(b >> 4) as usize],
+            HEX[(b & 0x0f) as usize],
+        ])
+    }
+
+    #[inline]
+    pub(super) const fn white() -> Self {
+        Self(*b"#ffffff")
+    }
+
+    #[inline]
+    pub(super) fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.0).unwrap_or("#000000")
+    }
+}
+
+impl Serialize for HexColor {
+    #[inline]
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
 
 pub(super) const MAX_HOVER_POINTS: usize = 2000;
 pub(super) const MAX_SURFACE_CELLS: usize = 10_000;
@@ -10,18 +49,90 @@ pub(super) const MAX_MESH_3D_TRIS: usize = 12_000;
 pub(super) const MAX_LINE_3D_POINTS: usize = 10_000;
 
 #[derive(Debug, Serialize)]
-pub(super) struct InteractionPayload {
-    pub(super) container_id: String,
+pub(super) struct InteractionPayload<'a> {
+    pub(super) container_id: &'a str,
     pub(super) figure_width_pt: f64,
     pub(super) figure_height_pt: f64,
-    pub(super) figure_facecolor: String,
+    pub(super) figure_facecolor: HexColor,
     pub(super) linked_brush: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(super) adaptive_theme: bool,
     pub(super) axes: Vec<AxesMeta>,
     pub(super) legends: Vec<LegendMeta>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) interactive: Option<InteractiveHtmlMeta>,
+    pub(super) interactive: Option<InteractiveHtmlMeta<'a>>,
+}
+
+impl InteractionPayload<'_> {
+    /// Conservative pre-reservation byte estimate for JSON serialization.
+    pub(super) fn estimate_json_bytes(&self) -> usize {
+        fn ax_est(a: &AxesMeta) -> usize {
+            let mut n = 512usize;
+            for s in &a.series_2d {
+                n += 96 + s.points.len() * 32;
+                if let Some(ref pi) = s.point_indices {
+                    n += pi.len() * 7;
+                }
+            }
+            for s in &a.series_3d {
+                match &s.data {
+                    Series3DKind::Surface {
+                        vertices, quads, ..
+                    } => {
+                        n += vertices.len() * 32 + quads.len() * 44;
+                    }
+                    Series3DKind::Mesh { vertices, tris } => {
+                        n += vertices.len() * 32 + tris.len() * 40;
+                    }
+                    Series3DKind::Scatter { points, .. } => {
+                        n += points.len() * 56;
+                    }
+                    Series3DKind::Line {
+                        points, segments, ..
+                    } => {
+                        n += points.len() * 32 + segments.len() * 14;
+                    }
+                }
+            }
+            for p in &a.panels {
+                n += ax_est(p);
+            }
+            for i in &a.insets {
+                n += ax_est(i);
+            }
+            n
+        }
+        let mut total = 1024usize;
+        for a in &self.axes {
+            total += ax_est(a);
+        }
+        if let Some(ref inter) = self.interactive {
+            for tr in &inter.tracks {
+                match tr {
+                    super::interactive::CompiledHtmlTrack::NumericDelta { stops, .. } => {
+                        for st in stops {
+                            total += 64;
+                            for sd in &st.series {
+                                let pts = sd.x.map_or(0, <[_]>::len)
+                                    + sd.y.map_or(0, <[_]>::len)
+                                    + sd.sizes.map_or(0, <[_]>::len)
+                                    + sd.heights.map_or(0, <[_]>::len);
+                                total += 96 + pts * 20;
+                            }
+                        }
+                    }
+                    super::interactive::CompiledHtmlTrack::SvgLayerSnapshots {
+                        snapshots, ..
+                    } => {
+                        for snap in snapshots {
+                            total += snap.len() + 64;
+                        }
+                    }
+                }
+            }
+        }
+        total
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -226,7 +337,7 @@ impl From<&Camera3D> for CameraMeta {
 pub(super) struct SeriesHoverMeta {
     pub(super) series_idx: usize,
     pub(super) label: Option<String>,
-    pub(super) color: String,
+    pub(super) color: HexColor,
     pub(super) points: Vec<[f64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) lonlat: Option<Vec<[f64; 2]>>,
@@ -252,22 +363,22 @@ pub(super) struct Ticks3DMeta {
     pub(super) xlabel: Option<String>,
     pub(super) ylabel: Option<String>,
     pub(super) zlabel: Option<String>,
-    pub(super) facecolor: String,
-    pub(super) edgecolor: String,
-    pub(super) grid_color: String,
+    pub(super) facecolor: HexColor,
+    pub(super) edgecolor: HexColor,
+    pub(super) grid_color: HexColor,
     pub(super) grid_alpha: f32,
 }
 
 #[derive(Debug, Serialize)]
 pub(super) struct Quad3DMeta {
     pub(super) i: [u32; 4],
-    pub(super) c: String,
+    pub(super) c: HexColor,
 }
 
 #[derive(Debug, Serialize)]
 pub(super) struct Tri3DMeta {
     pub(super) i: [u32; 3],
-    pub(super) c: String,
+    pub(super) c: HexColor,
 }
 
 #[derive(Debug, Serialize)]
@@ -285,12 +396,12 @@ pub(super) enum Series3DKind {
     Scatter {
         points: Vec<[f32; 3]>,
         radii: Vec<f32>,
-        colors: Vec<String>,
+        colors: Vec<HexColor>,
     },
     Line {
         points: Vec<[f32; 3]>,
         segments: Vec<[u32; 2]>,
-        color: String,
+        color: HexColor,
         linewidth: f64,
     },
 }
@@ -383,7 +494,7 @@ pub(super) struct TickGeomMeta {
     pub(super) tick_rotation_y: f64,
     pub(super) grid_x: bool,
     pub(super) grid_y: bool,
-    pub(super) grid_color: String,
+    pub(super) grid_color: HexColor,
     pub(super) grid_alpha: f32,
     pub(super) grid_linewidth: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -458,7 +569,7 @@ pub(super) struct SeriesTargetMeta {
 pub(super) struct LegendItemMeta {
     pub(super) item_idx: usize,
     pub(super) label: String,
-    pub(super) color: String,
+    pub(super) color: HexColor,
     pub(super) targets: Vec<SeriesTargetMeta>,
 }
 
@@ -472,12 +583,12 @@ pub(super) struct LegendMeta {
 /// per-axis adaptive chrome decisions shared with `plotato_export_svg::chrome`, so ticks
 /// regenerated on zoom/pan keep exact explicit colors and never adapt on insets or on the
 /// axes face.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub(super) struct TickInkMeta {
-    pub(super) x_tick_color: String,
-    pub(super) y_tick_color: String,
-    pub(super) x_tick_label_color: String,
-    pub(super) y_tick_label_color: String,
+    pub(super) x_tick_color: HexColor,
+    pub(super) y_tick_color: HexColor,
+    pub(super) x_tick_label_color: HexColor,
+    pub(super) y_tick_label_color: HexColor,
     #[serde(skip_serializing_if = "is_false")]
     pub(super) adaptive_x_ticks: bool,
     #[serde(skip_serializing_if = "is_false")]
@@ -557,37 +668,37 @@ pub(super) struct HtmlBrushMeta {
     pub(super) linked: bool,
     pub(super) unselected_alpha: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) highlight_color: Option<String>,
+    pub(super) highlight_color: Option<HexColor>,
     #[serde(skip_serializing_if = "is_false")]
     pub(super) host_callback: bool,
 }
 
 #[derive(Debug, Serialize)]
-pub(super) struct HtmlNumericStop {
+pub(super) struct HtmlNumericStop<'a> {
     pub(super) at: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) key: Option<String>,
+    pub(super) key: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) label: Option<String>,
+    pub(super) label: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) series: Vec<HtmlSeriesDelta>,
+    pub(super) series: Vec<HtmlSeriesDelta<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) axes: Vec<HtmlAxesDelta>,
+    pub(super) axes: Vec<HtmlAxesDelta<'a>>,
 }
 
 #[derive(Debug, Serialize)]
-pub(super) struct HtmlSeriesDelta {
+pub(super) struct HtmlSeriesDelta<'a> {
     pub(super) axes_id: usize,
     pub(super) series_idx: usize,
     pub(super) series_kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) x: Option<Vec<f64>>,
+    pub(super) x: Option<&'a [f64]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) y: Option<Vec<f64>>,
+    pub(super) y: Option<&'a [f64]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) sizes: Option<Vec<f64>>,
+    pub(super) sizes: Option<&'a [f64]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) heights: Option<Vec<f64>>,
+    pub(super) heights: Option<&'a [f64]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) alpha: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -597,14 +708,14 @@ pub(super) struct HtmlSeriesDelta {
 }
 
 #[derive(Debug, Serialize)]
-pub(super) struct HtmlAxesDelta {
+pub(super) struct HtmlAxesDelta<'a> {
     pub(super) axes_id: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) xlim: Option<[f64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) ylim: Option<[f64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) title: Option<String>,
+    pub(super) title: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) camera: Option<CameraMeta>,
 }

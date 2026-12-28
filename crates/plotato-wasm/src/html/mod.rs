@@ -25,14 +25,18 @@ pub use interactive::MAX_COMPILED_HTML_STATES;
 
 use crate::WasmError;
 use metadata::extract_metadata;
-use plotato_core::{FigureSpec, is_dark_theme};
+use payload::HexColor;
+use plotato_core::{AxesProjection, AxisBelow, FigureSpec, SeriesSpec, is_dark_theme};
 use plotato_export_svg::{render_svg_with_layout, render_svg_with_layout_adaptive_chrome};
 use plotato_layout::{AxesLayout as LayoutAxes, LayoutResult, solve_layout};
-use plotato_style::Color;
+use plotato_style::{Color, HatchPattern};
 use std::borrow::Cow;
+use std::io::Write as IoWrite;
 use std::sync::atomic::{AtomicU64, Ordering};
-use svg_annotate::annotate_and_scope_svg;
-use template::{EmbedFragmentInput, INTERACTIVE_JS, build_embed_fragment, wrap_html_document};
+use template::{
+    EmbedFragmentInput, INTERACTIVE_JS, write_embed_fragment_into, write_html_document_footer,
+    write_html_document_header,
+};
 
 /// Options controlling embeddable HTML fragment generation.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -122,12 +126,110 @@ pub fn render_embed_html_with_layout_impl(
     render_embed_html_with_options_and_layout_impl(spec, layout, &EmbedHtmlOptions::default())
 }
 
-/// Render a `FigureSpec` with a pre-solved `LayoutResult` and explicit [`EmbedHtmlOptions`].
-pub fn render_embed_html_with_options_and_layout_impl(
+fn axes_has_hatch(ax: &plotato_core::AxesSpec) -> bool {
+    if ax.config.hatch != HatchPattern::None {
+        return true;
+    }
+    ax.series.iter().any(|s| match s {
+        SeriesSpec::Bar { hatch, .. }
+        | SeriesSpec::Histogram { hatch, .. }
+        | SeriesSpec::BoxPlot { hatch, .. }
+        | SeriesSpec::FillBetween { hatch, .. } => *hatch != HatchPattern::None,
+        _ => false,
+    })
+}
+
+fn series_point_estimate(s: &SeriesSpec) -> usize {
+    match s {
+        SeriesSpec::Line { x, .. }
+        | SeriesSpec::Scatter { x, .. }
+        | SeriesSpec::ErrorBar { x, .. }
+        | SeriesSpec::Stem { x, .. }
+        | SeriesSpec::FillBetween { x, .. } => x.len(),
+        SeriesSpec::Bar { positions, .. } => positions.len(),
+        _ => 0,
+    }
+}
+
+fn can_skeleton_skip_axes(ax: &plotato_core::AxesSpec) -> bool {
+    matches!(ax.projection, AxesProjection::Cartesian2D)
+        && ax.series.len() >= 2
+        && ax.patches.is_empty()
+        && ax.twin_x.is_none()
+        && ax.twin_y.is_none()
+        && ax.extra_twins.is_empty()
+        && ax.panels.is_empty()
+        && ax.insets.is_empty()
+        && ax.config.axisbelow != AxisBelow::Line
+        && !metadata::is_pie_only_axes(ax)
+        && !axes_has_hatch(ax)
+}
+
+/// When heavy multi-series 2D axes will be replaced per-series by `render_per_series_groups`,
+/// avoid rendering those series twice by replacing them with an empty placeholder Line in the
+/// initial full-figure SVG pass (only when the skipped points outweigh any cloning cost).
+fn build_svg_skeleton_spec(spec: &FigureSpec) -> Option<FigureSpec> {
+    let mut skipped_pts = 0usize;
+    let mut kept_pts = 0usize;
+    let mut any_skippable = false;
+    for ax in &spec.axes {
+        let pts: usize = ax.series.iter().map(series_point_estimate).sum();
+        if can_skeleton_skip_axes(ax) && pts >= 512 {
+            skipped_pts += pts;
+            any_skippable = true;
+        } else {
+            kept_pts += pts;
+        }
+    }
+    if !any_skippable || skipped_pts < kept_pts {
+        return None;
+    }
+    let mut skel = FigureSpec {
+        spec_version: spec.spec_version.clone(),
+        schema_version: spec.schema_version,
+        theme: spec.theme.clone(),
+        size_in: spec.size_in,
+        dpi: spec.dpi,
+        grid: spec.grid.clone(),
+        axes: Vec::with_capacity(spec.axes.len()),
+        guides: spec.guides.clone(),
+        suptitle: spec.suptitle.clone(),
+        suptitle_color: spec.suptitle_color,
+        suptitle_x: spec.suptitle_x,
+        suptitle_y: spec.suptitle_y,
+        suptitle_ha: spec.suptitle_ha,
+        suptitle_va: spec.suptitle_va,
+        abc: spec.abc.clone(),
+        annotations: spec.annotations.clone(),
+        custom_colormaps: spec.custom_colormaps.clone(),
+        theme_override: spec.theme_override.clone(),
+        text_mode: spec.text_mode,
+        typst_preamble: spec.typst_preamble.clone(),
+        interactive: None,
+    };
+    for ax in &spec.axes {
+        let pts: usize = ax.series.iter().map(series_point_estimate).sum();
+        if can_skeleton_skip_axes(ax) && pts >= 512 {
+            let mut empty_ax = plotato_core::AxesSpec::new(ax.id, ax.cell);
+            empty_ax.projection = ax.projection.clone();
+            empty_ax.config = ax.config.clone();
+            empty_ax.annotations = ax.annotations.clone();
+            // Empty Line ensures `render_axes_2d` still emits the clip `<g>` placeholder.
+            empty_ax.add_line(Vec::new(), Vec::new(), None, &spec.theme);
+            skel.axes.push(empty_ax);
+        } else {
+            skel.axes.push(ax.clone());
+        }
+    }
+    Some(skel)
+}
+
+fn render_embed_html_into(
+    out: &mut String,
     spec: &FigureSpec,
     layout: &LayoutResult,
     options: &EmbedHtmlOptions,
-) -> Result<String, WasmError> {
+) -> Result<(), WasmError> {
     let adaptive = is_adaptive_embed(spec, layout, options);
     let eff_layout: Cow<'_, LayoutResult> = if let Some(fc) = options.facecolor {
         let mut cloned = layout.clone();
@@ -140,10 +242,12 @@ pub fn render_embed_html_with_options_and_layout_impl(
     } else {
         Cow::Borrowed(layout)
     };
+    let skeleton = build_svg_skeleton_spec(spec);
+    let svg_spec = skeleton.as_ref().unwrap_or(spec);
     let raw_svg = if adaptive {
-        render_svg_with_layout_adaptive_chrome(spec, &eff_layout)?
+        render_svg_with_layout_adaptive_chrome(svg_spec, &eff_layout)?
     } else {
-        render_svg_with_layout(spec, &eff_layout)?
+        render_svg_with_layout(svg_spec, &eff_layout)?
     };
     let uid = make_unique_container_id(spec, &eff_layout);
 
@@ -151,29 +255,39 @@ pub fn render_embed_html_with_options_and_layout_impl(
     let mut payload = extract_metadata(spec, &eff_layout, &uid, options.linked_brush, chrome_ctx)?;
     if adaptive {
         // Keep publication-white PNG downloads for the adaptive (transparent) stage.
-        payload.figure_facecolor = layout.theme.figure_facecolor.to_svg_rgb();
+        payload.figure_facecolor = HexColor::from_color(layout.theme.figure_facecolor);
     }
-    let annotated_svg = annotate_and_scope_svg(spec, &eff_layout, &raw_svg, &uid)?;
-
-    let raw_json = serde_json::to_string(&payload)?;
-    let safe_json = escape_json_for_html_script(&raw_json);
 
     let count_2d = payload.axes.iter().filter(|a| !a.is_3d).count();
     let has_2d = count_2d > 0;
     let has_3d = payload.axes.iter().any(|a| a.is_3d);
 
-    Ok(build_embed_fragment(&EmbedFragmentInput {
-        uid: &uid,
-        spec,
-        layout: &eff_layout,
-        annotated_svg: &annotated_svg,
-        safe_json: &safe_json,
-        has_2d,
-        has_3d,
-        has_multi_2d: count_2d > 1,
-        options,
-        adaptive,
-    }))
+    write_embed_fragment_into(
+        out,
+        &EmbedFragmentInput {
+            uid: &uid,
+            spec,
+            layout: &eff_layout,
+            raw_svg: &raw_svg,
+            payload: &payload,
+            has_2d,
+            has_3d,
+            has_multi_2d: count_2d > 1,
+            options,
+            adaptive,
+        },
+    )
+}
+
+/// Render a `FigureSpec` with a pre-solved `LayoutResult` and explicit [`EmbedHtmlOptions`].
+pub fn render_embed_html_with_options_and_layout_impl(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    options: &EmbedHtmlOptions,
+) -> Result<String, WasmError> {
+    let mut out = String::new();
+    render_embed_html_into(&mut out, spec, layout, options)?;
+    Ok(out)
 }
 
 /// Decide whether an embed uses the adaptive host theme (see [`EmbedHtmlOptions::adaptive_theme`]).
@@ -291,7 +405,10 @@ pub fn render_interactive_html_with_layout_impl(
 ) -> Result<String, WasmError> {
     // Standalone documents own their page background, so keep the theme's opaque figure
     // background and non-adaptive chrome.
-    let fragment = render_embed_html_with_options_and_layout_impl(
+    let mut out = String::with_capacity(INTERACTIVE_JS.len() + 32_768);
+    write_html_document_header(&mut out, spec, layout);
+    render_embed_html_into(
+        &mut out,
         spec,
         layout,
         &EmbedHtmlOptions {
@@ -299,7 +416,8 @@ pub fn render_interactive_html_with_layout_impl(
             ..EmbedHtmlOptions::default()
         },
     )?;
-    Ok(wrap_html_document(spec, layout, &fragment))
+    write_html_document_footer(&mut out);
+    Ok(out)
 }
 
 fn make_unique_container_id(spec: &FigureSpec, layout: &LayoutResult) -> String {
@@ -327,47 +445,194 @@ fn make_unique_container_id(spec: &FigureSpec, layout: &LayoutResult) -> String 
     format!("mp-fig-{seq:x}-{:08x}", (hash & 0xffff_ffff) as u32)
 }
 
-/// Escape `<`, `>`, `&`, and line/paragraph separators so JSON embedded inside
-/// `<script type="application/json">` can never break out via `</script>`.
-pub(crate) fn escape_json_for_html_script(json: &str) -> String {
-    let mut out = String::with_capacity(json.len() + 16);
-    for ch in json.chars() {
-        match ch {
-            '<' => out.push_str("\\u003c"),
-            '>' => out.push_str("\\u003e"),
-            '&' => out.push_str("\\u0026"),
-            '\u{2028}' => out.push_str("\\u2028"),
-            '\u{2029}' => out.push_str("\\u2029"),
-            _ => out.push(ch),
+/// Streaming `std::io::Write` adapter that escapes `<`, `>`, `&`, and U+2028/U+2029 directly
+/// into an output byte buffer as `serde_json::to_writer` emits UTF-8 JSON bytes.
+struct HtmlScriptEscapingWriter<'a> {
+    out: &'a mut Vec<u8>,
+    pending: [u8; 2],
+    pending_len: usize,
+}
+
+impl<'a> HtmlScriptEscapingWriter<'a> {
+    fn new(out: &'a mut Vec<u8>) -> Self {
+        Self {
+            out,
+            pending: [0; 2],
+            pending_len: 0,
         }
     }
-    out
+
+    fn finish(mut self) {
+        if self.pending_len > 0 {
+            self.out
+                .extend_from_slice(&self.pending[..self.pending_len]);
+            self.pending_len = 0;
+        }
+    }
+}
+
+impl IoWrite for HtmlScriptEscapingWriter<'_> {
+    #[inline]
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut idx = 0usize;
+        if self.pending_len > 0 {
+            while idx < buf.len() && self.pending_len > 0 {
+                if self.pending_len == 1 {
+                    if buf[idx] == 0x80 {
+                        self.pending[1] = 0x80;
+                        self.pending_len = 2;
+                        idx += 1;
+                    } else {
+                        self.out.push(0xE2);
+                        self.pending_len = 0;
+                    }
+                } else {
+                    match buf[idx] {
+                        0xA8 => {
+                            self.out.extend_from_slice(b"\\u2028");
+                            idx += 1;
+                        }
+                        0xA9 => {
+                            self.out.extend_from_slice(b"\\u2029");
+                            idx += 1;
+                        }
+                        _ => {
+                            self.out.extend_from_slice(&[0xE2, 0x80]);
+                        }
+                    }
+                    self.pending_len = 0;
+                }
+            }
+        }
+        let len = buf.len();
+        let mut flush_start = idx;
+        while idx < len {
+            match buf[idx] {
+                b'<' => {
+                    self.out.extend_from_slice(&buf[flush_start..idx]);
+                    self.out.extend_from_slice(b"\\u003c");
+                    idx += 1;
+                    flush_start = idx;
+                }
+                b'>' => {
+                    self.out.extend_from_slice(&buf[flush_start..idx]);
+                    self.out.extend_from_slice(b"\\u003e");
+                    idx += 1;
+                    flush_start = idx;
+                }
+                b'&' => {
+                    self.out.extend_from_slice(&buf[flush_start..idx]);
+                    self.out.extend_from_slice(b"\\u0026");
+                    idx += 1;
+                    flush_start = idx;
+                }
+                0xE2 => {
+                    if idx + 2 < len {
+                        if buf[idx + 1] == 0x80 && (buf[idx + 2] == 0xA8 || buf[idx + 2] == 0xA9) {
+                            self.out.extend_from_slice(&buf[flush_start..idx]);
+                            if buf[idx + 2] == 0xA8 {
+                                self.out.extend_from_slice(b"\\u2028");
+                            } else {
+                                self.out.extend_from_slice(b"\\u2029");
+                            }
+                            idx += 3;
+                            flush_start = idx;
+                        } else {
+                            idx += 1;
+                        }
+                    } else if idx + 1 == len {
+                        self.out.extend_from_slice(&buf[flush_start..idx]);
+                        self.pending[0] = 0xE2;
+                        self.pending_len = 1;
+                        return Ok(len);
+                    } else if buf[idx + 1] == 0x80 {
+                        self.out.extend_from_slice(&buf[flush_start..idx]);
+                        self.pending = [0xE2, 0x80];
+                        self.pending_len = 2;
+                        return Ok(len);
+                    } else {
+                        idx += 1;
+                    }
+                }
+                _ => idx += 1,
+            }
+        }
+        if flush_start < len {
+            self.out.extend_from_slice(&buf[flush_start..len]);
+        }
+        Ok(len)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Serialize `value` directly into `out` as JSON escaped for `<script type="application/json">`.
+pub(super) fn write_escaped_json_into<T: serde::Serialize>(
+    out: &mut String,
+    value: &T,
+    reserve_hint: usize,
+) -> Result<(), WasmError> {
+    let mut bytes = Vec::with_capacity(reserve_hint.max(256));
+    let mut writer = HtmlScriptEscapingWriter::new(&mut bytes);
+    serde_json::to_writer(&mut writer, value)?;
+    writer.finish();
+    let json = std::str::from_utf8(&bytes)
+        .map_err(|e| WasmError::InvalidViewport(format!("non-utf8 json payload emitted: {e}")))?;
+    out.push_str(json);
+    Ok(())
+}
+
+/// Escape `<`, `>`, `&`, and line/paragraph separators so JSON embedded inside
+/// `<script type="application/json">` can never break out via `</script>`.
+#[cfg(test)]
+pub(crate) fn escape_json_for_html_script(json: &str) -> String {
+    let mut out = Vec::with_capacity(json.len() + 16);
+    let mut writer = HtmlScriptEscapingWriter::new(&mut out);
+    let _ = writer.write(json.as_bytes());
+    writer.finish();
+    String::from_utf8(out).unwrap_or_default()
 }
 
 fn write_escaped_attr(out: &mut String, s: &str) {
-    for ch in s.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            _ => out.push(ch),
-        }
+    let bytes = s.as_bytes();
+    let mut flush_start = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        let esc = match b {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            b'\'' => "&apos;",
+            _ => continue,
+        };
+        out.push_str(&s[flush_start..i]);
+        out.push_str(esc);
+        flush_start = i + 1;
+    }
+    if flush_start < bytes.len() {
+        out.push_str(&s[flush_start..]);
     }
 }
 
-fn escape_html_text(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
+fn write_escaped_html_text(out: &mut String, s: &str) {
+    let bytes = s.as_bytes();
+    let mut flush_start = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        let esc = match b {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            b'\'' => "&#39;",
+            _ => continue,
+        };
+        out.push_str(&s[flush_start..i]);
+        out.push_str(esc);
+        flush_start = i + 1;
     }
-    out
+    if flush_start < bytes.len() {
+        out.push_str(&s[flush_start..]);
+    }
 }

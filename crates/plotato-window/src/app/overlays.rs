@@ -2,7 +2,7 @@ use gpui::{PathBuilder, canvas, div, point, prelude::*, px, rgb, rgba};
 
 use super::FigureView;
 use super::hud::HudPalette;
-use crate::selection::data_to_canvas_2d;
+use crate::selection::{FastCanvasMapper2D, data_to_canvas_2d};
 
 impl FigureView {
     pub(super) fn render_sheet_overlays(
@@ -67,6 +67,7 @@ impl FigureView {
         }
 
         // 3. Committed + linked selected point highlight rings (zero GPU retessellation)
+        let mut cached_mapper: Option<(usize, FastCanvasMapper2D<'_>)> = None;
         for pt in self
             .state
             .selection
@@ -75,14 +76,26 @@ impl FigureView {
             .chain(self.state.selection.linked_points.iter())
             .take(512)
         {
-            if let Some(al) = self
-                .state
-                .layout
-                .axes
-                .iter()
-                .find(|a| a.axes_id == pt.axes_id)
-                && let Some(ax) = self.state.current_spec.axes_ref(pt.axes_id)
-                && let Some((cx_pt, cy_pt)) = data_to_canvas_2d(al, ax, pt.x, pt.y)
+            let mapper = match cached_mapper {
+                Some((id, m)) if id == pt.axes_id => Some(m),
+                _ => self
+                    .state
+                    .layout
+                    .axes
+                    .iter()
+                    .find(|a| a.axes_id == pt.axes_id)
+                    .and_then(|al| {
+                        self.state
+                            .current_spec
+                            .axes_ref(pt.axes_id)
+                            .and_then(|ax| FastCanvasMapper2D::new(al, ax))
+                    })
+                    .inspect(|&m| {
+                        cached_mapper = Some((pt.axes_id, m));
+                    }),
+            };
+            if let Some(m) = mapper
+                && let Some((cx_pt, cy_pt)) = m.map(pt.x, pt.y)
             {
                 let sx = (cx_pt * scale) as f32;
                 let sy = (cy_pt * scale) as f32;

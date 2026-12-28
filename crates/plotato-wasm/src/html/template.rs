@@ -1,5 +1,8 @@
 use super::interactive::resolve_dock_str;
-use super::{EmbedHtmlOptions, color_to_css, escape_html_text, escape_json_for_html_script};
+use super::payload::InteractionPayload;
+use super::svg_annotate::annotate_and_scope_svg_into;
+use super::{EmbedHtmlOptions, color_to_css, write_escaped_html_text, write_escaped_json_into};
+use crate::WasmError;
 use plotato_core::{FigureSpec, is_dark_theme};
 use plotato_layout::LayoutResult;
 use std::fmt::Write as _;
@@ -8,38 +11,39 @@ use std::fmt::Write as _;
 // Portable Embed Fragment & Standalone Zero-Dependency HTML5 Builder
 // ---------------------------------------------------------------------------
 
-pub(super) fn wrap_html_document(
+pub(super) fn write_html_document_header(
+    out: &mut String,
     spec: &FigureSpec,
     layout: &LayoutResult,
-    fragment: &str,
-) -> String {
+) {
     let title = spec
         .suptitle
         .as_deref()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("Plotato Interactive Figure");
-    let escaped_title = escape_html_text(title);
     let bg_css = color_to_css(layout.theme.figure_facecolor);
 
-    let mut out = String::with_capacity(fragment.len() + 256);
+    out.push_str("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>");
+    write_escaped_html_text(out, title);
     let _ = writeln!(
         out,
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escaped_title}</title>\n</head>\n<body style=\"margin:0;padding:12px;background:{bg_css};\">"
+        "</title>\n</head>\n<body style=\"margin:0;padding:12px;background:{bg_css};\">"
     );
-    out.push_str(fragment);
-    if !fragment.ends_with('\n') {
+}
+
+pub(super) fn write_html_document_footer(out: &mut String) {
+    if !out.ends_with('\n') {
         out.push('\n');
     }
     out.push_str("</body>\n</html>\n");
-    out
 }
 
 pub(super) struct EmbedFragmentInput<'a> {
     pub(super) uid: &'a str,
     pub(super) spec: &'a FigureSpec,
     pub(super) layout: &'a LayoutResult,
-    pub(super) annotated_svg: &'a str,
-    pub(super) safe_json: &'a str,
+    pub(super) raw_svg: &'a str,
+    pub(super) payload: &'a InteractionPayload<'a>,
     pub(super) has_2d: bool,
     pub(super) has_3d: bool,
     pub(super) has_multi_2d: bool,
@@ -47,13 +51,77 @@ pub(super) struct EmbedFragmentInput<'a> {
     pub(super) adaptive: bool,
 }
 
-pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
+fn write_3d_css(out: &mut String, embed_id: &str, p: &UiPalette) {
+    let _ = write!(
+        out,
+        "#{embed_id} .mp-3d-canvas {{\n  position: absolute;\n  z-index: 4;\n  cursor: grab;\n  touch-action: none;\n}}\n\
+         #{embed_id} .mp-3d-canvas:active {{ cursor: grabbing; }}\n\
+         #{embed_id} .mp-3d-hud {{\n  position: absolute;\n  z-index: 6;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 2px 7px;\n  background: {};\n  color: {};\n  border: 1px solid {};\n  border-radius: 999px;\n  font-size: 10px;\n  line-height: 1.3;\n  font-variant-numeric: tabular-nums;\n  box-shadow: {};\n  pointer-events: auto;\n  backdrop-filter: blur(4px);\n}}\n\
+         #{embed_id} .mp-3d-hud-reset {{\n  appearance: none;\n  border: 1px solid {};\n  background: {};\n  color: {};\n  border-radius: 999px;\n  padding: 1px 6px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n}}\n\
+         #{embed_id} .mp-3d-hud-reset:hover {{\n  background: {};\n  border-color: {};\n}}\n",
+        p.hud_bg,
+        p.ui_text,
+        p.ui_border,
+        p.tooltip_shadow,
+        p.ui_border,
+        p.ui_btn_bg,
+        p.ui_text,
+        p.ui_btn_hover,
+        p.ui_accent,
+    );
+}
+
+fn write_controls_css(out: &mut String, embed_id: &str, p: &UiPalette) {
+    let _ = write!(
+        out,
+        "#{embed_id} .mp-body {{ display: flex; flex-direction: column; gap: 6px; }}\n\
+         #{embed_id} .mp-body[data-dock=\"top\"] {{ flex-direction: column-reverse; }}\n\
+         #{embed_id} .mp-body[data-dock=\"right\"] {{ flex-direction: row; align-items: flex-start; }}\n\
+         #{embed_id} .mp-body[data-dock=\"left\"] {{ flex-direction: row-reverse; align-items: flex-start; }}\n\
+         #{embed_id} .mp-body[data-dock=\"right\"] .mp-stage, #{embed_id} .mp-body[data-dock=\"left\"] .mp-stage {{ flex: 1 1 auto; min-width: 0; }}\n\
+         #{embed_id} .mp-controls {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 10px; background: {}; border: 1px solid {}; border-radius: 5px; font-size: 11px; color: {}; }}\n\
+         #{embed_id} .mp-controls[data-dock=\"right\"], #{embed_id} .mp-controls[data-dock=\"left\"] {{ flex-direction: column; align-items: stretch; flex: 0 0 220px; max-width: 240px; }}\n\
+         #{embed_id} .mp-ctrl-item {{ display: flex; align-items: center; gap: 6px; min-width: 0; }}\n\
+         #{embed_id} .mp-ctrl-slider {{ flex: 1 1 180px; }}\n\
+         #{embed_id} .mp-ctrl-label {{ font-weight: 500; white-space: nowrap; color: {}; }}\n\
+         #{embed_id} .mp-ctrl-range {{ flex: 1 1 90px; min-width: 72px; accent-color: {}; cursor: pointer; }}\n\
+         #{embed_id} .mp-ctrl-val {{ font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; opacity: 0.85; }}\n\
+         #{embed_id} .mp-ctrl-select {{ border: 1px solid {}; background: {}; color: {}; border-radius: 4px; padding: 2px 6px; font-size: 11px; cursor: pointer; }}\n\
+         #{embed_id} .mp-ctrl-toggle {{ appearance: none; border: 1px solid {}; background: {}; color: {}; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 500; cursor: pointer; }}\n\
+         #{embed_id} .mp-ctrl-toggle[aria-checked=\"true\"] {{ background: {}; color: {}; border-color: {}; }}\n\
+         #{embed_id} .mp-ctrl-badge {{ font-size: 10px; padding: 1px 5px; border-radius: 3px; border: 1px solid {}; opacity: 0.72; }}\n\
+         @media (pointer: coarse), (max-width: 640px) {{\n  \
+           #{embed_id} .mp-body[data-dock=\"right\"], #{embed_id} .mp-body[data-dock=\"left\"] {{ flex-direction: column; align-items: stretch; }}\n  \
+           #{embed_id} .mp-controls[data-dock=\"right\"], #{embed_id} .mp-controls[data-dock=\"left\"] {{ flex: 1 1 auto; max-width: none; }}\n  \
+           #{embed_id} .mp-ctrl-select, #{embed_id} .mp-ctrl-toggle {{ min-height: 36px; padding: 6px 10px; font-size: 13px; }}\n}}\n",
+        p.ui_bg,
+        p.ui_border,
+        p.ui_text,
+        p.ui_text,
+        p.ui_accent,
+        p.ui_border,
+        p.ui_btn_bg,
+        p.ui_text,
+        p.ui_border,
+        p.ui_btn_bg,
+        p.ui_text,
+        p.ui_accent,
+        p.ui_accent_text,
+        p.ui_accent,
+        p.ui_border,
+    );
+}
+
+pub(super) fn write_embed_fragment_into(
+    out: &mut String,
+    input: &EmbedFragmentInput<'_>,
+) -> Result<(), WasmError> {
     let EmbedFragmentInput {
         uid,
         spec,
         layout,
-        annotated_svg,
-        safe_json,
+        raw_svg,
+        payload,
         has_2d,
         has_3d,
         has_multi_2d,
@@ -66,7 +134,8 @@ pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
     let max_w_px = (fig_w * 96.0 / 72.0).max(320.0);
     let bg_color = options.facecolor.unwrap_or(layout.theme.figure_facecolor);
     let bg_css = color_to_css(bg_color);
-    let edge_hex = layout.theme.axes_edgecolor.to_svg_rgb();
+    let edge_hex = super::payload::HexColor::from_color(layout.theme.axes_edgecolor);
+    let edge_hex = edge_hex.as_str();
     let dark = is_dark_theme(&spec.effective_theme());
     let theme_mode = if adaptive {
         "auto"
@@ -91,203 +160,24 @@ pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
         tooltip_bg,
         tooltip_shadow,
         zoom_fill,
-        hud_bg,
+        ..
     } = palette;
-    let wrapper_bg_rule = if options.facecolor.is_some() {
-        format!("\n  background: {bg_css};")
-    } else if adaptive {
-        "\n  background: transparent;".to_string()
-    } else {
-        String::new()
-    };
     let root_color = if adaptive { "inherit" } else { ui_text };
     let snap_bg = if adaptive { ui_btn_bg } else { bg_css.as_str() };
     let adaptive_attr = if adaptive { " data-adaptive=\"1\"" } else { "" };
-    let adaptive_css = if adaptive {
-        adaptive_theme_css(&embed_id)
-    } else {
-        String::new()
-    };
-    let css_3d = if has_3d {
-        format!(
-            r#"#{embed_id} .mp-3d-canvas {{
-  position: absolute;
-  z-index: 4;
-  cursor: grab;
-  touch-action: none;
-}}
-#{embed_id} .mp-3d-canvas:active {{
-  cursor: grabbing;
-}}
-#{embed_id} .mp-3d-hud {{
-  position: absolute;
-  z-index: 6;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 7px;
-  background: {hud_bg};
-  color: {ui_text};
-  border: 1px solid {ui_border};
-  border-radius: 999px;
-  font-size: 10px;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
-  box-shadow: {tooltip_shadow};
-  pointer-events: auto;
-  backdrop-filter: blur(4px);
-}}
-#{embed_id} .mp-3d-hud-reset {{
-  appearance: none;
-  border: 1px solid {ui_border};
-  background: {ui_btn_bg};
-  color: {ui_text};
-  border-radius: 999px;
-  padding: 1px 6px;
-  font-size: 10px;
-  font-weight: 500;
-  cursor: pointer;
-}}
-#{embed_id} .mp-3d-hud-reset:hover {{
-  background: {ui_btn_hover};
-  border-color: {ui_accent};
-}}
-"#
-        )
-    } else {
-        String::new()
-    };
-
     let controls_dock = spec
         .interactive
         .as_ref()
         .filter(|i| !i.controls.is_empty())
         .map(resolve_dock_str);
-    let css_controls = if controls_dock.is_some() {
-        format!(
-            r#"#{embed_id} .mp-body {{
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}}
-#{embed_id} .mp-body[data-dock="top"] {{
-  flex-direction: column-reverse;
-}}
-#{embed_id} .mp-body[data-dock="right"] {{
-  flex-direction: row;
-  align-items: flex-start;
-}}
-#{embed_id} .mp-body[data-dock="left"] {{
-  flex-direction: row-reverse;
-  align-items: flex-start;
-}}
-#{embed_id} .mp-body[data-dock="right"] .mp-stage,
-#{embed_id} .mp-body[data-dock="left"] .mp-stage {{
-  flex: 1 1 auto;
-  min-width: 0;
-}}
-#{embed_id} .mp-controls {{
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 6px 10px;
-  background: {ui_bg};
-  border: 1px solid {ui_border};
-  border-radius: 5px;
-  font-size: 11px;
-  color: {ui_text};
-}}
-#{embed_id} .mp-controls[data-dock="right"],
-#{embed_id} .mp-controls[data-dock="left"] {{
-  flex-direction: column;
-  align-items: stretch;
-  flex: 0 0 220px;
-  max-width: 240px;
-}}
-#{embed_id} .mp-ctrl-item {{
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}}
-#{embed_id} .mp-ctrl-slider {{
-  flex: 1 1 180px;
-}}
-#{embed_id} .mp-ctrl-label {{
-  font-weight: 500;
-  white-space: nowrap;
-  color: {ui_text};
-}}
-#{embed_id} .mp-ctrl-range {{
-  flex: 1 1 90px;
-  min-width: 72px;
-  accent-color: {ui_accent};
-  cursor: pointer;
-}}
-#{embed_id} .mp-ctrl-val {{
-  font-variant-numeric: tabular-nums;
-  min-width: 36px;
-  text-align: right;
-  opacity: 0.85;
-}}
-#{embed_id} .mp-ctrl-select {{
-  border: 1px solid {ui_border};
-  background: {ui_btn_bg};
-  color: {ui_text};
-  border-radius: 4px;
-  padding: 2px 6px;
-  font-size: 11px;
-  cursor: pointer;
-}}
-#{embed_id} .mp-ctrl-toggle {{
-  appearance: none;
-  border: 1px solid {ui_border};
-  background: {ui_btn_bg};
-  color: {ui_text};
-  border-radius: 999px;
-  padding: 2px 9px;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-}}
-#{embed_id} .mp-ctrl-toggle[aria-checked="true"] {{
-  background: {ui_accent};
-  color: {ui_accent_text};
-  border-color: {ui_accent};
-}}
-#{embed_id} .mp-ctrl-badge {{
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 3px;
-  border: 1px solid {ui_border};
-  opacity: 0.72;
-}}
-@media (pointer: coarse), (max-width: 640px) {{
-  #{embed_id} .mp-body[data-dock="right"],
-  #{embed_id} .mp-body[data-dock="left"] {{
-    flex-direction: column;
-    align-items: stretch;
-  }}
-  #{embed_id} .mp-controls[data-dock="right"],
-  #{embed_id} .mp-controls[data-dock="left"] {{
-    flex: 1 1 auto;
-    max-width: none;
-  }}
-  #{embed_id} .mp-ctrl-select,
-  #{embed_id} .mp-ctrl-toggle {{
-    min-height: 36px;
-    padding: 6px 10px;
-    font-size: 13px;
-  }}
-}}
-"#
-        )
-    } else {
-        String::new()
-    };
 
-    let mut out = String::with_capacity(annotated_svg.len() + safe_json.len() + 28_672);
+    let payload_est = payload.estimate_json_bytes();
+    let js_reserve = if options.include_js {
+        INTERACTIVE_JS.len() + 256
+    } else {
+        512
+    };
+    out.reserve(raw_svg.len() + payload_est + js_reserve + 16_384);
 
     // Self-contained embeddable fragment root (safe for Jupyter, Marimo, Quarto, Astro, dashboards)
     let _ = writeln!(
@@ -298,10 +188,16 @@ pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
     // Strictly scoped CSS — every rule is anchored to #{embed_id} so host pages are never affected
     let _ = write!(
         out,
-        r#"<style>
-#{embed_id} {{
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, "DejaVu Sans", sans-serif;
-  color: {root_color};{wrapper_bg_rule}
+        "<style>\n#{embed_id} {{\n  font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, Arial, \"DejaVu Sans\", sans-serif;\n  color: {root_color};"
+    );
+    if options.facecolor.is_some() {
+        let _ = write!(out, "\n  background: {bg_css};");
+    } else if adaptive {
+        out.push_str("\n  background: transparent;");
+    }
+    let _ = write!(
+        out,
+        r#"
   position: relative;
   margin: 0 auto;
   box-sizing: border-box;
@@ -503,9 +399,18 @@ pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
 #{embed_id} svg [data-mp-brush-dimmed="1"] {{
   opacity: 0.2;
 }}
-{css_3d}{css_controls}{adaptive_css}</style>
 "#
     );
+    if has_3d {
+        write_3d_css(out, &embed_id, &palette);
+    }
+    if controls_dock.is_some() {
+        write_controls_css(out, &embed_id, &palette);
+    }
+    if adaptive {
+        write_adaptive_theme_css(out, &embed_id);
+    }
+    out.push_str("</style>\n");
 
     // Toolbar
     let hint = match (has_2d, has_3d) {
@@ -513,57 +418,52 @@ pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
         (false, true) => "Drag: orbit 3D · Scroll: zoom · R / Double-click: reset",
         _ => "Drag: pan · Scroll/Shift+drag: zoom · Click legend: toggle · R: reset",
     };
-    let zoom_step_btns = if has_2d || has_3d {
-        "<button type=\"button\" class=\"mp-btn mp-btn-icon\" data-mp-action=\"zoom-in\" aria-label=\"Zoom in\" title=\"Zoom in (+)\">+</button>\
-         <button type=\"button\" class=\"mp-btn mp-btn-icon\" data-mp-action=\"zoom-out\" aria-label=\"Zoom out\" title=\"Zoom out (−)\">−</button>"
-    } else {
-        ""
-    };
     let has_linked_brush = options.linked_brush
         || spec
             .interactive
             .as_ref()
             .is_some_and(|i| i.brushes.iter().any(|b| b.linked));
-    let zoom_btn = if has_2d {
-        let link_btn = if has_multi_2d || has_linked_brush {
-            let pressed = if has_linked_brush { "true" } else { "false" };
-            format!(
-                "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"linked-brush\" aria-pressed=\"{pressed}\" title=\"Toggle linked cross-panel brushing\">Link</button>"
-            )
-        } else {
-            String::new()
-        };
-        format!(
+    let _ = write!(
+        out,
+        "<div class=\"mp-toolbar\"><span class=\"mp-status\" data-mp-status=\"1\">{hint}</span><div class=\"mp-actions\">"
+    );
+    if has_2d || has_3d {
+        out.push_str(
+            "<button type=\"button\" class=\"mp-btn mp-btn-icon\" data-mp-action=\"zoom-in\" aria-label=\"Zoom in\" title=\"Zoom in (+)\">+</button>\
+             <button type=\"button\" class=\"mp-btn mp-btn-icon\" data-mp-action=\"zoom-out\" aria-label=\"Zoom out\" title=\"Zoom out (−)\">−</button>",
+        );
+    }
+    if has_2d {
+        out.push_str(
             "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"box-zoom\" aria-pressed=\"false\" title=\"Box zoom (or Shift+drag)\">Box Zoom</button>\
              <button type=\"button\" class=\"mp-btn\" data-mp-action=\"box-select\" aria-pressed=\"false\" title=\"Box select points\">Box Select</button>\
-             <button type=\"button\" class=\"mp-btn\" data-mp-action=\"lasso\" aria-pressed=\"false\" title=\"Freehand lasso selection\">Lasso</button>\
-             {link_btn}\
-             <button type=\"button\" class=\"mp-btn\" data-mp-action=\"clear-selection\" style=\"display:none;\" title=\"Clear active selection (Esc)\">Clear</button>"
-        )
-    } else {
-        String::new()
-    };
-    let _ = writeln!(
-        out,
-        "<div class=\"mp-toolbar\">\
-         <span class=\"mp-status\" data-mp-status=\"1\">{hint}</span>\
-         <div class=\"mp-actions\">\
-           {zoom_step_btns}\
-           {zoom_btn}\
-           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"crosshair\" aria-pressed=\"true\" title=\"Toggle hover crosshair\">Crosshair</button>\
-           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"reset\" title=\"Reset view (R)\">Reset</button>\
-           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"download-svg\" title=\"Download vector SVG\">SVG</button>\
-           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"download-png\" title=\"Download PNG image\">PNG</button>\
-         </div>\
-         </div>"
+             <button type=\"button\" class=\"mp-btn\" data-mp-action=\"lasso\" aria-pressed=\"false\" title=\"Freehand lasso selection\">Lasso</button>",
+        );
+        if has_multi_2d || has_linked_brush {
+            let pressed = if has_linked_brush { "true" } else { "false" };
+            let _ = write!(
+                out,
+                "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"linked-brush\" aria-pressed=\"{pressed}\" title=\"Toggle linked cross-panel brushing\">Link</button>"
+            );
+        }
+        out.push_str(
+            "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"clear-selection\" style=\"display:none;\" title=\"Clear active selection (Esc)\">Clear</button>",
+        );
+    }
+    out.push_str(
+        "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"crosshair\" aria-pressed=\"true\" title=\"Toggle hover crosshair\">Crosshair</button>\
+         <button type=\"button\" class=\"mp-btn\" data-mp-action=\"reset\" title=\"Reset view (R)\">Reset</button>\
+         <button type=\"button\" class=\"mp-btn\" data-mp-action=\"download-svg\" title=\"Download vector SVG\">SVG</button>\
+         <button type=\"button\" class=\"mp-btn\" data-mp-action=\"download-png\" title=\"Download PNG image\">PNG</button>\
+         </div></div>\n",
     );
 
     // Interactive Stage (+ optional docked reactive widget bar)
     if let Some(dock) = controls_dock {
         let _ = writeln!(out, "<div class=\"mp-body\" data-dock=\"{dock}\">");
     }
-    let _ = writeln!(out, "<div class=\"mp-stage\" data-mp-stage=\"1\">");
-    out.push_str(annotated_svg);
+    out.push_str("<div class=\"mp-stage\" data-mp-stage=\"1\">\n");
+    annotate_and_scope_svg_into(out, spec, layout, raw_svg, uid)?;
     out.push_str("<div class=\"mp-crosshair-v\" data-mp-xhair-v=\"1\"></div>");
     out.push_str("<div class=\"mp-crosshair-h\" data-mp-xhair-h=\"1\"></div>");
     out.push_str("<div class=\"mp-snap-dot\" data-mp-snap-dot=\"1\"></div>");
@@ -577,32 +477,31 @@ pub(super) fn build_embed_fragment(input: &EmbedFragmentInput<'_>) -> String {
         );
     }
 
-    // Safely escaped interaction metadata JSON
-    let _ = writeln!(
+    // Safely escaped interaction metadata JSON streamed directly into `out`
+    let _ = write!(
         out,
-        "<script type=\"application/json\" id=\"{embed_id}-data\">{safe_json}</script>"
+        "<script type=\"application/json\" id=\"{embed_id}-data\">"
     );
+    write_escaped_json_into(out, payload, payload_est)?;
+    out.push_str("</script>\n");
 
     // Self-contained zero-dependency vanilla JS controller
-    let embed_id_json = escape_json_for_html_script(
-        &serde_json::to_string(&embed_id).unwrap_or_else(|_| format!("\"{embed_id}\"")),
-    );
     if options.include_js {
         out.push_str("<script>\n(function(){if(!window.__plotatoInitEmbed){\n");
         out.push_str(INTERACTIVE_JS.trim_end());
         let _ = writeln!(
             out,
-            "\n}}window.__plotatoInitEmbed({embed_id_json});}})();\n</script>"
+            "\n}}window.__plotatoInitEmbed(\"{embed_id}\");}})();\n</script>"
         );
     } else {
         let _ = writeln!(
             out,
-            "<script>(function(id){{if(window.__plotatoInitEmbed){{window.__plotatoInitEmbed(id);}}else{{(window.__plotatoEmbedQueue=window.__plotatoEmbedQueue||[]).push(id);}}}})({embed_id_json});</script>"
+            "<script>(function(id){{if(window.__plotatoInitEmbed){{window.__plotatoInitEmbed(id);}}else{{(window.__plotatoEmbedQueue=window.__plotatoEmbedQueue||[]).push(id);}}}})(\"{embed_id}\");</script>"
         );
     }
 
     out.push_str("</div>\n");
-    out
+    Ok(())
 }
 
 pub(super) const INTERACTIVE_JS: &str = concat!(
@@ -713,7 +612,7 @@ fn palette_vars(p: &UiPalette, chrome_fg: &str, chrome_stroke: &str) -> String {
 /// `currentColor`, dark overrides for `prefers-color-scheme: dark` (unless an explicit
 /// light host ancestor is present), common dark host classes / attributes, and the
 /// runtime `data-plotato-host-theme` luminance probe set by `embed_core.js` (which wins).
-pub(super) fn adaptive_theme_css(embed_id: &str) -> String {
+pub(super) fn write_adaptive_theme_css(out: &mut String, embed_id: &str) {
     // Host ancestors (as `X *` descendant forms usable inside `#id:is(...)`), so every rule
     // stays anchored to `#{embed_id}` and never styles the host page.
     const LIGHT_HOSTS: &str = ".light *, .theme-light *, [data-theme=\"light\"] *, \
@@ -726,7 +625,8 @@ pub(super) fn adaptive_theme_css(embed_id: &str) -> String {
     let light = palette_vars(&LIGHT_UI, "currentColor", "currentColor");
     let dark = palette_vars(&DARK_UI, DARK_CHROME_FG, DARK_CHROME_STROKE);
     let id = embed_id;
-    format!(
+    let _ = write!(
+        out,
         r#"#{id} {{
   color-scheme: light dark;
   {light}
@@ -765,5 +665,5 @@ pub(super) fn adaptive_theme_css(embed_id: &str) -> String {
   fill: var(--plt-chrome-face, transparent);
 }}
 "#
-    )
+    );
 }

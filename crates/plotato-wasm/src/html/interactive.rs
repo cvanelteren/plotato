@@ -6,8 +6,9 @@
 //!   structural changes (`AxisScale`, `GridVisibility`, complex series, general JSON patches).
 
 use super::payload::{
-    CameraMeta, HtmlAxesDelta, HtmlBrushMeta, HtmlControlAction, HtmlControlMeta, HtmlNumericStop,
-    HtmlPlaybackMeta, HtmlSeriesDelta, HtmlSnapshotAxesState, HtmlSnapshotStop, ScaleMeta,
+    CameraMeta, HexColor, HtmlAxesDelta, HtmlBrushMeta, HtmlControlAction, HtmlControlMeta,
+    HtmlNumericStop, HtmlPlaybackMeta, HtmlSeriesDelta, HtmlSnapshotAxesState, HtmlSnapshotStop,
+    ScaleMeta,
 };
 use super::svg_annotate::annotate_and_scope_svg;
 use crate::WasmError;
@@ -21,7 +22,9 @@ use plotato_export_svg::{render_svg_with_layout, render_svg_with_layout_adaptive
 use plotato_layout::{AxesLayout, LayoutResult, solve_layout};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 
 /// Hard upper bound on compiled states per HTML track to bound standalone file size.
 pub const MAX_COMPILED_HTML_STATES: usize = 120;
@@ -29,29 +32,29 @@ pub const MAX_COMPILED_HTML_STATES: usize = 120;
 const CONTINUOUS_SLIDER_SAMPLE_STATES: usize = 60;
 
 #[derive(Debug, Serialize)]
-pub(super) struct InteractiveHtmlMeta {
+pub(super) struct InteractiveHtmlMeta<'a> {
     pub(super) dock: &'static str,
     pub(super) controls: Vec<HtmlControlMeta>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) axis_links: Vec<AxisLinkSpec>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) camera_links: Vec<CameraLinkSpec>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(super) axis_links: &'a [AxisLinkSpec],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(super) camera_links: &'a [CameraLinkSpec],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) brush_config: Option<HtmlBrushMeta>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) tracks: Vec<CompiledHtmlTrack>,
+    pub(super) tracks: Vec<CompiledHtmlTrack<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) state_cap_warning: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum CompiledHtmlTrack {
+pub(super) enum CompiledHtmlTrack<'a> {
     NumericDelta {
-        id: String,
+        id: &'a str,
         easing: &'static str,
         lock_bounds: bool,
-        stops: Vec<HtmlNumericStop>,
+        stops: Vec<HtmlNumericStop<'a>>,
     },
     SvgLayerSnapshots {
         id: String,
@@ -84,7 +87,7 @@ fn brush_meta(b: &SelectionBrushSpec) -> HtmlBrushMeta {
         default_mode: mode_str(b.default_mode),
         linked: b.linked,
         unselected_alpha: b.unselected_alpha,
-        highlight_color: b.highlight_color.map(|c| c.to_svg_rgb()),
+        highlight_color: b.highlight_color.map(HexColor::from_color),
         host_callback: b.host_callback,
     }
 }
@@ -110,16 +113,17 @@ fn easing_str(easing: KeyframeEasing) -> &'static str {
 }
 
 /// Compile `spec.interactive` into a self-contained [`InteractiveHtmlMeta`] payload.
-pub(super) fn compile_interactive_html(
-    spec: &FigureSpec,
+pub(super) fn compile_interactive_html<'a>(
+    spec: &'a FigureSpec,
     uid: &str,
     adaptive: bool,
-) -> Result<Option<InteractiveHtmlMeta>, WasmError> {
+) -> Result<Option<InteractiveHtmlMeta<'a>>, WasmError> {
     let Some(inter) = spec.interactive.as_ref().filter(|i| !i.is_empty()) else {
         return Ok(None);
     };
 
-    let mut runtime = ReactiveRuntime::new(spec.clone())?;
+    // Lazily construct ReactiveRuntime only if a snapshot track actually needs it.
+    let mut runtime: Option<ReactiveRuntime> = None;
     let mut tracks = Vec::new();
     let mut seen_tracks = HashSet::new();
     let mut warning = None;
@@ -177,11 +181,12 @@ pub(super) fn compile_interactive_html(
                     if seen_tracks.insert(track_id.clone()) {
                         let samples = sample_control_states(ctrl, &mut warning);
                         if !samples.is_empty() {
+                            let rt = get_or_init_runtime(&mut runtime, spec)?;
                             tracks.push(compile_snapshot_track(
                                 &track_id,
                                 ctrl.id(),
                                 &samples,
-                                &mut runtime,
+                                rt,
                                 uid,
                                 adaptive,
                             )?);
@@ -200,12 +205,27 @@ pub(super) fn compile_interactive_html(
     Ok(Some(InteractiveHtmlMeta {
         dock: resolve_dock_str(inter),
         controls,
-        axis_links: inter.axis_links.clone(),
-        camera_links: inter.camera_links.clone(),
+        axis_links: &inter.axis_links,
+        camera_links: &inter.camera_links,
         brush_config: inter.brushes.first().map(brush_meta),
         tracks,
         state_cap_warning: warning,
     }))
+}
+
+fn get_or_init_runtime<'r>(
+    slot: &'r mut Option<ReactiveRuntime>,
+    spec: &FigureSpec,
+) -> Result<&'r mut ReactiveRuntime, WasmError> {
+    if slot.is_none() {
+        *slot = Some(ReactiveRuntime::new(spec.clone())?);
+    }
+    match slot.as_mut() {
+        Some(rt) => Ok(rt),
+        None => Err(WasmError::InvalidViewport(
+            "failed to initialize reactive runtime".to_string(),
+        )),
+    }
 }
 
 fn build_control_meta(ctrl: &ControlSpec, actions: Vec<HtmlControlAction>) -> HtmlControlMeta {
@@ -325,7 +345,10 @@ fn is_keyframe_fast_path_eligible(spec: &FigureSpec, track: &KeyframeTrackSpec) 
     })
 }
 
-fn build_html_series_delta(spec: &FigureSpec, sd: &KeyframeSeriesDelta) -> HtmlSeriesDelta {
+fn build_html_series_delta<'a>(
+    spec: &FigureSpec,
+    sd: &'a KeyframeSeriesDelta,
+) -> HtmlSeriesDelta<'a> {
     let series = spec
         .axes_ref(sd.axes_id)
         .and_then(|ax| ax.series.get(sd.series_index));
@@ -339,35 +362,35 @@ fn build_html_series_delta(spec: &FigureSpec, sd: &KeyframeSeriesDelta) -> HtmlS
         axes_id: sd.axes_id,
         series_idx: sd.series_index,
         series_kind: series.and_then(fast_path_series_kind).unwrap_or("generic"),
-        x: sd.x.clone(),
-        y: sd.y.clone(),
-        sizes: sd.sizes.clone(),
-        heights: sd.heights.clone(),
+        x: sd.x.as_deref(),
+        y: sd.y.as_deref(),
+        sizes: sd.sizes.as_deref(),
+        heights: sd.heights.as_deref(),
         alpha: sd.alpha,
         bar_width,
         bar_horizontal,
     }
 }
 
-fn build_html_axes_delta(ad: &KeyframeAxesDelta) -> HtmlAxesDelta {
+fn build_html_axes_delta<'a>(ad: &'a KeyframeAxesDelta) -> HtmlAxesDelta<'a> {
     HtmlAxesDelta {
         axes_id: ad.axes_id,
         xlim: ad.xlim.map(|(a, b)| [a, b]),
         ylim: ad.ylim.map(|(a, b)| [a, b]),
-        title: ad.title.clone(),
+        title: ad.title.as_deref(),
         camera: ad.camera.as_ref().map(CameraMeta::from),
     }
 }
 
-fn compile_keyframe_track(
-    spec: &FigureSpec,
-    track: &KeyframeTrackSpec,
+fn compile_keyframe_track<'a>(
+    spec: &'a FigureSpec,
+    track: &'a KeyframeTrackSpec,
     ctrl: &ControlSpec,
-    runtime: &mut ReactiveRuntime,
+    runtime: &mut Option<ReactiveRuntime>,
     uid: &str,
     adaptive: bool,
     warning: &mut Option<String>,
-) -> Result<CompiledHtmlTrack, WasmError> {
+) -> Result<CompiledHtmlTrack<'a>, WasmError> {
     let total = track.frames.len();
     let indices = downsample_indices(total, MAX_COMPILED_HTML_STATES);
     if total > MAX_COMPILED_HTML_STATES && warning.is_none() {
@@ -385,8 +408,8 @@ fn compile_keyframe_track(
                 let f = &track.frames[i];
                 HtmlNumericStop {
                     at: f.at,
-                    key: f.key.clone(),
-                    label: f.label.clone(),
+                    key: f.key.as_deref(),
+                    label: f.label.as_deref(),
                     series: f
                         .series_deltas
                         .iter()
@@ -397,7 +420,7 @@ fn compile_keyframe_track(
             })
             .collect();
         return Ok(CompiledHtmlTrack::NumericDelta {
-            id: track.id.clone(),
+            id: &track.id,
             easing: easing_str(track.easing),
             lock_bounds: track.lock_bounds,
             stops,
@@ -416,7 +439,8 @@ fn compile_keyframe_track(
             (f.at, f.key.clone(), f.label.clone(), val)
         })
         .collect();
-    compile_snapshot_track(&track.id, ctrl.id(), &samples, runtime, uid, adaptive)
+    let rt = get_or_init_runtime(runtime, spec)?;
+    compile_snapshot_track(&track.id, ctrl.id(), &samples, rt, uid, adaptive)
 }
 
 type ControlSample = (f64, Option<String>, Option<String>, ParamValue);
@@ -493,16 +517,16 @@ fn sample_control_states(ctrl: &ControlSpec, warning: &mut Option<String>) -> Ve
     }
 }
 
-fn compile_snapshot_track(
+fn compile_snapshot_track<'a>(
     track_id: &str,
     control_id: &str,
     samples: &[(f64, Option<String>, Option<String>, ParamValue)],
     runtime: &mut ReactiveRuntime,
     uid: &str,
     adaptive: bool,
-) -> Result<CompiledHtmlTrack, WasmError> {
+) -> Result<CompiledHtmlTrack<'a>, WasmError> {
     let mut snapshots: Vec<String> = Vec::new();
-    let mut dedup: HashMap<String, usize> = HashMap::new();
+    let mut dedup_hashes: HashMap<u64, Vec<usize>> = HashMap::new();
     let mut stops = Vec::with_capacity(samples.len());
 
     for (at, key, label, val) in samples {
@@ -514,13 +538,19 @@ fn compile_snapshot_track(
             render_svg_with_layout(&effect.spec, &st_layout)?
         };
         let annotated = annotate_and_scope_svg(&effect.spec, &st_layout, &raw_svg, uid)?;
-        let inner = extract_svg_inner(&annotated).to_string();
-        let snapshot_idx = if let Some(&idx) = dedup.get(&inner) {
+        let inner = extract_svg_inner(&annotated);
+        let mut hasher = DefaultHasher::new();
+        inner.hash(&mut hasher);
+        let h = hasher.finish();
+        let existing = dedup_hashes
+            .get(&h)
+            .and_then(|bucket| bucket.iter().copied().find(|&i| snapshots[i] == inner));
+        let snapshot_idx = if let Some(idx) = existing {
             idx
         } else {
             let idx = snapshots.len();
-            dedup.insert(inner.clone(), idx);
-            snapshots.push(inner);
+            snapshots.push(inner.to_string());
+            dedup_hashes.entry(h).or_default().push(idx);
             idx
         };
         stops.push(HtmlSnapshotStop {

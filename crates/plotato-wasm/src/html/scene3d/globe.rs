@@ -1,7 +1,9 @@
 //! 3D Globe scene extraction for interactive HTML/WASM output.
 
 use crate::WasmError;
-use crate::html::payload::{MAX_SCATTER_3D_POINTS, Series3DKind, Series3DMeta, Tri3DMeta};
+use crate::html::payload::{
+    HexColor, MAX_SCATTER_3D_POINTS, Series3DKind, Series3DMeta, Tri3DMeta,
+};
 use plotato_core::{
     AxesSpec, FigureSpec, LayerSpec, SeriesSpec, compute_streamlines, delaunay_triangulate,
 };
@@ -17,7 +19,7 @@ use super::{extract_3d_series, normalize_scalar, resolve_vmin_vmax, sampled_indi
 fn build_globe_polyline_layer(
     polylines: &[&[(f64, f64)]],
     radius: f64,
-    color: String,
+    color: HexColor,
     linewidth: f64,
     alpha: f32,
 ) -> Series3DMeta {
@@ -98,8 +100,8 @@ pub(in crate::html) fn extract_globe_3d_scene(
         .iter()
         .map(|v| [v[0] as f32, v[1] as f32, v[2] as f32])
         .collect();
-    let ocean_rgb = ocean_color.to_svg_rgb();
-    let land_rgb = land_color.to_svg_rgb();
+    let ocean_rgb = HexColor::from_color(ocean_color);
+    let land_rgb = HexColor::from_color(land_color);
     let mut tris = Vec::with_capacity(mesh.indices.len());
     for &[ia, ib, ic] in &mesh.indices {
         let va = mesh.vertices[ia as usize];
@@ -112,9 +114,9 @@ pub(in crate::html) fn extract_globe_3d_scene(
         let lat_deg = (cz / r).clamp(-1.0, 1.0).asin().to_degrees();
         let lon_deg = cy.atan2(cx).to_degrees();
         let col = if point_in_land(lon_deg, lat_deg) {
-            land_rgb.clone()
+            land_rgb
         } else {
-            ocean_rgb.clone()
+            ocean_rgb
         };
         tris.push(Tri3DMeta {
             i: [ia, ib, ic],
@@ -168,7 +170,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
             data: Series3DKind::Line {
                 points: pts,
                 segments: segs,
-                color: theme.grid_color.to_svg_rgb(),
+                color: HexColor::from_color(theme.grid_color),
                 linewidth: 0.65,
             },
         });
@@ -179,7 +181,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
         out.push(build_globe_polyline_layer(
             world_coastlines(),
             0.453,
-            theme.axes_edgecolor.to_svg_rgb(),
+            HexColor::from_color(theme.axes_edgecolor),
             0.9,
             0.92,
         ));
@@ -188,7 +190,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
         out.push(build_globe_polyline_layer(
             world_borders(),
             0.4525,
-            theme.axes_edgecolor.to_svg_rgb(),
+            HexColor::from_color(theme.axes_edgecolor),
             0.55,
             0.55,
         ));
@@ -197,7 +199,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
         out.push(build_globe_polyline_layer(
             world_rivers(),
             0.4525,
-            Color::from_rgba8(65, 130, 195, 255).to_svg_rgb(),
+            HexColor::from_color(Color::from_rgba8(65, 130, 195, 255)),
             0.65,
             0.85,
         ));
@@ -262,7 +264,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
                     data: Series3DKind::Line {
                         points: pts,
                         segments: segs,
-                        color: color.to_svg_rgb(),
+                        color: HexColor::from_color(*color),
                         linewidth: *linewidth,
                     },
                 });
@@ -322,7 +324,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
                     let p = lonlat_to_sphere3d(x[i], y[i], 0.455);
                     pts.push([p[0] as f32, p[1] as f32, p[2] as f32]);
                     radii.push((0.5 * area.sqrt()) as f32);
-                    colors.push(pt_col.to_svg_rgb());
+                    colors.push(HexColor::from_color(pt_col));
                 }
                 out.push(Series3DMeta {
                     series_idx,
@@ -389,7 +391,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
                     data: Series3DKind::Line {
                         points: pts,
                         segments: segs,
-                        color: resolved_color.to_svg_rgb(),
+                        color: HexColor::from_color(resolved_color),
                         linewidth: *linewidth,
                     },
                 });
@@ -451,7 +453,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
                     data: Series3DKind::Line {
                         points: pts,
                         segments: segs,
-                        color: color.to_svg_rgb(),
+                        color: HexColor::from_color(*color),
                         linewidth: *linewidth,
                     },
                 });
@@ -496,7 +498,7 @@ pub(in crate::html) fn extract_globe_3d_scene(
                     let col = cmap.sample(normalize_scalar(mean_z, lo, hi));
                     tris.push(Tri3DMeta {
                         i: [a, b, c],
-                        c: col.to_svg_rgb(),
+                        c: HexColor::from_color(col),
                     });
                 }
                 out.push(Series3DMeta {

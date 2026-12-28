@@ -177,6 +177,7 @@ pub(crate) fn coalesce_render_job(
 
 /// Detect whether the transition from `before` to `after` only changed 3D/Globe3D camera
 /// parameters without crossing any back-pane eye octant boundary or mutating 2D limits/grids.
+#[cfg(test)]
 pub(crate) fn is_same_octant_3d_only_change(
     before: &FigureSpec,
     after: &FigureSpec,
@@ -215,11 +216,75 @@ pub(crate) fn is_same_octant_3d_only_change(
     saw_3d_axes
 }
 
+/// Zero-clone check of whether applying `updates` to `before` only changes 3D/Globe3D camera
+/// parameters within the same eye octant without mutating 2D limits or grid visibility.
+fn is_same_octant_3d_only_updates(
+    before: &FigureSpec,
+    updates: &[AxesViewState],
+    retained_octants: &HashMap<usize, (bool, bool, bool)>,
+) -> bool {
+    let mut saw_3d_axes = false;
+    for u in updates {
+        let Some(a) = before.axes_ref(u.axes_id) else {
+            return false;
+        };
+        if a.config.xlim != u.xlim
+            || a.config.ylim != u.ylim
+            || a.config.grid_x != u.grid_x
+            || a.config.grid_y != u.grid_y
+        {
+            return false;
+        }
+        match (&a.projection, &u.camera) {
+            (AxesProjection::ThreeD(_), Some(cam_b))
+            | (AxesProjection::Globe3D { .. }, Some(cam_b)) => {
+                saw_3d_axes = true;
+                let Some(&prev_octant) = retained_octants.get(&a.id) else {
+                    return false;
+                };
+                if prev_octant != crate::camera::camera_eye_octant(cam_b) {
+                    return false;
+                }
+            }
+            (AxesProjection::ThreeD(_) | AxesProjection::Globe3D { .. }, None) => return false,
+            _ => {}
+        }
+    }
+    saw_3d_axes
+}
+
+fn axes_views_equal_to_spec(spec: &FigureSpec, updates: &[AxesViewState]) -> bool {
+    for u in updates {
+        let Some(ax) = spec.axes_ref(u.axes_id) else {
+            return false;
+        };
+        if ax.config.xlim != u.xlim
+            || ax.config.ylim != u.ylim
+            || ax.config.grid_x != u.grid_x
+            || ax.config.grid_y != u.grid_y
+        {
+            return false;
+        }
+        match (&ax.projection, &u.camera) {
+            (AxesProjection::ThreeD(cam), Some(new_cam))
+            | (AxesProjection::Globe3D { camera: cam, .. }, Some(new_cam)) => {
+                if cam != new_cam {
+                    return false;
+                }
+            }
+            (AxesProjection::ThreeD(_) | AxesProjection::Globe3D { .. }, None) => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
 /// Guarded predicate deciding whether 3D `SettleHq` may skip `RetainedGpuScene::build`.
 ///
 /// Returns `true` for same-octant 3D-only camera updates when `fast_mode` has not changed and
 /// [`ALLOW_SAME_OCTANT_3D_SETTLE_SKIP`] is enabled; returns `false` on octant flips, 2D limit or
 /// grid changes, or `fast_mode` changes.
+#[cfg(test)]
 pub(crate) fn should_skip_3d_settle_build(
     before: &FigureSpec,
     after: &FigureSpec,
@@ -254,6 +319,7 @@ impl RenderWorker {
                 let mut cached_layout = initial_layout;
                 let mut retained_3d_octants = collect_3d_octants(&worker_spec);
                 let mut last_built_fast_mode = initial_fast_mode;
+                let mut last_rendered_interactive = false;
                 let mut retained = retained;
                 let (lock, cvar) = &*worker_box;
 
@@ -277,6 +343,11 @@ impl RenderWorker {
                     match job {
                         RenderJob::Shutdown => return,
                         RenderJob::Interactive { frame_gen, updates } => {
+                            if last_rendered_interactive
+                                && axes_views_equal_to_spec(&worker_spec, &updates)
+                            {
+                                continue;
+                            }
                             let t0 = Instant::now();
                             apply_axes_views(&mut worker_spec, &updates);
                             let image = retained
@@ -285,6 +356,7 @@ impl RenderWorker {
                                 .and_then(|bgra| {
                                     bgra_to_render_image(bgra).map_err(|e| e.to_string())
                                 });
+                            last_rendered_interactive = image.is_ok();
                             let render_ms = t0.elapsed().as_secs_f64() * 1000.0;
                             if tx
                                 .send_blocking(CompletedFrame {
@@ -310,15 +382,16 @@ impl RenderWorker {
                                 continue;
                             }
                             let t0 = Instant::now();
-                            let prev_spec = worker_spec.clone();
-                            apply_axes_views(&mut worker_spec, &updates);
                             let fast_mode_changed = fast_mode != last_built_fast_mode;
-                            let skip_rebuild = should_skip_3d_settle_build(
-                                &prev_spec,
-                                &worker_spec,
-                                &retained_3d_octants,
-                                fast_mode_changed,
-                            );
+                            let skip_rebuild = ALLOW_SAME_OCTANT_3D_SETTLE_SKIP
+                                && !fast_mode_changed
+                                && is_same_octant_3d_only_updates(
+                                    &worker_spec,
+                                    &updates,
+                                    &retained_3d_octants,
+                                );
+                            apply_axes_views(&mut worker_spec, &updates);
+                            last_rendered_interactive = false;
 
                             let (image, layout) = if skip_rebuild {
                                 let img = retained
@@ -378,6 +451,7 @@ impl RenderWorker {
                             dpi,
                             fast_mode,
                         } => {
+                            last_rendered_interactive = false;
                             let t0 = Instant::now();
                             worker_spec = *spec;
                             let opts = if fast_mode {
@@ -480,6 +554,7 @@ impl RenderWorker {
                             dpi,
                             fast_mode,
                         } => {
+                            last_rendered_interactive = false;
                             let t0 = Instant::now();
                             worker_spec = original_spec.clone();
                             let opts = if fast_mode {
@@ -529,6 +604,7 @@ impl RenderWorker {
                             dpi,
                             fast_mode,
                         } => {
+                            last_rendered_interactive = false;
                             let spec = *spec;
                             let t0 = Instant::now();
                             let opts = if fast_mode {

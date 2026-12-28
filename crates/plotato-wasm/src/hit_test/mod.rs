@@ -4,6 +4,7 @@
 //! to map between SVG screen coordinates `(px, py)` and data coordinates `(x, y)` and to
 //! resolve nearest-mark [`MarkHit`] records across 2D, polar, geo, taylor, and pie marks.
 
+mod linear;
 mod resolve;
 mod series;
 #[cfg(test)]
