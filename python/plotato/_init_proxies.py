@@ -13,21 +13,27 @@ from ._plotato import (
 from ._plotato import (
     transform_vectors as _rust_transform_vectors,
 )
-from .deprecations import PlotatoDeprecationWarning
-from .rc import rc
 
 if TYPE_CHECKING:
     from ._typing import ArrayLike
     from .colors import Colormap
+    from .deprecations import (
+        PlotatoDeprecationWarning as _PlotatoDeprecationWarning,
+    )
 
 
 class _WarningsProxy:
     """Wrapper around stdlib `warnings` exposing `UltraPlotWarning` for drop-in parity."""
 
     UltraPlotWarning = UserWarning
-    PlotatoDeprecationWarning = PlotatoDeprecationWarning
+    if TYPE_CHECKING:
+        PlotatoDeprecationWarning = _PlotatoDeprecationWarning
 
     def __getattr__(self, name: str) -> Any:
+        if name == "PlotatoDeprecationWarning":
+            from .deprecations import PlotatoDeprecationWarning
+
+            return PlotatoDeprecationWarning
         return getattr(_stdlib_warnings, name)
 
     def __repr__(self) -> str:
@@ -60,6 +66,8 @@ class _ColormapsProxy:
         from .colors import Colormap
 
         if name is None:
+            from .rc import rc
+
             name = str(rc["cmap"])
         if isinstance(name, Colormap):
             return name

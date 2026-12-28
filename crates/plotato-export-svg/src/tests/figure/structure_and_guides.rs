@@ -586,3 +586,81 @@ fn extra_titles_and_colorbar_extend_caps() {
     // Colorbar 0 (Both -> 2 cap fills + 1 outer perimeter) + Colorbar 1 (Min -> 1 cap fill + 1 outer perimeter) = 5 polygons
     assert_eq!(svg.matches("<polygon ").count(), 5);
 }
+
+#[test]
+fn figure_and_axes_inset_clip_paths_match_defs() {
+    use plotato_core::{AxesSpec, InsetSpec};
+    use plotato_style::Color;
+    use std::collections::HashSet;
+
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0, 2.0, 3.0], vec![0.0, 1.0, 0.5, 2.0], None)
+        .unwrap();
+
+    let theme = fig.theme.clone();
+    let cell = fig.axes[0].cell;
+    let mut axes_inset = AxesSpec::new(10, cell);
+    axes_inset.add_line(vec![0.5, 1.5], vec![0.4, 1.2], None, &theme);
+
+    let mut fig_inset = AxesSpec::new(11, cell);
+    fig_inset.add_line(vec![1.0, 2.5], vec![0.6, 1.8], None, &theme);
+
+    let ax = fig.axes_mut(0).unwrap();
+    ax.insets.push(InsetSpec {
+        bounds_frac: [0.55, 0.55, 0.35, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
+        indicate_zoom: true,
+        indicator_color: Color::rgb(0.2, 0.4, 0.8),
+        indicator_linewidth: None,
+        indicator_facecolor: None,
+        indicator_dashed: false,
+        axes: Box::new(axes_inset),
+    });
+    ax.insets.push(InsetSpec {
+        bounds_frac: [0.15, 0.60, 0.25, 0.25],
+        bounds_in_figure: true,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
+        indicate_zoom: false,
+        indicator_color: Color::rgb(0.2, 0.4, 0.8),
+        indicator_linewidth: None,
+        indicator_facecolor: None,
+        indicator_dashed: false,
+        axes: Box::new(fig_inset),
+    });
+
+    let svg = render_svg(&fig).unwrap();
+    assert_valid_svg_xml(&svg);
+
+    let mut defined_clips = HashSet::new();
+    let mut rest = svg.as_str();
+    while let Some(idx) = rest.find("<clipPath id=\"") {
+        rest = &rest[idx + "<clipPath id=\"".len()..];
+        if let Some(end) = rest.find('"') {
+            defined_clips.insert(rest[..end].to_string());
+            rest = &rest[end + 1..];
+        }
+    }
+    assert!(defined_clips.contains("clip-ax-0-i0"));
+    assert!(defined_clips.contains("clip-ax-0-i1"));
+
+    let mut referenced_clips = Vec::new();
+    let mut r = svg.as_str();
+    while let Some(idx) = r.find("clip-path=\"url(#") {
+        r = &r[idx + "clip-path=\"url(#".len()..];
+        if let Some(end) = r.find(')') {
+            referenced_clips.push(r[..end].to_string());
+            r = &r[end + 1..];
+        }
+    }
+    assert!(referenced_clips.iter().any(|id| id == "clip-ax-0-i0"));
+    assert!(referenced_clips.iter().any(|id| id == "clip-ax-0-i1"));
+    for clip_ref in &referenced_clips {
+        assert!(
+            defined_clips.contains(clip_ref),
+            "clip-path url(#{clip_ref}) does not match any <clipPath id=...> in {defined_clips:?}"
+        );
+    }
+}

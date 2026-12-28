@@ -196,7 +196,6 @@ CORE_PARITY_MAP: dict[str, tuple[str, str, str]] = {
 R_UNSUPPORTED_EXEMPT: frozenset[str] = frozenset(
     {
         "plotato_add_bar",
-        "plotato_add_display_list_json",
         "plotato_add_heatmap",
         "plotato_add_layer",
         "plotato_add_line",
@@ -207,7 +206,6 @@ R_UNSUPPORTED_EXEMPT: frozenset[str] = frozenset(
 # C99 FFI foundation entrypoints whose Julia wrappers land in a follow-up PR.
 JULIA_PENDING_EXEMPT: frozenset[str] = frozenset(
     {
-        "plotato_add_display_list_json",
         "plotato_add_layer",
     }
 )
