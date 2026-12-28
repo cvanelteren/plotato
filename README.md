@@ -30,10 +30,16 @@
 
 ### Why Plotato?
 
+<p align="center">
+  <a href="https://plotato.readthedocs.io/en/latest/why-plotato/">
+    <img src="website/public/images/why-plotato-architecture.png" width="900" alt="Why Plotato: One pure-Rust scientific plotting engine rendered natively by Plotato — Write Once (Python Matplotlib/UltraPlot API and ggplot2 '+' grammar, Rust/Julia/R/WASM, MCP Server) into One Portable Core (FigureSpec IR, Constraint Layout Solver, DisplayList and Scene3D IR, Zero-GDAL Native GIS, 89 Scientific Plot Types and fig.check() QA) and Render Anywhere (Interactive GPU 3D and Volumetric, Publication Vector and 600 DPI TIFF Twin, Write-Once Reactive Delivery)" />
+  </a>
+</p>
+
 - **Familiar ergonomics + grammar**: Matplotlib/UltraPlot `ax.format()` API and immutable ggplot2-style `+` grammar on one pure-Rust core.
-- **One portable IR across 5 languages**: Versioned `FigureSpec` JSON across Python, Rust, Julia, R, and WASM/TypeScript, plus a 158-function C99 ABI and native MCP server.
+- **One portable IR across 5 languages**: Versioned `FigureSpec` JSON across Python, Rust, Julia, R, and WASM/TypeScript, plus a 159-function C99 ABI and native MCP server.
 - **Hybrid GPU 3D + deterministic CPU twin**: Direct WGSL shaders (1M+ points, 2M meshes, `256^3` volumes, 4D `ImageCube`) paired with zero-`wgpu` CPU rendering, SVG, PDF, Typst, and 300/600 DPI LZW TIFF.
-- **Write-once interactivity**: One `InteractiveSpec` drives the native `gpui` window, offline zero-JS HTML5, and Jupyter widgets, with UI chrome stripped cleanly on static exports.
+- **Write-once interactivity**: One `InteractiveSpec` drives the native `gpui` window, offline standalone HTML5 (no JS to write), and Jupyter widgets, with UI chrome stripped cleanly on static exports.
 - **Zero-dependency scientific stack**: Pure-Rust GeoTIFF, Shapefile, GeoPackage, GeoParquet, 58 projections, and 1-line `xarray` `cf_plot` (no GDAL/PROJ/Cartopy) plus 89 domain-native plot types.
 - **Built-in publication QA**: `fig.check()` CVD and layout linting, constraint layout solver, native Typst math, editorial/Sanzo Wada palettes, and `DisplayList`/`PlotRecipe` extensibility.
 
