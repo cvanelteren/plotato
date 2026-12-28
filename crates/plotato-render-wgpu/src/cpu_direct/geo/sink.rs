@@ -8,6 +8,7 @@ use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{FillRule, LineCap, LineJoin, Mask, PathBuilder, Pixmap, Stroke, Transform};
 
 use crate::cpu_direct::RenderCtx;
+use crate::cpu_direct::contour_par::ContourBandCollector;
 use crate::cpu_direct::hatch::{fill_path_with_hatch, resolve_hatch, resolve_hatch_color};
 use crate::cpu_direct::primitives::{
     DashSpec, DirectMapper, MarkerStyle, draw_marker_px, make_stroke, make_stroke_custom,
@@ -26,7 +27,7 @@ pub(super) struct CpuGeoSink<'a> {
     max_jump_px: f32,
     clip_mask: &'a Mask,
     mesh_edge: Option<(Color, f64)>,
-    band_builders: Vec<(PathBuilder, bool)>,
+    band_collectors: Vec<ContourBandCollector>,
     level_builders: Vec<(PathBuilder, bool)>,
 }
 
@@ -48,7 +49,7 @@ impl<'a> CpuGeoSink<'a> {
             max_jump_px,
             clip_mask,
             mesh_edge: None,
-            band_builders: Vec::new(),
+            band_collectors: Vec::new(),
             level_builders: Vec::new(),
         }
     }
@@ -302,7 +303,7 @@ impl GeoSink for CpuGeoSink<'_> {
     }
 
     fn filled_contour_begin(&mut self, n_bands: usize) {
-        self.band_builders = (0..n_bands).map(|_| (PathBuilder::new(), false)).collect();
+        self.band_collectors = (0..n_bands).map(|_| ContourBandCollector::new()).collect();
     }
 
     fn filled_contour_poly(
@@ -312,29 +313,13 @@ impl GeoSink for CpuGeoSink<'_> {
         _color: Color,
         _alpha: f32,
     ) {
-        let (ref mut pb, ref mut has_any) = self.band_builders[band_idx];
-        pb.move_to(pts[0][0] as f32, pts[0][1] as f32);
-        for &[px, py] in &pts[1..] {
-            pb.line_to(px as f32, py as f32);
-        }
-        pb.close();
-        *has_any = true;
+        self.band_collectors[band_idx].push_poly_f64(pts);
     }
 
     fn filled_contour_end(&mut self, band_colors: &[Color], alpha: f32) {
-        for ((pb, has_any), &col) in self.band_builders.drain(..).zip(band_colors) {
-            if has_any
-                && col.a * alpha > 0.0
-                && let Some(path) = pb.finish()
-            {
-                let paint = solid_paint(col, alpha, true);
-                self.pixmap.fill_path(
-                    &path,
-                    &paint,
-                    FillRule::Winding,
-                    Transform::identity(),
-                    Some(self.clip_mask),
-                );
+        for (acc, &col) in self.band_collectors.drain(..).zip(band_colors) {
+            if !acc.is_empty() && col.a * alpha > 0.0 {
+                acc.rasterize(self.pixmap, self.clip_mask, col, alpha, None);
             }
         }
     }

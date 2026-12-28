@@ -2,12 +2,11 @@
 
 use plotato_style::{Color, MarkerShape};
 use resvg::tiny_skia::{
-    FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, PixmapPaint, Rect as SkiaRect,
-    Stroke, Transform,
+    FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Rect as SkiaRect, Stroke,
+    Transform,
 };
 
 use super::{solid_paint, stroke_segment};
-use crate::cpu_direct::ClipCtx;
 
 #[derive(Clone, Copy)]
 pub(in crate::cpu_direct) struct MarkerStyle {
@@ -418,126 +417,6 @@ pub(in crate::cpu_direct) fn draw_marker_px(
         | MarkerShape::TriLeft
         | MarkerShape::TriRight => {
             draw_stroked_marker_shape(pixmap, shape, pos, r, style, fill_alpha, mask);
-        }
-    }
-}
-
-/// Pre-rendered marker stamp for fast blitting of uniform-size, uniform-color markers.
-pub(in crate::cpu_direct) struct MarkerStamp {
-    pixmap: Pixmap,
-    half: i32,
-}
-
-impl MarkerStamp {
-    pub(in crate::cpu_direct) fn build(shape: MarkerShape, style: MarkerStyle) -> Option<Self> {
-        if shape == MarkerShape::None
-            || !style.size_px.is_finite()
-            || style.size_px <= 0.0
-            || style.size_px > 64.0
-        {
-            return None;
-        }
-        let r = 0.5 * style.size_px;
-        let half = (r * 1.3 + style.edgewidth_px + 2.0).ceil() as i32;
-        let dim = (2 * half + 1) as u32;
-        let mut stamp = Pixmap::new(dim, dim)?;
-        let center = half as f32 + 0.5;
-        draw_marker_px(&mut stamp, shape, (center, center), style, None);
-        Some(Self {
-            pixmap: stamp,
-            half,
-        })
-    }
-
-    /// Fast premultiplied SourceOver blit for stamps strictly inside the unclipped interior
-    /// of the plot box (zero mask sampling, skips transparent pixels, fast copy for opaque pixels).
-    #[inline]
-    pub(in crate::cpu_direct) fn blit_interior_unchecked(
-        &self,
-        dst: &mut Pixmap,
-        dst_x: i32,
-        dst_y: i32,
-    ) {
-        let sw = self.pixmap.width() as usize;
-        let sh = self.pixmap.height() as usize;
-        let dw = dst.width() as usize;
-        let src_data = self.pixmap.data();
-        let dst_data = dst.data_mut();
-        let dx0 = dst_x as usize;
-        let dy0 = dst_y as usize;
-
-        for sy in 0..sh {
-            let src_row = &src_data[sy * sw * 4..(sy + 1) * sw * 4];
-            let dst_off = ((dy0 + sy) * dw + dx0) * 4;
-            let dst_row = &mut dst_data[dst_off..dst_off + sw * 4];
-            for (sp, dp) in src_row
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(dst_row.as_chunks_mut::<4>().0.iter_mut())
-            {
-                let sa = sp[3] as u32;
-                if sa == 0 {
-                    continue;
-                }
-                if sa == 255 {
-                    dp.copy_from_slice(sp);
-                } else {
-                    let inv_a = 255 - sa;
-                    dp[0] = (sp[0] as u32 + ((dp[0] as u32 * inv_a + 127) / 255)).min(255) as u8;
-                    dp[1] = (sp[1] as u32 + ((dp[1] as u32 * inv_a + 127) / 255)).min(255) as u8;
-                    dp[2] = (sp[2] as u32 + ((dp[2] as u32 * inv_a + 127) / 255)).min(255) as u8;
-                    dp[3] = (sa + ((dp[3] as u32 * inv_a + 127) / 255)).min(255) as u8;
-                }
-            }
-        }
-    }
-}
-
-pub(in crate::cpu_direct) fn blit_stamped_markers(
-    pixmap: &mut Pixmap,
-    stamp: &MarkerStamp,
-    xs_px: &[f32],
-    ys_px: &[f32],
-    clip: ClipCtx<'_>,
-) {
-    let (cx0, cy0, cx1, cy1) = clip.box_px;
-    let sw = stamp.pixmap.width() as i32;
-    let sh = stamp.pixmap.height() as i32;
-    let inner_x0 = (cx0.ceil() as i32).max(0);
-    let inner_y0 = (cy0.ceil() as i32).max(0);
-    let inner_x1 = (cx1.floor() as i32).min(pixmap.width() as i32);
-    let inner_y1 = (cy1.floor() as i32).min(pixmap.height() as i32);
-    let outer_x0 = (cx0.floor() as i32) - sw;
-    let outer_y0 = (cy0.floor() as i32) - sh;
-    let outer_x1 = cx1.ceil() as i32;
-    let outer_y1 = cy1.ceil() as i32;
-    let paint = PixmapPaint::default();
-
-    for (&px, &py) in xs_px.iter().zip(ys_px.iter()) {
-        if !px.is_finite() || !py.is_finite() {
-            continue;
-        }
-        let dst_x = (px - 0.5).round() as i32 - stamp.half;
-        let dst_y = (py - 0.5).round() as i32 - stamp.half;
-        if dst_x < outer_x0 || dst_x > outer_x1 || dst_y < outer_y0 || dst_y > outer_y1 {
-            continue;
-        }
-        if dst_x >= inner_x0
-            && dst_x + sw <= inner_x1
-            && dst_y >= inner_y0
-            && dst_y + sh <= inner_y1
-        {
-            stamp.blit_interior_unchecked(pixmap, dst_x, dst_y);
-        } else {
-            pixmap.draw_pixmap(
-                dst_x,
-                dst_y,
-                stamp.pixmap.as_ref(),
-                &paint,
-                Transform::identity(),
-                Some(clip.mask),
-            );
         }
     }
 }

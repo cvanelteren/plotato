@@ -288,3 +288,83 @@ fn cpu_select_font_db_tracks_runtime_font_registration_and_invalidation() {
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 }
+
+#[test]
+fn encode_png_is_bit_identical_lossless_rgba8() {
+    let cases = [
+        (1u32, 1u32, vec![12u8, 34, 56, 255]),
+        (
+            7u32,
+            5u32,
+            (0..35u8)
+                .flat_map(|i| [i.wrapping_mul(7), i.wrapping_mul(13), 255 - i, 255])
+                .collect(),
+        ),
+        (
+            16u32,
+            12u32,
+            (0..192u16)
+                .flat_map(|i| {
+                    [
+                        (i * 3) as u8,
+                        (i * 5) as u8,
+                        (i * 11) as u8,
+                        if i % 4 == 0 { 0 } else { (i % 256) as u8 },
+                    ]
+                })
+                .collect(),
+        ),
+    ];
+    for (width, height, pixels) in cases {
+        let img = RgbaImage {
+            width,
+            height,
+            pixels: pixels.clone(),
+        };
+        let encoded = encode_png(&img).unwrap();
+        let decoder = png::Decoder::new(std::io::Cursor::new(&encoded));
+        let mut reader = decoder.read_info().unwrap();
+        let mut decoded = vec![0u8; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut decoded).unwrap();
+        assert_eq!(info.color_type, png::ColorType::Rgba);
+        assert_eq!(info.bit_depth, png::BitDepth::Eight);
+        assert_eq!((info.width, info.height), (width, height));
+        assert_eq!(&decoded[..info.buffer_size()], pixels.as_slice());
+    }
+}
+
+#[test]
+fn dense_colored_scatter_fastpath_matches_svg_fallback() {
+    let n = 128usize;
+    let xs: Vec<f64> = (0..n).map(|i| (i as f64) * 0.1).collect();
+    let ys: Vec<f64> = xs.iter().map(|&x| (x * 0.7).sin()).collect();
+    let cs: Vec<f64> = xs.iter().zip(&ys).map(|(x, y)| x * 0.2 + y).collect();
+    let mut fig = FigureSpec::subplots(1, 1).with_size_in(4.0, 3.0);
+    fig.axes_mut(0).unwrap().series.push(SeriesSpec::Scatter {
+        x: xs,
+        y: ys,
+        sizes: vec![9.0],
+        color: Color::BLACK,
+        c_values: Some(cs),
+        colormap: Some("Viridis".into()),
+        vmin: None,
+        vmax: None,
+        edgecolor: Some(Color::BLACK),
+        edgewidth: 0.4,
+        marker: plotato_style::MarkerShape::Circle,
+        alpha: 0.9,
+        label: None,
+        zorder: 2,
+        source_len: None,
+        source_indices: None,
+    });
+    let layout = solve_layout(&fig).unwrap();
+    assert!(crate::cpu_direct::can_render_direct_cpu(&fig, &layout));
+    let direct = crate::cpu_direct::render_rgba_cpu_direct(&fig, &layout, 120.0).unwrap();
+    let svg_ref = render_rgba_cpu_svg_fallback(&fig, &layout, 120.0).unwrap();
+    let (ssim, mad) = compute_luminance_ssim(&direct, &svg_ref);
+    assert!(
+        ssim > 0.98 && mad < 3.0,
+        "dense colored scatter fastpath drifted: SSIM={ssim:.4}, MAD={mad:.2}"
+    );
+}

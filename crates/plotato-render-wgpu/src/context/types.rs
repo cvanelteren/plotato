@@ -273,6 +273,65 @@ pub struct CachedRenderTargets {
     pub staging_buf: wgpu::Buffer,
 }
 
+/// Persistent GPU buffer that grows on demand and uploads via `queue.write_buffer`.
+pub(crate) struct GrowingGpuBuffer {
+    buf: Option<wgpu::Buffer>,
+    capacity: u64,
+    usage: wgpu::BufferUsages,
+    label: &'static str,
+}
+
+impl GrowingGpuBuffer {
+    pub(crate) const fn new(usage: wgpu::BufferUsages, label: &'static str) -> Self {
+        Self {
+            buf: None,
+            capacity: 0,
+            usage,
+            label,
+        }
+    }
+
+    pub(crate) fn upload(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bytes: &[u8],
+    ) -> Option<&wgpu::Buffer> {
+        if bytes.is_empty() {
+            return None;
+        }
+        let needed = (bytes.len() as u64).next_multiple_of(4).max(4);
+        if self.buf.is_none() || self.capacity < needed {
+            let cap = needed.next_power_of_two().max(4096);
+            let buf = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(self.label),
+                size: cap,
+                usage: self.usage | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.buf = Some(buf);
+            self.capacity = cap;
+        }
+        if let Some(buf) = self.buf.as_ref() {
+            queue.write_buffer(buf, 0, bytes);
+            Some(buf)
+        } else {
+            None
+        }
+    }
+}
+
+/// Reusable per-frame GPU vertex/index/instance/uniform buffers shared across headless renders.
+pub(crate) struct FrameBufferPool {
+    pub vbuf_2d: GrowingGpuBuffer,
+    pub ibuf_2d: GrowingGpuBuffer,
+    pub inst_buf: GrowingGpuBuffer,
+    pub vbuf_3d: GrowingGpuBuffer,
+    pub ibuf_3d: GrowingGpuBuffer,
+    pub ubuf_2d: wgpu::Buffer,
+    pub bg_2d: wgpu::BindGroup,
+}
+
 /// Compiled pipeline bundle for either 1x or 4x MSAA rendering.
 pub struct PipelineSet {
     pub pipeline_2d: wgpu::RenderPipeline,

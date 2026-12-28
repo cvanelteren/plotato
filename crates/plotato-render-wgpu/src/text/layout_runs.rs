@@ -8,7 +8,9 @@ use plotato_style::{
 };
 
 use super::TextLabel;
-use super::fonts::{FontPack, GlyphEntry, GlyphKey, measure_runs_width_px_styled};
+use super::fonts::{
+    FontPack, GlyphEntry, GlyphKey, measure_line_width_px_styled, measure_runs_width_px_styled,
+};
 
 pub(super) struct PlacedGlyph {
     pub lx: i32,
@@ -28,7 +30,7 @@ pub(super) struct PlacedLabel {
 }
 
 impl PlacedLabel {
-    fn new(capacity: usize) -> Self {
+    pub(super) fn new(capacity: usize) -> Self {
         Self {
             placed: Vec::with_capacity(capacity),
             px_primitives: Vec::new(),
@@ -37,6 +39,15 @@ impl PlacedLabel {
             max_lx: i32::MIN,
             max_ly: i32::MIN,
         }
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.placed.clear();
+        self.px_primitives.clear();
+        self.min_lx = i32::MAX;
+        self.min_ly = i32::MAX;
+        self.max_lx = i32::MIN;
+        self.max_ly = i32::MIN;
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -138,15 +149,15 @@ impl PlacedLabel {
     }
 }
 
-pub(super) fn place_rich_mathtext_label(
+pub(super) fn place_rich_mathtext_label_into(
+    out: &mut PlacedLabel,
     label: &TextLabel,
     fonts: &FontPack,
     glyph_cache: &mut HashMap<GlyphKey, GlyphEntry>,
     scale: f32,
     linespacing: f32,
     font_family: &str,
-) -> PlacedLabel {
-    let mut out = PlacedLabel::new(label.text.len());
+) {
     let layout = layout_mathtext_with_linespacing_styled(
         &label.text,
         label.font_size_pt,
@@ -252,18 +263,47 @@ pub(super) fn place_rich_mathtext_label(
             }
         }
     }
-    out
 }
 
-pub(super) fn place_plain_lines_label(
+pub(super) fn place_plain_single_line_into(
+    out: &mut PlacedLabel,
+    label: &TextLabel,
+    fonts: &FontPack,
+    glyph_cache: &mut HashMap<GlyphKey, GlyphEntry>,
+    px_size: f32,
+) {
+    let style = match (matches!(label.weight, FontWeight::Bold), label.italic) {
+        (false, false) => MathFontStyle::Normal,
+        (true, false) => MathFontStyle::Bold,
+        (false, true) => MathFontStyle::Italic,
+        (true, true) => MathFontStyle::BoldItalic,
+    };
+    let line_w = measure_line_width_px_styled(fonts, style, &label.text, px_size);
+    let mut pen_x = match label.align {
+        TextAlign::Left => 0.0,
+        TextAlign::Center => -0.5 * line_w,
+        TextAlign::Right => -line_w,
+    };
+    let baseline_y = 0.34 * px_size;
+    out.place_text_run(
+        fonts,
+        glyph_cache,
+        &label.text,
+        (style, px_size),
+        &mut pen_x,
+        baseline_y,
+    );
+}
+
+pub(super) fn place_plain_lines_label_into(
+    out: &mut PlacedLabel,
     label: &TextLabel,
     lines: &[Vec<MathRun>],
     fonts: &FontPack,
     glyph_cache: &mut HashMap<GlyphKey, GlyphEntry>,
     px_size: f32,
     linespacing: f32,
-) -> PlacedLabel {
-    let mut out = PlacedLabel::new(label.text.len());
+) {
     let n_lines = lines.len().max(1);
     let line_height = px_size * linespacing;
     let total_offset = (n_lines.saturating_sub(1) as f32) * 0.5 * line_height;
@@ -307,7 +347,6 @@ pub(super) fn place_plain_lines_label(
             );
         }
     }
-    out
 }
 
 #[inline]

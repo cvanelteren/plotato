@@ -20,7 +20,10 @@ use crate::WgpuError;
 use fonts::measure_runs_width_px_styled;
 use fonts::{MAX_GLYPH_CACHE_ENTRIES, global_glyph_cache, load_fonts_for_family};
 pub(crate) use layout_runs::push_positioned_label;
-use layout_runs::{PlacedLabel, place_plain_lines_label, place_rich_mathtext_label};
+use layout_runs::{
+    PlacedLabel, place_plain_lines_label_into, place_plain_single_line_into,
+    place_rich_mathtext_label_into,
+};
 use raster::{
     BlendTarget, InkColor, MaskView, PixelSurface, RoundedBoxGeom, blit_glyph_unrotated,
     blit_mask_rot_neg90, blit_rotated_mask, blit_rounded_bbox, dilate_mask,
@@ -51,6 +54,17 @@ impl Drop for ActiveWgpuTextModeGuard {
 #[inline]
 pub(crate) fn active_wgpu_text_mode() -> TextMode {
     ACTIVE_WGPU_TEXT_MODE.with(Cell::get)
+}
+
+#[inline]
+fn is_simple_plain_single_line(text: &str) -> bool {
+    if active_wgpu_text_mode() == TextMode::Plain {
+        return !text.contains('\n');
+    }
+    !text
+        .as_bytes()
+        .iter()
+        .any(|&b| matches!(b, b'\n' | b'$' | b'\\' | b'^' | b'_'))
 }
 
 #[inline]
@@ -313,12 +327,20 @@ where
     let mut glyph_cache_guard = global_glyph_cache()
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let cache_tag = (font_gen, font_family.trim().to_string());
-    if glyph_cache_guard.0 != cache_tag || glyph_cache_guard.1.len() > MAX_GLYPH_CACHE_ENTRIES {
+    let trimmed_family = font_family.trim();
+    if glyph_cache_guard.0.0 != font_gen
+        || glyph_cache_guard.0.1 != trimmed_family
+        || glyph_cache_guard.1.len() > MAX_GLYPH_CACHE_ENTRIES
+    {
         glyph_cache_guard.1.clear();
-        glyph_cache_guard.0 = cache_tag;
+        glyph_cache_guard.0.0 = font_gen;
+        if glyph_cache_guard.0.1 != trimmed_family {
+            glyph_cache_guard.0.1.clear();
+            glyph_cache_guard.0.1.push_str(trimmed_family);
+        }
     }
     let glyph_cache = &mut glyph_cache_guard.1;
+    let mut placed = PlacedLabel::new(64);
 
     for label in labels {
         if label.text.is_empty()
@@ -329,11 +351,6 @@ where
             || !label.color.a.is_finite()
             || label.color.a <= 0.0
         {
-            continue;
-        }
-
-        let lines = wgpu_parse_lines(&label.text);
-        if lines.is_empty() {
             continue;
         }
 
@@ -355,11 +372,36 @@ where
             .filter(|v| v.is_finite() && *v > 0.0)
             .unwrap_or(DEFAULT_LINESPACING) as f32;
 
-        let placed = if wgpu_has_rich_mathtext(&label.text) {
-            place_rich_mathtext_label(label, fonts.as_ref(), glyph_cache, scale, ls, font_family)
+        placed.clear();
+        if is_simple_plain_single_line(&label.text) {
+            place_plain_single_line_into(&mut placed, label, fonts.as_ref(), glyph_cache, px_size);
         } else {
-            place_plain_lines_label(label, &lines, fonts.as_ref(), glyph_cache, px_size, ls)
-        };
+            let lines = wgpu_parse_lines(&label.text);
+            if lines.is_empty() {
+                continue;
+            }
+            if wgpu_has_rich_mathtext(&label.text) {
+                place_rich_mathtext_label_into(
+                    &mut placed,
+                    label,
+                    fonts.as_ref(),
+                    glyph_cache,
+                    scale,
+                    ls,
+                    font_family,
+                );
+            } else {
+                place_plain_lines_label_into(
+                    &mut placed,
+                    label,
+                    &lines,
+                    fonts.as_ref(),
+                    glyph_cache,
+                    px_size,
+                    ls,
+                );
+            }
+        }
         if placed.is_empty() {
             continue;
         }

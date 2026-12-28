@@ -18,7 +18,9 @@ use shaders::{
 };
 use types::UNIT_QUAD_VERTICES;
 
-pub(crate) use types::{BufferUnmapGuard, compute_readback_layout};
+pub(crate) use types::{
+    BufferUnmapGuard, FrameBufferPool, GrowingGpuBuffer, compute_readback_layout,
+};
 pub use types::{
     COLOR_FORMAT, CachedImageTexture, CachedRenderTargets, DEPTH_FORMAT, MSAA_SAMPLE_COUNT,
     MarkerInstance, PipelineSet, Uniforms2D, Uniforms3D, UniformsGlobe, UniformsImage, Vertex2D,
@@ -26,6 +28,7 @@ pub use types::{
 };
 
 const IMAGE_CACHE_CAPACITY: usize = 16;
+const RENDER_TARGET_POOL_CAPACITY: usize = 6;
 
 /// Shared, lazily initialized `wgpu` instance, adapter, device, queue, and compiled pipelines.
 pub struct GpuContext {
@@ -48,7 +51,8 @@ pub struct GpuContext {
     pub float32_filterable: bool,
     pub(crate) scene3d_pipelines: OnceLock<crate::scene3d_gpu::pipelines::Scene3DPipelineBundle>,
     pub image_cache: Mutex<VecDeque<Arc<CachedImageTexture>>>,
-    pub render_targets: Mutex<Option<CachedRenderTargets>>,
+    pub(crate) render_target_pool: Mutex<VecDeque<CachedRenderTargets>>,
+    pub(crate) frame_buffers: Mutex<FrameBufferPool>,
 }
 
 static SHARED_CONTEXT: Mutex<Option<Arc<GpuContext>>> = Mutex::new(None);
@@ -171,6 +175,43 @@ impl GpuContext {
             cache.push_back(Arc::clone(&entry));
         }
         Some(entry)
+    }
+
+    /// Acquire a pooled offscreen render target bundle matching `(width_px, height_px, msaa)`,
+    /// reusing an existing LRU entry when available and invoking `f` while holding the pool lock.
+    pub(crate) fn with_render_target<R>(
+        &self,
+        width_px: u32,
+        height_px: u32,
+        msaa: bool,
+        f: impl FnOnce(&CachedRenderTargets) -> Result<R, WgpuError>,
+    ) -> Result<R, WgpuError> {
+        let mut pool = self
+            .render_target_pool
+            .lock()
+            .map_err(|e| WgpuError::Device(format!("render target pool poisoned: {e}")))?;
+        if let Some(pos) = pool
+            .iter()
+            .position(|rt| rt.width_px == width_px && rt.height_px == height_px && rt.msaa == msaa)
+        {
+            if pos + 1 != pool.len()
+                && let Some(entry) = pool.remove(pos)
+            {
+                pool.push_back(entry);
+            }
+        } else {
+            while pool.len() >= RENDER_TARGET_POOL_CAPACITY {
+                pool.pop_front();
+            }
+            let created = self.create_render_targets(width_px, height_px, msaa)?;
+            pool.push_back(created);
+        }
+        let Some(rt) = pool.back() else {
+            return Err(WgpuError::Device(
+                "render target pool empty after initialization".to_string(),
+            ));
+        };
+        f(rt)
     }
 
     /// Create a fresh offscreen render target bundle for `(width_px, height_px, msaa)`.
@@ -535,6 +576,30 @@ impl GpuContext {
         let pipelines_1x = create_pipeline_set(&build_inputs, 1);
         let pipelines_msaa = create_pipeline_set(&build_inputs, MSAA_SAMPLE_COUNT);
 
+        let u2d_init = Uniforms2D::identity(1.0, 1.0);
+        let ubuf_2d = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("plotato-2d-ubuf"),
+            contents: bytemuck::bytes_of(&u2d_init),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let bg_2d = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("plotato-2d-bg"),
+            layout: &bind_group_layout_2d,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: ubuf_2d.as_entire_binding(),
+            }],
+        });
+        let frame_buffers = FrameBufferPool {
+            vbuf_2d: GrowingGpuBuffer::new(wgpu::BufferUsages::VERTEX, "plotato-2d-vbuf"),
+            ibuf_2d: GrowingGpuBuffer::new(wgpu::BufferUsages::INDEX, "plotato-2d-ibuf"),
+            inst_buf: GrowingGpuBuffer::new(wgpu::BufferUsages::VERTEX, "plotato-markers-inst"),
+            vbuf_3d: GrowingGpuBuffer::new(wgpu::BufferUsages::VERTEX, "plotato-3d-vbuf"),
+            ibuf_3d: GrowingGpuBuffer::new(wgpu::BufferUsages::INDEX, "plotato-3d-ibuf"),
+            ubuf_2d,
+            bg_2d,
+        };
+
         Ok(Self {
             instance,
             adapter,
@@ -555,7 +620,8 @@ impl GpuContext {
             float32_filterable,
             scene3d_pipelines: OnceLock::new(),
             image_cache: Mutex::new(VecDeque::with_capacity(IMAGE_CACHE_CAPACITY)),
-            render_targets: Mutex::new(None),
+            render_target_pool: Mutex::new(VecDeque::with_capacity(RENDER_TARGET_POOL_CAPACITY)),
+            frame_buffers: Mutex::new(frame_buffers),
         })
     }
 }
@@ -634,5 +700,28 @@ mod tests {
             .expect("channel recv")
             .expect("second map_async must succeed after RAII unmap");
         drop(guard);
+    }
+
+    #[test]
+    fn render_target_pool_reuses_distinct_sizes_and_msaa_modes() {
+        let Ok(ctx) = GpuContext::shared() else {
+            return;
+        };
+        let gen_a = ctx
+            .with_render_target(128, 96, true, |rt| Ok(rt.depth_gen))
+            .expect("target A");
+        let gen_b = ctx
+            .with_render_target(192, 128, false, |rt| Ok(rt.depth_gen))
+            .expect("target B");
+        assert_ne!(gen_a, gen_b);
+
+        let gen_a_again = ctx
+            .with_render_target(128, 96, true, |rt| Ok(rt.depth_gen))
+            .expect("target A reuse");
+        let gen_b_again = ctx
+            .with_render_target(192, 128, false, |rt| Ok(rt.depth_gen))
+            .expect("target B reuse");
+        assert_eq!(gen_a, gen_a_again, "pooled target A should be reused");
+        assert_eq!(gen_b, gen_b_again, "pooled target B should be reused");
     }
 }

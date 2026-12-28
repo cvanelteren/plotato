@@ -147,13 +147,12 @@ pub(crate) fn tessellate_axes_geo(
          polys: &[&[(f64, f64)]],
          fill_col: [f32; 4],
          collect_arcs: &mut Option<&mut Vec<Vec<[f64; 2]>>>| {
+            let mut pts: Vec<(f64, f64)> = Vec::new();
             for &poly in polys {
                 let projected = project_geo_polygon(poly, projection, center_lon, clip, true);
                 for ring in projected.fills {
-                    let pts: Vec<(f64, f64)> = ring
-                        .iter()
-                        .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                        .collect();
+                    pts.clear();
+                    pts.extend(ring.iter().filter_map(|&[mx, my]| mapper.map_point(mx, my)));
                     if pts.len() >= 3 {
                         push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
                     }
