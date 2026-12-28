@@ -1,7 +1,7 @@
 use super::*;
 use plotato_core::{
     AxisChannel, AxisLinkSpec, ControlBinding, ControlSpec, DropdownOption, KeyframeEasing,
-    KeyframeSeriesDelta, KeyframeStop, KeyframeTrackSpec, ScaleKind,
+    KeyframeSeriesDelta, KeyframeStop, KeyframeTrackSpec, ScaleKind, SeriesSpec,
 };
 use plotato_style::{Color, MarkerShape};
 use std::collections::BTreeMap;
@@ -466,4 +466,80 @@ fn nearest_data_point_scans_all_five_series_kinds() {
     );
     assert!(state.nearest_data_point(0, 5.0, 5.0, 10.0, 10.0).is_none());
     assert!(state.nearest_data_point(1, 5.0, 5.0, 10.0, 10.0).is_some());
+}
+
+#[test]
+fn spatial_hover_index_matches_exact_bruteforce_for_large_scatter_and_monotonic_line() {
+    let mut fig = FigureSpec::subplots(1, 2);
+    let n = 1_500usize;
+    let mut seed = 1337u64;
+    let mut next_f = || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 11) as f64) * (1.0 / ((1u64 << 53) as f64)) * 10.0
+    };
+    let mut sx = Vec::with_capacity(n);
+    let mut sy = Vec::with_capacity(n);
+    for _ in 0..n {
+        sx.push(next_f());
+        sy.push(next_f());
+    }
+    fig.axes_mut(0).unwrap().add_series(SeriesSpec::Scatter {
+        x: sx.clone(),
+        y: sy.clone(),
+        sizes: vec![8.0],
+        color: Color::rgb(0.2, 0.4, 0.8),
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
+        marker: MarkerShape::Circle,
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        label: Some("GridScatter".to_string()),
+        zorder: 1,
+        source_len: None,
+        source_indices: None,
+    });
+    fig.axes[0].set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+
+    let lx: Vec<f64> = (0..n).map(|i| (i as f64) * 10.0 / (n - 1) as f64).collect();
+    let ly: Vec<f64> = lx.iter().map(|&v| 5.0 + 3.0 * v.sin()).collect();
+    fig.add_line(1, lx.clone(), ly.clone(), Some("MonoLine"))
+        .unwrap();
+    fig.axes[1].set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+
+    let mut state = ViewerState::new(fig).unwrap();
+
+    // Brute-force oracle
+    let brute = |xs: &[f64], ys: &[f64], qx: f64, qy: f64, tol: f64| -> Option<(usize, f64)> {
+        let mut best: Option<(usize, f64)> = None;
+        for i in 0..xs.len() {
+            let d = ((xs[i] - qx) / 10.0).hypot((ys[i] - qy) / 10.0);
+            if d <= tol && best.is_none_or(|(_, bd)| d < bd) {
+                best = Some((i, d));
+            }
+        }
+        best
+    };
+
+    for q in 0..40 {
+        let qx = ((q * 29) % 100) as f64 * 0.1;
+        let qy = ((q * 61) % 100) as f64 * 0.1;
+        let got0 = state.nearest_data_point_within(0, qx, qy, 10.0, 10.0, 0.05);
+        let exp0 = brute(&sx, &sy, qx, qy, 0.05);
+        assert_eq!(got0.as_ref().map(|h| h.point_index), exp0.map(|(i, _)| i));
+
+        let lqy = 5.0 + 3.0 * qx.sin() + if q % 3 == 0 { 0.02 } else { 2.0 };
+        let got1 = state.nearest_data_point_within(1, qx, lqy, 10.0, 10.0, 0.04);
+        let exp1 = brute(&lx, &ly, qx, lqy, 0.04);
+        assert_eq!(got1.as_ref().map(|h| h.point_index), exp1.map(|(i, _)| i));
+    }
+
+    // Repeated cursor move at identical coords reports unchanged on second call
+    let pb0 = state.layout.axes[0].plot_box;
+    assert!(state.update_cursor_changed(pb0.center_x(), pb0.center_y()));
+    assert!(!state.update_cursor_changed(pb0.center_x(), pb0.center_y()));
 }

@@ -1,7 +1,5 @@
 //! Pure-Rust scale-aware box and lasso data-space selection engine with linked subplot support.
 
-use std::collections::BTreeSet;
-
 use plotato_core::{
     AxesProjection, AxesSpec, BrushMode, FigureSpec, ScaleKind, SeriesSpec, scale_forward,
     scale_inverse,
@@ -177,13 +175,13 @@ impl SelectionState {
                 ymin: dy0.min(dy1),
                 ymax: dy0.max(dy1),
             };
-            let mut indices = BTreeSet::new();
-            let mut points = Vec::new();
+            self.committed_indices.clear();
+            self.committed_points.clear();
             for_each_selectable_point(ax, |si, label, pi, px, py| {
                 if px >= bounds.xmin && px <= bounds.xmax && py >= bounds.ymin && py <= bounds.ymax
                 {
-                    indices.insert(pi);
-                    points.push(SelectedDataPoint {
+                    self.committed_indices.push(pi);
+                    self.committed_points.push(SelectedDataPoint {
                         axes_id,
                         series_index: si,
                         point_index: pi,
@@ -193,14 +191,19 @@ impl SelectionState {
                     });
                 }
             });
-            self.committed_indices = indices.into_iter().collect();
-            self.committed_points = points;
+            self.committed_indices.sort_unstable();
+            self.committed_indices.dedup();
             self.data_bounds = Some(bounds);
-            self.linked_points = if linked {
-                collect_linked_points(spec, axes_id, &self.committed_indices, &allowed_axes)
-            } else {
-                Vec::new()
-            };
+            self.linked_points.clear();
+            if linked {
+                collect_linked_points_into(
+                    spec,
+                    axes_id,
+                    &self.committed_indices,
+                    &allowed_axes,
+                    &mut self.linked_points,
+                );
+            }
             return true;
         }
 
@@ -213,28 +216,21 @@ impl SelectionState {
                 self.data_bounds = None;
                 return false;
             }
-            let mut indices = BTreeSet::new();
-            let mut points = Vec::new();
-            for_each_selectable_point(ax, |si, label, pi, px, py| {
-                if let Some((sx, sy)) = data_to_canvas_2d(al, ax, px, py)
-                    && point_in_polygon(sx, sy, &poly)
-                {
-                    indices.insert(pi);
-                    points.push(SelectedDataPoint {
-                        axes_id,
-                        series_index: si,
-                        point_index: pi,
-                        x: px,
-                        y: py,
-                        series_label: label.map(ToString::to_string),
-                    });
-                }
-            });
+            let mut poly_xmin = f64::INFINITY;
+            let mut poly_xmax = f64::NEG_INFINITY;
+            let mut poly_ymin = f64::INFINITY;
+            let mut poly_ymax = f64::NEG_INFINITY;
             let mut xmin = f64::INFINITY;
             let mut xmax = f64::NEG_INFINITY;
             let mut ymin = f64::INFINITY;
             let mut ymax = f64::NEG_INFINITY;
             for &(vx, vy) in &poly {
+                if vx.is_finite() && vy.is_finite() {
+                    poly_xmin = poly_xmin.min(vx);
+                    poly_xmax = poly_xmax.max(vx);
+                    poly_ymin = poly_ymin.min(vy);
+                    poly_ymax = poly_ymax.max(vy);
+                }
                 if let Some((dx, dy)) = canvas_to_data_2d(al, ax, vx, vy) {
                     xmin = xmin.min(dx);
                     xmax = xmax.max(dx);
@@ -242,24 +238,60 @@ impl SelectionState {
                     ymax = ymax.max(dy);
                 }
             }
-            self.data_bounds =
+            let data_aabb =
                 if xmin.is_finite() && xmax.is_finite() && ymin.is_finite() && ymax.is_finite() {
-                    Some(SelectionBounds {
-                        xmin,
-                        xmax,
-                        ymin,
-                        ymax,
-                    })
+                    Some((xmin, xmax, ymin, ymax))
                 } else {
                     None
                 };
-            self.committed_indices = indices.into_iter().collect();
-            self.committed_points = points;
-            self.linked_points = if linked {
-                collect_linked_points(spec, axes_id, &self.committed_indices, &allowed_axes)
-            } else {
-                Vec::new()
-            };
+            let mapper = FastCanvasMapper2D::new(al, ax);
+            let poly_edges = PreparedPolygon::new(&poly);
+            self.committed_indices.clear();
+            self.committed_points.clear();
+            if let Some(m) = mapper {
+                for_each_selectable_point(ax, |si, label, pi, px, py| {
+                    if let Some((dx0, dx1, dy0, dy1)) = data_aabb
+                        && (px < dx0 || px > dx1 || py < dy0 || py > dy1)
+                    {
+                        return;
+                    }
+                    if let Some((sx, sy)) = m.map(px, py)
+                        && sx >= poly_xmin
+                        && sx <= poly_xmax
+                        && sy >= poly_ymin
+                        && sy <= poly_ymax
+                        && poly_edges.contains(sx, sy)
+                    {
+                        self.committed_indices.push(pi);
+                        self.committed_points.push(SelectedDataPoint {
+                            axes_id,
+                            series_index: si,
+                            point_index: pi,
+                            x: px,
+                            y: py,
+                            series_label: label.map(ToString::to_string),
+                        });
+                    }
+                });
+            }
+            self.data_bounds = data_aabb.map(|(xmin, xmax, ymin, ymax)| SelectionBounds {
+                xmin,
+                xmax,
+                ymin,
+                ymax,
+            });
+            self.committed_indices.sort_unstable();
+            self.committed_indices.dedup();
+            self.linked_points.clear();
+            if linked {
+                collect_linked_points_into(
+                    spec,
+                    axes_id,
+                    &self.committed_indices,
+                    &allowed_axes,
+                    &mut self.linked_points,
+                );
+            }
             return true;
         }
 
@@ -337,6 +369,136 @@ fn unnormalize_scaled(t: f64, min: f64, max: f64, scale: &ScaleKind) -> Option<f
     v.is_finite().then_some(v)
 }
 
+/// Precomputed per-axes 2D data-to-canvas transform avoiding repeated `scale_forward` calls
+/// on bounds when projecting thousands of points (lasso selection, highlight overlays).
+#[derive(Clone, Copy)]
+pub(crate) struct FastCanvasMapper2D<'a> {
+    x_fmin: f64,
+    x_inv_span: f64,
+    y_fmin: f64,
+    y_inv_span: f64,
+    x_linear: bool,
+    y_linear: bool,
+    xscale: &'a ScaleKind,
+    yscale: &'a ScaleKind,
+    x_base: f64,
+    x_dir_w: f64,
+    y_base: f64,
+    y_dir_h: f64,
+}
+
+impl<'a> FastCanvasMapper2D<'a> {
+    pub(crate) fn new(al: &AxesLayout, ax: &'a AxesSpec) -> Option<Self> {
+        let pb = al.plot_box;
+        if pb.width <= 0.0 || pb.height <= 0.0 {
+            return None;
+        }
+        let x_bounds = ax.config.xlim.unwrap_or(al.x_bounds);
+        let y_bounds = ax.config.ylim.unwrap_or(al.y_bounds);
+        let x_fmin = scale_forward(x_bounds.0, &ax.config.xscale);
+        let x_fmax = scale_forward(x_bounds.1, &ax.config.xscale);
+        let y_fmin = scale_forward(y_bounds.0, &ax.config.yscale);
+        let y_fmax = scale_forward(y_bounds.1, &ax.config.yscale);
+        let x_span = x_fmax - x_fmin;
+        let y_span = y_fmax - y_fmin;
+        if !x_fmin.is_finite()
+            || !x_fmax.is_finite()
+            || !y_fmin.is_finite()
+            || !y_fmax.is_finite()
+            || x_span.abs() < 1e-30
+            || y_span.abs() < 1e-30
+        {
+            return None;
+        }
+        let (x_base, x_dir_w) = if ax.config.invert_x {
+            (pb.x + pb.width, -pb.width)
+        } else {
+            (pb.x, pb.width)
+        };
+        let (y_base, y_dir_h) = if ax.config.invert_y {
+            (pb.y, pb.height)
+        } else {
+            (pb.y + pb.height, -pb.height)
+        };
+        Some(Self {
+            x_fmin,
+            x_inv_span: 1.0 / x_span,
+            y_fmin,
+            y_inv_span: 1.0 / y_span,
+            x_linear: matches!(
+                ax.config.xscale,
+                ScaleKind::Linear | ScaleKind::DateTime | ScaleKind::Categorical(_)
+            ),
+            y_linear: matches!(
+                ax.config.yscale,
+                ScaleKind::Linear | ScaleKind::DateTime | ScaleKind::Categorical(_)
+            ),
+            xscale: &ax.config.xscale,
+            yscale: &ax.config.yscale,
+            x_base,
+            x_dir_w,
+            y_base,
+            y_dir_h,
+        })
+    }
+
+    #[inline]
+    pub(crate) fn map(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        let fx = if self.x_linear {
+            x
+        } else {
+            scale_forward(x, self.xscale)
+        };
+        let fy = if self.y_linear {
+            y
+        } else {
+            scale_forward(y, self.yscale)
+        };
+        if !fx.is_finite() || !fy.is_finite() {
+            return None;
+        }
+        let x_pt = self.x_base + (fx - self.x_fmin) * self.x_inv_span * self.x_dir_w;
+        let y_pt = self.y_base + (fy - self.y_fmin) * self.y_inv_span * self.y_dir_h;
+        (x_pt.is_finite() && y_pt.is_finite()).then_some((x_pt, y_pt))
+    }
+}
+
+struct PreparedPolygon {
+    /// Precomputed non-horizontal edges `(xi, yi, yj, slope_x_per_y)` for branch-light ray-casting.
+    edges: Vec<(f64, f64, f64, f64)>,
+}
+
+impl PreparedPolygon {
+    fn new(poly: &[(f64, f64)]) -> Self {
+        let mut edges = Vec::with_capacity(poly.len());
+        let mut j = poly.len().saturating_sub(1);
+        for i in 0..poly.len() {
+            let (xi, yi) = poly[i];
+            let (xj, yj) = poly[j];
+            let denom = yj - yi;
+            if denom.abs() > 1e-18 {
+                edges.push((xi, yi, yj, (xj - xi) / denom));
+            }
+            j = i;
+        }
+        Self { edges }
+    }
+
+    #[inline]
+    fn contains(&self, x: f64, y: f64) -> bool {
+        let mut inside = false;
+        for &(xi, yi, yj, slope) in &self.edges {
+            if (yi > y) != (yj > y) && x < slope * (y - yi) + xi {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+}
+
 /// Even-odd ray-casting point-in-polygon test in 2D.
 pub fn point_in_polygon(x: f64, y: f64, poly: &[(f64, f64)]) -> bool {
     if poly.len() < 3 || !x.is_finite() || !y.is_finite() {
@@ -374,17 +536,28 @@ fn resolve_brush_config(spec: &FigureSpec, axes_id: usize) -> (String, bool, Vec
     ("brush_0".to_string(), true, Vec::new())
 }
 
-fn collect_linked_points(
+fn collect_linked_points_into(
     spec: &FigureSpec,
     source_axes_id: usize,
-    indices: &[usize],
+    sorted_indices: &[usize],
     allowed_axes: &[usize],
-) -> Vec<SelectedDataPoint> {
-    if indices.is_empty() {
-        return Vec::new();
+    out: &mut Vec<SelectedDataPoint>,
+) {
+    if sorted_indices.is_empty() {
+        return;
     }
-    let index_set: BTreeSet<usize> = indices.iter().copied().collect();
-    let mut linked = Vec::new();
+    let max_idx = sorted_indices.last().copied().unwrap_or(0);
+    // Use an O(1) L1-friendly bitset when max index is bounded; fall back to binary search otherwise.
+    let bitset = if max_idx < 4_194_304 {
+        let mut bits = vec![0u64; (max_idx >> 6) + 1];
+        for &idx in sorted_indices {
+            bits[idx >> 6] |= 1u64 << (idx & 63);
+        }
+        Some(bits)
+    } else {
+        None
+    };
+
     for ax in &spec.axes {
         if ax.id == source_axes_id {
             continue;
@@ -399,8 +572,12 @@ fn collect_linked_points(
             continue;
         }
         for_each_selectable_point(ax, |si, label, pi, px, py| {
-            if index_set.contains(&pi) {
-                linked.push(SelectedDataPoint {
+            let matched = match bitset.as_deref() {
+                Some(bits) => pi <= max_idx && ((bits[pi >> 6] >> (pi & 63)) & 1) != 0,
+                None => sorted_indices.binary_search(&pi).is_ok(),
+            };
+            if matched {
+                out.push(SelectedDataPoint {
                     axes_id: ax.id,
                     series_index: si,
                     point_index: pi,
@@ -411,7 +588,6 @@ fn collect_linked_points(
             }
         });
     }
-    linked
 }
 
 fn for_each_selectable_point(

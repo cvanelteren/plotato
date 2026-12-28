@@ -17,29 +17,63 @@ pub(super) fn find_matching_g_end(s: &str, body_start: usize) -> Option<usize> {
     let mut depth: usize = 1;
     let bytes = s.as_bytes();
     while pos < bytes.len() {
-        let rel_open = s[pos..].find("<g");
-        let rel_close = s[pos..].find("</g>");
-        match (rel_open, rel_close) {
-            (_, None) => return None,
-            (Some(o), Some(c)) if o < c => {
-                // Confirm `<g` is `<g>` or `<g ` (not `<gradient` etc.)
-                let after = bytes.get(pos + o + 2).copied();
-                if matches!(after, Some(b' ' | b'>' | b'\n' | b'\r' | b'\t')) {
-                    depth += 1;
-                }
-                pos += o + 2;
+        let rel_close = s[pos..].find("</g>")?;
+        let close_pos = pos + rel_close;
+        if let Some(o) = s[pos..close_pos].find("<g") {
+            // Confirm `<g` is `<g>` or `<g ` (not `<gradient` etc.)
+            let after = bytes.get(pos + o + 2).copied();
+            if matches!(after, Some(b' ' | b'>' | b'\n' | b'\r' | b'\t')) {
+                depth += 1;
             }
-            (_, Some(c)) => {
-                depth -= 1;
-                let close_pos = pos + c;
-                if depth == 0 {
-                    return Some(close_pos);
-                }
-                pos = close_pos + 4;
+            pos += o + 2;
+        } else {
+            depth -= 1;
+            if depth == 0 {
+                return Some(close_pos);
             }
+            pos = close_pos + 4;
         }
     }
     None
+}
+
+fn stripped_series_layout(al: &AxesLayout) -> AxesLayout {
+    let mut base = al.clone();
+    base.x_ticks.major.clear();
+    base.x_ticks.minor.clear();
+    base.y_ticks.major.clear();
+    base.y_ticks.minor.clear();
+    base.z_ticks = None;
+    base.title = None;
+    base.extra_titles.clear();
+    base.abc_label = None;
+    base.xlabel = None;
+    base.ylabel = None;
+    base.show_x_ticklabels = false;
+    base.show_y_ticklabels = false;
+    base.grid_minor_x = false;
+    base.grid_minor_y = false;
+    base.twin_x = None;
+    base.twin_y = None;
+    base.extra_twins.clear();
+    base.secondary_axes.clear();
+    base.spine_offsets.clear();
+    base.panels.clear();
+    base.insets.clear();
+    base
+}
+
+fn make_series_only_axes(ax: &AxesSpec) -> AxesSpec {
+    let mut single_ax = AxesSpec::new(ax.id, ax.cell);
+    single_ax.projection = ax.projection.clone();
+    single_ax.config = ax.config.clone();
+    single_ax.config.axis_on = false;
+    single_ax.config.frame_on = false;
+    single_ax.config.grid_x = Some(false);
+    single_ax.config.grid_y = Some(false);
+    single_ax.config.grid_minor_x = Some(false);
+    single_ax.config.grid_minor_y = Some(false);
+    single_ax
 }
 
 pub(super) fn render_per_series_groups(
@@ -54,92 +88,67 @@ pub(super) fn render_per_series_groups(
     let mut out = String::new();
     let _ = writeln!(out, "<g data-mp-zoom-layer=\"{}\">", ax.id);
 
-    let render_single =
-        |single_ax: AxesSpec, single_al: AxesLayout| -> Result<Option<String>, WasmError> {
-            let temp_spec = FigureSpec {
-                spec_version: spec.spec_version.clone(),
-                schema_version: spec.schema_version,
-                theme: spec.theme.clone(),
-                size_in: spec.size_in,
-                dpi: spec.dpi,
-                grid: spec.grid.clone(),
-                axes: vec![single_ax],
-                guides: Vec::new(),
-                suptitle: None,
-                suptitle_color: None,
-                suptitle_x: None,
-                suptitle_y: None,
-                suptitle_ha: None,
-                suptitle_va: None,
-                abc: None,
-                annotations: Vec::new(),
-                custom_colormaps: spec.custom_colormaps.clone(),
-                theme_override: spec.theme_override.clone(),
-                text_mode: spec.text_mode,
-                typst_preamble: spec.typst_preamble.clone(),
-                interactive: None,
-            };
-            let raw_clip = format!("<g clip-path=\"url(#clip-ax-{})\">\n", single_al.axes_id);
-            let temp_layout = LayoutResult {
-                figure_width_pt: layout.figure_width_pt,
-                figure_height_pt: layout.figure_height_pt,
-                dpi: layout.dpi,
-                theme: layout.theme.clone(),
-                suptitle: None,
-                axes: vec![single_al],
-                span_labels: Vec::new(),
-                colorbars: Vec::new(),
-                legends: Vec::new(),
-            };
-            let single_svg = render_svg_with_layout(&temp_spec, &temp_layout)?;
-            if let Some(start) = single_svg.find(&raw_clip) {
-                let body_start = start + raw_clip.len();
-                if let Some(body_end) = find_matching_g_end(&single_svg, body_start) {
-                    return Ok(Some(single_svg[body_start..body_end].to_string()));
-                }
+    let raw_clip = format!("<g clip-path=\"url(#clip-ax-{})\">\n", al.axes_id);
+    let base_ax = make_series_only_axes(ax);
+    let base_al = stripped_series_layout(al);
+    let mut temp_spec = FigureSpec {
+        spec_version: spec.spec_version.clone(),
+        schema_version: spec.schema_version,
+        theme: spec.theme.clone(),
+        size_in: spec.size_in,
+        dpi: spec.dpi,
+        grid: spec.grid.clone(),
+        axes: vec![base_ax.clone()],
+        guides: Vec::new(),
+        suptitle: None,
+        suptitle_color: None,
+        suptitle_x: None,
+        suptitle_y: None,
+        suptitle_ha: None,
+        suptitle_va: None,
+        abc: None,
+        annotations: Vec::new(),
+        custom_colormaps: spec.custom_colormaps.clone(),
+        theme_override: spec.theme_override.clone(),
+        text_mode: spec.text_mode,
+        typst_preamble: spec.typst_preamble.clone(),
+        interactive: None,
+    };
+    let mut temp_layout = LayoutResult {
+        figure_width_pt: layout.figure_width_pt,
+        figure_height_pt: layout.figure_height_pt,
+        dpi: layout.dpi,
+        theme: layout.theme.clone(),
+        suptitle: None,
+        axes: vec![base_al.clone()],
+        span_labels: Vec::new(),
+        colorbars: Vec::new(),
+        legends: Vec::new(),
+    };
+
+    let render_single = |ts: &FigureSpec, tl: &LayoutResult| -> Result<Option<String>, WasmError> {
+        let single_svg = render_svg_with_layout(ts, tl)?;
+        if let Some(start) = single_svg.find(&raw_clip) {
+            let body_start = start + raw_clip.len();
+            if let Some(body_end) = find_matching_g_end(&single_svg, body_start) {
+                return Ok(Some(single_svg[body_start..body_end].to_string()));
             }
-            Ok(None)
-        };
+        }
+        Ok(None)
+    };
 
     if !ax.patches.is_empty() {
-        let mut p_ax = AxesSpec::new(ax.id, ax.cell);
-        p_ax.projection = ax.projection.clone();
-        p_ax.config = ax.config.clone();
-        p_ax.config.grid_x = Some(false);
-        p_ax.config.grid_y = Some(false);
-        p_ax.config.grid_minor_x = Some(false);
-        p_ax.config.grid_minor_y = Some(false);
-        p_ax.patches = ax.patches.clone();
-
-        let mut p_al = al.clone();
-        p_al.grid_minor_x = false;
-        p_al.grid_minor_y = false;
-        p_al.twin_x = None;
-        p_al.twin_y = None;
-        p_al.panels.clear();
-        if let Some(body) = render_single(p_ax, p_al)? {
+        temp_spec.axes[0].patches = ax.patches.clone();
+        if let Some(body) = render_single(&temp_spec, &temp_layout)? {
             out.push_str(&body);
         }
+        temp_spec.axes[0].patches.clear();
     }
 
     for orig_idx in order {
-        let mut single_ax = AxesSpec::new(ax.id, ax.cell);
-        single_ax.projection = ax.projection.clone();
-        single_ax.config = ax.config.clone();
-        single_ax.config.grid_x = Some(false);
-        single_ax.config.grid_y = Some(false);
-        single_ax.config.grid_minor_x = Some(false);
-        single_ax.config.grid_minor_y = Some(false);
-        single_ax.series = vec![ax.series[orig_idx].clone()];
-
-        let mut temp_al = al.clone();
-        temp_al.grid_minor_x = false;
-        temp_al.grid_minor_y = false;
-        temp_al.twin_x = None;
-        temp_al.twin_y = None;
-        temp_al.panels.clear();
-
-        if let Some(body) = render_single(single_ax, temp_al)? {
+        temp_spec.axes[0].series.clear();
+        temp_spec.axes[0].series.push(ax.series[orig_idx].clone());
+        if let Some(body) = render_single(&temp_spec, &temp_layout)? {
             let kind = series_kind_name(&ax.series[orig_idx]);
             let _ = write!(
                 out,
@@ -156,30 +165,22 @@ pub(super) fn render_per_series_groups(
             out.push_str("</g>\n");
         }
     }
+    temp_spec.axes[0].series.clear();
 
     if let (Some(tx), Some(tx_l)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
+        let mut stripped_tx_l = tx_l.clone();
+        stripped_tx_l.ticks.major.clear();
+        stripped_tx_l.ticks.minor.clear();
+        stripped_tx_l.label = None;
+        temp_layout.axes[0].twin_x = Some(Box::new(stripped_tx_l));
         for (t_idx, ts) in tx.series.iter().enumerate() {
             let mut single_tx = AxesSpec::new(tx.id, tx.cell);
             single_tx.config = tx.config.clone();
+            single_tx.config.axis_on = false;
             single_tx.series = vec![ts.clone()];
+            temp_spec.axes[0].twin_x = Some(Box::new(single_tx));
 
-            let mut host_ax = AxesSpec::new(ax.id, ax.cell);
-            host_ax.projection = ax.projection.clone();
-            host_ax.config = ax.config.clone();
-            host_ax.config.grid_x = Some(false);
-            host_ax.config.grid_y = Some(false);
-            host_ax.config.grid_minor_x = Some(false);
-            host_ax.config.grid_minor_y = Some(false);
-            host_ax.twin_x = Some(Box::new(single_tx));
-
-            let mut temp_al = al.clone();
-            temp_al.grid_minor_x = false;
-            temp_al.grid_minor_y = false;
-            temp_al.twin_x = Some(Box::new(tx_l.clone()));
-            temp_al.twin_y = None;
-            temp_al.panels.clear();
-
-            if let Some(body) = render_single(host_ax, temp_al)? {
+            if let Some(body) = render_single(&temp_spec, &temp_layout)? {
                 let kind = series_kind_name(ts);
                 let _ = write!(
                     out,
@@ -196,31 +197,24 @@ pub(super) fn render_per_series_groups(
                 out.push_str("</g>\n");
             }
         }
+        temp_spec.axes[0].twin_x = None;
+        temp_layout.axes[0].twin_x = None;
     }
 
     if let (Some(ty), Some(ty_l)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
+        let mut stripped_ty_l = ty_l.clone();
+        stripped_ty_l.ticks.major.clear();
+        stripped_ty_l.ticks.minor.clear();
+        stripped_ty_l.label = None;
+        temp_layout.axes[0].twin_y = Some(Box::new(stripped_ty_l));
         for (t_idx, ts) in ty.series.iter().enumerate() {
             let mut single_ty = AxesSpec::new(ty.id, ty.cell);
             single_ty.config = ty.config.clone();
+            single_ty.config.axis_on = false;
             single_ty.series = vec![ts.clone()];
+            temp_spec.axes[0].twin_y = Some(Box::new(single_ty));
 
-            let mut host_ax = AxesSpec::new(ax.id, ax.cell);
-            host_ax.projection = ax.projection.clone();
-            host_ax.config = ax.config.clone();
-            host_ax.config.grid_x = Some(false);
-            host_ax.config.grid_y = Some(false);
-            host_ax.config.grid_minor_x = Some(false);
-            host_ax.config.grid_minor_y = Some(false);
-            host_ax.twin_y = Some(Box::new(single_ty));
-
-            let mut temp_al = al.clone();
-            temp_al.grid_minor_x = false;
-            temp_al.grid_minor_y = false;
-            temp_al.twin_x = None;
-            temp_al.twin_y = Some(Box::new(ty_l.clone()));
-            temp_al.panels.clear();
-
-            if let Some(body) = render_single(host_ax, temp_al)? {
+            if let Some(body) = render_single(&temp_spec, &temp_layout)? {
                 let kind = series_kind_name(ts);
                 let _ = write!(
                     out,
@@ -265,15 +259,19 @@ pub(super) fn compute_axes_limit(
     scan_from: usize,
     al: &AxesLayout,
     next_al: Option<&AxesLayout>,
+    has_colorbars: bool,
 ) -> usize {
     let mut limit = svg.len();
     let mut clamp_to_box = |pb: Rect| {
+        if scan_from >= limit {
+            return;
+        }
         let pat = format!(
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
             pb.x, pb.y, pb.width, pb.height
         );
-        if let Some(r) = svg[scan_from..].find(&pat) {
-            limit = limit.min(scan_from + r);
+        if let Some(r) = svg[scan_from..limit].find(&pat) {
+            limit = scan_from + r;
         }
     };
     if let Some(first_panel) = al.panels.first() {
@@ -285,8 +283,11 @@ pub(super) fn compute_axes_limit(
     if let Some(nxt) = next_al {
         clamp_to_box(nxt.plot_box);
     }
-    if let Some(r) = svg[scan_from..].find("fill=\"url(#cb-grad-") {
-        limit = limit.min(scan_from + r);
+    if has_colorbars
+        && scan_from < limit
+        && let Some(r) = svg[scan_from..limit].find("fill=\"url(#cb-grad-")
+    {
+        limit = scan_from + r;
     }
     limit
 }

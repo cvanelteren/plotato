@@ -1,5 +1,5 @@
 use super::super::payload::{
-    LegendItemMeta, LegendMeta, MAX_HOVER_POINTS, SeriesHoverMeta, SeriesTargetMeta,
+    HexColor, LegendItemMeta, LegendMeta, MAX_HOVER_POINTS, SeriesHoverMeta, SeriesTargetMeta,
 };
 use super::super::scene3d::sampled_indices;
 use crate::WasmError;
@@ -52,31 +52,56 @@ pub(super) fn sample_xy_pairs_with_indices(
     }
     if n <= max_pts {
         let mut pts = Vec::with_capacity(n);
-        let mut idxs = Vec::with_capacity(n);
-        let mut skipped = false;
+        let mut idxs: Option<Vec<usize>> = None;
         for i in 0..n {
-            if x[i].is_finite() && y[i].is_finite() {
-                pts.push([x[i], y[i]]);
-                idxs.push(i);
-            } else {
-                skipped = true;
+            let xi = x[i];
+            let yi = y[i];
+            if xi.is_finite() && yi.is_finite() {
+                pts.push([xi, yi]);
+                if let Some(ref mut v) = idxs {
+                    v.push(i);
+                }
+            } else if idxs.is_none() {
+                let mut v = Vec::with_capacity(n.saturating_sub(1));
+                v.extend(0..i);
+                idxs = Some(v);
             }
         }
-        if skipped {
+        if let Some(v) = idxs {
             let total = pts.len();
-            return (pts, Some(idxs), Some(total));
+            return (pts, Some(v), Some(total));
         }
         return (pts, None, None);
     }
 
-    let total_finite = (0..n)
-        .filter(|&i| x[i].is_finite() && y[i].is_finite())
-        .count();
+    let mut total_finite = 0usize;
+    for i in 0..n {
+        if x[i].is_finite() && y[i].is_finite() {
+            total_finite += 1;
+        }
+    }
     let mut pts = Vec::with_capacity(max_pts);
     let mut idxs = Vec::with_capacity(max_pts);
-    for idx in sampled_indices(n, max_pts) {
-        if x[idx].is_finite() && y[idx].is_finite() {
-            pts.push([x[idx], y[idx]]);
+    let step = (n - 1) as f64 / (max_pts - 1).max(1) as f64;
+    let mut prev = usize::MAX;
+    for k in 0..max_pts {
+        let idx = (((k as f64) * step).round() as usize).min(n - 1);
+        if idx != prev {
+            prev = idx;
+            let xi = x[idx];
+            let yi = y[idx];
+            if xi.is_finite() && yi.is_finite() {
+                pts.push([xi, yi]);
+                idxs.push(idx);
+            }
+        }
+    }
+    if prev != n - 1 {
+        let idx = n - 1;
+        let xi = x[idx];
+        let yi = y[idx];
+        if xi.is_finite() && yi.is_finite() {
+            pts.push([xi, yi]);
             idxs.push(idx);
         }
     }
@@ -86,7 +111,7 @@ pub(super) fn sample_xy_pairs_with_indices(
 pub(super) fn make_hover_meta_xy(
     series_idx: usize,
     label: &Option<String>,
-    color: String,
+    color: HexColor,
     x: &[f64],
     y: &[f64],
 ) -> SeriesHoverMeta {
@@ -118,7 +143,7 @@ pub(super) fn extract_2d_hover_series(
         } => Some(make_hover_meta_xy(
             series_idx,
             label,
-            color.to_svg_rgb(),
+            HexColor::from_color(*color),
             x,
             y,
         )),
@@ -131,7 +156,8 @@ pub(super) fn extract_2d_hover_series(
             source_indices,
             ..
         } => {
-            let mut meta = make_hover_meta_xy(series_idx, label, color.to_svg_rgb(), x, y);
+            let mut meta =
+                make_hover_meta_xy(series_idx, label, HexColor::from_color(*color), x, y);
             if let Some(src_idxs) = source_indices {
                 let mapped: Vec<usize> = match meta.point_indices {
                     Some(local_idxs) => local_idxs
@@ -180,7 +206,7 @@ pub(super) fn extract_2d_hover_series(
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
-                color: color.to_svg_rgb(),
+                color: HexColor::from_color(*color),
                 points: pts,
                 lonlat: None,
                 point_indices: skipped.then_some(idxs),
@@ -210,7 +236,7 @@ pub(super) fn extract_2d_hover_series(
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
-                color: color.to_svg_rgb(),
+                color: HexColor::from_color(*color),
                 points: pts,
                 lonlat: None,
                 point_indices: None,
@@ -244,7 +270,7 @@ pub(super) fn extract_2d_hover_series(
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
-                color: color.to_svg_rgb(),
+                color: HexColor::from_color(*color),
                 points: pts,
                 lonlat: None,
                 point_indices: None,
@@ -278,7 +304,7 @@ pub(super) fn extract_2d_hover_series(
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
-                color: color.to_svg_rgb(),
+                color: HexColor::from_color(*color),
                 points: pts,
                 lonlat: None,
                 point_indices: None,
@@ -295,17 +321,52 @@ pub(super) fn extract_2d_hover_series(
             ..
         } => {
             let n = x.len().min(y1.len()).min(y2.len());
-            let mut ym = Vec::with_capacity(n);
-            for i in 0..n {
-                ym.push(0.5 * (y1[i] + y2[i]));
-            }
-            Some(make_hover_meta_xy(
+            let mut pts = Vec::with_capacity(n.min(MAX_HOVER_POINTS));
+            let mut idxs = Vec::with_capacity(n.min(MAX_HOVER_POINTS));
+            let (point_indices, total_points) = if n <= MAX_HOVER_POINTS {
+                let mut skipped = false;
+                for i in 0..n {
+                    let ym = 0.5 * (y1[i] + y2[i]);
+                    if x[i].is_finite() && ym.is_finite() {
+                        pts.push([x[i], ym]);
+                        idxs.push(i);
+                    } else {
+                        skipped = true;
+                    }
+                }
+                if skipped {
+                    let total = pts.len();
+                    (Some(idxs), Some(total))
+                } else {
+                    (None, None)
+                }
+            } else {
+                let mut total_finite = 0usize;
+                for i in 0..n {
+                    if x[i].is_finite() && (0.5 * (y1[i] + y2[i])).is_finite() {
+                        total_finite += 1;
+                    }
+                }
+                for i in sampled_indices(n, MAX_HOVER_POINTS) {
+                    let ym = 0.5 * (y1[i] + y2[i]);
+                    if x[i].is_finite() && ym.is_finite() {
+                        pts.push([x[i], ym]);
+                        idxs.push(i);
+                    }
+                }
+                (Some(idxs), Some(total_finite))
+            };
+            let orig_len = (n != pts.len()).then_some(n);
+            Some(SeriesHoverMeta {
                 series_idx,
-                label,
-                color.to_svg_rgb(),
-                x,
-                &ym,
-            ))
+                label: label.clone(),
+                color: HexColor::from_color(*color),
+                points: pts,
+                lonlat: None,
+                point_indices,
+                total_points,
+                orig_len,
+            })
         }
         SeriesSpec::ErrorBar {
             x, y, color, label, ..
@@ -318,7 +379,7 @@ pub(super) fn extract_2d_hover_series(
         } => Some(make_hover_meta_xy(
             series_idx,
             label,
-            color.to_svg_rgb(),
+            HexColor::from_color(*color),
             x,
             y,
         )),
@@ -340,7 +401,7 @@ pub(super) fn extract_2d_hover_series(
             Some(make_hover_meta_xy(
                 series_idx,
                 label,
-                col.to_svg_rgb(),
+                HexColor::from_color(col),
                 x,
                 y,
             ))
@@ -373,7 +434,7 @@ pub(super) fn extract_2d_hover_series(
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
-                color: col.to_svg_rgb(),
+                color: HexColor::from_color(col),
                 points: pts,
                 lonlat: None,
                 point_indices: skipped.then_some(idxs),
@@ -397,7 +458,7 @@ pub(super) fn extract_2d_hover_series(
             Some(make_hover_meta_xy(
                 series_idx,
                 label,
-                col.to_svg_rgb(),
+                HexColor::from_color(col),
                 x,
                 y,
             ))
@@ -452,7 +513,7 @@ pub(super) fn extract_2d_hover_series(
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
-                color: resolved_color.to_svg_rgb(),
+                color: HexColor::from_color(resolved_color),
                 points: all_pts,
                 lonlat: None,
                 point_indices: sampled.then_some(idxs),
@@ -508,7 +569,7 @@ pub(super) fn extract_legend_bindings(spec: &FigureSpec, layout: &LayoutResult) 
                     LegendItemMeta {
                         item_idx,
                         label: item.entry.label.clone(),
-                        color: item.entry.color.to_svg_rgb(),
+                        color: HexColor::from_color(item.entry.color),
                         targets,
                     }
                 })
@@ -569,7 +630,7 @@ pub(super) fn find_matching_series(
         }
     }
 
-    let target_rgb = color.to_svg_rgb();
+    let target_rgb = HexColor::from_color(color);
     let mut exact = Vec::new();
     let mut label_only = Vec::new();
 
@@ -584,7 +645,7 @@ pub(super) fn find_matching_series(
                         series_idx,
                     };
                     if let Some(entry) = s.legend_entry()
-                        && entry.color.to_svg_rgb() == target_rgb
+                        && HexColor::from_color(entry.color) == target_rgb
                     {
                         exact.push(st);
                     } else {

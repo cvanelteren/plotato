@@ -351,8 +351,223 @@ pub fn data_to_screen(
     data_to_screen_resolved(&axis, x, y)
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum FastAxisScale<'a> {
+    Linear {
+        offset: f64,
+        slope: f64,
+    },
+    General {
+        f0: f64,
+        inv_span: f64,
+        base: f64,
+        dir_len: f64,
+        scale: &'a ScaleKind,
+    },
+}
+
+impl<'a> FastAxisScale<'a> {
+    #[inline]
+    fn new(
+        bounds: (f64, f64),
+        scale: &'a ScaleKind,
+        start: f64,
+        len: f64,
+        flip: bool,
+    ) -> Option<Self> {
+        if matches!(
+            scale,
+            ScaleKind::Linear | ScaleKind::DateTime | ScaleKind::Categorical(_)
+        ) {
+            let span = bounds.1 - bounds.0;
+            if !span.is_finite() || span.abs() < 1e-30 {
+                return Some(Self::Linear {
+                    offset: start + 0.5 * len,
+                    slope: 0.0,
+                });
+            }
+            let inv = 1.0 / span;
+            if flip {
+                Some(Self::Linear {
+                    offset: start + len + bounds.0 * inv * len,
+                    slope: -inv * len,
+                })
+            } else {
+                Some(Self::Linear {
+                    offset: start - bounds.0 * inv * len,
+                    slope: inv * len,
+                })
+            }
+        } else {
+            let f0 = scale_forward(bounds.0, scale);
+            let f1 = scale_forward(bounds.1, scale);
+            if !f0.is_finite() || !f1.is_finite() {
+                return None;
+            }
+            let span = f1 - f0;
+            let inv_span = if span.abs() < 1e-30 { 0.0 } else { 1.0 / span };
+            Some(Self::General {
+                f0,
+                inv_span,
+                base: if flip { start + len } else { start },
+                dir_len: if flip { -len } else { len },
+                scale,
+            })
+        }
+    }
+
+    #[inline]
+    fn map(&self, v: f64) -> Option<f64> {
+        match *self {
+            Self::Linear { offset, slope } => {
+                let s = offset + v * slope;
+                s.is_finite().then_some(s)
+            }
+            Self::General {
+                f0,
+                inv_span,
+                base,
+                dir_len,
+                scale,
+            } => {
+                let fv = scale_forward(v, scale);
+                let t = if inv_span == 0.0 {
+                    0.5
+                } else {
+                    (fv - f0) * inv_span
+                };
+                let s = base + t * dir_len;
+                s.is_finite().then_some(s)
+            }
+        }
+    }
+}
+
+/// Precomputed per-axis screen mapper eliminating repeated scale bound transforms per mark.
+pub(super) enum FastScreenMapper<'a> {
+    Cartesian {
+        x: FastAxisScale<'a>,
+        y: FastAxisScale<'a>,
+    },
+    Fallback(&'a ResolvedAxis<'a>),
+}
+
+impl<'a> FastScreenMapper<'a> {
+    pub(super) fn from_resolved(axis: &'a ResolvedAxis<'a>) -> Self {
+        let pb = axis.plot_box;
+        if pb.width.is_finite() && pb.height.is_finite() && pb.width > 0.0 && pb.height > 0.0 {
+            match &axis.ax.projection {
+                AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
+                    if let (Some(xm), Some(ym)) = (
+                        FastAxisScale::new(
+                            axis.x_bounds,
+                            axis.xscale,
+                            pb.x,
+                            pb.width,
+                            axis.invert_x,
+                        ),
+                        FastAxisScale::new(
+                            axis.y_bounds,
+                            axis.yscale,
+                            pb.y,
+                            pb.height,
+                            !axis.invert_y,
+                        ),
+                    ) {
+                        return Self::Cartesian { x: xm, y: ym };
+                    }
+                }
+                AxesProjection::Geo { .. } => {
+                    if let (Some(xm), Some(ym)) = (
+                        FastAxisScale::new(
+                            axis.x_bounds,
+                            &ScaleKind::Linear,
+                            pb.x,
+                            pb.width,
+                            axis.invert_x,
+                        ),
+                        FastAxisScale::new(
+                            axis.y_bounds,
+                            &ScaleKind::Linear,
+                            pb.y,
+                            pb.height,
+                            !axis.invert_y,
+                        ),
+                    ) {
+                        return Self::Cartesian { x: xm, y: ym };
+                    }
+                }
+                _ => {}
+            }
+        }
+        Self::Fallback(axis)
+    }
+
+    #[inline]
+    pub(super) fn map_xy(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        match self {
+            Self::Cartesian { x: xm, y: ym } => Some((xm.map(x)?, ym.map(y)?)),
+            Self::Fallback(axis) => data_to_screen_resolved(axis, x, y),
+        }
+    }
+
+    #[inline]
+    pub(super) fn map_x_fast(&self, x: f64) -> Option<f64> {
+        match self {
+            Self::Cartesian { x: xm, .. } => xm.map(x),
+            Self::Fallback(_) => None,
+        }
+    }
+
+    #[inline]
+    pub(super) fn map_y_fast(&self, y: f64) -> Option<f64> {
+        match self {
+            Self::Cartesian { y: ym, .. } => ym.map(y),
+            Self::Fallback(_) => None,
+        }
+    }
+
+    #[inline]
+    pub(super) fn is_cartesian(&self) -> bool {
+        matches!(self, Self::Cartesian { .. })
+    }
+
+    /// If both X and Y are linear, return `(ox, kx, oy, ky)` for direct data-space range rejection.
+    #[inline]
+    pub(super) fn linear_coeffs(&self) -> Option<(f64, f64, f64, f64)> {
+        match *self {
+            Self::Cartesian {
+                x:
+                    FastAxisScale::Linear {
+                        offset: ox,
+                        slope: kx,
+                    },
+                y:
+                    FastAxisScale::Linear {
+                        offset: oy,
+                        slope: ky,
+                    },
+            } => Some((ox, kx, oy, ky)),
+            _ => None,
+        }
+    }
+}
+
+/// Convert a screen-space interval `[center - radius, center + radius]` to a data-space
+/// `[lo, hi]` acceptance interval for `screen = offset + data * slope` (with slight ULP pad).
 #[inline]
-pub(super) fn dist_point_to_segment(
+pub(super) fn linear_data_window(offset: f64, slope: f64, center: f64, radius: f64) -> (f64, f64) {
+    if slope == 0.0 || !slope.is_finite() {
+        return (f64::NEG_INFINITY, f64::INFINITY);
+    }
+    let pad = radius * 1e-12 + 1e-12;
+    let a = (center - radius - pad - offset) / slope;
+    let b = (center + radius + pad - offset) / slope;
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+#[inline]
+pub(super) fn dist_point_to_segment_sq(
     px: f64,
     py: f64,
     ax: f64,
@@ -364,16 +579,31 @@ pub(super) fn dist_point_to_segment(
     let aby = by - ay;
     let len2 = abx * abx + aby * aby;
     if len2 <= 1e-18 {
-        return ((px - ax).hypot(py - ay), 0.0);
+        let dx = px - ax;
+        let dy = py - ay;
+        return (dx * dx + dy * dy, 0.0);
     }
     let t = (((px - ax) * abx + (py - ay) * aby) / len2).clamp(0.0, 1.0);
-    let cx = ax + t * abx;
-    let cy = ay + t * aby;
-    ((px - cx).hypot(py - cy), t)
+    let dx = px - (ax + t * abx);
+    let dy = py - (ay + t * aby);
+    (dx * dx + dy * dy, t)
 }
 
 #[inline]
-pub(super) fn dist_point_to_rect(px: f64, py: f64, x0: f64, x1: f64, y0: f64, y1: f64) -> f64 {
+pub(super) fn dist_point_to_segment(
+    px: f64,
+    py: f64,
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+) -> (f64, f64) {
+    let (d2, t) = dist_point_to_segment_sq(px, py, ax, ay, bx, by);
+    (d2.sqrt(), t)
+}
+
+#[inline]
+pub(super) fn dist_point_to_rect_sq(px: f64, py: f64, x0: f64, x1: f64, y0: f64, y1: f64) -> f64 {
     let min_x = x0.min(x1);
     let max_x = x0.max(x1);
     let min_y = y0.min(y1);
@@ -392,7 +622,7 @@ pub(super) fn dist_point_to_rect(px: f64, py: f64, x0: f64, x1: f64, y0: f64, y1
     } else {
         0.0
     };
-    dx.hypot(dy)
+    dx * dx + dy * dy
 }
 
 pub(super) fn project_mark_xy(ax: &AxesSpec, raw_x: f64, raw_y: f64) -> Option<(f64, f64)> {

@@ -350,7 +350,11 @@ impl FigureView {
         }
         let frac = ((mouse_x - ox) / w).clamp(0.0, 1.0) as f64;
         let snapped = snap_slider_value(min + frac * (max - min), min, max, step);
-        self.apply_control_update(&id, ParamValue::Number(snapped), is_final, cx);
+        let next_val = ParamValue::Number(snapped);
+        if !is_final && self.state.control_value(&id) == Some(&next_val) {
+            return;
+        }
+        self.apply_control_update(&id, next_val, is_final, cx);
     }
 
     pub(crate) fn apply_control_update(
@@ -387,14 +391,16 @@ impl FigureView {
             })
             .unwrap_or((33, false));
 
-        if let Ok(effect) = self.state.set_control_value(id, value.clone()) {
-            self.request_apply_reactive(effect.tier);
+        let mut changed = false;
+        if let Ok(Some(tier)) = self.state.set_control_value_if_changed(id, value.clone()) {
+            self.request_apply_reactive(tier);
+            changed = true;
         }
 
         if emit_ipc && (self.ipc_sink.is_some() || host_cb) {
             let should_emit = if is_final {
                 true
-            } else if throttle_ms == 0 {
+            } else if !changed || throttle_ms == 0 {
                 false
             } else {
                 self.last_ipc_control_emit
@@ -411,6 +417,8 @@ impl FigureView {
                 });
             }
         }
-        cx.notify();
+        if changed || is_final {
+            cx.notify();
+        }
     }
 }

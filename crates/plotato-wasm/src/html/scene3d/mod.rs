@@ -3,7 +3,7 @@
 mod globe;
 mod series;
 
-use super::payload::{TickEntryMeta, Ticks3DMeta, Tri3DMeta};
+use super::payload::{HexColor, TickEntryMeta, Ticks3DMeta, Tri3DMeta};
 use plotato_core::display_list::DisplayRect;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::{AxesSpec, Camera3D};
@@ -98,9 +98,9 @@ pub(super) fn extract_ticks_3d(
         xlabel: ax.config.xlabel.clone(),
         ylabel: ax.config.ylabel.clone(),
         zlabel: ax.config.zlabel.clone(),
-        facecolor: bg.to_svg_rgb(),
-        edgecolor: theme.axes_edgecolor.to_svg_rgb(),
-        grid_color: theme.grid_color.to_svg_rgb(),
+        facecolor: HexColor::from_color(bg),
+        edgecolor: HexColor::from_color(theme.axes_edgecolor),
+        grid_color: HexColor::from_color(theme.grid_color),
         grid_alpha: theme.grid_alpha.max(0.08),
     }
 }
@@ -330,7 +330,7 @@ pub(super) fn decimate_mesh_vertex_cluster(
             );
             tris.push(Tri3DMeta {
                 i: [na, nb, nc],
-                c: avg.to_svg_rgb(),
+                c: HexColor::from_color(avg),
             });
         }
 

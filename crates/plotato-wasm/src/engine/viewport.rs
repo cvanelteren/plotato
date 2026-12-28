@@ -87,14 +87,13 @@ impl PlotatoEngine {
         next_spec.validate()?;
         let next_layout = solve_layout(&next_spec)?;
         let svg = render_svg_with_layout(&next_spec, &next_layout)?;
-        let next_value = serde_json::to_value(&next_spec)?;
 
         let al = find_layout_axes(&next_layout, axes_id).ok_or(WasmError::InvalidAxes(axes_id))?;
         let xlim = [al.x_bounds.0, al.x_bounds.1];
         let ylim = [al.y_bounds.0, al.y_bounds.1];
 
         self.spec = next_spec;
-        self.spec_value = next_value;
+        self.spec_value = None;
         self.layout = next_layout;
         self.active_transition = None;
 
@@ -265,10 +264,9 @@ impl PlotatoEngine {
         next_spec.validate()?;
         let next_layout = solve_layout(&next_spec)?;
         let svg = render_svg_with_layout(&next_spec, &next_layout)?;
-        let next_value = serde_json::to_value(&next_spec)?;
 
         self.spec = next_spec;
-        self.spec_value = next_value;
+        self.spec_value = None;
         self.layout = next_layout;
         self.active_transition = None;
 
@@ -358,10 +356,9 @@ impl PlotatoEngine {
         next_spec.validate()?;
         let next_layout = solve_layout(&next_spec)?;
         let svg = render_svg_with_layout(&next_spec, &next_layout)?;
-        let next_value = serde_json::to_value(&next_spec)?;
 
         self.spec = next_spec;
-        self.spec_value = next_value;
+        self.spec_value = None;
         self.layout = next_layout;
         self.active_transition = None;
 

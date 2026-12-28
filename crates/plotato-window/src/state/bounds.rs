@@ -165,16 +165,24 @@ pub(super) fn pan_bounds_scaled(
     finalize_scaled_bounds(v0, v1, scale)
 }
 
-pub(super) fn format_coord(v: f64) -> String {
+use std::fmt::Write as _;
+
+pub(super) fn write_coord(out: &mut String, v: f64) {
     let v = if v.abs() < 1e-12 { 0.0 } else { v };
     let abs = v.abs();
     if abs != 0.0 && !(1e-3..1e5).contains(&abs) {
-        format!("{v:.3e}")
+        let _ = write!(out, "{v:.3e}");
     } else if abs >= 100.0 {
-        format!("{v:.2}")
+        let _ = write!(out, "{v:.2}");
     } else {
-        format!("{v:.4}")
+        let _ = write!(out, "{v:.4}");
     }
+}
+
+pub(super) fn format_coord(v: f64) -> String {
+    let mut out = String::with_capacity(16);
+    write_coord(&mut out, v);
+    out
 }
 
 pub(super) fn wrap_lon_180(lon_deg: f64) -> f64 {

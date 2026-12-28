@@ -26,10 +26,34 @@ pub(super) fn is_url_ref_attr(name: &str) -> bool {
     )
 }
 
+#[inline]
+fn has_scope_target(s: &str) -> bool {
+    if s.contains("url(#") || s.contains("href") {
+        return true;
+    }
+    let bytes = s.as_bytes();
+    let mut off = 0usize;
+    while let Some(rel) = s[off..].find("id") {
+        let pos = off + rel;
+        let prev_ok = pos == 0 || bytes[pos - 1].is_ascii_whitespace();
+        let next = bytes.get(pos + 2).copied();
+        let next_ok = matches!(next, Some(b'=' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c'));
+        if prev_ok && next_ok {
+            return true;
+        }
+        off = pos + 2;
+    }
+    false
+}
+
 /// Rewrite all SVG `id="..."`, `url(#...)`, and `href="#..."` references in a single
 /// linear forward pass, prefixing each local ID with `{uid}-` without touching text nodes
 /// or unrelated attributes such as `data-mp-label`.
 pub(in super::super) fn write_scoped_svg_fragment(out: &mut String, s: &str, uid: &str) {
+    if !has_scope_target(s) {
+        out.push_str(s);
+        return;
+    }
     let bytes = s.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
@@ -37,7 +61,7 @@ pub(in super::super) fn write_scoped_svg_fragment(out: &mut String, s: &str, uid
 
     while i < len {
         if bytes[i] != b'<' {
-            if let Some(rel) = bytes[i..].iter().position(|&b| b == b'<') {
+            if let Some(rel) = s[i..].find('<') {
                 i += rel;
             } else {
                 break;
@@ -84,8 +108,10 @@ pub(in super::super) fn write_scoped_svg_fragment(out: &mut String, s: &str, uid
             let quote = bytes[i];
             i += 1;
             let val_start = i;
-            while i < len && bytes[i] != quote {
-                i += 1;
+            if let Some(rel) = s[i..].find(quote as char) {
+                i += rel;
+            } else {
+                i = len;
             }
             let val_end = i;
             if i < len {
@@ -132,15 +158,16 @@ pub(in super::super) fn write_scoped_svg_fragment(out: &mut String, s: &str, uid
     }
 }
 
-pub(super) fn apply_edits_and_scope_svg(
+pub(super) fn apply_edits_and_scope_svg_into(
+    out: &mut String,
     raw_svg: &str,
     mut edits: Vec<SvgEdit>,
     uid: &str,
-) -> String {
+) {
     edits.sort_by_key(|e| (e.start, e.end, e.order));
 
     let extra_bytes: usize = edits.iter().map(|e| e.replacement.len()).sum::<usize>() + 2048;
-    let mut out = String::with_capacity(raw_svg.len() + extra_bytes);
+    out.reserve(raw_svg.len() + extra_bytes);
     let mut pos = 0usize;
 
     for edit in edits {
@@ -148,17 +175,16 @@ pub(super) fn apply_edits_and_scope_svg(
             continue;
         }
         if edit.start > pos {
-            write_scoped_svg_fragment(&mut out, &raw_svg[pos..edit.start], uid);
+            write_scoped_svg_fragment(out, &raw_svg[pos..edit.start], uid);
         }
         if !edit.replacement.is_empty() {
-            write_scoped_svg_fragment(&mut out, &edit.replacement, uid);
+            write_scoped_svg_fragment(out, &edit.replacement, uid);
         }
         pos = edit.end;
     }
     if pos < raw_svg.len() {
-        write_scoped_svg_fragment(&mut out, &raw_svg[pos..], uid);
+        write_scoped_svg_fragment(out, &raw_svg[pos..], uid);
     }
-    out
 }
 
 pub(in super::super) fn annotate_and_scope_svg(
@@ -167,6 +193,18 @@ pub(in super::super) fn annotate_and_scope_svg(
     raw_svg: &str,
     uid: &str,
 ) -> Result<String, WasmError> {
+    let mut out = String::with_capacity(raw_svg.len() + 2048);
+    annotate_and_scope_svg_into(&mut out, spec, layout, raw_svg, uid)?;
+    Ok(out)
+}
+
+pub(in super::super) fn annotate_and_scope_svg_into(
+    out: &mut String,
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    raw_svg: &str,
+    uid: &str,
+) -> Result<(), WasmError> {
     let mut edits: Vec<SvgEdit> = Vec::with_capacity(layout.axes.len() * 4 + 8);
 
     // 0. Make root <svg> responsive inside the container while preserving aspect ratio
@@ -282,5 +320,6 @@ pub(in super::super) fn annotate_and_scope_svg(
     }
 
     // 4. Apply all edits and scope every SVG <defs> ID & reference in a single forward pass
-    Ok(apply_edits_and_scope_svg(raw_svg, edits, uid))
+    apply_edits_and_scope_svg_into(out, raw_svg, edits, uid);
+    Ok(())
 }

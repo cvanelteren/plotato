@@ -2,8 +2,8 @@
 
 use crate::WasmError;
 use crate::html::payload::{
-    MAX_LINE_3D_POINTS, MAX_MESH_3D_TRIS, MAX_SCATTER_3D_POINTS, MAX_SURFACE_CELLS, Quad3DMeta,
-    Series3DKind, Series3DMeta, Tri3DMeta,
+    HexColor, MAX_LINE_3D_POINTS, MAX_MESH_3D_TRIS, MAX_SCATTER_3D_POINTS, MAX_SURFACE_CELLS,
+    Quad3DMeta, Series3DKind, Series3DMeta, Tri3DMeta,
 };
 use plotato_core::scene3d::lower_layer;
 use plotato_core::{AxesSpec, FigureSpec, LayerSpec, SeriesSpec};
@@ -123,7 +123,7 @@ pub(in crate::html) fn extract_3d_series(
                     };
                     quads.push(Quad3DMeta {
                         i: [i0, i1, i2, i3],
-                        c: col.to_svg_rgb(),
+                        c: HexColor::from_color(col),
                     });
                 }
             }
@@ -201,13 +201,12 @@ pub(in crate::html) fn extract_3d_series(
                             continue;
                         }
                         let avg3 = |a: Color, b: Color, c: Color| {
-                            Color::rgba(
+                            HexColor::from_color(Color::rgba(
                                 (a.r + b.r + c.r) / 3.0,
                                 (a.g + b.g + c.g) / 3.0,
                                 (a.b + b.b + c.b) / 3.0,
                                 (a.a + b.a + c.a) / 3.0,
-                            )
-                            .to_svg_rgb()
+                            ))
                         };
                         tris.push(Tri3DMeta {
                             i: [i00, i01, i11],
@@ -288,7 +287,7 @@ pub(in crate::html) fn extract_3d_series(
                 };
                 tris.push(Tri3DMeta {
                     i: [ia, ib, ic],
-                    c: base_col.to_svg_rgb(),
+                    c: HexColor::from_color(base_col),
                 });
             }
             Ok(Some(Series3DMeta {
@@ -356,7 +355,7 @@ pub(in crate::html) fn extract_3d_series(
                 };
                 points.push(p);
                 radii.push((0.5 * area.sqrt()) as f32);
-                colors.push(pt_col.to_svg_rgb());
+                colors.push(HexColor::from_color(pt_col));
             }
             Ok(Some(Series3DMeta {
                 series_idx,
@@ -435,7 +434,7 @@ pub(in crate::html) fn extract_3d_series(
                 data: Series3DKind::Line {
                     points,
                     segments,
-                    color: color.to_svg_rgb(),
+                    color: HexColor::from_color(*color),
                     linewidth: *linewidth,
                 },
             }))
@@ -465,7 +464,7 @@ pub(in crate::html) fn extract_3d_series(
                     let b = ((u16::from(c0[2]) + u16::from(c1[2]) + u16::from(c2[2])) / 3) as u8;
                     tris.push(Tri3DMeta {
                         i: [ia, ib, ic],
-                        c: Color::from_rgba8(r, g, b, 255).to_svg_rgb(),
+                        c: HexColor::from_color(Color::from_rgba8(r, g, b, 255)),
                     });
                 }
                 return Ok(Some(Series3DMeta {
@@ -486,7 +485,9 @@ pub(in crate::html) fn extract_3d_series(
                     let c = pts.colors[i];
                     points.push(pts.positions[i]);
                     radii.push(pts.radii_pt[i]);
-                    colors.push(Color::from_rgba8(c[0], c[1], c[2], c[3]).to_svg_rgb());
+                    colors.push(HexColor::from_color(Color::from_rgba8(
+                        c[0], c[1], c[2], c[3],
+                    )));
                 }
                 return Ok(Some(Series3DMeta {
                     series_idx,
