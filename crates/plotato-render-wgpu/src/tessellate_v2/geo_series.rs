@@ -75,11 +75,13 @@ impl GeoSink for WgpuGeoSink<'_, '_> {
         if col[3] <= 0.0 {
             return;
         }
+        let mut pts: Vec<(f64, f64)> = Vec::new();
         for seg in segs {
-            let pts: Vec<(f64, f64)> = seg
-                .iter()
-                .filter_map(|&[mx, my]| self.mapper.map_point(mx, my))
-                .collect();
+            pts.clear();
+            pts.extend(
+                seg.iter()
+                    .filter_map(|&[mx, my]| self.mapper.map_point(mx, my)),
+            );
             if pts.len() >= 2 {
                 self.sb
                     .b2
@@ -463,11 +465,13 @@ impl GeoSink for WgpuGeoSink<'_, '_> {
         let edge_col = edgecolor
             .filter(|c| c.a > 0.0 && edgewidth > 0.0)
             .map(|c| (color_to_arr(c, alpha), edgewidth));
+        let mut pts: Vec<(f64, f64)> = Vec::new();
         for ring in rings {
-            let mut pts: Vec<(f64, f64)> = ring
-                .iter()
-                .filter_map(|&[mx, my]| self.mapper.map_point(mx, my))
-                .collect();
+            pts.clear();
+            pts.extend(
+                ring.iter()
+                    .filter_map(|&[mx, my]| self.mapper.map_point(mx, my)),
+            );
             if pts.len() >= 3 {
                 if fill_col[3] > 0.0 {
                     push_polygon_ear_clip(&mut self.sb.b2, &pts, fill_col);

@@ -1,8 +1,11 @@
 //! Direct `tiny-skia` CPU rasterization of `AxesProjection::Geo` axes and series,
 //! matching `plotato-export-svg/src/geo/` map layers, graticules, and overlays.
 
+mod cache;
 mod layers;
 mod sink;
+
+use std::sync::Arc;
 
 use plotato_core::geo_plots::marks::{
     GeoCtx, is_cpu_direct_geo_grid, is_cpu_direct_geo_series_supported, try_lower_geo_patch,
@@ -19,12 +22,14 @@ use crate::WgpuError;
 use crate::text::TextLabel;
 
 use super::RenderCtx;
-use super::primitives::{DirectMapper, push_positioned_label, series_zorder, solid_paint};
-
-use layers::{
-    GeoDrawCtx, build_closed_geo_path, render_geo_edge_labels, render_geo_graticules,
-    render_geo_land_and_lakes, render_geo_vector_features,
+use super::primitives::{
+    DirectMapper, push_positioned_label, series_zorder, solid_paint, to_skia_color,
 };
+
+use cache::{
+    CachedStrokeLayer, GeoCpuKey, RleCoverage, lookup_cpu_geo_layers, store_cpu_geo_layers,
+};
+use layers::{GeoDrawCtx, build_closed_geo_path, render_geo_edge_labels, render_geo_static_layers};
 use sink::CpuGeoSink;
 
 #[derive(Debug, Clone, Copy)]
@@ -94,20 +99,37 @@ pub(super) fn render_axes_geo_direct(
 
     let projection = opts.projection;
     let center_lon = opts.center_lon;
-    let boundary = projection_extent_boundary(
-        projection,
-        center_lon,
-        opts.lonlim,
-        opts.latlim,
-        opts.boundinglat,
-        opts.round_boundary,
-    );
-    let Some(boundary_path) = build_closed_geo_path(&boundary, &mapper) else {
+    let max_jump_px =
+        ((al.plot_box.width.max(al.plot_box.height) * ctx.sx.max(ctx.sy)) * 0.45) as f32;
+    let pixmap_wh = (pixmap.width(), pixmap.height());
+
+    let cache_key = GeoCpuKey::from_inputs(opts, &mapper, max_jump_px, pixmap_wh);
+    let mut layers = lookup_cpu_geo_layers(&cache_key);
+    let mut dirty = false;
+
+    let boundary_arc = if let Some(ref cached) = layers.boundary_path {
+        Arc::clone(cached)
+    } else {
+        let boundary = projection_extent_boundary(
+            projection,
+            center_lon,
+            opts.lonlim,
+            opts.latlim,
+            opts.boundinglat,
+            opts.round_boundary,
+        );
+        let arc = Arc::new(build_closed_geo_path(&boundary, &mapper));
+        layers.boundary_path = Some(Arc::clone(&arc));
+        dirty = true;
+        arc
+    };
+    let Some(boundary_path) = boundary_arc.as_ref() else {
+        if dirty {
+            store_cpu_geo_layers(cache_key, &layers);
+        }
         return Ok(());
     };
 
-    let max_jump_px =
-        ((al.plot_box.width.max(al.plot_box.height) * ctx.sx.max(ctx.sy)) * 0.45) as f32;
     let geo = GeoCtx {
         projection,
         center_lon,
@@ -118,26 +140,38 @@ pub(super) fn render_axes_geo_direct(
         extent_clip: false,
     };
 
-    clip_mask.data_mut().fill(0);
-    clip_mask.fill_path(
-        &boundary_path,
-        FillRule::Winding,
-        true,
-        Transform::identity(),
-    );
+    if let Some(ref rle) = layers.boundary_rle {
+        rle.write_to_mask(clip_mask);
+    } else {
+        clip_mask.data_mut().fill(0);
+        clip_mask.fill_path(
+            boundary_path,
+            FillRule::Winding,
+            true,
+            Transform::identity(),
+        );
+        if let Some(rle) = RleCoverage::from_mask(clip_mask) {
+            layers.boundary_rle = Some(Arc::new(rle));
+            dirty = true;
+        }
+    }
 
     // 1. Ocean fill
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let ocean = opts.ocean_color.unwrap_or(bg);
     if ocean.a > 0.0 {
-        let paint = solid_paint(ocean, 1.0, true);
-        pixmap.fill_path(
-            &boundary_path,
-            &paint,
-            FillRule::Winding,
-            Transform::identity(),
-            None,
-        );
+        if let Some(ref rle) = layers.boundary_rle {
+            rle.composite_over_unclipped(pixmap, to_skia_color(ocean, 1.0));
+        } else {
+            let paint = solid_paint(ocean, 1.0, true);
+            pixmap.fill_path(
+                boundary_path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+        }
     }
 
     let (lon_step, lat_step) = resolve_graticule_steps(
@@ -180,9 +214,14 @@ pub(super) fn render_axes_geo_direct(
     };
 
     // 3-6. Land, lakes, vector features (rivers, borders, innerborders, coastlines), graticules
-    render_geo_land_and_lakes(pixmap, bg, ocean, &gctx);
-    render_geo_vector_features(pixmap, &gctx);
-    render_geo_graticules(pixmap, lon_step, lat_step, &gctx);
+    render_geo_static_layers(
+        pixmap,
+        (bg, ocean),
+        (lon_step, lat_step),
+        &gctx,
+        &mut layers,
+        &mut dirty,
+    );
 
     // 7. Projected polygon patches
     for patch in &ax.patches {
@@ -227,13 +266,33 @@ pub(super) fn render_axes_geo_direct(
         .or(ax.config.y_color)
         .unwrap_or(theme.axes_edgecolor);
     if theme.axes_linewidth > 0.0 && edge_col.a > 0.0 {
-        let paint = solid_paint(edge_col, 1.0, true);
+        let edge_w_px = (theme.axes_linewidth as f32) * ctx.scale;
+        let edge_w_bits = edge_w_px.to_bits();
         let stroke = Stroke {
-            width: (theme.axes_linewidth as f32) * ctx.scale,
+            width: edge_w_px,
             line_join: LineJoin::Round,
             ..Stroke::default()
         };
-        pixmap.stroke_path(&boundary_path, &paint, &stroke, Transform::identity(), None);
+        let layer = if let Some((w_bits, ref cached)) = layers.boundary_stroke
+            && w_bits == edge_w_bits
+        {
+            cached.clone()
+        } else {
+            let built = CachedStrokeLayer::from_path_opt(
+                Some(boundary_path.clone()),
+                &stroke,
+                pixmap_wh.0,
+                pixmap_wh.1,
+            );
+            layers.boundary_stroke = Some((edge_w_bits, built.clone()));
+            dirty = true;
+            built
+        };
+        layer.draw(pixmap, None, edge_col, &stroke);
+    }
+
+    if dirty {
+        store_cpu_geo_layers(cache_key, &layers);
     }
 
     // 11. Pre-solved collision-free Geo lon/lat edge labels and outward tick marks
