@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
-use plotato::Figure;
+use plotato::{CachedLayoutExt as _, Figure};
 use plotato_core::{FigureSpec, TiffCompression, TiffEncodeOptions, encode_rgba_tiff_bytes};
 use plotato_style::Color;
 use serde::Deserialize as _;
@@ -279,7 +279,7 @@ pub(super) fn render_and_package_figure(
     };
 
     let layout = render_fig
-        .solved_layout()
+        .cached_layout()
         .map_err(|e| ToolError::runtime(format!("Layout error: {e}")))?;
     let width_in = round3(layout.figure_width_pt / 72.0);
     let height_in = round3(layout.figure_height_pt / 72.0);

@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
-use plotato::Figure;
+use plotato::{CachedLayoutExt as _, Figure};
 use plotato_core::{figure_spec_json_schema, validate_figure_spec_json};
 use plotato_layout::{
     CheckOptions, DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_SERIES_CONTRAST,
@@ -314,7 +314,7 @@ pub(super) fn handle_inspect(
         };
 
         let layout = fig_cow
-            .solved_layout()
+            .cached_layout()
             .map_err(|e| ToolError::runtime(format!("Layout solve failed: {e}")))?;
         let mut payload =
             inspect_spec_value_with_layout(fig_cow.spec(), &layout, &check_opts, compact)?;

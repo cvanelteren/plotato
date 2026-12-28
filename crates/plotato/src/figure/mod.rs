@@ -4,6 +4,8 @@ mod guides;
 mod layout_cache;
 
 pub use embed::{ComposeNodeExt, embed_html_runtime_js};
+#[doc(hidden)]
+pub use layout_cache::CachedLayoutExt;
 
 use std::fmt;
 use std::ops::{BitOr, Bound, Div, Index, IndexMut, RangeBounds};
@@ -257,22 +259,6 @@ impl Figure {
     /// ```
     pub fn spec_schema_json() -> String {
         FigureSpec::json_schema_string()
-    }
-
-    /// Solve (or reuse the cached) figure layout in the native-fallback text mode used by
-    /// SVG, PDF, PNG, and RGBA exporters.
-    ///
-    /// # Examples
-    /// ```
-    /// use plotato::subplots;
-    ///
-    /// let mut fig = subplots(1, 1);
-    /// fig.axes(0).plot(&[0.0, 1.0], &[0.0, 2.0], None);
-    /// let layout = fig.solved_layout().unwrap();
-    /// assert!(layout.figure_width_pt > 0.0);
-    /// ```
-    pub fn solved_layout(&self) -> Result<Arc<LayoutResult>, PlotatoError> {
-        self.layout_for_native()
     }
 
     #[inline]

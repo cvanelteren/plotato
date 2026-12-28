@@ -124,6 +124,20 @@ impl LayoutCache {
     }
 }
 
+/// Internal workspace extension trait providing access to a [`Figure`]'s cached solved layout
+/// without expanding the documented public `Figure` API surface.
+#[doc(hidden)]
+pub trait CachedLayoutExt {
+    /// Solve (or reuse the cached) figure layout in the native-fallback text mode.
+    fn cached_layout(&self) -> Result<Arc<LayoutResult>, crate::error::PlotatoError>;
+}
+
+impl CachedLayoutExt for super::Figure {
+    fn cached_layout(&self) -> Result<Arc<LayoutResult>, crate::error::PlotatoError> {
+        self.layout_for_native()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::*;
