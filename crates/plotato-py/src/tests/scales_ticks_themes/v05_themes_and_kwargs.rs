@@ -543,11 +543,13 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             None,
             false,
             None,
+            Some("Georgia"),
         )
         .unwrap();
         let ann = h.spec.axes[0].annotations.last().unwrap();
         assert!((ann.rotation_deg - 45.0).abs() < 1e-12);
         assert_eq!(ann.border_color.unwrap().to_hex(), "#000000");
+        assert_eq!(ann.font_family.as_deref(), Some("Georgia"));
         assert!((ann.border_width - 1.5).abs() < 1e-12);
         assert_eq!(ann.bbox_facecolor.unwrap().to_hex(), "#2b5b84");
         assert_eq!(ann.bbox_edgecolor.unwrap().to_hex(), "#111111");

@@ -171,6 +171,7 @@ class FigureHandle:
         bbox_linewidth: float | None = None,
         italic: bool = False,
         clip_on: bool | None = None,
+        font_family: str | None = None,
     ) -> None: ...
     def add_arrhenius(
         self,
@@ -881,6 +882,7 @@ class FigureHandle:
         bbox_radius_pt: float | None = None,
         bbox_linewidth: float | None = None,
         italic: bool = False,
+        font_family: str | None = None,
     ) -> None: ...
     def add_fill_between(
         self,

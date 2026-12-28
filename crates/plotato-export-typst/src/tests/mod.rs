@@ -43,6 +43,7 @@ fn build_scientific_figure() -> FigureSpec {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
 
     fig.axes_mut(1).unwrap().series.push(SeriesSpec::QuadMesh {

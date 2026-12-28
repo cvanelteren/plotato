@@ -143,6 +143,7 @@ fn cpu_direct_wave2_audit_fixes_all_6_regressions() {
                 bbox_linewidth: None,
                 italic: false,
                 clip_on: None,
+                font_family: None,
             });
         }
         let lm = solve_layout(&fig_margin).unwrap();
@@ -182,6 +183,7 @@ fn cpu_direct_wave2_audit_fixes_all_6_regressions() {
                 bbox_linewidth: None,
                 italic: false,
                 clip_on: None,
+                font_family: None,
             });
             ax.add_annotation(AnnotationSpec {
                 text: "BBBBBB".into(),
@@ -204,6 +206,7 @@ fn cpu_direct_wave2_audit_fixes_all_6_regressions() {
                 bbox_linewidth: Some(1.0),
                 italic: false,
                 clip_on: None,
+                font_family: None,
             });
         }
         let layout = solve_layout(&fig).unwrap();
@@ -467,6 +470,7 @@ fn cpu_direct_wave2_audit_fixes_all_6_regressions() {
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
         if is_twin_y {
             fig.axes_mut(0).unwrap().twin_y = Some(Box::new(twin));
@@ -529,6 +533,7 @@ fn cpu_direct_wave2_audit_fixes_all_6_regressions() {
             bbox_linewidth: Some(1.5),
             italic: false,
             clip_on: None,
+            font_family: None,
         });
         let layout = solve_layout(&fig).unwrap();
         assert!(crate::cpu_direct::can_render_direct_cpu(&fig, &layout));

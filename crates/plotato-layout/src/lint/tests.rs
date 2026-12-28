@@ -146,6 +146,7 @@ fn flags_rainbow_colormap_low_contrast_small_font_and_journal_width() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         clip_on: None,
+        font_family: None,
     });
 
     let opts = CheckOptions {
@@ -244,6 +245,7 @@ fn heatmap_annotations_resolve_actual_cell_backdrop() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             clip_on: None,
+            font_family: None,
         });
     }
     let report = check_figure(&fig);
@@ -312,6 +314,7 @@ fn nested_twin_panel_inset_rotated_y_pie_and_marker_differentiation() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             clip_on: None,
+            font_family: None,
         });
         child
     };
@@ -519,6 +522,7 @@ fn annotation_contrast_resolves_bar_and_patch_backdrops_in_zorder() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         clip_on: None,
+        font_family: None,
     };
 
     let ann_contrast_findings = |fig: &FigureSpec| -> Vec<String> {
@@ -726,6 +730,7 @@ fn qa_detects_overlapping_annotations_and_annotation_legend_overlap() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         clip_on: None,
+        font_family: None,
     };
 
     // 1. Two annotations placed at nearly the same location collide -> text_overlap
@@ -835,6 +840,7 @@ fn qa_detects_clipped_annotation_and_low_series_contrast() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         clip_on: Some(true),
+        font_family: None,
     });
 
     let rep = check_figure(&fig);

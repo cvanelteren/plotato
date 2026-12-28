@@ -317,6 +317,7 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(1.25),
             false,
             None,
+            None,
         )
         .unwrap();
         let ann = h.spec.axes[0].annotations.last().unwrap();

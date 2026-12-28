@@ -210,7 +210,15 @@ pub(crate) fn render_single_annotation(
         .unwrap_or(plotato_style::DEFAULT_LINESPACING);
     let cy = plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
 
-    let font_stack = theme.font_family_stack();
+    let explicit_font_family = ann
+        .font_family
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let font_stack: std::borrow::Cow<'_, str> = match explicit_font_family {
+        Some(ff) => std::borrow::Cow::Borrowed(ff),
+        None => theme.font_family_stack(),
+    };
     if !crate::util::skip_annotation_bbox()
         && (ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some())
     {
@@ -279,7 +287,8 @@ pub(crate) fn render_single_annotation(
 
     let ann_style = SvgTextStyle::plain(fs, ann.font_weight, col, ann.align, rot)
         .with_italic(ann.italic)
-        .with_linespacing(ann.linespacing);
+        .with_linespacing(ann.linespacing)
+        .with_font_family_attr(explicit_font_family);
 
     if crate::util::svg_has_rich_mathtext(&ann.text) {
         let halo = ann
@@ -319,6 +328,7 @@ pub(crate) fn render_single_annotation(
             out,
             "<text x=\"{px:.2}\" y=\"{baseline_y:.2}\" font-size=\"{fs:.2}\""
         );
+        crate::util::push_font_family_attr(out, explicit_font_family);
         if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
             let _ = write!(out, " font-weight=\"{w}\"");
         }
@@ -354,6 +364,7 @@ pub(crate) fn render_single_annotation(
             out,
             "<text x=\"{px:.2}\" y=\"{baseline_y:.2}\" font-size=\"{fs:.2}\""
         );
+        crate::util::push_font_family_attr(out, explicit_font_family);
         if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
             let _ = write!(out, " font-weight=\"{w}\"");
         }
@@ -381,7 +392,9 @@ pub(crate) fn render_single_annotation(
             out,
             &ann.text,
             (px, cy),
-            SvgTextStyle::plain(fs, ann.font_weight, col, ann.align, rot).with_italic(ann.italic),
+            SvgTextStyle::plain(fs, ann.font_weight, col, ann.align, rot)
+                .with_italic(ann.italic)
+                .with_font_family_attr(explicit_font_family),
         );
     }
 }

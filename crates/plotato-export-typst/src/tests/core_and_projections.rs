@@ -419,6 +419,7 @@ fn extra_titles_and_taylor_projection_render_in_typst() {
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
 

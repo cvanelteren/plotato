@@ -270,3 +270,56 @@ class TestDrawStyledArrow:
         )
         svg, _pdf, _png = _assert_exports_valid(fig)
         assert "Origin" in svg
+
+
+def test_text_fontfamily_forwarding_and_unset_preservation() -> None:
+    """Explicit ax.text/fig.text family/fontfamily renders on SVG <text>; unset emits zero drift."""
+    import xml.etree.ElementTree as ET
+
+    def _find_text_el(svg_str: str, needle: str) -> ET.Element:
+        root = ET.fromstring(svg_str)
+        for el in root.iter():
+            if el.tag.endswith("text") and needle in "".join(el.itertext()):
+                return el
+        raise AssertionError(f"Could not find <text> containing {needle!r}")
+
+    fig_base, ax_base = pl.subplots()
+    ax_base.plot([0.0, 1.0], [0.0, 1.0])
+    ax_base.text(0.5, 0.5, "Default Note", transform="axes", ha="center")
+    svg_base = fig_base.to_svg()
+    spec_base = json.loads(fig_base.to_json())
+    assert "font_family" not in spec_base["axes"][0]["annotations"][0]
+    assert _find_text_el(svg_base, "Default Note").attrib.get("font-family") is None
+
+    # Empty / whitespace family normalizes to None and produces byte-identical SVG
+    fig_blank, ax_blank = pl.subplots()
+    ax_blank.plot([0.0, 1.0], [0.0, 1.0])
+    ax_blank.text(0.5, 0.5, "Default Note", transform="axes", ha="center", family="   ")
+    assert fig_blank.to_svg() == svg_base
+
+    # Explicit family="Georgia" and fontfamily="JetBrains Mono" render on <text>
+    fig_custom, ax_custom = pl.subplots()
+    ax_custom.plot([0.0, 1.0], [0.0, 1.0])
+    ax_custom.text(0.2, 0.7, "Serif Note", transform="axes", family="Georgia")
+    ax_custom.text(0.2, 0.4, "Mono Note", transform="axes", fontfamily="JetBrains Mono")
+    ax_custom.text(
+        0.2,
+        0.2,
+        "Stack Note",
+        transform="axes",
+        fontfamily=["JetBrains Mono", "monospace"],
+    )
+    fig_custom.text(0.5, 0.96, "Fig Serif", ha="center", family="Georgia")
+
+    svg_custom = fig_custom.to_svg()
+    assert _find_text_el(svg_custom, "Serif Note").attrib["font-family"] == "Georgia"
+    assert (
+        _find_text_el(svg_custom, "Mono Note").attrib["font-family"] == "JetBrains Mono"
+    )
+    assert (
+        _find_text_el(svg_custom, "Stack Note").attrib["font-family"]
+        == "JetBrains Mono, monospace"
+    )
+    assert _find_text_el(svg_custom, "Fig Serif").attrib["font-family"] == "Georgia"
+    assert ax_custom.texts[0].get_fontfamily() == ["Georgia"]
+    assert ax_custom.texts[1].get_fontfamily() == ["JetBrains Mono"]

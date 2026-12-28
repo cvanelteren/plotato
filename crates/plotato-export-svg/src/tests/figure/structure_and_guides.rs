@@ -39,6 +39,7 @@ fn single_subplot_ultraplot_structure_and_xml_escaping() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
     fig.add_legend(
         GuideTarget::Axes(0),
@@ -355,6 +356,7 @@ fn mathtext_formatting_across_all_text_elements() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
     let ax1 = fig.axes_mut(1).unwrap();
     ax1.config.xticks = Some(vec![0.0, 1.0]);

@@ -24,7 +24,8 @@ impl FigureHandle {
         bbox_pad = None,
         bbox_radius_pt = None,
         bbox_linewidth = None,
-        italic = false
+        italic = false,
+        font_family = None
     ))]
     pub fn add_figure_annotation(
         &mut self,
@@ -46,6 +47,7 @@ impl FigureHandle {
         bbox_radius_pt: Option<f64>,
         bbox_linewidth: Option<f64>,
         italic: bool,
+        font_family: Option<&str>,
     ) -> PyResult<()> {
         let cycle = &self.spec.theme.cycle;
         let col = color
@@ -89,6 +91,11 @@ impl FigureHandle {
             ensure_non_negative_finite(blw, "bbox_linewidth")?;
         }
 
+        let eff_font_family = font_family
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+
         self.spec.annotations.push(AnnotationSpec {
             text,
             x,
@@ -110,6 +117,7 @@ impl FigureHandle {
             bbox_linewidth,
             italic,
             clip_on: None,
+            font_family: eff_font_family,
         });
         Ok(())
     }
@@ -135,7 +143,8 @@ impl FigureHandle {
         bbox_radius_pt = None,
         bbox_linewidth = None,
         italic = false,
-        clip_on = None
+        clip_on = None,
+        font_family = None
     ))]
     pub fn add_annotation(
         &mut self,
@@ -160,6 +169,7 @@ impl FigureHandle {
         bbox_linewidth: Option<f64>,
         italic: bool,
         clip_on: Option<bool>,
+        font_family: Option<&str>,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -208,6 +218,11 @@ impl FigureHandle {
             ensure_non_negative_finite(blw, "bbox_linewidth")?;
         }
 
+        let eff_font_family = font_family
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+
         let ax = self.axes_mut(axes_id)?;
         ax.annotations.push(AnnotationSpec {
             text,
@@ -230,6 +245,7 @@ impl FigureHandle {
             bbox_linewidth,
             italic,
             clip_on,
+            font_family: eff_font_family,
         });
         Ok(())
     }

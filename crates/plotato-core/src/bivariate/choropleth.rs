@@ -362,6 +362,7 @@ fn make_legend_label(
         bbox_radius_pt: None,
         bbox_linewidth: None,
         clip_on: Some(false),
+        font_family: None,
     }
 }
 
