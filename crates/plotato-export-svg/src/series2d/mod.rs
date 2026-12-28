@@ -9,7 +9,7 @@ use crate::SvgError;
 use crate::hatch::HatchRegistry;
 pub(super) use crate::polar::push_polar_simple_line as push_simple_line;
 use crate::util::DataMapper2D;
-pub(crate) use fields::{clip_tri_to_band, render_geo_raster};
+pub(crate) use fields::{GeoRasterParams, render_geo_raster};
 use plotato_core::marks::try_lower_cartesian_series;
 use plotato_core::{FigureSpec, SeriesSpec};
 use plotato_style::{HatchPattern, Theme};

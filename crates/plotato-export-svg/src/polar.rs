@@ -1,7 +1,7 @@
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch_color};
-use crate::markers::push_marker;
-use crate::util::{push_dash_attr, push_opacity_attr, push_text};
+use crate::markers::{MarkerStyle, push_marker};
+use crate::util::{SvgTextStyle, push_dash_attr, push_opacity_attr, push_text};
 use plotato_core::polar_marks::{
     POLAR_PROFILE_SVG, PolarAccentColors, PolarArcStyle, PolarFrame, PolarLineStyle, PolarProfile,
     PolarQuiverArrow, PolarSink, PolarWedge, PolarWedgeStyle, compute_polar_axis_titles,
@@ -76,17 +76,16 @@ fn polar_region_path(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn push_polar_simple_line(
     out: &mut String,
-    x1: f64,
-    y1: f64,
-    x2: f64,
-    y2: f64,
+    a: (f64, f64),
+    b: (f64, f64),
     color: Color,
     width: f64,
     alpha: f32,
 ) {
+    let (x1, y1) = a;
+    let (x2, y2) = b;
     if alpha > 0.0 && [x1, y1, x2, y2].iter().all(|v| v.is_finite()) {
         let _ = write!(
             out,
@@ -102,27 +101,27 @@ fn emit_polar_text(out: &mut String, item: &plotato_core::polar_marks::PolarText
     push_text(
         out,
         &item.text,
-        item.x,
-        item.y,
-        item.font_size,
-        FontWeight::Normal,
-        item.color,
-        item.align,
-        item.rotation_deg,
+        (item.x, item.y),
+        SvgTextStyle::plain(
+            item.font_size,
+            FontWeight::Normal,
+            item.color,
+            item.align,
+            item.rotation_deg,
+        ),
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn render_axes_polar(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     theme: &Theme,
-    clip_id: &str,
-    series_order: &[usize],
+    clip_order: (&str, &[usize]),
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
+    let (clip_id, series_order) = clip_order;
     let pb = al.plot_box;
     let frame = PolarFrame::from_axes_svg([pb.x, pb.y, pb.width, pb.height], al.y_bounds, ax);
     let polar = &ax.config.polar;
@@ -437,7 +436,7 @@ impl PolarSink for SvgPolarSink<'_> {
         alpha: f32,
     ) {
         let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-        push_polar_simple_line(self.out, a.0, a.1, b.0, b.1, color, width, eff_alpha);
+        push_polar_simple_line(self.out, a, b, color, width, eff_alpha);
     }
 
     fn stroke_arc(&mut self, arc: PolarArcStyle) {
@@ -484,7 +483,16 @@ impl PolarSink for SvgPolarSink<'_> {
     ) {
         for &(px, py, diam, col) in pts {
             push_marker(
-                self.out, marker, px, py, diam, col, edgecolor, edgewidth, alpha,
+                self.out,
+                marker,
+                (px, py),
+                MarkerStyle {
+                    size_pt: diam,
+                    fill: col,
+                    edgecolor,
+                    edgewidth,
+                    alpha,
+                },
             );
         }
     }
@@ -666,10 +674,8 @@ impl PolarSink for SvgPolarSink<'_> {
 
         push_polar_simple_line(
             self.out,
-            px,
-            py,
-            shaft_x,
-            shaft_y,
+            (px, py),
+            (shaft_x, shaft_y),
             arrow.color,
             arrow.linewidth,
             eff_alpha,

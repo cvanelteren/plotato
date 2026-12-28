@@ -2,19 +2,31 @@ use crate::util::push_opacity_attr;
 use plotato_style::{Color, MarkerShape};
 use std::fmt::Write as _;
 
-/// Render a single marker centered at `(cx, cy)` with `size_pt` (diameter in points).
-#[allow(clippy::too_many_arguments)]
-pub fn push_marker(
+/// Style parameters for rendering a single SVG marker.
+#[derive(Clone, Copy)]
+pub(crate) struct MarkerStyle {
+    pub size_pt: f64,
+    pub fill: Color,
+    pub edgecolor: Option<Color>,
+    pub edgewidth: f64,
+    pub alpha: f32,
+}
+
+/// Render a single marker centered at `pos` with `style.size_pt` (diameter in points).
+pub(crate) fn push_marker(
     out: &mut String,
     shape: MarkerShape,
-    cx: f64,
-    cy: f64,
-    size_pt: f64,
-    fill: Color,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    alpha: f32,
+    pos: (f64, f64),
+    style: MarkerStyle,
 ) {
+    let (cx, cy) = pos;
+    let MarkerStyle {
+        size_pt,
+        fill,
+        edgecolor,
+        edgewidth,
+        alpha,
+    } = style;
     if shape == MarkerShape::None || !cx.is_finite() || !cy.is_finite() || size_pt <= 0.0 {
         return;
     }

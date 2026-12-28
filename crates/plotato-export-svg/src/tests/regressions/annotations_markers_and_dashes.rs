@@ -171,9 +171,8 @@ fn tri_markers_with_white_fill_and_black_edge_stroke_in_black_and_tick_loc_neith
         });
     }
     let svg = render_svg(&fig).unwrap();
-    assert_eq!(
+    assert!(
         svg.matches("stroke=\"#000000\"").count() >= 4,
-        true,
         "expected all 4 Tri markers to stroke in black edgecolor rather than white fill"
     );
 

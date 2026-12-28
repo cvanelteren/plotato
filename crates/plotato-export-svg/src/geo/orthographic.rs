@@ -1,10 +1,10 @@
 use super::paths::{append_closed_ring, append_mapped_polyline, render_geo_feature_lines};
 use super::series::render_geo_series;
 use crate::SvgError;
-use crate::markers::push_marker;
+use crate::markers::{MarkerStyle, push_marker};
 use crate::util::{DataMapper2D, push_opacity_attr};
 use plotato_core::scene3d::painter_3d::{OrthoGlobe3dSink, try_lower_ortho_globe_3d_series};
-use plotato_core::{AxesSpec, Camera3D, FigureSpec, ScaleKind};
+use plotato_core::{AxesProjection, AxesSpec, FigureSpec, ScaleKind};
 pub use plotato_geo::{ClippedOrthoPoly, orthographic_clip_polygon, orthographic_clip_polyline};
 use plotato_geo::{
     GeoProjection, OrthoBasis, globe_disc_bounds, graticule_lines, world_borders, world_coastlines,
@@ -70,34 +70,47 @@ impl OrthoGlobe3dSink for SvgOrthoGlobeSink<'_> {
         push_marker(
             self.out,
             MarkerShape::Circle,
-            pos[0],
-            pos[1],
-            radius_pt * 2.0,
-            color,
-            Some(self.theme.axes_edgecolor),
-            0.35,
-            alpha,
+            (pos[0], pos[1]),
+            MarkerStyle {
+                size_pt: radius_pt * 2.0,
+                fill: color,
+                edgecolor: Some(self.theme.axes_edgecolor),
+                edgewidth: 0.35,
+                alpha,
+            },
         );
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn render_axes_globe_3d(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
-    camera: &Camera3D,
-    show_coastlines: bool,
-    show_graticules: bool,
-    show_borders: bool,
-    show_rivers: bool,
-    ocean_color: Color,
-    land_color: Color,
     theme: &Theme,
-    clip_id: &str,
-    series_order: &[usize],
+    clip_order: (&str, &[usize]),
 ) -> Result<(), SvgError> {
+    let (clip_id, series_order) = clip_order;
+    let AxesProjection::Globe3D {
+        camera,
+        show_coastlines,
+        show_graticules,
+        show_borders,
+        show_rivers,
+        ocean_color,
+        land_color,
+    } = &ax.projection
+    else {
+        return Ok(());
+    };
+    let (show_coastlines, show_graticules, show_borders, show_rivers, ocean_color, land_color) = (
+        *show_coastlines,
+        *show_graticules,
+        *show_borders,
+        *show_rivers,
+        *ocean_color,
+        *land_color,
+    );
     let pb = al.plot_box;
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     if bg.a > 0.0 {

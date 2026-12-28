@@ -3,14 +3,14 @@ use super::{push_spine_line, push_tick_line, tick_endpoints};
 use crate::SvgError;
 use crate::hatch::HatchRegistry;
 use crate::util::{
-    ChromeKind, DataMapper2D, adaptive_chrome_ctx, emit_chrome, push_dash_attr, push_opacity_attr,
-    push_text,
+    ChromeKind, DataMapper2D, SvgTextStyle, adaptive_chrome_ctx, emit_chrome, push_dash_attr,
+    push_opacity_attr, push_text,
 };
 use plotato_core::polar_marks::{
     format_taylor_theta_tick_svg, taylor_corr_samples_svg,
     taylor_diagram_geometry as core_taylor_diagram_geometry,
 };
-use plotato_core::{AxesSpec, FigureSpec, ScaleKind, compute_ticks};
+use plotato_core::{AxesProjection, AxesSpec, FigureSpec, ScaleKind, compute_ticks};
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{
     Color, FontWeight, LineStyle, TextAlign, Theme, TickDirection, estimate_text_size,
@@ -67,24 +67,36 @@ fn taylor_arc_path(q: u8, ox: f64, oy: f64, r: f64, closed: bool) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_axes_taylor(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
-    quadrant: u8,
-    std_max: Option<f64>,
-    ref_std: Option<f64>,
-    show_rmsd: bool,
-    corr_ticks: &[f64],
-    theta_unit: Option<&str>,
-    corr_label: Option<&str>,
     theme: &Theme,
-    clip_id: &str,
-    series_order: &[usize],
+    clip_order: (&str, &[usize]),
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
+    let (clip_id, series_order) = clip_order;
+    let AxesProjection::Taylor {
+        quadrant,
+        std_max,
+        ref_std,
+        show_rmsd,
+        corr_ticks,
+        theta_unit,
+        corr_label,
+    } = &ax.projection
+    else {
+        return Ok(());
+    };
+    let (quadrant, std_max, ref_std, show_rmsd, theta_unit, corr_label) = (
+        *quadrant,
+        *std_max,
+        *ref_std,
+        *show_rmsd,
+        theta_unit.as_deref(),
+        corr_label.as_deref(),
+    );
     let q = quadrant.clamp(1, 4);
     let (diagram_rect, ox, oy, radius) = taylor_diagram_geometry(al.plot_box, q);
     let smax = std_max
@@ -307,13 +319,8 @@ pub(super) fn render_axes_taylor(
             push_text(
                 out,
                 &lbl,
-                lx,
-                ly,
-                tick_fs,
-                FontWeight::Normal,
-                theme.tick_color,
-                align,
-                0.0,
+                (lx, ly),
+                SvgTextStyle::plain(tick_fs, FontWeight::Normal, theme.tick_color, align, 0.0),
             );
         });
     }
@@ -336,13 +343,14 @@ pub(super) fn render_axes_taylor(
             push_text(
                 out,
                 clbl,
-                lx,
-                ly,
-                theme.label_size,
-                FontWeight::Normal,
-                theme.label_color,
-                TextAlign::Center,
-                rot,
+                (lx, ly),
+                SvgTextStyle::plain(
+                    theme.label_size,
+                    FontWeight::Normal,
+                    theme.label_color,
+                    TextAlign::Center,
+                    rot,
+                ),
             );
         });
     }
@@ -380,13 +388,14 @@ pub(super) fn render_axes_taylor(
                 push_text(
                     out,
                     &t.label,
-                    px,
-                    oy + tick_out + theme.tick_major_pad + 0.5 * th,
-                    theme.tick_label_size,
-                    FontWeight::Normal,
-                    theme.tick_color,
-                    TextAlign::Center,
-                    0.0,
+                    (px, oy + tick_out + theme.tick_major_pad + 0.5 * th),
+                    SvgTextStyle::plain(
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        theme.tick_color,
+                        TextAlign::Center,
+                        0.0,
+                    ),
                 );
             });
         }
@@ -420,13 +429,14 @@ pub(super) fn render_axes_taylor(
                     push_text(
                         out,
                         &t.label,
-                        ox - tick_out - theme.tick_major_pad,
-                        py,
-                        theme.tick_label_size,
-                        FontWeight::Normal,
-                        theme.tick_color,
-                        TextAlign::Right,
-                        0.0,
+                        (ox - tick_out - theme.tick_major_pad, py),
+                        SvgTextStyle::plain(
+                            theme.tick_label_size,
+                            FontWeight::Normal,
+                            theme.tick_color,
+                            TextAlign::Right,
+                            0.0,
+                        ),
                     );
                 });
             }

@@ -1,26 +1,27 @@
 //! Secondary axes chrome (spines, outward ticks, tick labels, axis labels) for SVG.
 
 use super::super::{push_spine_line, push_tick_line, tick_endpoints};
+use super::spines::SpineGeometry;
 use crate::util::{
-    ChromeKind, DataMapper2D, adaptive_chrome_ctx, chrome_mark, chrome_tag_since,
+    ChromeKind, DataMapper2D, SvgTextStyle, adaptive_chrome_ctx, chrome_mark, chrome_tag_since,
     push_positioned_text, push_text,
 };
 use plotato_core::{AxesSpec, Side};
 use plotato_layout::AxesLayout;
 use plotato_style::{FontWeight, TextAlign, Theme, TickDirection, estimate_text_size};
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_secondary_axes(
     out: &mut String,
     ax: &AxesSpec,
     al: &AxesLayout,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
-    host_left_drawn: bool,
-    host_bottom_drawn: bool,
-    host_top_drawn: bool,
-    host_right_drawn: bool,
+    host_spines: &SpineGeometry,
 ) {
+    let host_left_drawn = host_spines.spines.left;
+    let host_bottom_drawn = host_spines.spines.bottom;
+    let host_top_drawn = host_spines.draw_top;
+    let host_right_drawn = host_spines.draw_right;
     let pb = al.plot_box;
     let tick_out = match theme.tick_direction {
         TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
@@ -186,13 +187,14 @@ pub(super) fn render_secondary_axes(
                         push_text(
                             out,
                             lbl,
-                            px,
-                            anchor_y,
-                            theme.tick_label_size,
-                            FontWeight::Normal,
-                            theme.tick_color,
-                            TextAlign::Center,
-                            0.0,
+                            (px, anchor_y),
+                            SvgTextStyle::plain(
+                                theme.tick_label_size,
+                                FontWeight::Normal,
+                                theme.tick_color,
+                                TextAlign::Center,
+                                0.0,
+                            ),
                         );
                         chrome_tag_since(out, cm, ChromeKind::Text);
                     }
@@ -231,13 +233,14 @@ pub(super) fn render_secondary_axes(
                         push_text(
                             out,
                             lbl,
-                            px,
-                            anchor_y,
-                            theme.tick_label_size,
-                            FontWeight::Normal,
-                            theme.tick_color,
-                            TextAlign::Center,
-                            0.0,
+                            (px, anchor_y),
+                            SvgTextStyle::plain(
+                                theme.tick_label_size,
+                                FontWeight::Normal,
+                                theme.tick_color,
+                                TextAlign::Center,
+                                0.0,
+                            ),
                         );
                         chrome_tag_since(out, cm, ChromeKind::Text);
                     }
@@ -275,13 +278,14 @@ pub(super) fn render_secondary_axes(
                         push_text(
                             out,
                             lbl,
-                            label_x,
-                            py,
-                            theme.tick_label_size,
-                            FontWeight::Normal,
-                            theme.tick_color,
-                            TextAlign::Left,
-                            0.0,
+                            (label_x, py),
+                            SvgTextStyle::plain(
+                                theme.tick_label_size,
+                                FontWeight::Normal,
+                                theme.tick_color,
+                                TextAlign::Left,
+                                0.0,
+                            ),
                         );
                         chrome_tag_since(out, cm, ChromeKind::Text);
                     }
@@ -319,13 +323,14 @@ pub(super) fn render_secondary_axes(
                         push_text(
                             out,
                             lbl,
-                            label_x,
-                            py,
-                            theme.tick_label_size,
-                            FontWeight::Normal,
-                            theme.tick_color,
-                            TextAlign::Right,
-                            0.0,
+                            (label_x, py),
+                            SvgTextStyle::plain(
+                                theme.tick_label_size,
+                                FontWeight::Normal,
+                                theme.tick_color,
+                                TextAlign::Right,
+                                0.0,
+                            ),
                         );
                         chrome_tag_since(out, cm, ChromeKind::Text);
                     }
