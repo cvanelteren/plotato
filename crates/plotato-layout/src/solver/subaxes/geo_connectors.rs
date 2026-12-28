@@ -1,17 +1,16 @@
 use super::super::*;
 use super::insets::{map_data_to_canvas_x, map_data_to_canvas_y};
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn compute_geo_zoom_connectors(
     host_ax: &AxesSpec,
     host_box: Rect,
     host_rb: &ResolvedAxesBounds,
     inset_box: Rect,
-    host_proj: plotato_geo::GeoProjection,
-    host_clon: f64,
-    lonlim: (f64, f64),
-    latlim: (f64, f64),
+    host_geo: (plotato_geo::GeoProjection, f64),
+    limits: ((f64, f64), (f64, f64)),
 ) -> Vec<([f64; 2], [f64; 2])> {
+    let (host_proj, host_clon) = host_geo;
+    let (lonlim, latlim) = limits;
     let (lon0, lon1) = (lonlim.0.min(lonlim.1), lonlim.0.max(lonlim.1));
     let (lat0, lat1) = (
         latlim.0.min(latlim.1).clamp(-89.9, 89.9),

@@ -42,28 +42,28 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     // 5. Measure axes metrics
     let mut metrics: Vec<AxesMetrics> = (0..n_axes)
         .map(|i| {
-            compute_axes_metrics(
-                &spec.axes[i],
-                resolved_bounds[i].x_bounds,
-                resolved_bounds[i].y_bounds,
-                solved_ticks.est_axes_dims[i].0,
-                solved_ticks.est_axes_dims[i].1,
-                &solved_ticks.x_ticks_all[i],
-                &solved_ticks.y_ticks_all[i],
-                solved_ticks.twin_x_ticks_all[i].as_ref(),
-                solved_ticks.twin_y_ticks_all[i].as_ref(),
-                &solved_ticks.extra_twin_ticks_all[i],
-                &resolved_bounds[i].inset_bounds,
-                resolved_bounds[i].show_x_ticklabels
+            compute_axes_metrics(&AxesMetricsInput {
+                ax: &spec.axes[i],
+                x_bounds: resolved_bounds[i].x_bounds,
+                y_bounds: resolved_bounds[i].y_bounds,
+                est_w: solved_ticks.est_axes_dims[i].0,
+                est_h: solved_ticks.est_axes_dims[i].1,
+                x_ticks: &solved_ticks.x_ticks_all[i],
+                y_ticks: &solved_ticks.y_ticks_all[i],
+                twin_x_ticks: solved_ticks.twin_x_ticks_all[i].as_ref(),
+                twin_y_ticks: solved_ticks.twin_y_ticks_all[i].as_ref(),
+                extra_twin_ticks: &solved_ticks.extra_twin_ticks_all[i],
+                inset_bounds: &resolved_bounds[i].inset_bounds,
+                show_x_ticklabels: resolved_bounds[i].show_x_ticklabels
                     && resolve_wcs_tick_placement(&spec.axes[i]).show_x_ticklabels,
-                resolved_bounds[i].show_y_ticklabels
+                show_y_ticklabels: resolved_bounds[i].show_y_ticklabels
                     && resolve_wcs_tick_placement(&spec.axes[i]).show_y_ticklabels,
-                keep_xlabel[i],
-                keep_ylabel[i],
-                abc_texts[i].as_deref(),
-                abc_locs[i],
+                keep_xlabel: keep_xlabel[i],
+                keep_ylabel: keep_ylabel[i],
+                abc_text: abc_texts[i].as_deref(),
+                abc_loc: abc_locs[i],
                 theme,
-            )
+            })
         })
         .collect();
 

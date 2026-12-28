@@ -27,15 +27,16 @@ pub struct RegistrySyncReport {
     pub generation: u64,
 }
 
+type AxisBounds2D = ((f64, f64), (f64, f64));
+
 /// Registry managing all active [`StreamSeries`] bound to a figure with per-axes dirty tracking.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[allow(clippy::type_complexity)]
 pub struct StreamRegistry {
     streams: Vec<StreamSeries>,
     next_stream_id: u64,
     global_generation: u64,
     axes_state: BTreeMap<usize, AxesStreamState>,
-    applied_axes_bounds: BTreeMap<usize, ((f64, f64), (f64, f64))>,
+    applied_axes_bounds: BTreeMap<usize, AxisBounds2D>,
 }
 impl StreamRegistry {
     /// Create an empty [`StreamRegistry`].

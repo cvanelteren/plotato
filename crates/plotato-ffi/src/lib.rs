@@ -3,6 +3,9 @@
 //! All exported symbols are null-checked and panic-safe (`std::panic::catch_unwind`).
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
+// C99 ABI extern "C" functions use flat parameter lists that cannot be grouped into structs.
+#![allow(clippy::too_many_arguments)]
+
 #[cfg(test)]
 mod bounds_tests;
 mod ffi_advanced_geo;

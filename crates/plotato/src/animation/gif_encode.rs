@@ -1,4 +1,3 @@
-#[allow(unused_imports)]
 use super::*;
 
 /// Pixel-to-palette lookup strategy for GIF89a encoding.

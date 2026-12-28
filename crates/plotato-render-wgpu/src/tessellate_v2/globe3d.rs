@@ -101,19 +101,31 @@ fn push_spherical_polyline_segment(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_axes_globe3d(
     sb: &mut SceneBuilder<'_>,
     ax: &AxesSpec,
     al: &AxesLayout,
-    camera: &Camera3D,
-    show_coastlines: bool,
-    show_graticules: bool,
-    ocean_color: Color,
-    land_color: Color,
-    show_borders: bool,
-    show_rivers: bool,
 ) -> Result<(), WgpuError> {
+    let plotato_core::AxesProjection::Globe3D {
+        camera,
+        show_coastlines,
+        show_graticules,
+        ocean_color,
+        land_color,
+        show_borders,
+        show_rivers,
+    } = &ax.projection
+    else {
+        return Ok(());
+    };
+    let (show_coastlines, show_graticules, ocean_color, land_color, show_borders, show_rivers) = (
+        *show_coastlines,
+        *show_graticules,
+        *ocean_color,
+        *land_color,
+        *show_borders,
+        *show_rivers,
+    );
     const GLOBE_RADIUS: f64 = 0.74;
     const GRAT_RADIUS: f64 = 0.742;
     const COAST_RADIUS: f64 = 0.7435;
@@ -137,12 +149,12 @@ pub(crate) fn tessellate_axes_globe3d(
     let eff_ocean = if ocean_color.a > 0.0 {
         ocean_color
     } else {
-        Color::from_hex("#D8EAF6").unwrap()
+        Color::from_rgba8(0xD8, 0xEA, 0xF6, 255)
     };
     let eff_land = if land_color.a > 0.0 {
         land_color
     } else {
-        Color::from_hex("#EDEAE2").unwrap()
+        Color::from_rgba8(0xED, 0xEA, 0xE2, 255)
     };
 
     // 1. Smooth sphere mesh rendered via per-pixel land_mask R8Unorm texture shader

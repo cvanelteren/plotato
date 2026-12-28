@@ -263,13 +263,15 @@ impl RenderWorker {
                             Ok(g) => g,
                             Err(_) => return,
                         };
-                        while guard.pending.is_none() {
+                        loop {
+                            if let Some(job) = guard.pending.take() {
+                                break job;
+                            }
                             guard = match cvar.wait(guard) {
                                 Ok(g) => g,
                                 Err(_) => return,
                             };
                         }
-                        guard.pending.take().unwrap()
                     };
 
                     match job {
@@ -576,7 +578,7 @@ impl RenderWorker {
                     }
                 }
             })
-            .expect("failed to spawn plotato GPU render worker thread");
+            .unwrap_or_else(|e| panic!("failed to spawn plotato GPU render worker thread: {e}"));
 
         Self { mailbox }
     }

@@ -1,5 +1,18 @@
 use super::super::*;
 
+struct OverhangAxisCtx<'a> {
+    projection: &'a AxesProjection,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    xscale: &'a ScaleKind,
+    yscale: &'a ScaleKind,
+    invert_x: bool,
+    invert_y: bool,
+    est_w: f64,
+    est_h: f64,
+    theme: &'a Theme,
+}
+
 pub(super) fn measure_axes_annotation_overhang(
     ax: &AxesSpec,
     rb: &ResolvedAxesBounds,
@@ -10,47 +23,53 @@ pub(super) fn measure_axes_annotation_overhang(
     let mut ov = SideReservation::default();
     accumulate_annotation_overhang(
         &ax.annotations,
-        &ax.projection,
-        rb.x_bounds,
-        rb.y_bounds,
-        &ax.config.xscale,
-        &ax.config.yscale,
-        ax.config.invert_x,
-        ax.config.invert_y,
-        est_w,
-        est_h,
-        theme,
+        &OverhangAxisCtx {
+            projection: &ax.projection,
+            x_bounds: rb.x_bounds,
+            y_bounds: rb.y_bounds,
+            xscale: &ax.config.xscale,
+            yscale: &ax.config.yscale,
+            invert_x: ax.config.invert_x,
+            invert_y: ax.config.invert_y,
+            est_w,
+            est_h,
+            theme,
+        },
         &mut ov,
     );
     if let (Some(tx), Some(tb)) = (ax.twin_x.as_deref(), rb.twin_x_bounds) {
         accumulate_annotation_overhang(
             &tx.annotations,
-            &ax.projection,
-            rb.x_bounds,
-            tb,
-            &ax.config.xscale,
-            &tx.config.yscale,
-            ax.config.invert_x,
-            tx.config.invert_y,
-            est_w,
-            est_h,
-            theme,
+            &OverhangAxisCtx {
+                projection: &ax.projection,
+                x_bounds: rb.x_bounds,
+                y_bounds: tb,
+                xscale: &ax.config.xscale,
+                yscale: &tx.config.yscale,
+                invert_x: ax.config.invert_x,
+                invert_y: tx.config.invert_y,
+                est_w,
+                est_h,
+                theme,
+            },
             &mut ov,
         );
     }
     if let (Some(ty), Some(tb)) = (ax.twin_y.as_deref(), rb.twin_y_bounds) {
         accumulate_annotation_overhang(
             &ty.annotations,
-            &ax.projection,
-            tb,
-            rb.y_bounds,
-            &ty.config.xscale,
-            &ax.config.yscale,
-            ty.config.invert_x,
-            ax.config.invert_y,
-            est_w,
-            est_h,
-            theme,
+            &OverhangAxisCtx {
+                projection: &ax.projection,
+                x_bounds: tb,
+                y_bounds: rb.y_bounds,
+                xscale: &ty.config.xscale,
+                yscale: &ax.config.yscale,
+                invert_x: ty.config.invert_x,
+                invert_y: ax.config.invert_y,
+                est_w,
+                est_h,
+                theme,
+            },
             &mut ov,
         );
     }
@@ -58,30 +77,34 @@ pub(super) fn measure_axes_annotation_overhang(
         match kind {
             TwinKind::TwinX => accumulate_annotation_overhang(
                 &twin.annotations,
-                &ax.projection,
-                rb.x_bounds,
-                tb,
-                &ax.config.xscale,
-                &twin.config.yscale,
-                ax.config.invert_x,
-                twin.config.invert_y,
-                est_w,
-                est_h,
-                theme,
+                &OverhangAxisCtx {
+                    projection: &ax.projection,
+                    x_bounds: rb.x_bounds,
+                    y_bounds: tb,
+                    xscale: &ax.config.xscale,
+                    yscale: &twin.config.yscale,
+                    invert_x: ax.config.invert_x,
+                    invert_y: twin.config.invert_y,
+                    est_w,
+                    est_h,
+                    theme,
+                },
                 &mut ov,
             ),
             TwinKind::TwinY => accumulate_annotation_overhang(
                 &twin.annotations,
-                &ax.projection,
-                tb,
-                rb.y_bounds,
-                &twin.config.xscale,
-                &ax.config.yscale,
-                twin.config.invert_x,
-                ax.config.invert_y,
-                est_w,
-                est_h,
-                theme,
+                &OverhangAxisCtx {
+                    projection: &ax.projection,
+                    x_bounds: tb,
+                    y_bounds: rb.y_bounds,
+                    xscale: &twin.config.xscale,
+                    yscale: &ax.config.yscale,
+                    invert_x: twin.config.invert_x,
+                    invert_y: ax.config.invert_y,
+                    est_w,
+                    est_h,
+                    theme,
+                },
                 &mut ov,
             ),
         }
@@ -89,21 +112,23 @@ pub(super) fn measure_axes_annotation_overhang(
     ov
 }
 
-#[allow(clippy::too_many_arguments)]
 fn accumulate_annotation_overhang(
     annotations: &[plotato_core::AnnotationSpec],
-    projection: &AxesProjection,
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    xscale: &ScaleKind,
-    yscale: &ScaleKind,
-    invert_x: bool,
-    invert_y: bool,
-    est_w: f64,
-    est_h: f64,
-    theme: &Theme,
+    ctx: &OverhangAxisCtx<'_>,
     ov: &mut SideReservation,
 ) {
+    let OverhangAxisCtx {
+        projection,
+        x_bounds,
+        y_bounds,
+        xscale,
+        yscale,
+        invert_x,
+        invert_y,
+        est_w,
+        est_h,
+        theme,
+    } = *ctx;
     if annotations.is_empty()
         || !est_w.is_finite()
         || !est_h.is_finite()

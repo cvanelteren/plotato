@@ -1,4 +1,3 @@
-#[allow(unused_imports)]
 use super::*;
 
 impl<'a> AxesHandle<'a> {
@@ -33,7 +32,7 @@ impl<'a> AxesHandle<'a> {
         cfg: &ParallelCoordsConfig,
     ) -> &mut Self {
         self.try_parallel_coords(columns, rows, group_ids, group_labels, cfg)
-            .expect("parallel_coords specification must be valid")
+            .unwrap_or_else(|e| panic!("parallel_coords specification must be valid: {e}"))
     }
 
     /// Fallibly draw a native parallel coordinates plot on this subplot.
@@ -102,7 +101,7 @@ impl<'a> AxesHandle<'a> {
         cfg: &RadarConfig,
     ) -> &mut Self {
         self.try_radar(axes_labels, series, cfg)
-            .expect("radar specification must be valid")
+            .unwrap_or_else(|e| panic!("radar specification must be valid: {e}"))
     }
 
     /// Fallibly draw a native radar / spider chart on this subplot.
@@ -151,7 +150,7 @@ impl<'a> AxesHandle<'a> {
     /// Use [`AxesHandle::try_fixed_points`] for fallible error handling.
     pub fn fixed_points(&mut self, points: &[FixedPoint], cfg: &FixedPointsConfig) -> &mut Self {
         self.try_fixed_points(points, cfg)
-            .expect("fixed_points specification must be valid")
+            .unwrap_or_else(|e| panic!("fixed_points specification must be valid: {e}"))
     }
 
     /// Fallibly plot Strogatz-style equilibrium and bifurcation markers on this subplot.
@@ -209,7 +208,7 @@ impl<'a> AxesHandle<'a> {
         cfg: &BifurcationConfig,
     ) -> &mut Self {
         self.try_bifurcation(x, y, stable, cfg)
-            .expect("bifurcation specification must be valid")
+            .unwrap_or_else(|e| panic!("bifurcation specification must be valid: {e}"))
     }
 
     /// Fallibly plot a bifurcation branch on this subplot.
@@ -275,7 +274,7 @@ impl<'a> AxesHandle<'a> {
         cfg: &TrajectoryConfig,
     ) -> &mut Self {
         self.try_trajectory(x, y, cfg)
-            .expect("trajectory specification must be valid")
+            .unwrap_or_else(|e| panic!("trajectory specification must be valid: {e}"))
     }
 
     /// Fallibly plot a phase-space trajectory on this subplot.

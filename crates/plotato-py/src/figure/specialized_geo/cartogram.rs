@@ -4,7 +4,6 @@ use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 
 impl FigureHandle {
-    #[allow(clippy::too_many_arguments)]
     fn build_cartogram_config(
         &self,
         axes_id: usize,
@@ -125,7 +124,6 @@ impl FigureHandle {
         resolution = "110m",
         cache_dir = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_country_cartogram(
         &mut self,
         py: Python<'_>,
@@ -240,7 +238,6 @@ impl FigureHandle {
         diffusion_passes = 3,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geojson_cartogram(
         &mut self,
         py: Python<'_>,
@@ -323,7 +320,6 @@ impl FigureHandle {
         diffusion_passes = 3,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_rings_cartogram(
         &mut self,
         py: Python<'_>,

@@ -478,7 +478,7 @@ impl PolarSink for WgpuPolarSink<'_, '_> {
             for &(px, py, diam, col) in pts {
                 self.sb
                     .b2
-                    .push_marker(marker, px, py, diam, col, edgecolor, edgewidth, alpha);
+                    .push_marker(marker, (px, py), diam, col, (edgecolor, edgewidth), alpha);
             }
         }
     }
@@ -587,13 +587,10 @@ impl PolarSink for WgpuPolarSink<'_, '_> {
         let col = color_to_arr(arrow.color, arrow.alpha);
         push_arrow_2d(
             &mut self.sb.b2,
-            arrow.tail.0,
-            arrow.tail.1,
-            arrow.tip.0,
-            arrow.tip.1,
+            [arrow.tail.0, arrow.tail.1],
+            [arrow.tip.0, arrow.tip.1],
             arrow.linewidth,
-            arrow.head_length,
-            arrow.head_width,
+            (arrow.head_length, arrow.head_width),
             col,
         );
     }

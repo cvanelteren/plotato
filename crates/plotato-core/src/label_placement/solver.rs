@@ -8,27 +8,43 @@ use super::boxes::{
 };
 use super::{LabelPlacementConfig, LabelPlacementInput, PlacedLabel};
 
-/// Core internal solver operating in plot-box points, returning both the resolved
-/// [`PlacedLabel`] entries and their corresponding boxes (guaranteed 1-to-1;
-/// unprojectable or non-finite anchors are filtered out before placement).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub(super) fn solve_boxes_2d(
-    labels: &[LabelPlacementInput],
-    obstacles: &[(f64, f64)],
-    x_bounds: (f64, f64),
-    y_bounds: (f64, f64),
-    xscale: &ScaleKind,
-    yscale: &ScaleKind,
-    invert_x: bool,
-    invert_y: bool,
-    plot_w_pt: f64,
-    plot_h_pt: f64,
-    cfg: &LabelPlacementConfig,
-) -> (
+pub(super) struct SolveBoxes2dParams<'a> {
+    pub(super) labels: &'a [LabelPlacementInput],
+    pub(super) obstacles: &'a [(f64, f64)],
+    pub(super) x_bounds: (f64, f64),
+    pub(super) y_bounds: (f64, f64),
+    pub(super) xscale: &'a ScaleKind,
+    pub(super) yscale: &'a ScaleKind,
+    pub(super) invert_x: bool,
+    pub(super) invert_y: bool,
+    pub(super) plot_w_pt: f64,
+    pub(super) plot_h_pt: f64,
+    pub(super) cfg: &'a LabelPlacementConfig,
+}
+
+pub(super) type SolveBoxes2dResult = (
     Vec<PlacedLabel>,
     Vec<SolvedBox>,
     Option<(f64, f64, f64, f64)>,
-) {
+);
+
+/// Core internal solver operating in plot-box points, returning both the resolved
+/// [`PlacedLabel`] entries and their corresponding boxes (guaranteed 1-to-1;
+/// unprojectable or non-finite anchors are filtered out before placement).
+pub(super) fn solve_boxes_2d(params: &SolveBoxes2dParams<'_>) -> SolveBoxes2dResult {
+    let SolveBoxes2dParams {
+        labels,
+        obstacles,
+        x_bounds,
+        y_bounds,
+        xscale,
+        yscale,
+        invert_x,
+        invert_y,
+        plot_w_pt,
+        plot_h_pt,
+        cfg,
+    } = *params;
     if labels.is_empty() {
         return (Vec::new(), Vec::new(), None);
     }
@@ -502,9 +518,18 @@ pub fn place_labels_2d(
     plot_h_pt: f64,
     cfg: &LabelPlacementConfig,
 ) -> Vec<PlacedLabel> {
-    solve_boxes_2d(
-        labels, obstacles, x_bounds, y_bounds, xscale, yscale, invert_x, invert_y, plot_w_pt,
-        plot_h_pt, cfg,
-    )
+    solve_boxes_2d(&SolveBoxes2dParams {
+        labels,
+        obstacles,
+        x_bounds,
+        y_bounds,
+        xscale,
+        yscale,
+        invert_x,
+        invert_y,
+        plot_w_pt,
+        plot_h_pt,
+        cfg,
+    })
     .0
 }

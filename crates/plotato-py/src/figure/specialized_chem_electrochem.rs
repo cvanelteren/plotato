@@ -28,7 +28,6 @@ impl FigureHandle {
         label_fontsize = 8.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_cyclic_voltammetry(
         &mut self,
         py: Python<'_>,
@@ -103,7 +102,6 @@ impl FigureHandle {
         label_fontsize = 8.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_nyquist(
         &mut self,
         py: Python<'_>,
@@ -171,7 +169,6 @@ impl FigureHandle {
         impedance_unit = r"$\Omega$",
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_bode_magnitude(
         &mut self,
         py: Python<'_>,
@@ -229,7 +226,6 @@ impl FigureHandle {
         show_grid = true,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_bode_phase(
         &mut self,
         py: Python<'_>,
@@ -291,7 +287,6 @@ impl FigureHandle {
         badge_fontsize = 8.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_arrhenius(
         &mut self,
         py: Python<'_>,
@@ -365,7 +360,6 @@ impl FigureHandle {
         ternary_scale = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_tie_line(
         &mut self,
         py: Python<'_>,
@@ -454,7 +448,6 @@ impl FigureHandle {
         ternary_scale = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_ternary_tie_line(
         &mut self,
         py: Python<'_>,
@@ -546,7 +539,6 @@ impl FigureHandle {
         alpha = 1.0,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_molecule2d(
         &mut self,
         axes_id: usize,

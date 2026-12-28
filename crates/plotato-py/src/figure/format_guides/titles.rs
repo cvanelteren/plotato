@@ -16,7 +16,6 @@ impl FigureHandle {
         lctitle = None,
         lrtitle = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_axes_extra_titles(
         &mut self,
         axes_id: usize,

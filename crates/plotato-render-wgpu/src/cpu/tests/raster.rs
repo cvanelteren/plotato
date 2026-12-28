@@ -83,7 +83,9 @@ fn cpu_raster_single_plot_latency_and_themes() {
     );
     let opaque_pixels = trans_img
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px[3] > 200)
         .count();
     assert!(opaque_pixels > 500, "plot content should remain visible");

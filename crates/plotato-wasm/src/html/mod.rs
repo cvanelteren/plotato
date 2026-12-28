@@ -32,7 +32,7 @@ use plotato_style::Color;
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU64, Ordering};
 use svg_annotate::annotate_and_scope_svg;
-use template::{INTERACTIVE_JS, build_embed_fragment, wrap_html_document};
+use template::{EmbedFragmentInput, INTERACTIVE_JS, build_embed_fragment, wrap_html_document};
 
 /// Options controlling embeddable HTML fragment generation.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -162,18 +162,18 @@ pub fn render_embed_html_with_options_and_layout_impl(
     let has_2d = count_2d > 0;
     let has_3d = payload.axes.iter().any(|a| a.is_3d);
 
-    Ok(build_embed_fragment(
-        &uid,
+    Ok(build_embed_fragment(&EmbedFragmentInput {
+        uid: &uid,
         spec,
-        &eff_layout,
-        &annotated_svg,
-        &safe_json,
+        layout: &eff_layout,
+        annotated_svg: &annotated_svg,
+        safe_json: &safe_json,
         has_2d,
         has_3d,
-        count_2d > 1,
+        has_multi_2d: count_2d > 1,
         options,
         adaptive,
-    ))
+    }))
 }
 
 /// Decide whether an embed uses the adaptive host theme (see [`EmbedHtmlOptions::adaptive_theme`]).

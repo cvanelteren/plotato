@@ -27,7 +27,6 @@ impl FigureHandle {
         inner_pad_pt = None,
         panel_pad_pt = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         nrows: usize,
         ncols: usize,
@@ -91,7 +90,6 @@ impl FigureHandle {
         inner_pad_pt = None,
         panel_pad_pt = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn subplots(
         nrows: usize,
         ncols: usize,
@@ -159,7 +157,6 @@ impl FigureHandle {
         inner_pad_pt = None,
         panel_pad_pt = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn from_mosaic(
         nrows: usize,
         ncols: usize,
@@ -408,7 +405,6 @@ impl FigureHandle {
         clear_wspace = false,
         clear_hspace = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_grid_spacing(
         &mut self,
         wspace_pt: Option<f64>,

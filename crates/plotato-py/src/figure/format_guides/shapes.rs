@@ -19,7 +19,6 @@ impl FigureHandle {
         hatch = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_rect(
         &mut self,
         axes_id: usize,
@@ -78,7 +77,6 @@ impl FigureHandle {
         hatch = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_circle(
         &mut self,
         axes_id: usize,
@@ -134,7 +132,6 @@ impl FigureHandle {
         zorder = None,
         exclude_from_bounds = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_polygon(
         &mut self,
         axes_id: usize,
@@ -199,7 +196,6 @@ impl FigureHandle {
         clip_italic = false,
         clip_linespacing = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_arrow(
         &mut self,
         axes_id: usize,
@@ -286,7 +282,6 @@ impl FigureHandle {
         title_size = 10.5,
         body_size = 8.5
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_card(
         &mut self,
         axes_id: usize,
@@ -364,7 +359,6 @@ impl FigureHandle {
         alpha = 1.0,
         n_arc = 12
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_rounded_rect(
         &mut self,
         axes_id: usize,
@@ -408,7 +402,6 @@ impl FigureHandle {
         alpha = 1.0,
         n_steps = 24
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_curved_arrow(
         &mut self,
         axes_id: usize,

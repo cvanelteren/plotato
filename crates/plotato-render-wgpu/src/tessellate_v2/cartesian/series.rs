@@ -375,17 +375,16 @@ pub(crate) fn tessellate_stem(
 }
 
 /// GPU triangle-fan wedge emitter for `Pie` series.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_pie(
     sb: &mut SceneBuilder<'_>,
     center: (f64, f64),
     pie_r: f64,
-    a0: f64,
-    a1: f64,
+    angles: (f64, f64),
     wedge_color: Color,
     alpha: f32,
     multi_slice: bool,
 ) {
+    let (a0, a1) = angles;
     let (wcx, wcy) = center;
     let sweep = a1 - a0;
     let fill_col = color_to_arr(wedge_color, alpha);

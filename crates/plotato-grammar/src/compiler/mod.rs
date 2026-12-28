@@ -236,13 +236,16 @@ pub fn compile_grammar(table: &Table, spec: &GrammarSpec) -> Result<FigureSpec, 
             };
             let swatch = compile_layer(
                 &mut ax,
-                table,
-                &panel.rows,
-                layer,
-                &eff_aes,
-                layer_idx,
-                &scales,
-                &theme,
+                &LayerCompileCtx {
+                    table,
+                    row_indices: &panel.rows,
+                    layer,
+                    aes: &eff_aes,
+                    layer_idx,
+                    base_zorder: 2 + (layer_idx as i32) * 2,
+                    scales: &scales,
+                    theme: &theme,
+                },
             )?;
             if legend_swatch_kind.is_none()
                 && let Some(sw) = swatch.clone()
@@ -282,59 +285,32 @@ pub fn compile_grammar(table: &Table, spec: &GrammarSpec) -> Result<FigureSpec, 
     Ok(fig)
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct LayerCompileCtx<'a> {
+    pub(super) table: &'a Table,
+    pub(super) row_indices: &'a [usize],
+    pub(super) layer: &'a LayerSpec,
+    pub(super) aes: &'a Aes,
+    pub(super) layer_idx: usize,
+    pub(super) base_zorder: i32,
+    pub(super) scales: &'a ResolvedScales,
+    pub(super) theme: &'a Theme,
+}
+
 fn compile_layer(
     ax: &mut AxesSpec,
-    table: &Table,
-    row_indices: &[usize],
-    layer: &LayerSpec,
-    aes: &Aes,
-    layer_idx: usize,
-    scales: &ResolvedScales,
-    theme: &Theme,
+    ctx: &LayerCompileCtx<'_>,
 ) -> Result<Option<LegendSwatchKind>, GrammarError> {
-    let base_zorder = 2 + (layer_idx as i32) * 2;
-    match &layer.geom {
+    match &ctx.layer.geom {
         GeomSpec::HLine { .. }
         | GeomSpec::VLine { .. }
         | GeomSpec::Point { .. }
-        | GeomSpec::Line { .. } => layer_xy::compile_xy_layer(
-            ax,
-            table,
-            row_indices,
-            layer,
-            aes,
-            layer_idx,
-            base_zorder,
-            scales,
-            theme,
-        ),
+        | GeomSpec::Line { .. } => layer_xy::compile_xy_layer(ax, ctx),
         GeomSpec::Bar { .. } | GeomSpec::Area { .. } | GeomSpec::Ribbon { .. } => {
-            layer_bars_bands::compile_bars_bands_layer(
-                ax,
-                table,
-                row_indices,
-                layer,
-                aes,
-                layer_idx,
-                base_zorder,
-                scales,
-                theme,
-            )
+            layer_bars_bands::compile_bars_bands_layer(ax, ctx)
         }
         GeomSpec::Hist { .. }
         | GeomSpec::Box { .. }
         | GeomSpec::Violin { .. }
-        | GeomSpec::Smooth { .. } => layer_stats::compile_stats_layer(
-            ax,
-            table,
-            row_indices,
-            layer,
-            aes,
-            layer_idx,
-            base_zorder,
-            scales,
-            theme,
-        ),
+        | GeomSpec::Smooth { .. } => layer_stats::compile_stats_layer(ax, ctx),
     }
 }

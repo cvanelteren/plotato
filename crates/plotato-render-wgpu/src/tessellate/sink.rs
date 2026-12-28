@@ -6,7 +6,9 @@ use super::series_1d::{
     try_tessellate_line_decimated, try_tessellate_line_markers_instanced,
     try_tessellate_scatter_instanced,
 };
-use super::series_2d::{tessellate_geo_raster, tessellate_image, tessellate_quadmesh};
+use super::series_2d::{
+    GeoRasterInput, tessellate_geo_raster, tessellate_image, tessellate_quadmesh,
+};
 use super::{DataMapper2D, SceneBuilder, color_to_arr, resolve_cmap};
 use crate::WgpuError;
 use crate::tessellate_v2::{
@@ -162,7 +164,7 @@ impl MarkSink for MeshSink<'_, '_, '_> {
         let (ec, ew) = edge.unzip();
         self.sb
             .b2
-            .push_marker(s, c.0, c.1, size, fill, ec, ew.unwrap_or(0.0), alpha);
+            .push_marker(s, c, size, fill, (ec, ew.unwrap_or(0.0)), alpha);
     }
 
     fn hatched_rect(&mut self, r: [f64; 4], style: ShapeStyle) {
@@ -384,7 +386,7 @@ impl MarkSink for MeshSink<'_, '_, '_> {
         alpha: f32,
         multi_slice: bool,
     ) {
-        tessellate_pie(self.sb, center, radius, a0, a1, fill, alpha, multi_slice);
+        tessellate_pie(self.sb, center, radius, (a0, a1), fill, alpha, multi_slice);
     }
 
     fn try_line_stroke_fast(&mut self, m: &LineMark<'_>) -> bool {
@@ -398,8 +400,7 @@ impl MarkSink for MeshSink<'_, '_, '_> {
                 run,
                 m.linewidth,
                 m.linestyle,
-                m.dash_pattern,
-                m.dash_offset,
+                (m.dash_pattern, m.dash_offset),
                 m.capstyle,
                 line_col,
             );
@@ -486,29 +487,9 @@ impl MarkSink for MeshSink<'_, '_, '_> {
         color_norm: &ColorNorm,
         theme: &Theme,
     ) -> Result<bool, CoreError> {
-        if let Err(err) = tessellate_streamplot(
-            &mut self.sb.b2,
-            spec,
-            m.x,
-            m.y,
-            m.u,
-            m.v,
-            m.nrows,
-            m.ncols,
-            m.density,
-            m.color,
-            m.colormap,
-            m.linewidth,
-            m.arrow_size,
-            m.alpha,
-            m.vmin,
-            m.vmax,
-            m.linewidth_range,
-            m.linewidth_field,
-            color_norm,
-            self.mapper,
-            theme,
-        ) {
+        if let Err(err) =
+            tessellate_streamplot(&mut self.sb.b2, spec, m, color_norm, self.mapper, theme)
+        {
             self.last_error = Some(err);
         }
         Ok(true)
@@ -533,21 +514,7 @@ impl MarkSink for MeshSink<'_, '_, '_> {
         _spec: &FigureSpec,
         color_norm: &ColorNorm,
     ) -> Result<bool, CoreError> {
-        if let Err(err) = tessellate_image(
-            self.sb,
-            m.data,
-            m.nrows,
-            m.ncols,
-            m.extent,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            color_norm,
-            m.origin_lower,
-            m.interpolation,
-            m.alpha,
-            self.mapper,
-        ) {
+        if let Err(err) = tessellate_image(self.sb, m, color_norm, self.mapper) {
             self.last_error = Some(err);
         }
         Ok(true)
@@ -561,20 +528,22 @@ impl MarkSink for MeshSink<'_, '_, '_> {
     ) -> Result<bool, CoreError> {
         if let Err(err) = tessellate_geo_raster(
             self.sb,
-            m.values,
-            m.rgba,
-            m.nrows,
-            m.ncols,
-            m.x_bounds,
-            m.y_bounds,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            color_norm,
-            m.interpolation,
-            m.alpha,
-            m.source_crs,
-            m.affine,
+            &GeoRasterInput {
+                values: m.values,
+                src_rgba: m.rgba,
+                nrows: m.nrows,
+                ncols: m.ncols,
+                x_bounds: m.x_bounds,
+                y_bounds: m.y_bounds,
+                colormap: m.colormap,
+                vmin: m.vmin,
+                vmax: m.vmax,
+                color_norm,
+                interpolation: m.interpolation,
+                alpha: m.alpha,
+                source_crs: m.source_crs,
+                affine: m.affine,
+            },
             self.mapper,
         ) {
             self.last_error = Some(err);
@@ -588,22 +557,7 @@ impl MarkSink for MeshSink<'_, '_, '_> {
         _spec: &FigureSpec,
         color_norm: &ColorNorm,
     ) -> Result<bool, CoreError> {
-        if let Err(err) = tessellate_quadmesh(
-            self.sb,
-            m.x_edges,
-            m.y_edges,
-            m.z,
-            m.nrows,
-            m.ncols,
-            m.colormap,
-            m.vmin,
-            m.vmax,
-            color_norm,
-            m.alpha,
-            m.edgecolor,
-            m.linewidth,
-            self.mapper,
-        ) {
+        if let Err(err) = tessellate_quadmesh(self.sb, m, color_norm, self.mapper) {
             self.last_error = Some(err);
         }
         Ok(true)

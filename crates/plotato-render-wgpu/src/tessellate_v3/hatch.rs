@@ -33,19 +33,16 @@ pub(crate) fn resolve_hatch_color(
 }
 
 /// Clip a line `nx * x + ny * y = c` against `[x0, x1] x [y0, y1]` and draw if visible.
-#[allow(clippy::too_many_arguments)]
 fn push_clipped_rect_line(
     b2: &mut MeshBuilder2D,
-    x0: f64,
-    y0: f64,
-    x1: f64,
-    y1: f64,
-    nx: f64,
-    ny: f64,
+    rect: [f64; 4],
+    normal: [f64; 2],
     c: f64,
     lw: f64,
     col: [f32; 4],
 ) {
+    let [x0, y0, x1, y1] = rect;
+    let [nx, ny] = normal;
     // Line equation: nx * x + ny * y = c, direction d = (-ny, nx)
     // Choose a base point P0 on the line: P0 = (nx * c, ny * c)
     let p0x = nx * c;
@@ -147,7 +144,7 @@ pub(crate) fn push_hatch_rect(
         let k1 = (c_max / HATCH_STEP_PT).floor() as i64;
         for k in k0..=k1 {
             let c = k as f64 * HATCH_STEP_PT;
-            push_clipped_rect_line(b2, x0, y0, x1, y1, inv_s2, inv_s2, c, HATCH_LW_PT, col);
+            push_clipped_rect_line(b2, [x0, y0, x1, y1], [inv_s2, inv_s2], c, HATCH_LW_PT, col);
         }
     };
 
@@ -160,7 +157,7 @@ pub(crate) fn push_hatch_rect(
         let k1 = (c_max / HATCH_STEP_PT).floor() as i64;
         for k in k0..=k1 {
             let c = k as f64 * HATCH_STEP_PT;
-            push_clipped_rect_line(b2, x0, y0, x1, y1, inv_s2, -inv_s2, c, HATCH_LW_PT, col);
+            push_clipped_rect_line(b2, [x0, y0, x1, y1], [inv_s2, -inv_s2], c, HATCH_LW_PT, col);
         }
     };
 

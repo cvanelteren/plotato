@@ -22,7 +22,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_tricontour(
         &mut self,
         axes_id: usize,
@@ -110,7 +109,6 @@ impl FigureHandle {
         label = None,
         vertex_colors = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_surface3d(
         &mut self,
         axes_id: usize,
@@ -193,7 +191,6 @@ impl FigureHandle {
         alpha = 1.0,
         label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_scatter3d(
         &mut self,
         axes_id: usize,
@@ -283,7 +280,6 @@ impl FigureHandle {
         alpha = 1.0,
         label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_line3d(
         &mut self,
         axes_id: usize,
@@ -332,7 +328,6 @@ impl FigureHandle {
         alpha = 1.0,
         label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_mesh3d(
         &mut self,
         axes_id: usize,
@@ -398,7 +393,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_hexbin(
         &mut self,
         axes_id: usize,
@@ -487,7 +481,6 @@ impl FigureHandle {
         linewidth_range = None,
         linewidth_field = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_streamplot(
         &mut self,
         axes_id: usize,

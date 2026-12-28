@@ -29,7 +29,6 @@ impl FigureHandle {
         show_gene_name = true,
         label_fontsize = 7.5
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_gene_track(
         &mut self,
         axes_id: usize,
@@ -94,7 +93,6 @@ impl FigureHandle {
         alpha = 0.96,
         show_grid = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_seqlogo(
         &mut self,
         axes_id: usize,
@@ -148,7 +146,6 @@ impl FigureHandle {
         circular_inner_radius = 0.06,
         zorder = 4
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_phylo_tree(
         &mut self,
         axes_id: usize,
@@ -224,7 +221,6 @@ impl FigureHandle {
         pd_color = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_waterfall(
         &mut self,
         py: Python<'_>,
@@ -295,7 +291,6 @@ impl FigureHandle {
         time_unit = "months",
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_swimmer(
         &mut self,
         py: Python<'_>,
@@ -352,7 +347,6 @@ impl FigureHandle {
         show_legend = true,
         custom_colors = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_oncoprint(
         &mut self,
         py: Python<'_>,
@@ -413,7 +407,6 @@ impl FigureHandle {
         show_legend = true,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_ramachandran(
         &mut self,
         py: Python<'_>,
@@ -480,7 +473,6 @@ impl FigureHandle {
         label_fontsize = 8.5,
         tick_fontsize = 6.2
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_circos_ideogram(
         &mut self,
         py: Python<'_>,
@@ -550,7 +542,6 @@ impl FigureHandle {
         show_legend = true,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_cytometry_gate(
         &mut self,
         py: Python<'_>,

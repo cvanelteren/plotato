@@ -11,7 +11,9 @@ use plotato_style::{Color, HatchPattern, MarkerShape};
 
 use crate::WgpuError;
 use crate::context::{MarkerInstance, marker_shape_id};
-use crate::tessellate::{DataMapper2D, SceneBuilder, color_to_arr, tessellate_geo_raster};
+use crate::tessellate::{
+    DataMapper2D, GeoRasterInput, SceneBuilder, color_to_arr, tessellate_geo_raster,
+};
 use crate::tessellate_v3::{effective_hatch, push_hatch_polygon, resolve_hatch_color};
 
 use super::cartesian::{push_arrow_2d, push_circle_outline, push_polygon_ear_clip};
@@ -103,9 +105,14 @@ impl GeoSink for WgpuGeoSink<'_, '_> {
             Some((ec, w)) if ec.a > 0.0 => (Some(ec), w),
             _ => (None, 0.0),
         };
-        self.sb
-            .b2
-            .push_marker(shape, pos[0], pos[1], diam_pt, fill, m_edge, m_ew, alpha);
+        self.sb.b2.push_marker(
+            shape,
+            (pos[0], pos[1]),
+            diam_pt,
+            fill,
+            (m_edge, m_ew),
+            alpha,
+        );
     }
 
     fn emit_scatter(
@@ -157,7 +164,12 @@ impl GeoSink for WgpuGeoSink<'_, '_> {
         } else {
             for &(pos, diam, pt_col) in points {
                 self.sb.b2.push_marker(
-                    marker, pos[0], pos[1], diam, pt_col, edgecolor, edgewidth, alpha,
+                    marker,
+                    (pos[0], pos[1]),
+                    diam,
+                    pt_col,
+                    (edgecolor, edgewidth),
+                    alpha,
                 );
             }
         }
@@ -273,20 +285,22 @@ impl GeoSink for WgpuGeoSink<'_, '_> {
     fn geo_raster(&mut self, r: GeoRasterRef<'_>) -> Result<(), CoreError> {
         tessellate_geo_raster(
             self.sb,
-            r.values,
-            r.rgba,
-            r.nrows,
-            r.ncols,
-            r.x_bounds,
-            r.y_bounds,
-            r.colormap,
-            r.vmin,
-            r.vmax,
-            self.color_norm,
-            r.interpolation,
-            r.alpha,
-            r.source_crs,
-            r.affine,
+            &GeoRasterInput {
+                values: r.values,
+                src_rgba: r.rgba,
+                nrows: r.nrows,
+                ncols: r.ncols,
+                x_bounds: r.x_bounds,
+                y_bounds: r.y_bounds,
+                colormap: r.colormap,
+                vmin: r.vmin,
+                vmax: r.vmax,
+                color_norm: self.color_norm,
+                interpolation: r.interpolation,
+                alpha: r.alpha,
+                source_crs: r.source_crs,
+                affine: r.affine,
+            },
             self.mapper,
         )
         .map_err(|e| CoreError::InvalidSpec(e.to_string()))
@@ -355,13 +369,10 @@ impl GeoSink for WgpuGeoSink<'_, '_> {
         let col = color_to_arr(style.color, style.alpha);
         push_arrow_2d(
             &mut self.sb.b2,
-            tail[0],
-            tail[1],
-            tip[0],
-            tip[1],
+            tail,
+            tip,
             style.linewidth,
-            style.head_length,
-            style.head_width,
+            (style.head_length, style.head_width),
             col,
         );
     }

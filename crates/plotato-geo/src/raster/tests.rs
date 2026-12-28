@@ -1,6 +1,4 @@
-#[allow(unused_imports)]
 use super::reproject::*;
-#[allow(unused_imports)]
 use super::sample::*;
 use crate::crs::{InputCrs, WGS84_A};
 use crate::projections::{GeoProjection, inverse_project_lonlat_shifted};

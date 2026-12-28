@@ -93,7 +93,9 @@ pub fn parse_json_pointer(pointer: &str) -> Result<Vec<String>, PatchError> {
                 }
                 i += 2;
             } else {
-                let ch = raw[i..].chars().next().unwrap();
+                let Some(ch) = raw[i..].chars().next() else {
+                    break;
+                };
                 out.push(ch);
                 i += ch.len_utf8();
             }
@@ -193,11 +195,10 @@ fn op_add(
     op: &'static str,
     path: &str,
 ) -> Result<(), PatchError> {
-    if tokens.is_empty() {
+    let Some((last, parent_tokens)) = tokens.split_last() else {
         *doc = value;
         return Ok(());
-    }
-    let (last, parent_tokens) = tokens.split_last().unwrap();
+    };
     let parent = resolve_parent_mut(doc, parent_tokens, op_index, op, path)?;
     match parent {
         Value::Object(map) => {
@@ -246,15 +247,14 @@ fn op_remove(
     op: &'static str,
     path: &str,
 ) -> Result<Value, PatchError> {
-    if tokens.is_empty() {
+    let Some((last, parent_tokens)) = tokens.split_last() else {
         return Err(PatchError::OperationFailed {
             op_index,
             op,
             path: path.to_string(),
             reason: "cannot remove document root".to_string(),
         });
-    }
-    let (last, parent_tokens) = tokens.split_last().unwrap();
+    };
     let parent = resolve_parent_mut(doc, parent_tokens, op_index, op, path)?;
     match parent {
         Value::Object(map) => map.remove(last).ok_or_else(|| PatchError::OperationFailed {
@@ -296,11 +296,10 @@ fn op_replace(
     op_index: usize,
     path: &str,
 ) -> Result<(), PatchError> {
-    if tokens.is_empty() {
+    let Some((last, parent_tokens)) = tokens.split_last() else {
         *doc = value;
         return Ok(());
-    }
-    let (last, parent_tokens) = tokens.split_last().unwrap();
+    };
     let parent = resolve_parent_mut(doc, parent_tokens, op_index, "replace", path)?;
     match parent {
         Value::Object(map) => {

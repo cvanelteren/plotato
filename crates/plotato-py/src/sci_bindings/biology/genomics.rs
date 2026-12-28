@@ -23,7 +23,6 @@ impl FigureHandle {
         |ax, cfg, theme| { apply_stat_brackets(ax, &parsed, &cfg, &theme); Ok(()) }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn sci_add_dendrogram(
         &mut self,
         axes_id: usize,
@@ -160,7 +159,6 @@ impl FigureHandle {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn sci_add_miami(
         &mut self,
         axes_id: usize,

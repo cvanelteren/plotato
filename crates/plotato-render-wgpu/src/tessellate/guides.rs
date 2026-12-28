@@ -18,7 +18,6 @@ use crate::text::TextLabel;
 
 use super::{MeshBuilder2D, color_to_arr, push_positioned_label, resolve_cmap, tick_endpoints};
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn tessellate_colorbar(
     b2: &mut MeshBuilder2D,
     labels: &mut Vec<TextLabel>,
@@ -457,7 +456,14 @@ fn tessellate_legend_swatch(
                     .filter(|s| s.is_finite() && *s > 0.0)
                     .map(|s| s.min((sr.height * 1.4).max(3.5)))
                     .unwrap_or_else(|| theme.marker_size.min(sr.height.max(3.5)));
-                b2.push_marker(*marker, sr.center_x(), cy, msize, m_fill, m_edge, ew, 1.0);
+                b2.push_marker(
+                    *marker,
+                    (sr.center_x(), cy),
+                    msize,
+                    m_fill,
+                    (m_edge, ew),
+                    1.0,
+                );
             }
         }
         LegendSwatchKind::Marker { marker } => {
@@ -465,7 +471,14 @@ fn tessellate_legend_swatch(
                 .filter(|s| s.is_finite() && *s > 0.0)
                 .map(|s| s.min((sr.height * 1.4).max(3.5)))
                 .unwrap_or_else(|| theme.marker_size.min((sr.height * 0.95).max(3.5)));
-            b2.push_marker(*marker, sr.center_x(), cy, msize, m_fill, m_edge, ew, 1.0);
+            b2.push_marker(
+                *marker,
+                (sr.center_x(), cy),
+                msize,
+                m_fill,
+                (m_edge, ew),
+                1.0,
+            );
         }
         LegendSwatchKind::Patch => {
             b2.push_rect(sr.x, sr.y, sr.width, sr.height, color_to_arr(col, 1.0));

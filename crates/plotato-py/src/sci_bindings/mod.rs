@@ -450,7 +450,6 @@ pub fn fit_4pl_hill_py(
     min_degree = 1,
     max_intersections = None
 ))]
-#[allow(clippy::too_many_arguments)]
 pub fn compute_upset_py(
     py: Python<'_>,
     set_names: Vec<String>,

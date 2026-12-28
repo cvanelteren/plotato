@@ -93,12 +93,12 @@ impl SliceLruCache {
         let chosen = if let Some(empty_idx) = self.slots.iter().position(Option::is_none) {
             empty_idx as u32
         } else {
-            let (evict_idx, _) = self
+            let evict_idx = self
                 .slots
                 .iter()
                 .enumerate()
                 .min_by_key(|(_, entry)| entry.map_or(0, |(_, ts)| ts))
-                .expect("capacity >= 1");
+                .map_or(0, |(idx, _)| idx);
             if let Some((old_key, _)) = self.slots[evict_idx] {
                 self.index.remove(&old_key);
             }

@@ -335,17 +335,16 @@ impl FigureView {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn hud_button(
         &self,
         id: &'static str,
         label: impl Into<String>,
-        toggled: bool,
-        disabled: bool,
+        flags: (bool, bool),
         palette: HudPalette,
         on_click: impl Fn(&mut Self, &gpui::ClickEvent, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let (toggled, disabled) = flags;
         let (bg, hover_bg, border, text) = if disabled {
             (
                 palette.btn_bg,

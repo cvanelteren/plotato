@@ -199,7 +199,7 @@ impl StreamPlot {
     pub fn axes<I: AxesIndex>(&mut self, idx: I) -> StreamAxesHandle<'_> {
         let axes_id = idx
             .resolve(self.figure.spec())
-            .expect("axes index out of bounds");
+            .unwrap_or_else(|err| panic!("axes index out of bounds: {err}"));
         StreamAxesHandle {
             plot: self,
             axes_id,

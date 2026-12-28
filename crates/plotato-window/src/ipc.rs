@@ -513,7 +513,7 @@ pub fn spawn_stdio_ipc_reader(
             let locked = stdin.lock();
             read_commands_from_bufread(locked, &tx, &stop);
         })
-        .expect("failed to spawn plotato-ipc-reader thread")
+        .unwrap_or_else(|e| panic!("failed to spawn plotato-ipc-reader thread: {e}"))
 }
 
 /// Create a stdout JSONL sink for `--stdio-ipc` sessions.

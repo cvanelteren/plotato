@@ -1,6 +1,3 @@
-#[allow(unused_imports)]
-use super::decompress::*;
-#[allow(unused_imports)]
 use super::ifd::*;
 use super::*;
 use crate::crs::InputCrs;

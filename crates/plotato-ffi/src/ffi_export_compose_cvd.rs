@@ -369,7 +369,6 @@ pub unsafe extern "C" fn plotato_apply_journal_preset(
 /// - Any non-null string array pointer (`labels`) must point to valid NUL-terminated UTF-8 C string pointers for its declared count.
 /// - Any non-null input slice pointer (`x`, `y`, `obstacle_x`, `obstacle_y`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn plotato_add_adjusted_labels(
     fig: *mut PlotatoFigure,
     ax_idx: u32,

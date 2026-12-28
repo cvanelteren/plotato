@@ -124,7 +124,6 @@ impl FigureHandle {
         tick_label_color_x = None,
         tick_label_color_y = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
         &mut self,
         axes_id: usize,

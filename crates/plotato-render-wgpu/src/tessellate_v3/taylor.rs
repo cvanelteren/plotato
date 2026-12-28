@@ -118,12 +118,10 @@ fn push_taylor_marker(sb: &mut SceneBuilder<'_>, plot_box: Rect, m: TaylorMarker
     } else {
         sb.b2.push_marker(
             m.shape,
-            m.px,
-            m.py,
+            (m.px, m.py),
             m.size,
             m.fill,
-            m.edgecolor,
-            m.edgewidth,
+            (m.edgecolor, m.edgewidth),
             m.alpha,
         );
     }
@@ -381,19 +379,27 @@ fn tessellate_taylor_border_and_ticks(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_axes_taylor(
     sb: &mut SceneBuilder<'_>,
     ax: &AxesSpec,
     al: &AxesLayout,
-    quadrant: u8,
-    std_max: Option<f64>,
-    ref_std: Option<f64>,
-    show_rmsd: bool,
-    corr_ticks: &[f64],
-    theta_unit: Option<&str>,
-    corr_label: Option<&str>,
 ) -> Result<(), WgpuError> {
+    let plotato_core::AxesProjection::Taylor {
+        quadrant,
+        std_max,
+        ref_std,
+        show_rmsd,
+        corr_ticks,
+        theta_unit,
+        corr_label,
+    } = &ax.projection
+    else {
+        return Ok(());
+    };
+    let (quadrant, std_max, ref_std, show_rmsd) = (*quadrant, *std_max, *ref_std, *show_rmsd);
+    let corr_ticks = corr_ticks.as_slice();
+    let theta_unit = theta_unit.as_deref();
+    let corr_label = corr_label.as_deref();
     let pb = al.plot_box;
     let theme = sb.theme;
     let eff_smax = std_max

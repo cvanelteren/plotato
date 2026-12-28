@@ -4,7 +4,6 @@ use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 
 impl FigureHandle {
-    #[allow(clippy::too_many_arguments)]
     fn build_bivariate_config(
         &self,
         axes_id: usize,
@@ -164,7 +163,6 @@ impl FigureHandle {
         resolution = "110m",
         cache_dir = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_country_bivariate_choropleth(
         &mut self,
         py: Python<'_>,
@@ -277,7 +275,6 @@ impl FigureHandle {
         legend_bg_color = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geojson_bivariate_choropleth(
         &mut self,
         py: Python<'_>,
@@ -366,7 +363,6 @@ impl FigureHandle {
         legend_bg_color = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_rings_bivariate_choropleth(
         &mut self,
         py: Python<'_>,

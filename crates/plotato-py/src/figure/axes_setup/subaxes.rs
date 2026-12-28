@@ -141,7 +141,6 @@ impl FigureHandle {
         is_figure_artist_overlay = false,
         is_positioned_axes = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn create_inset(
         &mut self,
         axes_id: usize,

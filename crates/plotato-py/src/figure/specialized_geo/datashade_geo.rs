@@ -30,7 +30,6 @@ impl FigureHandle {
         replace_idx = None,
         protected_colormaps = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_datashade_points(
         &mut self,
         axes_id: usize,
@@ -137,7 +136,6 @@ impl FigureHandle {
         replace_idx = None,
         protected_colormaps = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_datashade_lines(
         &mut self,
         axes_id: usize,
@@ -241,7 +239,6 @@ impl FigureHandle {
         replace_idx = None,
         protected_colormaps = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_datashade_categorical(
         &mut self,
         axes_id: usize,
@@ -330,7 +327,6 @@ impl FigureHandle {
         label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_great_circle(
         &mut self,
         axes_id: usize,
@@ -412,7 +408,6 @@ impl FigureHandle {
         n_points = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_tissot(
         &mut self,
         axes_id: usize,
@@ -468,7 +463,6 @@ impl FigureHandle {
         color = None,
         accent_color = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_north_arrow(
         &mut self,
         axes_id: usize,
@@ -519,7 +513,6 @@ impl FigureHandle {
         bg_color = None,
         segments = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geo_scalebar(
         &mut self,
         axes_id: usize,

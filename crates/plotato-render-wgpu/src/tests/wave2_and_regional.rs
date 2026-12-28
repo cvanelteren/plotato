@@ -504,7 +504,13 @@ fn regional_geo_polar_config_taylor_units_and_interactive_locator_wgpu() {
     };
     polar_fig.axes[0].config.ylim = Some((0.0, 5.0));
     polar_fig.axes[0].add_series(SeriesSpec::Line {
-        x: vec![0.0, 0.785, 1.57, 2.356, 3.14],
+        x: vec![
+            0.0,
+            std::f64::consts::FRAC_PI_4,
+            std::f64::consts::FRAC_PI_2,
+            3.0 * std::f64::consts::FRAC_PI_4,
+            std::f64::consts::PI,
+        ],
         y: vec![1.5, 2.5, 3.5, 4.0, 2.0],
         label: None,
         color: Color::from_hex("#dc2626").unwrap(),

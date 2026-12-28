@@ -41,20 +41,15 @@ impl GridSpanCursors {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn advance_and_anchor(
         &mut self,
         side: Side,
-        row_start: usize,
-        row_end: usize,
-        col_start: usize,
-        col_end: usize,
-        sx: f64,
-        sr: f64,
-        sy: f64,
-        sb: f64,
+        span: (usize, usize, usize, usize),
+        rect: [f64; 4],
         amount: f64,
     ) -> Rect {
+        let (row_start, row_end, col_start, col_end) = span;
+        let [sx, sr, sy, sb] = rect;
         match side {
             Side::Left => {
                 let off = self.col_left[col_start][row_start..=row_end]
@@ -138,6 +133,13 @@ pub(super) fn place_all_guides(
     let mut colorbars: Vec<ColorbarLayout> = Vec::new();
     let mut legends: Vec<LegendLayout> = Vec::new();
 
+    let mut cursors = GuideCursors {
+        axes_base: &axes_base_cursors,
+        fig_base: &fig_base_cursors,
+        packed: &packed,
+        gridspan: &mut gridspan_cursors,
+    };
+
     // Pass 13b: Place guides at each track's resolved outward offset
     for (mg_idx, mg) in ctx.measured_guides.iter().enumerate() {
         match mg {
@@ -152,23 +154,11 @@ pub(super) fn place_all_guides(
                     *target,
                     *target_axes_id,
                     measured,
-                    &axes_base_cursors,
-                    &fig_base_cursors,
-                    &packed,
-                    &mut gridspan_cursors,
+                    &mut cursors,
                 ));
             }
             MeasuredGuide::Legend { target, measured } => {
-                if let Some(ll) = place_legend_guide(
-                    ctx,
-                    mg_idx,
-                    *target,
-                    measured,
-                    &axes_base_cursors,
-                    &fig_base_cursors,
-                    &packed,
-                    &mut gridspan_cursors,
-                ) {
+                if let Some(ll) = place_legend_guide(ctx, mg_idx, *target, measured, &mut cursors) {
                     legends.push(ll);
                 }
             }
@@ -297,18 +287,25 @@ fn base_side_offset(base: &SideReservation, side: Side) -> f64 {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+struct GuideCursors<'a> {
+    axes_base: &'a [SideReservation],
+    fig_base: &'a SideReservation,
+    packed: &'a PackedGuideTracks,
+    gridspan: &'a mut GridSpanCursors,
+}
+
 fn place_colorbar_guide(
     ctx: &GuidePlacementContext<'_>,
     mg_idx: usize,
     target: ResolvedTarget,
     target_axes_id: Option<usize>,
     measured: &MeasuredColorbar,
-    axes_base_cursors: &[SideReservation],
-    fig_base_cursors: &SideReservation,
-    packed: &PackedGuideTracks,
-    gridspan_cursors: &mut GridSpanCursors,
+    cursors: &mut GuideCursors<'_>,
 ) -> ColorbarLayout {
+    let axes_base_cursors = cursors.axes_base;
+    let fig_base_cursors = cursors.fig_base;
+    let packed = cursors.packed;
+    let gridspan_cursors = &mut *cursors.gridspan;
     let dims = ctx.dims;
     let theme = ctx.theme;
     let grid_rect = dims.grid_rect;
@@ -368,14 +365,8 @@ fn place_colorbar_guide(
                     dims.scale_side(measured.side, measured.pad_pt + measured.total_extent_pt);
                 gridspan_cursors.advance_and_anchor(
                     measured.side,
-                    row_start,
-                    row_end,
-                    col_start,
-                    col_end,
-                    sx,
-                    sr,
-                    sy,
-                    sb,
+                    (row_start, row_end, col_start, col_end),
+                    [sx, sr, sy, sb],
                     amount,
                 )
             }
@@ -441,17 +432,17 @@ fn place_colorbar_guide(
     cb
 }
 
-#[allow(clippy::too_many_arguments)]
 fn place_legend_guide(
     ctx: &GuidePlacementContext<'_>,
     mg_idx: usize,
     target: ResolvedTarget,
     measured: &MeasuredLegend,
-    axes_base_cursors: &[SideReservation],
-    fig_base_cursors: &SideReservation,
-    packed: &PackedGuideTracks,
-    gridspan_cursors: &mut GridSpanCursors,
+    cursors: &mut GuideCursors<'_>,
 ) -> Option<LegendLayout> {
+    let axes_base_cursors = cursors.axes_base;
+    let fig_base_cursors = cursors.fig_base;
+    let packed = cursors.packed;
+    let gridspan_cursors = &mut *cursors.gridspan;
     if measured.box_width <= 0.0 && measured.box_height <= 0.0 {
         return None;
     }
@@ -537,7 +528,10 @@ fn place_legend_guide(
             };
             let amount = dims.scale_side(side, measured.pad_pt + ext);
             let anchor = gridspan_cursors.advance_and_anchor(
-                side, row_start, row_end, col_start, col_end, sx, sr, sy, sb, amount,
+                side,
+                (row_start, row_end, col_start, col_end),
+                [sx, sr, sy, sb],
+                amount,
             );
             layout_legend(eff_legend, anchor, theme)
         }

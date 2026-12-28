@@ -25,7 +25,6 @@ impl FigureHandle {
         facecolor = None,
         zorder = 2
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_stereonet_grid(
         &mut self,
         axes_id: usize,
@@ -86,7 +85,6 @@ impl FigureHandle {
         pole_markersize = 30.0,
         zorder = 8
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_stereonet_planes(
         &mut self,
         axes_id: usize,
@@ -145,7 +143,6 @@ impl FigureHandle {
         zorder = 10,
         from_strike_dip = false
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_stereonet_poles(
         &mut self,
         axes_id: usize,
@@ -205,7 +202,6 @@ impl FigureHandle {
         label = None,
         zorder = 8
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_stereonet_small_circle(
         &mut self,
         axes_id: usize,
@@ -266,7 +262,6 @@ impl FigureHandle {
         label_fontsize = 8.0,
         zorder = 4
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_ipf_triangle(
         &mut self,
         axes_id: usize,
@@ -353,7 +348,6 @@ impl FigureHandle {
         label_fontsize = 7.8,
         curve_samples = 160
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_smith_grid(
         &mut self,
         axes_id: usize,
@@ -430,7 +424,6 @@ impl FigureHandle {
         end_label = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_smith_impedance(
         &mut self,
         axes_id: usize,

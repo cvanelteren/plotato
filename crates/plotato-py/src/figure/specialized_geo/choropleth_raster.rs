@@ -28,7 +28,6 @@ impl FigureHandle {
         missing_alpha = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_country_choropleth(
         &mut self,
         axes_id: usize,
@@ -94,7 +93,6 @@ impl FigureHandle {
         missing_alpha = None,
         zorder = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geojson_choropleth(
         &mut self,
         axes_id: usize,
@@ -154,7 +152,6 @@ impl FigureHandle {
         source_crs = None,
         affine = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geo_raster(
         &mut self,
         axes_id: usize,
@@ -234,7 +231,6 @@ impl FigureHandle {
         source_crs = None,
         affine = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_geo_rgba_raster(
         &mut self,
         axes_id: usize,
@@ -318,7 +314,6 @@ impl FigureHandle {
         hsv_min_sat = 1.0,
         hsv_max_sat = 0.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_hillshade(
         &mut self,
         axes_id: usize,
@@ -454,7 +449,6 @@ impl FigureHandle {
         hsv_min_sat = 1.0,
         hsv_max_sat = 0.0
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn add_drape_terrain(
         &mut self,
         axes_id: usize,

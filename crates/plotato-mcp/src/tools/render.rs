@@ -481,13 +481,16 @@ pub(super) fn handle_render(
         let parsed = parse_figure_spec_value(raw_spec)?;
         let provisional_id = cache.peek_next_id();
         (parsed, provisional_id, true)
-    } else {
-        let fid = fig_id_arg.expect("checked mutually exclusive");
+    } else if let Some(fid) = fig_id_arg {
         let cached = cache
             .peek(fid)
             .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
             .clone();
         (cached, fid.to_string(), false)
+    } else {
+        return Err(ToolError::validation(
+            "Provide exactly one of `spec` or `figure_id`.",
+        ));
     };
 
     let output = render_and_package(

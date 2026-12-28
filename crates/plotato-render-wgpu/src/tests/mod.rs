@@ -11,7 +11,9 @@ use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, TextAlign, Them
 
 fn count_non_bg_pixels(img: &RgbaImage, bg: [u8; 4]) -> usize {
     img.pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| {
             (px[0] as i16 - bg[0] as i16).abs() > 3
                 || (px[1] as i16 - bg[1] as i16).abs() > 3

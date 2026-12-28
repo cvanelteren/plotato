@@ -213,35 +213,30 @@ pub(crate) fn push_circle_outline(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(in super::super) fn push_arrow_2d(
     b2: &mut MeshBuilder2D,
-    sx: f64,
-    sy: f64,
-    tx: f64,
-    ty: f64,
+    start: [f64; 2],
+    tip: [f64; 2],
     lw: f64,
-    head_length: f64,
-    head_width: f64,
+    head: (f64, f64),
     col: [f32; 4],
 ) {
-    push_arrow_2d_with_clipped_tail(b2, sx, sy, sx, sy, tx, ty, lw, head_length, head_width, col);
+    push_arrow_2d_with_clipped_tail(b2, start, start, tip, lw, head, col);
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(in super::super) fn push_arrow_2d_with_clipped_tail(
     b2: &mut MeshBuilder2D,
-    sx: f64,
-    sy: f64,
-    csx: f64,
-    csy: f64,
-    tx: f64,
-    ty: f64,
+    start: [f64; 2],
+    clipped_start: [f64; 2],
+    tip: [f64; 2],
     lw: f64,
-    head_length: f64,
-    head_width: f64,
+    head: (f64, f64),
     col: [f32; 4],
 ) {
+    let [sx, sy] = start;
+    let [csx, csy] = clipped_start;
+    let [tx, ty] = tip;
+    let (head_length, head_width) = head;
     if col[3] <= 0.0 || !sx.is_finite() || !sy.is_finite() || !tx.is_finite() || !ty.is_finite() {
         return;
     }

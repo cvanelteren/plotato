@@ -102,7 +102,6 @@ impl FigureHandle {
         theta_label = None,
         r_label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn configure_polar(
         &mut self,
         axes_id: usize,
@@ -194,7 +193,6 @@ impl FigureHandle {
         show_borders = None,
         show_rivers = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_axes_projection_globe(
         &mut self,
         axes_id: usize,
@@ -251,7 +249,6 @@ impl FigureHandle {
         theta_unit = None,
         corr_label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_axes_projection_taylor(
         &mut self,
         axes_id: usize,
@@ -306,7 +303,6 @@ impl FigureHandle {
         theta_unit = None,
         corr_label = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn configure_taylor(
         &mut self,
         axes_id: usize,
@@ -393,7 +389,6 @@ impl FigureHandle {
         rlabel = None,
         facecolor = None
     ))]
-    #[allow(clippy::too_many_arguments)]
     pub fn set_axes_projection_ternary(
         &mut self,
         axes_id: usize,

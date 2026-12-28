@@ -597,7 +597,6 @@ fn blend_channel_soft(c: f64, i: f64) -> f64 {
 /// intensity field (`nrows * ncols` in `[0.0, 1.0]`) using `blend_mode` and `fraction`.
 ///
 /// Pixels with zero alpha or non-finite intensity are output as fully transparent `[0, 0, 0, 0]`.
-#[allow(clippy::too_many_arguments)]
 pub fn blend_rgba(
     base_rgba: &[u8],
     intensity: &[f64],

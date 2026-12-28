@@ -202,16 +202,17 @@ pub(in super::super) fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -
     }
 }
 
-#[allow(clippy::type_complexity)]
+pub(in super::super) type SpanLabelDetection = (
+    Option<(String, f64)>,
+    Option<(String, f64)>,
+    Vec<bool>,
+    Vec<bool>,
+);
+
 pub(in super::super) fn detect_span_labels(
     spec: &FigureSpec,
     _bounds: &[ResolvedAxesBounds],
-) -> (
-    Option<(String, f64)>,
-    Option<(String, f64)>,
-    Vec<bool>,
-    Vec<bool>,
-) {
+) -> SpanLabelDetection {
     let n = spec.axes.len();
     let mut keep_xlabel = vec![true; n];
     let mut keep_ylabel = vec![true; n];

@@ -49,7 +49,6 @@ impl FigureHandle {
         Ok((width_in, height_in, preset.dpi))
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn sci_add_adjusted_labels(
         &mut self,
         py: Python<'_>,

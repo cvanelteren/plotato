@@ -53,23 +53,6 @@ pub(crate) fn paint_display_list(
     paint_with_viewport(sb, dl, pb, &vp, default_hatch)
 }
 
-/// Tessellate a [`DisplayList`] using only a plot rect (for 3D axes or `AxesFraction` overlays).
-#[allow(dead_code)]
-pub(crate) fn paint_display_list_in_rect(
-    sb: &mut SceneBuilder<'_>,
-    dl: &DisplayList,
-    plot_box: Rect,
-    default_hatch: HatchPattern,
-) -> Result<(), WgpuError> {
-    let vp = DisplayListViewport::plot_rect_only(
-        plot_box.x,
-        plot_box.y,
-        plot_box.width,
-        plot_box.height,
-    );
-    paint_with_viewport(sb, dl, plot_box, &vp, default_hatch)
-}
-
 fn paint_with_viewport<F>(
     sb: &mut SceneBuilder<'_>,
     dl: &DisplayList,
@@ -108,8 +91,7 @@ fn stroke_ring(sb: &mut SceneBuilder<'_>, ring: &[(f64, f64)], stroke: &StrokeSt
         &closed,
         stroke.width_pt,
         LineStyle::Solid,
-        dash_opt,
-        None,
+        (dash_opt, None),
         Some(stroke.cap),
         col,
     );
@@ -326,8 +308,7 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
             &mapped,
             stroke.width_pt,
             LineStyle::Solid,
-            dash_opt,
-            None,
+            (dash_opt, None),
             Some(stroke.cap),
             col,
         );
