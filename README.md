@@ -7,6 +7,7 @@
     <a href="https://github.com/cvanelteren/plotato/blob/badges/downloads.json"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cvanelteren/plotato/badges/badge-total.json" alt="Downloads" /></a>
     <a href="https://plotato.readthedocs.io"><img src="https://readthedocs.org/projects/plotato/badge/?version=latest" alt="Docs" /></a>
     <a href="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml"><img src="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://codecov.io/gh/cvanelteren/plotato"><img src="https://codecov.io/gh/cvanelteren/plotato/graph/badge.svg" alt="Codecov" /></a>
     <a href="https://github.com/cvanelteren/plotato/pulls"><img src="https://img.shields.io/badge/PRs-welcome-9ec165" alt="PRs Welcome" /></a>
     <a href="https://doi.org/10.5281/zenodo.25457745"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25457745.svg" alt="DOI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-8b7b70" alt="License" /></a>
