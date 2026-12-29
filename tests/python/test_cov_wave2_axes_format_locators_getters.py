@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
+from collections.abc import Iterator
 
 import numpy as np
 import pytest
@@ -22,6 +24,19 @@ class _DummyLocator(FixedLocator):
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
         return [v for v in self._vals if vmin <= v <= vmax] or list(self._vals)
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def _dummy_fmt(x: float, pos: int | None = None) -> str:
@@ -355,7 +370,9 @@ def test_format_ticks_setters_margins_and_tick_params() -> None:
     assert ax._format_meta["yticklabelloc"] == "neither"
 
     svg = fig.to_svg()
-    assert "X0" not in svg or "<svg" in svg
+    text_nodes = re.findall(r"<text\b[^>]*>(.*?)</text>", svg)
+    for hidden_lbl in ("X0", "X1", "X2", "Y0", "Y1", "Y2"):
+        assert hidden_lbl not in text_nodes
     assert "<path" in svg
 
 

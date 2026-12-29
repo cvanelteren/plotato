@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import io
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +52,19 @@ from plotato._sphinx_ext_options import (
     resolve_script_path,
 )
 from plotato._sphinx_ext_render import render_plotato_block
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_codemode_schema_inspect_and_measure() -> None:
@@ -212,6 +227,10 @@ def test_animation_encode_rgba_gif_and_png_b64(tmp_path: Path) -> None:
     b64 = _rgba_to_png_b64(rgba)
     decoded = base64.b64decode(b64)
     assert decoded[:8] == b"\x89PNG\r\n\x1a\n"
+    with Image.open(io.BytesIO(decoded)) as png_img:
+        assert png_img.size == (rgba.shape[1], rgba.shape[0])
+        loaded_rgba = np.asarray(png_img.convert("RGBA"), dtype=np.uint8)
+        assert np.array_equal(loaded_rgba, rgba)
     with pytest.raises(ValueError, match="Expected"):
         _rgba_to_png_b64(np.zeros((4, 4), dtype=np.uint8))
 

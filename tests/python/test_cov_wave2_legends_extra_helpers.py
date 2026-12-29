@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -21,6 +23,19 @@ from plotato._plot_types_area import area, areax
 from plotato._plot_types_ribbon import _extract_long_form_rows
 from plotato.legends import LegendEntry
 from plotato.patches import Patch
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_extra_helpers_colors_groups_kde_step_and_positions() -> None:

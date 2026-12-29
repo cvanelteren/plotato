@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +40,19 @@ from plotato.quarto import (
     reset_quarto_runtime,
 )
 from plotato.viewer import LiveViewerSession, _invoke_control_callback
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_hsluv_and_hpluv_conversions_and_edge_cases() -> None:
@@ -141,7 +156,12 @@ def test_streaming_single_and_multi_channel_loops() -> None:
     xs2, ys2 = s2.snapshot_data()
     assert xs2.size == 11 and ys2.shape == (2, 11)
     assert s2.render_png(dpi=72.0)[:8] == b"\x89PNG\r\n\x1a\n"
-    assert "<svg" in s2.render_svg()
+    stream_svg = s2.render_svg()
+    channel_paths = re.findall(r'<path\b[^>]*d="([^"]+)"', stream_svg)
+    assert len(channel_paths) == 2
+    for d_attr in channel_paths:
+        coords = re.findall(r"[ML]\s*[0-9.+-]+\s+[0-9.+-]+", d_attr)
+        assert len(coords) >= 5
 
 
 def test_quarto_env_enable_disable_and_mimebundle() -> None:

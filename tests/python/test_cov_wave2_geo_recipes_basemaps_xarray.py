@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import json
 import struct
 import types
 import zlib
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -29,6 +31,19 @@ from plotato.basemaps import (
     add_basemap,
 )
 from plotato.geo_recipes import _pole_safe_thin_grid, geo_stipple, weather_front
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def _make_png_with_filter(width: int, height: int, ctype: int, filt: int) -> bytes:
@@ -194,12 +209,18 @@ def test_geo_recipes_stipple_thinning_and_weather_front() -> None:
 
 
 def test_basemaps_stdlib_png_decoder_and_offline_add_basemap(tmp_path: Path) -> None:
+    from PIL import Image
+
     # Exercise all 5 PNG filter modes + grayscale, gray+alpha, RGB, RGBA in _decode_png_stdlib
     for filt in (0, 1, 2, 3, 4):
         for ctype in (0, 2, 4, 6):
             raw_png = _make_png_with_filter(6, 5, ctype=ctype, filt=filt)
             arr = _decode_png_stdlib(raw_png)
+            with Image.open(io.BytesIO(raw_png)) as pil_img:
+                ref_rgba = np.asarray(pil_img.convert("RGBA"), dtype=np.uint8)
             assert arr.shape == (5, 6, 4) and arr.dtype == np.uint8
+            assert int(arr.sum()) > 0
+            assert np.array_equal(arr, ref_rgba)
 
     with pytest.raises(ValueError, match="not a valid PNG"):
         _decode_png_stdlib(b"not-a-png")
@@ -262,7 +283,7 @@ def test_geo_io_geotiff_topojson_geoparquet_and_natural_earth(tmp_path: Path) ->
     )
     arr_f32, _, _ = _load_geotiff_pure_python(f_f32)
     assert arr_f32.shape == (3, 4)
-    arr_f32_top, _, _ = load_geotiff(f_u8)
+    arr_f32_top, _, _ = load_geotiff(f_u8, prefer_rasterio=False)
     assert arr_f32_top.shape == (4, 5)
 
     f_rgb = tmp_path / "rgb.tif"

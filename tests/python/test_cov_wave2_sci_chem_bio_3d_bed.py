@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 import pandas as pd
+import pytest
 
 import plotato as plt
 from plotato._extra_bio_geo_bed import _extract_geo_rings, bed
@@ -12,6 +15,19 @@ from plotato.bio import clustermap
 from plotato.chem._phase_mol_tie_line import tie_line
 from plotato.sci_proj._stereonet_planes import _extract_directions_3d, stereonet_planes
 from plotato.sci_proj.skewt import _bolton_lcl, _surface_lcl, skewt_sounding
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_stereonet_skewt_and_chem_tie_line() -> None:

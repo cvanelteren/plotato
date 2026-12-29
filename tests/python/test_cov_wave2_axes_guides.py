@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 
 import matplotlib.lines as mlines
 import numpy as np
@@ -16,6 +17,19 @@ from plotato.scales import DiscreteNorm, LogNorm
 class _SimpleLoc:
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
         return [vmin, 0.5 * (vmin + vmax), vmax]
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_axes_legend_positional_shorthands_handle_kw_bbox_and_helpers() -> None:

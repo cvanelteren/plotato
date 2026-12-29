@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import types
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +23,19 @@ from plotato._patches_curves import (
     _parse_style_spec,
     _wedge_vertices,
 )
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_figure_delaxes_render_to_tiff_embed_html_and_geo_raster() -> None:
@@ -42,7 +57,10 @@ def test_figure_delaxes_render_to_tiff_embed_html_and_geo_raster() -> None:
     tiff_bytes = fig.to_tiff(dpi=72)
     assert tiff_bytes[:2] in (b"II", b"MM") and len(tiff_bytes) > 100
     html_embed = fig.to_embed_html()
-    assert "<svg" in html_embed
+    assert 'class="plotato-embed"' in html_embed
+    assert "data-plotato-uid=" in html_embed
+    assert re.search(r"<path\b[^>]*#2563eb", html_embed) is not None
+    assert "#dc2626" not in html_embed
 
     # geo_raster + geo_contourf + coastlines on geo projection
     fig_g, ax_g = plt.subplots(proj="plate_carree", figsize=(4.5, 2.8))

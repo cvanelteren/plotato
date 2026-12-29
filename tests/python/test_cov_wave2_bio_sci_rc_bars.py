@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,6 @@ import pandas as pd
 import pytest
 
 import plotato as plt
-from plotato.rc import rc
 from plotato._tickers_formatter import Formatter
 from plotato.bio._common import (
     column_to_list,
@@ -28,6 +28,7 @@ from plotato.bio._survival_dose_stats import (
     fit_hill_4pl,
     logrank_test,
 )
+from plotato.rc import rc
 from plotato.sci_proj import broken_axes
 from plotato.sci_proj._broken_axis_grid import (
     _map_frac_span_to_segments,
@@ -40,6 +41,19 @@ from plotato.sci_proj._common import (
     inspect_axes_theme,
     resolve_colormap,
 )
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_bio_common_survival_stats_and_upset_parsers() -> None:
@@ -199,7 +213,7 @@ def test_rc_configurator_validation_load_save_and_formatter_factory(
     orig_size = rc["font.size"]
     try:
         assert "font.size" in rc
-        assert rc.font_size == orig_size or rc["font.size"] == orig_size
+        assert rc.font_size == orig_size
         with pytest.raises(AttributeError):
             _ = rc.definitely_missing_rc_attr_xyz
         with pytest.raises(ValueError, match="Invalid text.mode"):

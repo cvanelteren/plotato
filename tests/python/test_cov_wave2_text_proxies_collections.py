@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import matplotlib.collections as mcoll
 import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
-from matplotlib.path import Path as MplPath
 import numpy as np
 import pytest
+from matplotlib.path import Path as MplPath
 
 import plotato as plt
 from plotato._axes_helpers_proxies import _AxisLabelProxy, _TickLabelProxy
@@ -39,6 +41,19 @@ from plotato._patches_collections import (
     _resolve_segment_linestyle,
 )
 from plotato.patches import FancyArrowPatch
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_axes_helpers_text_style_coercion_legend_handles_and_labels() -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 import pytest
 
@@ -21,6 +23,12 @@ from plotato.chem._phase_mol_molecule import (
 )
 from plotato.colors import Colormap
 from plotato.scales import SeaLevelNorm
+from plotato.ternary import (
+    barycentric_to_cartesian,
+    cartesian_to_barycentric,
+    init_ternary_axes,
+    set_ternary_label,
+)
 from plotato.terrain import (
     LightSource,
     _coerce_lights,
@@ -28,12 +36,19 @@ from plotato.terrain import (
     _coerce_rgb_u8,
     _resolve_cmap_and_lut,
 )
-from plotato.ternary import (
-    barycentric_to_cartesian,
-    cartesian_to_barycentric,
-    init_ternary_axes,
-    set_ternary_label,
-)
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_terrain_lightsource_all_blends_gradients_and_validation() -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import matplotlib.collections as mcoll
 import matplotlib.patches as mpatches
 import matplotlib.path as mpath
@@ -24,6 +26,19 @@ from plotato._patches_sync import (
     sync_fancy_arrows_in_spec,
     sync_transformed_patches_in_spec,
 )
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_fancy_arrow_straight_curved_bidirectional_and_path_sync() -> None:

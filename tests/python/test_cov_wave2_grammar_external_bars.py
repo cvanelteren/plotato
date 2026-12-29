@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
+
 import matplotlib.pyplot as mplt
 import numpy as np
 import pytest
@@ -35,12 +38,24 @@ from plotato._grammar_plus_core import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_grammar_plus_core_and_data_extraction() -> None:
     pd = pytest.importorskip("pandas")
     pa = pytest.importorskip("pyarrow")
-    xr = pytest.importorskip("xarray")
 
-    # _extract_columns_dict across dict, pandas, pyarrow, xarray, None, and invalid type
+    # _extract_columns_dict across dict, pandas, pyarrow, None, and invalid type
     assert _extract_columns_dict(None) == {}
     d_cols = _extract_columns_dict({"x": [1, 2, 3], "y": [4.0, 5.0, 6.0]})
     assert set(d_cols) == {"x", "y"}
@@ -50,8 +65,6 @@ def test_grammar_plus_core_and_data_extraction() -> None:
     assert set(_extract_columns_dict(df)) == {"x", "y", "g"}
     tbl = pa.table({"x": [1.0, 2.0], "y": [3.0, 4.0]})
     assert set(_extract_columns_dict(tbl)) == {"x", "y"}
-    ds = xr.Dataset({"v": (("i",), [1.0, 2.0, 3.0])}, coords={"i": [0, 1, 2]})
-    assert set(_extract_columns_dict(ds)) == {"v", "i"}
     with pytest.raises(TypeError, match="Unsupported tabular data"):
         _extract_columns_dict(123)  # type: ignore[arg-type]
 
@@ -127,6 +140,13 @@ def test_grammar_plus_core_and_data_extraction() -> None:
     assert "GG Test" in svg_gg
 
 
+def test_grammar_plus_xarray_column_extraction() -> None:
+    xr = pytest.importorskip("xarray")
+    ds = xr.Dataset({"v": (("i",), [1.0, 2.0, 3.0])}, coords={"i": [0, 1, 2]})
+    cols = _extract_columns_dict(ds)
+    assert set(cols) == {"v", "i"} and len(cols["v"]) == 3
+
+
 def test_grammar_plus_duckdb_column_extraction() -> None:
     duckdb = pytest.importorskip("duckdb")
     rel = duckdb.sql("SELECT 1.0 AS x, 2.0 AS y UNION ALL SELECT 2.0 AS x, 4.0 AS y")
@@ -160,22 +180,30 @@ def test_external_capture_and_composite_figure() -> None:
         png = pfig.to_png(dpi=96)
         pdf = pfig.to_pdf()
         html = pfig.to_html()
-        assert "Native Panel" in svg and png[:8] == b"\x89PNG\r\n\x1a\n"
-        assert pdf.startswith(b"%PDF-") and "<svg" in html
+        assert "Native Panel" in svg and "MPL Panel" in svg
+        assert png[:8] == b"\x89PNG\r\n\x1a\n" and pdf.startswith(b"%PDF-")
+        assert (
+            "Native Panel" in html
+            and "MPL Panel" in html
+            and "#2563eb" in html
+            and "#dc2626" in html
+        )
 
         # from_matplotlib + matplotlib_axes_context
-        wrapped = from_matplotlib(mfig)
-        assert "<svg" in wrapped.to_svg()
+        wrapped_svg = from_matplotlib(mfig).to_svg()
+        assert "MPL Panel" in wrapped_svg
+        assert re.search(r"<path\b[^>]*#2563eb", wrapped_svg) is not None
+
         pfig2, pax2 = plt.subplots(refwidth=2.6)
         with matplotlib_axes_context(pax2) as mpl_ax:
-            mpl_ax.plot([0, 1, 2], [2, 1, 3])
-        assert "<svg" in pfig2.to_svg()
+            mpl_ax.plot([0, 1, 2], [2, 1, 3], color="#0f766e")
+        ctx_svg = pfig2.to_svg()
+        assert re.search(r"<path\b[^>]*#0f766e", ctx_svg) is not None
     finally:
         mplt.close(mfig)
 
 
 def test_axes_bars_grouped_stacked_pie_and_bar_variants() -> None:
-    rng = np.random.default_rng(42)
     fig, axs = plt.subplots(nrows=2, ncols=2, share=False, refwidth=2.8)
 
     # Grouped bar with data/hue, stacked bar, barh with yerr/xerr, hatches, labels
@@ -229,4 +257,17 @@ def test_axes_bars_grouped_stacked_pie_and_bar_variants() -> None:
 
     svg = fig.to_svg()
     assert "Q1" in svg and "Part1" in svg and "Alpha" in svg and "35" in svg
-    assert rng.normal() is not None
+    pos_rects = re.findall(
+        r'<rect\b[^>]*width="([0-9.]+)"[^>]*height="([0-9.]+)"[^>]*fill="#16a34a"',
+        svg,
+    )
+    neg_rects = re.findall(
+        r'<rect\b[^>]*width="([0-9.]+)"[^>]*height="([0-9.]+)"[^>]*fill="#dc2626"',
+        svg,
+    )
+    assert len(pos_rects) >= 2 and all(
+        float(w) > 0.0 and float(h) > 0.0 for w, h in pos_rects
+    )
+    assert len(neg_rects) >= 2 and all(
+        float(w) > 0.0 and float(h) > 0.0 for w, h in neg_rects
+    )

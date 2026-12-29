@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -10,10 +11,24 @@ import pytest
 
 import plotato as plt
 from plotato._demos_colors import show_channels, show_colors, show_colorspaces
-from plotato._pandas_backend_plot import hist_frame, hist_series, plot as pd_plot
+from plotato._pandas_backend_plot import hist_frame, hist_series
+from plotato._pandas_backend_plot import plot as pd_plot
 from plotato.cvd import check_palette, simulate_cvd
 from plotato.facet import FacetGrid
 from plotato.units import arange, edges, edges2d, units
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_units_conversions_edges_and_arange() -> None:

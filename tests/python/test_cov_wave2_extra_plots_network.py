@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 import pytest
 
@@ -25,6 +27,19 @@ from plotato._extra_primitives_spectra import (
 )
 from plotato._extra_stats_beeswarm import beeswarm
 from plotato._extra_stats_ridgeline import ridgeline
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure() -> Iterator[None]:
+    """Restore Plotato's active current-figure pointer around every Wave 2 test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_phylogeny_newick_dict_linkage_rectangular_and_circular() -> None:
