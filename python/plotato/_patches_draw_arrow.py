@@ -30,13 +30,12 @@ from ._patches_emit import (
     _coerce_zorder,
     _extract_artist_transform,
     _extract_patch_style,
+    _is_visible,
     _register_transformed_patch_record,
 )
 from ._patches_fancy import FancyArrowPatch
-from ._patches_path_arrow import (
-    _draw_path_fancy_arrow,
-    _extract_path_vertices_codes,
-)
+from ._patches_path_arrow import _draw_path_fancy_arrow
+from ._patches_path_geom import _extract_path_vertices_codes
 from ._patches_scale_bridge import (
     _compute_fancy_arrow_display_geometry,
     _extract_cartesian_transform_state,
@@ -113,6 +112,8 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
         if extracted is None:
             return
         _draw_path_fancy_arrow(ax, patch, style, extracted[0], extracted[1])
+        return
+    if not _is_visible(patch):
         return
     raw_a = (float(pair[0][0]), float(pair[0][1]))
     raw_b = (float(pair[1][0]), float(pair[1][1]))

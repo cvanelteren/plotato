@@ -2778,7 +2778,7 @@
         "returns": "None",
         "example": "import plotato as plt\nfig, ax = plt.subplots(refwidth=3.6)\nax.scatter([0.5, 2.5], [0.8, 2.1], s=48, color=\"#1d4ed8\")\narrow = plt.FancyArrowPatch((0.5, 0.8), (2.5, 2.1), arrowstyle=\"-|>\", connectionstyle=\"arc3,rad=0.22\", mutation_scale=14.0, shrinkA=6.0, shrinkB=6.0, color=\"#dc2626\", linewidth=1.6)\nax.add_patch(arrow)\nax.format(xlim=(0.0, 3.0), ylim=(0.0, 2.8), xlabel=\"State ($x$)\", ylabel=\"Energy ($E$, eV)\", title=\"Curved Transition Arrow\")\nsvg = fig.to_svg()",
         "icon": "",
-        "notes": "- `mutation_scale` defaults to `1.0` (matching Matplotlib). For curve arrow styles (`\"->\"`, `\"-|>\"`, `\"<->\"`, etc.), `head_length` and `head_width` are multiplied by `mutation_scale` in typographic points (with `head_width` as half-width on each side of the shaft).\n\n- `simple`, `fancy`, and `wedge` styles are approximated as filled triangular arrowheads scaled by `mutation_scale`.\n\n- `shrinkA` and `shrinkB` default to `0.0` points (Matplotlib defaults to `2` points); when nonzero, endpoints are trimmed by exact arc length in points."
+        "notes": "- `mutation_scale` defaults to `1.0` (matching Matplotlib). For curve arrow styles (`\"->\"`, `\"-|>\"`, `\"<->\"`, etc.), `head_length` and `head_width` are multiplied by `mutation_scale` in typographic points (with `head_width` as half-width on each side of the shaft).\n\n- `simple`, `fancy`, and `wedge` styles are approximated as filled triangular arrowheads scaled by `mutation_scale`.\n\n- `shrinkA` and `shrinkB` default to `0.0` points (Matplotlib defaults to `2` points); when nonzero, endpoints are trimmed by exact arc length in points (capped at 85% of total path length), including for explicit `path=...` arrows where Plotato honors requested shrink values."
       },
       {
         "slug": "plt-fancybboxpatch",
@@ -31534,7 +31534,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizonta, ...)",
-        "full_signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, rotation=None, rotation_deg=None, alpha=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, transform=None, zorder=None, **extra_kwargs)",
+        "full_signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, rotation=None, rotation_deg=None, alpha=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, transform=None, zorder=None, visible=True, **extra_kwargs)",
         "desc": "Add styled text at figure-fraction coordinates `(x, y)` in `[0, 1] x [0, 1]`.",
         "full_desc": "Add styled text at figure-fraction coordinates `(x, y)` in `[0, 1] x [0, 1]`.",
         "params": [
@@ -31729,6 +31729,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Drawing order hint (accepted for Matplotlib compatibility)."
+          },
+          {
+            "name": "visible",
+            "type": "bool",
+            "default": "True",
+            "desc": "When `False`, hide the text initially while allowing later `set_visible(True)` to reveal it."
           },
           {
             "name": "**extra_kwargs",
@@ -66432,7 +66438,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=N, ...)",
-        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, alpha=None, zorder=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
+        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, alpha=None, zorder=None, visible=True, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
         "desc": "Add styled text at `(x, y)` in data, axes-fraction, figure, or WCS world coordinates.",
         "full_desc": "Add styled text at `(x, y)` in data, axes-fraction, figure, or WCS world coordinates.",
         "params": [
@@ -66591,6 +66597,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Drawing stack order hint stored on the returned text proxy."
+          },
+          {
+            "name": "visible",
+            "type": "bool",
+            "default": "True",
+            "desc": "When `False`, hide the text initially while allowing later `set_visible(True)` to reveal it."
           },
           {
             "name": "border",

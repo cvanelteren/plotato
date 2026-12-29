@@ -226,6 +226,7 @@ class _TextProxy:
         self._clip_on: bool | None = None if clip_on is None else bool(clip_on)
         self._bbox: dict[str, Any] | bool | None = bbox
         self._removed: bool = False
+        self._detached: bool = False
         self._dirty_fields: set[str] = set()
         # Live Rust spec binding populated by Axes.text() / Figure.text().
         self._bind_fig: Any = None
@@ -234,8 +235,9 @@ class _TextProxy:
         self._bind_axes_id: int | None = None
         self._bind_ann_idx: int | None = None
         self._bind_in_axes_fraction: bool = False
-        self._bind_container: list[Any] | None = None
+        self._bind_containers: list[list[Any]] = []
         self._bind_blended_record: dict[str, Any] | None = None
+        self._init_fingerprint: tuple[str, float, float] | None = None
         # Optional persistence hook (e.g. live legend label proxies from `ax.get_texts()`).
         self._on_color_change: object = None
 
@@ -250,17 +252,38 @@ class _TextProxy:
         in_axes_fraction: bool = False,
         container: list[Any] | None = None,
         blended_record: dict[str, Any] | None = None,
+        init_fingerprint: tuple[str, float, float] | None = None,
     ) -> None:
+        self._detached = False
         self._bind_fig = owner_fig
         self._bind_handle = owner_handle
         self._bind_kind = kind
         self._bind_axes_id = None if axes_id is None else int(axes_id)
         self._bind_ann_idx = ann_idx
         self._bind_in_axes_fraction = bool(in_axes_fraction)
-        self._bind_container = container
+        self._bind_containers = [container] if container is not None else []
         self._bind_blended_record = blended_record
+        self._init_fingerprint = init_fingerprint
+
+    def _add_container(self, container: list[Any]) -> None:
+        if not any(existing is container for existing in self._bind_containers):
+            self._bind_containers.append(container)
+
+    def _detach(self) -> None:
+        """Disconnect this proxy from its cleared axes/figure so later edits are local no-ops."""
+        self._detached = True
+        self._bind_fig = None
+        self._bind_handle = None
+        self._bind_kind = None
+        self._bind_axes_id = None
+        self._bind_ann_idx = None
+        self._bind_containers = []
+        self._bind_blended_record = None
+        self._dirty_fields.clear()
 
     def _mark_dirty(self, field: str) -> None:
+        if self._detached:
+            return
         self._dirty_fields.add(field)
         fig = self._bind_fig
         if fig is None or self._bind_ann_idx is None:
@@ -272,7 +295,15 @@ class _TextProxy:
         if not any(existing is self for existing in dirty_list):
             dirty_list.append(self)
 
-    def _coerce_coord(self, val: object) -> float:
+    def _coerce_coord(self, val: object, *, axis: str = "x") -> float:
+        rec = self._bind_blended_record
+        if rec is not None:
+            bkind = rec.get("kind")
+            if (bkind == "xaxis" and axis == "y") or (bkind == "yaxis" and axis == "x"):
+                return float(val)  # type: ignore[arg-type]
+            from . import data as _mp_data
+
+            return float(_mp_data.coerce_coord_scalar(val))
         if self._bind_in_axes_fraction or self._bind_kind == "figure":
             return float(val)  # type: ignore[arg-type]
         from . import data as _mp_data
@@ -332,8 +363,8 @@ class _TextProxy:
     def set_position(self, xy: Sequence[object]) -> None:
         if len(xy) < 2:
             raise ValueError("set_position() requires a 2-element (x, y) sequence")
-        nx = self._coerce_coord(xy[0])
-        ny = self._coerce_coord(xy[1])
+        nx = self._coerce_coord(xy[0], axis="x")
+        ny = self._coerce_coord(xy[1], axis="y")
         self._position = (nx, ny)
         self._sync_blended_coord("x", nx)
         self._sync_blended_coord("y", ny)
@@ -344,7 +375,7 @@ class _TextProxy:
         return self._position[0]
 
     def set_x(self, x: object) -> None:
-        nx = self._coerce_coord(x)
+        nx = self._coerce_coord(x, axis="x")
         self._position = (nx, self._position[1])
         self._sync_blended_coord("x", nx)
         self._mark_dirty("x")
@@ -353,7 +384,7 @@ class _TextProxy:
         return self._position[1]
 
     def set_y(self, y: object) -> None:
-        ny = self._coerce_coord(y)
+        ny = self._coerce_coord(y, axis="y")
         self._position = (self._position[0], ny)
         self._sync_blended_coord("y", ny)
         self._mark_dirty("y")
@@ -504,9 +535,10 @@ class _TextProxy:
     def remove(self) -> None:
         self._removed = True
         self._visible = False
+        if self._detached:
+            return
         self._mark_dirty("visible")
-        container = self._bind_container
-        if container is not None:
+        for container in list(self._bind_containers):
             for idx, item in enumerate(container):
                 if item is self:
                     del container[idx]
@@ -526,12 +558,13 @@ class _TextProxy:
                 ann["text"] = self._text
                 changed = True
 
-        if "x" in dirty:
-            ann["x"] = float(self._position[0])
-            changed = True
-        if "y" in dirty:
-            ann["y"] = float(self._position[1])
-            changed = True
+        if self._bind_blended_record is None:
+            if "x" in dirty:
+                ann["x"] = float(self._position[0])
+                changed = True
+            if "y" in dirty:
+                ann["y"] = float(self._position[1])
+                changed = True
         if "linespacing" in dirty:
             ann["linespacing"] = (
                 None if self._linespacing is None else float(self._linespacing)

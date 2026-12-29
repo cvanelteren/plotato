@@ -153,19 +153,37 @@ class _FigureCoreAxesMixin(_MixinBase):
         self.artists.clear()
         self.lines.clear()
         if hasattr(self, "texts"):
+            for txt_proxy in self.texts:
+                detach_fn = getattr(txt_proxy, "_detach", None)
+                if callable(detach_fn):
+                    detach_fn()
             self.texts.clear()
+        dirty_texts = getattr(self, "_dirty_text_proxies", None)
+        if isinstance(dirty_texts, list):
+            for txt_proxy in dirty_texts:
+                detach_fn = getattr(txt_proxy, "_detach", None)
+                if callable(detach_fn):
+                    detach_fn()
+            dirty_texts.clear()
+        self._fig_ann_count_next = 0
         self._handle.clear_figure_annotations()
         for attr, rec_attr in (
             ("_custom_arrow_axes", "_custom_arrows"),
             ("_fancy_arrow_axes", "_fancy_arrows"),
             ("_transformed_patch_axes", "_transformed_patches"),
             ("_blended_annotation_axes", "_blended_annotations"),
+            ("_live_collection_axes", "_live_line_collections"),
         ):
             tracked = getattr(self, attr, None)
             if isinstance(tracked, list):
                 for a in tracked:
                     if hasattr(a, rec_attr):
-                        getattr(a, rec_attr).clear()
+                        recs = getattr(a, rec_attr)
+                        if isinstance(recs, list):
+                            for rec in recs:
+                                if isinstance(rec, dict):
+                                    rec["detached"] = True
+                            recs.clear()
                 tracked.clear()
         self._external_slots.clear()
         self._guide_queue.clear()

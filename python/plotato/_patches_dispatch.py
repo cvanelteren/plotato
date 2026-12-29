@@ -73,7 +73,13 @@ def draw_patch(ax: Axes, patch: Any) -> Any:
     """
     _record_collection(ax, patch, is_line=False)
     _record_label(ax, patch)
-    if not _is_visible(patch):
+    is_fancy_arrow = (
+        isinstance(patch, FancyArrowPatch)
+        or type(patch).__name__ == "FancyArrowPatch"
+        or hasattr(patch, "_posA_posB")
+        or hasattr(patch, "_path_original")
+    )
+    if not _is_visible(patch) and not is_fancy_arrow:
         return patch
 
     native_fn = _NATIVE_PATCH_DISPATCH.get(type(patch))

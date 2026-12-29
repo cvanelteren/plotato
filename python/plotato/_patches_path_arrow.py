@@ -1,10 +1,9 @@
-"""Path-only FancyArrowPatch sampling, display-space geometry, and drawing helpers."""
+"""Path-only FancyArrowPatch drawing and live-mutation spec synchronization."""
 
 from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING
 
 import numpy as np
@@ -12,21 +11,26 @@ import numpy as np
 from ._bridge import axes_bridge
 from ._patches_coerce import (
     _axes_limits,
+    _coerce_color,
     _is_axes_transform,
     _is_none_color,
     _needs_point_transform,
     _transform_points,
 )
-from ._patches_curves import _parse_arrowstyle
+from ._patches_curves import _parse_arrowstyle, _parse_arrowstyle_tail_width
+from ._patches_emit import _extract_patch_style, _is_visible
 from ._patches_fancy import FancyArrowPatch
+from ._patches_path_geom import (
+    _compute_path_arrow_display_geometry,
+    _extract_path_vertices_codes,
+    _is_finite_pt,
+    _sample_path_subpaths,
+)
 from ._patches_scale_bridge import (
-    _data_to_display_pt,
-    _display_to_data_pt,
     _extract_cartesian_transform_state,
     _register_fancy_arrow_record,
 )
 from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_and_host
-from ._typing import TransformLike
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -34,382 +38,12 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger("plotato")
 
-_CODE_STOP = 0
-_CODE_MOVETO = 1
-_CODE_LINETO = 2
-_CODE_CURVE3 = 3
-_CODE_CURVE4 = 4
-_CODE_CLOSEPOLY = 79
-
-
-def _extract_path_vertices_codes(
-    path_obj: object,
-) -> tuple[list[tuple[float, float]], list[int] | None] | None:
-    """Extract ``(vertices, codes)`` from a Matplotlib ``Path`` or duck-typed path object."""
-    if path_obj is None:
-        return None
-    raw_verts = getattr(path_obj, "vertices", None)
-    if raw_verts is None:
-        return None
-    verts_arr = np.asarray(raw_verts, dtype=np.float64)
-    if verts_arr.ndim != 2 or verts_arr.shape[1] < 2 or verts_arr.shape[0] < 2:
-        return None
-    verts = [(float(row[0]), float(row[1])) for row in verts_arr]
-    raw_codes = getattr(path_obj, "codes", None)
-    codes: list[int] | None
-    if raw_codes is None:
-        codes = None
-    else:
-        codes_arr = np.asarray(raw_codes, dtype=np.int64).ravel()
-        if codes_arr.size < len(verts):
-            return None
-        codes = [int(c) for c in codes_arr[: len(verts)]]
-    return (verts, codes)
-
-
-def _sample_path_subpaths(
-    verts: Sequence[tuple[float, float]],
-    codes: Sequence[int] | None,
-    *,
-    linear_subdiv: int = 2,
-    quad_steps: int = 64,
-    cubic_steps: int = 72,
-) -> list[list[tuple[float, float]]]:
-    """Sample a Matplotlib-style ``(vertices, codes)`` path into dense polylines per subpath."""
-    n = len(verts)
-    if n < 2:
-        return []
-    eff_codes = (
-        [_CODE_MOVETO] + [_CODE_LINETO] * (n - 1) if codes is None else list(codes)
-    )
-
-    subpaths: list[list[tuple[float, float]]] = []
-    cur_sub: list[tuple[float, float]] = []
-    sub_start: tuple[float, float] | None = None
-    cur_pt: tuple[float, float] | None = None
-
-    def _push_pt(pt: tuple[float, float]) -> None:
-        if not cur_sub:
-            cur_sub.append(pt)
-            return
-        prev = cur_sub[-1]
-        if math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 1e-15:
-            cur_sub.append(pt)
-
-    i = 0
-    while i < n:
-        code = eff_codes[i]
-        if code == _CODE_STOP:
-            break
-        if code == _CODE_MOVETO:
-            if len(cur_sub) >= 2:
-                subpaths.append(cur_sub)
-            pt = verts[i]
-            cur_sub = [pt]
-            sub_start = pt
-            cur_pt = pt
-            i += 1
-            continue
-        if code == _CODE_LINETO:
-            p1 = verts[i]
-            if cur_pt is None:
-                cur_sub = [p1]
-                sub_start = p1
-            else:
-                steps = max(1, int(linear_subdiv))
-                p0 = cur_pt
-                for k in range(1, steps + 1):
-                    t = k / steps
-                    _push_pt(
-                        (
-                            p0[0] + (p1[0] - p0[0]) * t,
-                            p0[1] + (p1[1] - p0[1]) * t,
-                        )
-                    )
-            cur_pt = p1
-            i += 1
-            continue
-        if code == _CODE_CURVE3:
-            if i + 1 >= n or cur_pt is None:
-                break
-            p0 = cur_pt
-            p1 = verts[i]
-            p2 = verts[i + 1]
-            steps = max(4, int(quad_steps))
-            for k in range(1, steps + 1):
-                t = k / steps
-                u = 1.0 - t
-                _push_pt(
-                    (
-                        u * u * p0[0] + 2.0 * u * t * p1[0] + t * t * p2[0],
-                        u * u * p0[1] + 2.0 * u * t * p1[1] + t * t * p2[1],
-                    )
-                )
-            cur_pt = p2
-            i += 2
-            continue
-        if code == _CODE_CURVE4:
-            if i + 2 >= n or cur_pt is None:
-                break
-            p0 = cur_pt
-            p1 = verts[i]
-            p2 = verts[i + 1]
-            p3 = verts[i + 2]
-            steps = max(4, int(cubic_steps))
-            for k in range(1, steps + 1):
-                t = k / steps
-                u = 1.0 - t
-                u2 = u * u
-                t2 = t * t
-                _push_pt(
-                    (
-                        u2 * u * p0[0]
-                        + 3.0 * u2 * t * p1[0]
-                        + 3.0 * u * t2 * p2[0]
-                        + t2 * t * p3[0],
-                        u2 * u * p0[1]
-                        + 3.0 * u2 * t * p1[1]
-                        + 3.0 * u * t2 * p2[1]
-                        + t2 * t * p3[1],
-                    )
-                )
-            cur_pt = p3
-            i += 3
-            continue
-        if code == _CODE_CLOSEPOLY:
-            if cur_pt is not None and sub_start is not None:
-                p0 = cur_pt
-                p1 = sub_start
-                if math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 1e-12:
-                    steps = max(1, int(linear_subdiv))
-                    for k in range(1, steps + 1):
-                        t = k / steps
-                        _push_pt(
-                            (
-                                p0[0] + (p1[0] - p0[0]) * t,
-                                p0[1] + (p1[1] - p0[1]) * t,
-                            )
-                        )
-                cur_pt = sub_start
-            i += 1
-            continue
-        i += 1
-
-    if len(cur_sub) >= 2:
-        subpaths.append(cur_sub)
-    return subpaths
-
-
-def _interp_polyline_pt(
-    pts: Sequence[tuple[float, float]],
-    cum: np.ndarray,
-    s: float,
-) -> tuple[float, float]:
-    """Interpolate a point at arc length ``s`` along a display-space polyline."""
-    total = float(cum[-1])
-    if s <= 0.0 or total <= 1e-15:
-        return pts[0]
-    if s >= total:
-        return pts[-1]
-    idx = int(np.searchsorted(cum, s, side="right")) - 1
-    idx = max(0, min(idx, len(pts) - 2))
-    s0 = float(cum[idx])
-    s1 = float(cum[idx + 1])
-    frac = 0.0 if s1 - s0 <= 1e-15 else (s - s0) / (s1 - s0)
-    p0 = pts[idx]
-    p1 = pts[idx + 1]
-    return (p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac)
-
-
-def _slice_polyline(
-    pts: Sequence[tuple[float, float]],
-    cum: np.ndarray,
-    s_start: float,
-    s_end: float,
-) -> list[tuple[float, float]]:
-    """Slice a display-space polyline cleanly to arc-length interval ``[s_start, s_end]``."""
-    total = float(cum[-1])
-    a = max(0.0, min(total, float(s_start)))
-    b = max(0.0, min(total, float(s_end)))
-    if b <= a + 1e-9:
-        return [_interp_polyline_pt(pts, cum, a), _interp_polyline_pt(pts, cum, b)]
-    out: list[tuple[float, float]] = [_interp_polyline_pt(pts, cum, a)]
-    for idx in range(len(pts)):
-        si = float(cum[idx])
-        if a + 1e-9 < si < b - 1e-9:
-            out.append(pts[idx])
-    out.append(_interp_polyline_pt(pts, cum, b))
-    return out
-
-
-def _compute_path_arrow_display_geometry(
-    *,
-    path_verts: Sequence[tuple[float, float]],
-    path_codes: Sequence[int] | None,
-    is_axes_transform: bool,
-    head_a: bool,
-    head_b: bool,
-    filled: bool,
-    hl_pt: float,
-    hw_half_pt: float,
-    shrink_a: float,
-    shrink_b: float,
-    state: dict[str, Any],
-    transform: TransformLike | None = None,
-    ax: Axes | _AxesMixinHost | None = None,
-) -> dict[str, Any] | None:
-    """Compute display-point shaft polyline, arc-length shrink, and tangent-aligned arrowheads."""
-    nonlinear = state["xscale"] not in (None, "Linear") or state["yscale"] not in (
-        None,
-        "Linear",
-    )
-    raw_subpaths = _sample_path_subpaths(
-        path_verts,
-        path_codes,
-        linear_subdiv=16 if nonlinear else 2,
-    )
-    if not raw_subpaths:
-        return None
-
-    disp_subpaths: list[tuple[list[tuple[float, float]], np.ndarray]] = []
-    for sub in raw_subpaths:
-        mapped: list[tuple[float, float]] = []
-        for xv, yv in sub:
-            if not (math.isfinite(xv) and math.isfinite(yv)):
-                continue
-            dp = _data_to_display_pt(
-                xv,
-                yv,
-                state,
-                is_axes_transform=is_axes_transform,
-                transform=transform,
-                ax=ax,
-            )
-            if math.isfinite(dp[0]) and math.isfinite(dp[1]):
-                mapped.append(dp)
-        if len(mapped) < 2:
-            continue
-        xs = np.asarray([p[0] for p in mapped], dtype=np.float64)
-        ys = np.asarray([p[1] for p in mapped], dtype=np.float64)
-        seg_lens = np.hypot(np.diff(xs), np.diff(ys))
-        cum = np.concatenate(([0.0], np.cumsum(seg_lens)))
-        if float(cum[-1]) <= 1e-9:
-            continue
-        disp_subpaths.append((mapped, cum))
-
-    if not disp_subpaths:
-        return None
-
-    def _head_pts_data(
-        tip_pt: tuple[float, float], tan_raw: tuple[float, float]
-    ) -> list[tuple[float, float]] | None:
-        mag = math.hypot(tan_raw[0], tan_raw[1])
-        if mag <= 1e-12:
-            return None
-        ux = tan_raw[0] / mag
-        uy = tan_raw[1] / mag
-        px = -uy
-        py = ux
-        left_pt = (
-            tip_pt[0] - ux * hl_pt + px * hw_half_pt,
-            tip_pt[1] - uy * hl_pt + py * hw_half_pt,
-        )
-        right_pt = (
-            tip_pt[0] - ux * hl_pt - px * hw_half_pt,
-            tip_pt[1] - uy * hl_pt - py * hw_half_pt,
-        )
-        pts_pt = [tip_pt, left_pt, right_pt] if filled else [left_pt, tip_pt, right_pt]
-        pts_d = [_display_to_data_pt(p[0], p[1], state) for p in pts_pt]
-        if not all(math.isfinite(x) and math.isfinite(y) for x, y in pts_d):
-            return None
-        return pts_d
-
-    def _tangent_at_start(
-        pts: Sequence[tuple[float, float]], cum: np.ndarray, s_start: float
-    ) -> tuple[float, float]:
-        total = float(cum[-1])
-        tip = _interp_polyline_pt(pts, cum, s_start)
-        step = max(1e-3, min(0.5, 0.01 * total))
-        nxt = _interp_polyline_pt(pts, cum, min(total, s_start + step))
-        return (tip[0] - nxt[0], tip[1] - nxt[1])
-
-    def _tangent_at_end(
-        pts: Sequence[tuple[float, float]], cum: np.ndarray, s_end: float
-    ) -> tuple[float, float]:
-        total = float(cum[-1])
-        tip = _interp_polyline_pt(pts, cum, s_end)
-        step = max(1e-3, min(0.5, 0.01 * total))
-        prv = _interp_polyline_pt(pts, cum, max(0.0, s_end - step))
-        return (tip[0] - prv[0], tip[1] - prv[1])
-
-    shaft_data: list[tuple[float, float]] = []
-    head_a_data: list[tuple[float, float]] | None = None
-    head_b_data: list[tuple[float, float]] | None = None
-    n_subs = len(disp_subpaths)
-
-    for sub_idx, (pts_pt, cum) in enumerate(disp_subpaths):
-        total_len = float(cum[-1])
-        is_first = sub_idx == 0
-        is_last = sub_idx == n_subs - 1
-        sa = max(0.0, shrink_a) if is_first else 0.0
-        sb = max(0.0, shrink_b) if is_last else 0.0
-        if sa + sb > 0.85 * total_len:
-            sc = (0.85 * total_len) / (sa + sb)
-            sa *= sc
-            sb *= sc
-        s_start = sa
-        s_end = total_len - sb
-        trimmed_len = max(0.0, s_end - s_start)
-
-        if is_first and head_a:
-            tip_a = _interp_polyline_pt(pts_pt, cum, s_start)
-            tan_a = _tangent_at_start(pts_pt, cum, s_start)
-            head_a_data = _head_pts_data(tip_a, tan_a)
-        if is_last and head_b:
-            tip_b = _interp_polyline_pt(pts_pt, cum, s_end)
-            tan_b = _tangent_at_end(pts_pt, cum, s_end)
-            head_b_data = _head_pts_data(tip_b, tan_b)
-
-        s_shaft_start = s_start + (
-            min(0.55 * hl_pt, 0.35 * trimmed_len)
-            if (is_first and filled and head_a)
-            else 0.0
-        )
-        s_shaft_end = s_end - (
-            min(0.55 * hl_pt, 0.35 * trimmed_len)
-            if (is_last and filled and head_b)
-            else 0.0
-        )
-        sub_shaft_pt = _slice_polyline(pts_pt, cum, s_shaft_start, s_shaft_end)
-        sub_shaft_d = [
-            _display_to_data_pt(p[0], p[1], state)
-            for p in sub_shaft_pt
-            if math.isfinite(p[0]) and math.isfinite(p[1])
-        ]
-        sub_shaft_d = [
-            (x, y) for x, y in sub_shaft_d if math.isfinite(x) and math.isfinite(y)
-        ]
-        if len(sub_shaft_d) >= 2:
-            if shaft_data:
-                shaft_data.append((math.nan, math.nan))
-            shaft_data.extend(sub_shaft_d)
-
-    if len(shaft_data) < 2:
-        return None
-
-    return {
-        "shaft_data": shaft_data,
-        "head_a_data": head_a_data,
-        "head_b_data": head_b_data,
-    }
-
 
 def _fallback_path_cartesian_state(
     ax: Axes | _AxesMixinHost,
     p_min: tuple[float, float],
     p_max: tuple[float, float],
 ) -> dict[str, Any]:
-    """Fallback linear transform state for non-Cartesian axes."""
     x0, x1 = _axes_limits(ax, "x")
     y0, y1 = _axes_limits(ax, "y")
     if abs(x1 - x0) <= 1e-12:
@@ -455,14 +89,29 @@ def _fallback_path_cartesian_state(
     }
 
 
-def _draw_path_fancy_arrow(
+def _extract_path_arrow_live_state(
     ax: Axes | _AxesMixinHost,
     patch: Any,
-    style: dict[str, Any],
-    path_verts: list[tuple[float, float]],
-    path_codes: list[int] | None,
-) -> None:
-    """Render a path-only ``FancyArrowPatch(path=...)`` onto ``ax`` with live resync."""
+    *,
+    fallback_verts: list[tuple[float, float]] | None = None,
+    fallback_codes: list[int] | None = None,
+) -> dict[str, Any] | None:
+    """Read current live style, path, visibility, and arrowhead parameters from ``patch``."""
+    raw_path = getattr(patch, "_path_original", None)
+    if raw_path is None:
+        raw_path = getattr(patch, "path", None)
+    if raw_path is None and callable(getattr(patch, "get_path", None)):
+        raw_path = patch.get_path()
+    extracted = _extract_path_vertices_codes(raw_path)
+    if extracted is not None:
+        path_verts, path_codes = extracted
+    elif fallback_verts is not None:
+        path_verts, path_codes = fallback_verts, fallback_codes
+    else:
+        return None
+
+    style = _extract_patch_style(patch)
+    visible = _is_visible(patch)
     is_axes_tf = _is_axes_transform(ax, style["transform"])
     needs_tf = is_axes_tf or _needs_point_transform(ax, style["transform"])
 
@@ -479,6 +128,7 @@ def _draw_path_fancy_arrow(
     shrink_a = max(0.0, float(getattr(patch, "shrinkA", 0.0)))
     shrink_b = max(0.0, float(getattr(patch, "shrinkB", 0.0)))
     head_a, head_b, filled, hl_scale, hw_scale = _parse_arrowstyle(arrowstyle)
+    tail_w_scale = _parse_arrowstyle_tail_width(arrowstyle)
 
     ec = style["edgecolor"]
     fc = style["facecolor"]
@@ -489,22 +139,281 @@ def _draw_path_fancy_arrow(
     else:
         col = "#000000"
 
+    # Distinguish explicit `facecolor="none"` (hollow head) from unset facecolor.
+    explicit_none_fc = False
     has_explicit_fc = fc is not None and not _is_none_color(fc)
-    if has_explicit_fc and not isinstance(patch, FancyArrowPatch):
+    if isinstance(patch, FancyArrowPatch):
+        raw_fc_attr = getattr(patch, "_facecolor", None)
+        if not style["fill"] or (
+            raw_fc_attr is not None and _is_none_color(_coerce_color(raw_fc_attr))
+        ):
+            explicit_none_fc = True
+            has_explicit_fc = False
+    else:
         orig_fc = getattr(patch, "_original_facecolor", "sentinel")
         if orig_fc is None:
             has_explicit_fc = False
-    head_fc = fc if (filled and has_explicit_fc) else col
+        elif not style["fill"] or _is_none_color(_coerce_color(orig_fc)):
+            explicit_none_fc = True
+            has_explicit_fc = False
+
+    if not filled or explicit_none_fc:
+        head_fc = "none"
+    elif has_explicit_fc and fc is not None:
+        head_fc = fc
+    else:
+        head_fc = col
     head_ec = col
 
-    alpha = style["alpha"]
-    lw = style["linewidth"] if style["linewidth"] is not None else 1.2
+    alpha = float(style["alpha"])
+    lw = float(style["linewidth"]) if style["linewidth"] is not None else 1.2
     ls = style["linestyle"]
-    if ls == "none" or lw <= 0.0:
-        return
+    eff_lw = max(0.5, tail_w_scale * mscale) if tail_w_scale is not None else lw
+    is_hollow = filled and _is_none_color(head_fc)
+    head_ew = lw if is_hollow else 0.5
+    pullback = 0.95 if (is_hollow or tail_w_scale is not None) else 0.55
 
     hl_pt = max(0.5, mscale * hl_scale)
     hw_half_pt = max(0.25, mscale * hw_scale)
+    drawable = visible and ls != "none" and eff_lw > 0.0
+
+    path_sig = (
+        tuple(
+            (
+                None if not math.isfinite(p[0]) else round(p[0], 9),
+                None if not math.isfinite(p[1]) else round(p[1], 9),
+            )
+            for p in path_verts
+        ),
+        tuple(path_codes) if path_codes is not None else None,
+    )
+    style_sig = (
+        drawable,
+        col,
+        head_fc,
+        head_ec,
+        round(lw, 6),
+        round(eff_lw, 6),
+        round(head_ew, 6),
+        ls,
+        round(alpha, 6),
+        int(style["zorder"]),
+        head_a,
+        head_b,
+        filled,
+        round(hl_pt, 6),
+        round(hw_half_pt, 6),
+        round(shrink_a, 6),
+        round(shrink_b, 6),
+        round(pullback, 6),
+        is_axes_tf,
+        needs_tf,
+        path_sig,
+    )
+
+    return {
+        "path_verts": path_verts,
+        "path_codes": path_codes,
+        "visible": drawable,
+        "col": col,
+        "head_fc": head_fc,
+        "head_ec": head_ec,
+        "head_ew": head_ew,
+        "lw": lw,
+        "eff_lw": eff_lw,
+        "ls": ls,
+        "alpha": alpha,
+        "zorder": int(style["zorder"]),
+        "transform": style["transform"],
+        "is_axes_tf": is_axes_tf,
+        "needs_tf": needs_tf,
+        "head_a": head_a,
+        "head_b": head_b,
+        "filled": filled,
+        "hl_pt": hl_pt,
+        "hw_half_pt": hw_half_pt,
+        "shrink_a": shrink_a,
+        "shrink_b": shrink_b,
+        "pullback": pullback,
+        "style_sig": style_sig,
+    }
+
+
+def _color_to_serde(color: str) -> dict[str, float]:
+    from .colors import parse_color_rgba
+
+    if _is_none_color(color):
+        return {"r": 0.0, "g": 0.0, "b": 0.0, "a": 0.0}
+    r, g, b, a = parse_color_rgba(color)
+    return {"r": float(r), "g": float(g), "b": float(b), "a": float(a)}
+
+
+def _ls_to_serde(ls: str | None) -> str:
+    if ls == "--":
+        return "Dashed"
+    if ls == ":":
+        return "Dotted"
+    if ls == "-.":
+        return "DashDot"
+    if ls == "none":
+        return "None"
+    return "Solid"
+
+
+def _apply_path_arrow_to_spec(
+    ax_spec: dict[str, Any],
+    rec: dict[str, Any],
+    live: dict[str, Any],
+    geom: dict[str, Any] | None,
+) -> bool:
+    """Update shaft and arrowhead series/patches in ``ax_spec`` for a path-only arrow."""
+    series_list = ax_spec.get("series")
+    if not isinstance(series_list, list):
+        series_list = []
+        ax_spec["series"] = series_list
+    patches_list = ax_spec.get("patches")
+    if not isinstance(patches_list, list):
+        patches_list = []
+        ax_spec["patches"] = patches_list
+
+    visible = bool(live["visible"]) and geom is not None
+    shaft_d: list[tuple[float, float]] = (
+        geom["shaft_data"] if (visible and geom is not None) else []
+    )
+    s_idx = rec.get("shaft_series_idx")
+    if (
+        s_idx is not None
+        and 0 <= s_idx < len(series_list)
+        and isinstance(series_list[s_idx], dict)
+        and isinstance(series_list[s_idx].get("Line"), dict)
+    ):
+        line_body = series_list[s_idx]["Line"]
+        line_body["x"] = [
+            None if not math.isfinite(p[0]) else float(p[0]) for p in shaft_d
+        ]
+        line_body["y"] = [
+            None if not math.isfinite(p[1]) else float(p[1]) for p in shaft_d
+        ]
+        line_body["color"] = _color_to_serde(live["col"])
+        line_body["linewidth"] = float(live["eff_lw"])
+        line_body["linestyle"] = _ls_to_serde(live["ls"])
+        line_body["alpha"] = float(live["alpha"])
+        line_body["zorder"] = int(live["zorder"])
+        line_body["exclude_from_bounds"] = bool(live["needs_tf"] or not visible)
+        if not visible or live["needs_tf"]:
+            line_body.pop("bounds_override", None)
+
+    for head_flag, key_patch, key_line, head_key in (
+        ("head_b", "head_b_patch_idx", "head_b_series_idx", "head_b_data"),
+        ("head_a", "head_a_patch_idx", "head_a_series_idx", "head_a_data"),
+    ):
+        head_pts = (
+            geom[head_key]
+            if (visible and geom is not None and live[head_flag])
+            else None
+        )
+        p_idx = rec.get(key_patch)
+        l_idx = rec.get(key_line)
+
+        if (
+            head_pts is not None
+            and len(head_pts) >= 3
+            and all(_is_finite_pt(p) for p in head_pts)
+        ):
+            if live["filled"]:
+                poly_obj = {
+                    "Polygon": {
+                        "points": [[float(p[0]), float(p[1])] for p in head_pts],
+                        "facecolor": _color_to_serde(live["head_fc"]),
+                        "edgecolor": _color_to_serde(live["head_ec"]),
+                        "edgewidth": float(live["head_ew"]),
+                        "alpha": float(live["alpha"]),
+                        "hatch": "None",
+                        "zorder": int(live["zorder"]),
+                        "exclude_from_bounds": True,
+                    }
+                }
+                if p_idx is not None and 0 <= p_idx < len(patches_list):
+                    patches_list[p_idx] = poly_obj
+                else:
+                    rec[key_patch] = len(patches_list)
+                    patches_list.append(poly_obj)
+                if (
+                    l_idx is not None
+                    and 0 <= l_idx < len(series_list)
+                    and isinstance(series_list[l_idx], dict)
+                    and isinstance(series_list[l_idx].get("Line"), dict)
+                ):
+                    series_list[l_idx]["Line"]["x"] = []
+                    series_list[l_idx]["Line"]["y"] = []
+            else:
+                line_obj = {
+                    "Line": {
+                        "x": [float(p[0]) for p in head_pts],
+                        "y": [float(p[1]) for p in head_pts],
+                        "label": None,
+                        "color": _color_to_serde(live["col"]),
+                        "linewidth": float(live["lw"]),
+                        "linestyle": "Solid",
+                        "dash_pattern": None,
+                        "dash_offset": None,
+                        "capstyle": None,
+                        "marker": "None",
+                        "markersize": 6.0,
+                        "markerfacecolor": None,
+                        "markeredgecolor": None,
+                        "markeredgewidth": None,
+                        "alpha": float(live["alpha"]),
+                        "step": "None",
+                        "zorder": int(live["zorder"]),
+                        "exclude_from_bounds": True,
+                    }
+                }
+                if l_idx is not None and 0 <= l_idx < len(series_list):
+                    series_list[l_idx] = line_obj
+                else:
+                    rec[key_line] = len(series_list)
+                    series_list.append(line_obj)
+                if (
+                    p_idx is not None
+                    and 0 <= p_idx < len(patches_list)
+                    and isinstance(patches_list[p_idx], dict)
+                    and isinstance(patches_list[p_idx].get("Polygon"), dict)
+                ):
+                    patches_list[p_idx]["Polygon"]["points"] = []
+        else:
+            if (
+                p_idx is not None
+                and 0 <= p_idx < len(patches_list)
+                and isinstance(patches_list[p_idx], dict)
+                and isinstance(patches_list[p_idx].get("Polygon"), dict)
+            ):
+                patches_list[p_idx]["Polygon"]["points"] = []
+            if (
+                l_idx is not None
+                and 0 <= l_idx < len(series_list)
+                and isinstance(series_list[l_idx], dict)
+                and isinstance(series_list[l_idx].get("Line"), dict)
+            ):
+                series_list[l_idx]["Line"]["x"] = []
+                series_list[l_idx]["Line"]["y"] = []
+    return True
+
+
+def _draw_path_fancy_arrow(
+    ax: Axes | _AxesMixinHost,
+    patch: Any,
+    style: dict[str, Any],
+    path_verts: list[tuple[float, float]],
+    path_codes: list[int] | None,
+) -> None:
+    """Render a path-only ``FancyArrowPatch(path=...)`` onto ``ax`` with live resync."""
+    del style
+    live = _extract_path_arrow_live_state(
+        ax, patch, fallback_verts=path_verts, fallback_codes=path_codes
+    )
+    if live is None:
+        return
 
     bridge = axes_bridge(ax)
     state = None
@@ -534,48 +443,54 @@ def _draw_path_fancy_arrow(
             )
             state = None
 
-    sampled_raw = _sample_path_subpaths(path_verts, path_codes, linear_subdiv=2)
-    flat_raw = [
-        p
-        for sub in sampled_raw
-        for p in sub
-        if math.isfinite(p[0]) and math.isfinite(p[1])
-    ]
-    if len(flat_raw) < 2:
+    sampled_raw = _sample_path_subpaths(
+        live["path_verts"], live["path_codes"], linear_subdiv=2
+    )
+    flat_raw = [p for sub in sampled_raw for p in sub if _is_finite_pt(p)]
+    if len(flat_raw) < 2 and live["visible"]:
         return
 
-    if state is None:
+    if state is None and len(flat_raw) >= 2:
         xs_raw = [p[0] for p in flat_raw]
         ys_raw = [p[1] for p in flat_raw]
         state = _fallback_path_cartesian_state(
             ax, (min(xs_raw), min(ys_raw)), (max(xs_raw), max(ys_raw))
         )
 
-    geom = _compute_path_arrow_display_geometry(
-        path_verts=path_verts,
-        path_codes=path_codes,
-        is_axes_transform=is_axes_tf,
-        head_a=head_a,
-        head_b=head_b,
-        filled=filled,
-        hl_pt=hl_pt,
-        hw_half_pt=hw_half_pt,
-        shrink_a=shrink_a,
-        shrink_b=shrink_b,
-        state=state,
-        transform=style["transform"] if needs_tf and not is_axes_tf else None,
-        ax=ax,
-    )
-    if geom is None:
-        fb_pts = _transform_points(ax, flat_raw, style["transform"])
-        geom = {
-            "shaft_data": fb_pts,
-            "head_b_data": [fb_pts[-1], fb_pts[0], fb_pts[-1]] if head_b else None,
-            "head_a_data": [fb_pts[0], fb_pts[-1], fb_pts[0]] if head_a else None,
-        }
+    geom: dict[str, Any] | None = None
+    if live["visible"] and state is not None:
+        geom = _compute_path_arrow_display_geometry(
+            path_verts=live["path_verts"],
+            path_codes=live["path_codes"],
+            is_axes_transform=live["is_axes_tf"],
+            head_a=live["head_a"],
+            head_b=live["head_b"],
+            filled=live["filled"],
+            hl_pt=live["hl_pt"],
+            hw_half_pt=live["hw_half_pt"],
+            shrink_a=live["shrink_a"],
+            shrink_b=live["shrink_b"],
+            state=state,
+            transform=live["transform"]
+            if live["needs_tf"] and not live["is_axes_tf"]
+            else None,
+            ax=ax,
+            shaft_pullback_factor=live["pullback"],
+        )
+        if geom is None and len(flat_raw) >= 2:
+            fb_pts = _transform_points(ax, flat_raw, live["transform"])
+            geom = {
+                "shaft_data": fb_pts,
+                "head_b_data": [fb_pts[-1], fb_pts[0], fb_pts[-1]]
+                if live["head_b"]
+                else None,
+                "head_a_data": [fb_pts[0], fb_pts[-1], fb_pts[0]]
+                if live["head_a"]
+                else None,
+            }
 
     shaft_bounds_override: tuple[list[float], list[float]] | None = None
-    if not needs_tf:
+    if live["visible"] and not live["needs_tf"] and len(flat_raw) >= 2:
         xs_raw = [p[0] for p in flat_raw]
         ys_raw = [p[1] for p in flat_raw]
         shaft_bounds_override = (
@@ -583,18 +498,18 @@ def _draw_path_fancy_arrow(
             [min(ys_raw), max(ys_raw)],
         )
 
-    shaft_data = geom["shaft_data"]
+    shaft_data = geom["shaft_data"] if (live["visible"] and geom is not None) else []
     shaft_series_idx = bridge.add_line(
         [p[0] for p in shaft_data],
         [p[1] for p in shaft_data],
         label=None,
-        color=col,
-        linewidth=lw,
-        linestyle=ls,
-        alpha=alpha,
-        zorder=style["zorder"],
+        color=live["col"],
+        linewidth=live["eff_lw"],
+        linestyle=live["ls"],
+        alpha=live["alpha"],
+        zorder=live["zorder"],
         bounds_override=shaft_bounds_override,
-        exclude_from_bounds=needs_tf,
+        exclude_from_bounds=bool(live["needs_tf"] or not live["visible"]),
     )
 
     head_b_patch_idx: int | None = None
@@ -602,82 +517,87 @@ def _draw_path_fancy_arrow(
     head_a_patch_idx: int | None = None
     head_a_series_idx: int | None = None
 
-    if head_b and geom["head_b_data"] is not None:
-        hb = geom["head_b_data"]
-        if filled:
-            bridge.add_polygon(
-                np.asarray(hb, dtype=np.float64),
-                facecolor=head_fc,
-                edgecolor=head_ec,
-                edgewidth=0.5,
-                alpha=alpha,
-                zorder=style["zorder"],
-                exclude_from_bounds=True,
-            )
-            if patch_count_before is not None:
-                head_b_patch_idx = patch_count_before
-                patch_count_before += 1
-        else:
-            head_b_series_idx = bridge.add_line(
-                [p[0] for p in hb],
-                [p[1] for p in hb],
-                label=None,
-                color=col,
-                linewidth=lw,
-                linestyle="-",
-                alpha=alpha,
-                zorder=style["zorder"],
-                exclude_from_bounds=True,
-            )
+    if live["visible"] and geom is not None:
+        if live["head_b"] and geom["head_b_data"] is not None:
+            hb = geom["head_b_data"]
+            if live["filled"]:
+                bridge.add_polygon(
+                    np.asarray(hb, dtype=np.float64),
+                    facecolor=live["head_fc"],
+                    edgecolor=live["head_ec"],
+                    edgewidth=live["head_ew"],
+                    alpha=live["alpha"],
+                    zorder=live["zorder"],
+                    exclude_from_bounds=True,
+                )
+                if patch_count_before is not None:
+                    head_b_patch_idx = patch_count_before
+                    patch_count_before += 1
+            else:
+                head_b_series_idx = bridge.add_line(
+                    [p[0] for p in hb],
+                    [p[1] for p in hb],
+                    label=None,
+                    color=live["col"],
+                    linewidth=live["lw"],
+                    linestyle="-",
+                    alpha=live["alpha"],
+                    zorder=live["zorder"],
+                    exclude_from_bounds=True,
+                )
 
-    if head_a and geom["head_a_data"] is not None:
-        ha = geom["head_a_data"]
-        if filled:
-            bridge.add_polygon(
-                np.asarray(ha, dtype=np.float64),
-                facecolor=head_fc,
-                edgecolor=head_ec,
-                edgewidth=0.5,
-                alpha=alpha,
-                zorder=style["zorder"],
-                exclude_from_bounds=True,
-            )
-            if patch_count_before is not None:
-                head_a_patch_idx = patch_count_before
-                patch_count_before += 1
-        else:
-            head_a_series_idx = bridge.add_line(
-                [p[0] for p in ha],
-                [p[1] for p in ha],
-                label=None,
-                color=col,
-                linewidth=lw,
-                linestyle="-",
-                alpha=alpha,
-                zorder=style["zorder"],
-                exclude_from_bounds=True,
-            )
+        if live["head_a"] and geom["head_a_data"] is not None:
+            ha = geom["head_a_data"]
+            if live["filled"]:
+                bridge.add_polygon(
+                    np.asarray(ha, dtype=np.float64),
+                    facecolor=live["head_fc"],
+                    edgecolor=live["head_ec"],
+                    edgewidth=live["head_ew"],
+                    alpha=live["alpha"],
+                    zorder=live["zorder"],
+                    exclude_from_bounds=True,
+                )
+                if patch_count_before is not None:
+                    head_a_patch_idx = patch_count_before
+                    patch_count_before += 1
+            else:
+                head_a_series_idx = bridge.add_line(
+                    [p[0] for p in ha],
+                    [p[1] for p in ha],
+                    label=None,
+                    color=live["col"],
+                    linewidth=live["lw"],
+                    linestyle="-",
+                    alpha=live["alpha"],
+                    zorder=live["zorder"],
+                    exclude_from_bounds=True,
+                )
 
     if is_live_cartesian:
         _register_fancy_arrow_record(
             ax,
             {
                 "mode": "path_arrow",
+                "artist": patch,
+                "detached": False,
                 "owner_handle": bridge.current_handle(),
                 "layout_key": None,
-                "path_verts": path_verts,
-                "path_codes": path_codes,
-                "is_axes_transform": is_axes_tf,
-                "transform": style["transform"]
-                if needs_tf and not is_axes_tf
+                "style_sig": live["style_sig"],
+                "path_verts": live["path_verts"],
+                "path_codes": live["path_codes"],
+                "is_axes_transform": live["is_axes_tf"],
+                "transform": live["transform"]
+                if live["needs_tf"] and not live["is_axes_tf"]
                 else None,
-                "head_a": head_a,
-                "head_b": head_b,
-                "filled": filled,
-                "hl_pt": hl_pt,
-                "hw_half_pt": hw_half_pt,
-                "shrink_a": shrink_a,
-                "shrink_b": shrink_b,
+                "head_a": live["head_a"],
+                "head_b": live["head_b"],
+                "filled": live["filled"],
+                "hl_pt": live["hl_pt"],
+                "hw_half_pt": live["hw_half_pt"],
+                "shrink_a": live["shrink_a"],
+                "shrink_b": live["shrink_b"],
+                "pullback": live["pullback"],
                 "shaft_series_idx": shaft_series_idx,
                 "head_b_patch_idx": head_b_patch_idx,
                 "head_b_series_idx": head_b_series_idx,

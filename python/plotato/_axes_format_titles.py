@@ -221,20 +221,63 @@ class _AxesFormatTitlesMixin(_MixinBase):
             if isinstance(lst, list):
                 lst.clear()
         self._custom_arrows.clear()
+        for rec in self._fancy_arrows:
+            if isinstance(rec, dict):
+                rec["detached"] = True
         self._fancy_arrows.clear()
         self._blended_annotations.clear()
         self._transformed_patches.clear()
+        live_lcs = getattr(self, "_live_line_collections", None)
+        if isinstance(live_lcs, list):
+            for rec in live_lcs:
+                if isinstance(rec, dict):
+                    rec["detached"] = True
+            live_lcs.clear()
         self._scatter_pinned_xlim = None
         self._scatter_pinned_ylim = None
         self.lines.clear()
         self.collections.clear()
         self.patches.clear()
+        for txt_proxy in self.texts:
+            detach_fn = getattr(txt_proxy, "_detach", None)
+            if callable(detach_fn):
+                detach_fn()
         self.texts.clear()
+        self._ann_count_next = 0
         self.containers.clear()
         self._labeled_handles.clear()
         self._last_legend_entries = None
         self._last_legend_ref = None
-        fig_q = getattr(getattr(self, "_figure", None), "_guide_queue", None)
+        fig_ref = getattr(self, "_figure", None)
+        if fig_ref is not None:
+            for fig_attr in (
+                "_custom_arrow_axes",
+                "_fancy_arrow_axes",
+                "_transformed_patch_axes",
+                "_blended_annotation_axes",
+                "_live_collection_axes",
+            ):
+                tracked = getattr(fig_ref, fig_attr, None)
+                if isinstance(tracked, list):
+                    setattr(
+                        fig_ref,
+                        fig_attr,
+                        [a for a in tracked if a is not self],
+                    )
+            dirty_texts = getattr(fig_ref, "_dirty_text_proxies", None)
+            if isinstance(dirty_texts, list):
+                kept_dirty = []
+                for p in dirty_texts:
+                    if getattr(p, "_bind_kind", None) == "axes" and getattr(
+                        p, "_bind_axes_id", None
+                    ) == int(self._id):
+                        detach_fn = getattr(p, "_detach", None)
+                        if callable(detach_fn):
+                            detach_fn()
+                    else:
+                        kept_dirty.append(p)
+                fig_ref._dirty_text_proxies = kept_dirty
+        fig_q = getattr(fig_ref, "_guide_queue", None)
         if isinstance(fig_q, dict):
             for qk in list(fig_q):
                 tk = qk[1] if isinstance(qk, tuple) and len(qk) == 3 else None

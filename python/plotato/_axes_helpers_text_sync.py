@@ -1,0 +1,147 @@
+"""O(1) annotation slot tracking and live ``_TextProxy`` spec synchronization."""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_with_host
+
+_LOGGER = logging.getLogger("plotato")
+
+
+def _invalidate_annotation_count(owner: object, *, is_figure: bool = False) -> None:
+    """Clear the cached O(1) annotation index counter on an ``Axes`` or ``Figure``."""
+    if owner is None:
+        return
+    attr = "_fig_ann_count_next" if is_figure else "_ann_count_next"
+    setattr(owner, attr, None)
+
+
+def _next_annotation_index(
+    owner: object,
+    handle: object,
+    *,
+    is_figure: bool,
+    axes_id: int | None = None,
+) -> int | None:
+    """Allocate the 0-based annotation slot index in O(1) amortized time.
+
+    Seeds once from ``spec_meta_json()`` only when the counter is uninitialized
+    (first call or after another helper added/removed annotations), then
+    increments in O(1) on subsequent calls without re-serializing metadata.
+    """
+    attr = "_fig_ann_count_next" if is_figure else "_ann_count_next"
+    cached = getattr(owner, attr, None) if owner is not None else None
+    if isinstance(cached, int) and cached >= 0:
+        setattr(owner, attr, cached + 1)
+        return cached
+    meta_fn = getattr(handle, "spec_meta_json", None)
+    to_json_fn = getattr(handle, "to_json", None)
+    if handle is None or not (callable(meta_fn) or callable(to_json_fn)):
+        return None
+    idx: int | None = None
+    try:
+        raw_json = meta_fn() if callable(meta_fn) else to_json_fn()  # type: ignore[misc]
+        spec_doc = json.loads(str(raw_json))
+        if is_figure:
+            if isinstance(spec_doc.get("annotations"), list):
+                idx = len(spec_doc["annotations"])
+        elif axes_id is not None:
+            ax_sp, _, _ = _find_axes_spec_with_host(spec_doc, int(axes_id))
+            if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
+                idx = len(ax_sp["annotations"])
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to seed annotation count from spec metadata: %s", exc)
+        return None
+    if idx is not None and owner is not None:
+        setattr(owner, attr, idx + 1)
+    return idx
+
+
+def _resolve_proxy_annotation_entry(
+    ann_list: list[object], proxy: Any
+) -> dict[str, Any] | None:
+    idx = proxy._bind_ann_idx
+    if idx is None or not ann_list:
+        return None
+    fp = getattr(proxy, "_init_fingerprint", None)
+    if 0 <= idx < len(ann_list):
+        cand = ann_list[idx]
+        if isinstance(cand, dict):
+            if fp is None or (
+                cand.get("text") == fp[0]
+                and abs(float(cand.get("x", 0.0)) - fp[1]) <= 1e-6
+                and abs(float(cand.get("y", 0.0)) - fp[2]) <= 1e-6
+            ):
+                proxy._init_fingerprint = None
+                return cand
+    if fp is not None:
+        start = max(0, idx)
+        for scan_i in range(start, len(ann_list)):
+            cand = ann_list[scan_i]
+            if (
+                isinstance(cand, dict)
+                and cand.get("text") == fp[0]
+                and abs(float(cand.get("x", 0.0)) - fp[1]) <= 1e-6
+                and abs(float(cand.get("y", 0.0)) - fp[2]) <= 1e-6
+            ):
+                proxy._bind_ann_idx = scan_i
+                proxy._init_fingerprint = None
+                return cand
+    if 0 <= idx < len(ann_list):
+        cand_last = ann_list[idx]
+        if isinstance(cand_last, dict):
+            return cand_last
+    return None
+
+
+def _sync_dirty_text_proxies_in_spec(fig: object) -> bool:
+    """Propagate post-hoc mutations on live ``_TextProxy`` instances into Rust ``FigureSpec``."""
+    dirty_list = getattr(fig, "_dirty_text_proxies", None)
+    if not dirty_list:
+        return False
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return False
+    raw_fig_handle = getattr(fig_handle, "_raw", fig_handle)
+
+    pending = [
+        p
+        for p in dirty_list
+        if not getattr(p, "_detached", False)
+        and p._dirty_fields
+        and p._bind_ann_idx is not None
+        and getattr(p._bind_handle, "_raw", p._bind_handle) is raw_fig_handle
+    ]
+    setattr(fig, "_dirty_text_proxies", [])
+    if not pending:
+        return False
+
+    try:
+        spec_doc = json.loads(fig_handle.to_json())
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode spec JSON for text proxy sync: %s", exc)
+        return False
+
+    changed = False
+    for proxy in pending:
+        ann_list: list[Any] | None = None
+        if proxy._bind_kind == "figure":
+            raw_list = spec_doc.get("annotations")
+            if isinstance(raw_list, list):
+                ann_list = raw_list
+        elif proxy._bind_kind == "axes" and proxy._bind_axes_id is not None:
+            ax_spec, _, _ = _find_axes_spec_with_host(spec_doc, proxy._bind_axes_id)
+            if ax_spec is not None and isinstance(ax_spec.get("annotations"), list):
+                ann_list = ax_spec["annotations"]
+        if ann_list is not None:
+            ann_entry = _resolve_proxy_annotation_entry(ann_list, proxy)
+            if ann_entry is not None and proxy._apply_to_annotation_spec(ann_entry):
+                changed = True
+        proxy._dirty_fields.clear()
+
+    if changed:
+        fig_handle.restore_from_json(json.dumps(spec_doc))
+    return changed

@@ -22,7 +22,9 @@ from ._patches_emit import (
     _is_visible,
     _record_label,
 )
+from ._patches_path_geom import _extract_path_vertices_codes, _sample_path_subpaths
 from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_with_host
+from ._typing import TransformLike
 
 if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost
@@ -130,7 +132,7 @@ def _rgba_to_hex_and_alpha(
 
 
 def _resolve_collection_colors(
-    collection: Any, n_segments: int
+    collection: object, n_segments: int
 ) -> list[tuple[str, float]]:
     """Resolve per-segment ``(hex_rgb, alpha)`` pairs for a ``LineCollection``."""
     from .colors import parse_color_rgba
@@ -159,7 +161,6 @@ def _resolve_collection_colors(
                 exc,
             )
     else:
-        # Duck-typed ScalarMappable fallback without `update_scalarmappable()`.
         get_arr = getattr(collection, "get_array", None)
         arr_raw = get_arr() if callable(get_arr) else None
         if arr_raw is not None:
@@ -188,20 +189,36 @@ def _resolve_collection_colors(
                         ]
                         return [palette[i % len(palette)] for i in range(n_segments)]
 
-    # 2. Read resolved colors / edgecolors.
+    # 2. Read resolved colors / edgecolors, distinguishing explicit empty ("none")
+    # palettes from an absent color API.
     raw_cols: Any = None
+    found_color_api = False
+    explicit_empty_palette = False
     for getter_name in ("get_colors", "get_edgecolors", "get_color", "get_edgecolor"):
         getter = getattr(collection, getter_name, None)
-        if callable(getter):
-            cand: Any = getter()
-            if cand is not None:
-                try:
-                    if len(cand) > 0:
-                        raw_cols = cand
-                        break
-                except TypeError:
-                    raw_cols = cand
-                    break
+        if not callable(getter):
+            continue
+        cand: Any = getter()
+        if cand is None:
+            continue
+        found_color_api = True
+        if isinstance(cand, np.ndarray):
+            if cand.size == 0:
+                explicit_empty_palette = True
+                break
+            raw_cols = cand
+            break
+        if isinstance(cand, (list, tuple)):
+            if len(cand) == 0:
+                explicit_empty_palette = True
+                break
+            raw_cols = cand
+            break
+        raw_cols = cand
+        break
+
+    if explicit_empty_palette:
+        return [("none", 0.0)] * n_segments
 
     is_mpl_collection = callable(getattr(collection, "is_transform_set", None))
     palette_explicit: list[tuple[str, float]] = []
@@ -270,14 +287,16 @@ def _resolve_collection_colors(
                 palette_explicit.append(_rgba_to_hex_and_alpha((r, g, b, eff_a)))
 
     if not palette_explicit:
+        if found_color_api:
+            return [("none", 0.0)] * n_segments
         eff_a = 1.0 if coll_alpha is None else coll_alpha
         palette_explicit = [(_DEFAULT_LINE_COLOR, eff_a)]
 
     return [palette_explicit[i % len(palette_explicit)] for i in range(n_segments)]
 
 
-def _resolve_collection_linewidths(collection: Any, n_segments: int) -> list[float]:
-    raw_lws: Any = None
+def _resolve_collection_linewidths(collection: object, n_segments: int) -> list[float]:
+    raw_lws: object = None
     for getter_name in ("get_linewidths", "get_linewidth"):
         getter = getattr(collection, getter_name, None)
         if callable(getter):
@@ -293,7 +312,7 @@ def _resolve_collection_linewidths(collection: Any, n_segments: int) -> list[flo
 
 
 def _resolve_collection_linestyles(
-    collection: Any, n_segments: int
+    collection: object, n_segments: int
 ) -> list[tuple[str, list[float] | None, float | None]]:
     raw_ls: Any = None
     for getter_name in ("get_linestyles", "get_linestyle"):
@@ -318,49 +337,115 @@ def _resolve_collection_linestyles(
     return [parsed[i % len(parsed)] for i in range(n_segments)]
 
 
-def _transform_segment_points(
+def _extract_raw_segment_items(collection: object) -> list[tuple[bool, object]]:
+    """Return ``[(is_path, item), ...]`` preserving original paths with NaN/MOVETO breaks.
+
+    Matplotlib 3.11's ``LineCollection.get_segments()`` strips nonfinite vertices
+    and discards ``MOVETO`` breaks; prefer ``get_paths()`` whenever available so
+    missing-data gaps stay broken in both SVG and PNG exports.
+    """
+    get_paths = getattr(collection, "get_paths", None)
+    if callable(get_paths):
+        raw_paths: Any = get_paths()
+        if raw_paths is not None:
+            path_list = list(raw_paths)
+            if path_list:
+                return [(True, p) for p in path_list]
+    get_segs = getattr(collection, "get_segments", None)
+    if callable(get_segs):
+        raw_segs: Any = get_segs()
+        if raw_segs is not None:
+            return [(False, s) for s in list(raw_segs)]
+    return []
+
+
+def _subpaths_to_nan_xy(
+    subpaths: list[list[tuple[float, float]]],
+) -> tuple[list[float], list[float]]:
+    xs: list[float] = []
+    ys: list[float] = []
+    for sub in subpaths:
+        if len(sub) < 2:
+            continue
+        if xs:
+            xs.append(math.nan)
+            ys.append(math.nan)
+        for xv, yv in sub:
+            xs.append(float(xv))
+            ys.append(float(yv))
+    return (xs, ys)
+
+
+def _segment_item_to_raw_xy(
+    is_path: bool, item: object
+) -> tuple[list[float], list[float]]:
+    """Decode one Path or segment ndarray into NaN-separated ``(xs, ys)`` runs."""
+    if is_path:
+        extracted = _extract_path_vertices_codes(item)
+        if extracted is None:
+            return ([], [])
+        verts, codes = extracted
+        subpaths = _sample_path_subpaths(
+            verts, codes, linear_subdiv=1, quad_steps=32, cubic_steps=40
+        )
+        return _subpaths_to_nan_xy(subpaths)
+
+    seg_arr = np.asarray(item, dtype=np.float64)
+    if seg_arr.ndim != 2 or seg_arr.shape[1] < 2 or seg_arr.shape[0] < 2:
+        return ([], [])
+    subpaths_arr: list[list[tuple[float, float]]] = []
+    cur: list[tuple[float, float]] = []
+    for row in seg_arr:
+        xv = float(row[0])
+        yv = float(row[1])
+        if math.isfinite(xv) and math.isfinite(yv):
+            cur.append((xv, yv))
+        else:
+            if len(cur) >= 2:
+                subpaths_arr.append(cur)
+            cur = []
+    if len(cur) >= 2:
+        subpaths_arr.append(cur)
+    return _subpaths_to_nan_xy(subpaths_arr)
+
+
+def _transform_nan_separated_xy(
     ax: Axes | _AxesMixinHost,
-    seg_arr: np.ndarray,
-    transform: Any,
+    raw_x: list[float],
+    raw_y: list[float],
+    transform: TransformLike | None,
     needs_tf: bool,
 ) -> tuple[list[float], list[float]]:
-    """Extract NaN-safe ``(xs, ys)`` lists for one segment, applying ``transform`` if set."""
-    if not needs_tf:
-        xs = [float(v) for v in seg_arr[:, 0]]
-        ys = [float(v) for v in seg_arr[:, 1]]
-        return (xs, ys)
-    xs_out: list[float] = []
-    ys_out: list[float] = []
+    """Apply ``transform`` to finite vertices while preserving NaN stroke breaks."""
+    if not raw_x or not needs_tf or transform is None:
+        return (raw_x, raw_y)
+    xs_out: list[float] = [math.nan] * len(raw_x)
+    ys_out: list[float] = [math.nan] * len(raw_y)
     finite_idx: list[int] = []
     finite_pts: list[tuple[float, float]] = []
-    for i in range(seg_arr.shape[0]):
-        xv = float(seg_arr[i, 0])
-        yv = float(seg_arr[i, 1])
+    for i, (xv, yv) in enumerate(zip(raw_x, raw_y)):
         if math.isfinite(xv) and math.isfinite(yv):
             finite_idx.append(i)
             finite_pts.append((xv, yv))
-        xs_out.append(math.nan)
-        ys_out.append(math.nan)
     if finite_pts:
         mapped = _transform_points(ax, finite_pts, transform)
         for idx, (mx, my) in zip(finite_idx, mapped):
-            xs_out[idx] = float(mx)
-            ys_out[idx] = float(my)
+            if math.isfinite(mx) and math.isfinite(my):
+                xs_out[idx] = float(mx)
+                ys_out[idx] = float(my)
     return (xs_out, ys_out)
 
 
 def _extract_line_collection_specs(
     ax: Axes | _AxesMixinHost,
-    collection: Any,
+    collection: object,
     *,
     autolim: bool,
-) -> tuple[list[dict[str, Any]], tuple[Any, ...]]:
-    """Build resolved per-segment line specs and a compact equality signature."""
+) -> tuple[list[dict[str, Any]], tuple[object, ...], bool]:
+    """Build resolved per-segment line specs, compact signature, and ``needs_tf`` flag."""
     visible = _is_visible(collection)
-    get_segs = getattr(collection, "get_segments", None)
-    raw_segs_obj: Any = get_segs() if callable(get_segs) else []
-    raw_segs: list[Any] = list(raw_segs_obj) if raw_segs_obj is not None else []
-    n_segs = len(raw_segs)
+    raw_items = _extract_raw_segment_items(collection)
+    n_segs = len(raw_items)
 
     transform = _extract_artist_transform(collection)
     needs_tf = _needs_point_transform(ax, transform)
@@ -379,22 +464,19 @@ def _extract_line_collection_specs(
 
     if n_segs == 0:
         sig = (visible, 0, zorder, capstyle, exclude_bounds)
-        return ([], sig)
+        return ([], sig, needs_tf)
 
     colors = _resolve_collection_colors(collection, n_segs)
     lws = _resolve_collection_linewidths(collection, n_segs)
     lss = _resolve_collection_linestyles(collection, n_segs)
 
     specs: list[dict[str, Any]] = []
-    sig_items: list[tuple[Any, ...]] = []
-    for i, seg in enumerate(raw_segs):
-        seg_arr = np.asarray(seg, dtype=np.float64)
-        if seg_arr.ndim != 2 or seg_arr.shape[1] < 2 or seg_arr.shape[0] < 2:
+    sig_items: list[tuple[object, ...]] = []
+    for i, (is_path, item) in enumerate(raw_items):
+        raw_x, raw_y = _segment_item_to_raw_xy(is_path, item)
+        xs, ys = _transform_nan_separated_xy(ax, raw_x, raw_y, transform, needs_tf)
+        if not any(math.isfinite(x) and math.isfinite(y) for x, y in zip(xs, ys)):
             xs, ys = [], []
-        else:
-            xs, ys = _transform_segment_points(ax, seg_arr, transform, needs_tf)
-            if not any(math.isfinite(x) and math.isfinite(y) for x, y in zip(xs, ys)):
-                xs, ys = [], []
 
         col_hex, eff_alpha = colors[i]
         lw = lws[i]
@@ -444,7 +526,6 @@ def _extract_line_collection_specs(
             )
         )
 
-    # Batch large uniform-style collections into a single NaN-separated series for speed.
     if len(specs) > _BATCH_UNIFORM_THRESHOLD:
         first_style = (
             specs[0]["color"],
@@ -487,7 +568,7 @@ def _extract_line_collection_specs(
             batched["y"] = by
             specs = [batched]
 
-    return (specs, (visible, needs_tf, tuple(sig_items)))
+    return (specs, (visible, needs_tf, tuple(sig_items)), needs_tf)
 
 
 def _spec_entry_to_line_json(spec: dict[str, Any]) -> dict[str, Any]:
@@ -521,13 +602,15 @@ def _spec_entry_to_line_json(spec: dict[str, Any]) -> dict[str, Any]:
 
 def _draw_line_collection(
     ax: Axes | _AxesMixinHost,
-    collection: Any,
+    collection: object,
     *,
     autolim: bool = True,
-) -> Any:
+) -> object:
     """Emit a ``LineCollection`` onto ``ax`` and register it for live post-hoc sync."""
     _record_label(ax, collection)
-    specs, sig = _extract_line_collection_specs(ax, collection, autolim=autolim)
+    specs, sig, needs_tf = _extract_line_collection_specs(
+        ax, collection, autolim=autolim
+    )
     bridge = axes_bridge(ax)
     series_indices: list[int] = []
     for sp in specs:
@@ -553,6 +636,8 @@ def _draw_line_collection(
         "owner_handle": bridge.current_handle(),
         "series_indices": series_indices,
         "last_signature": sig,
+        "needs_tf": needs_tf,
+        "detached": False,
     }
     live_list = getattr(ax, "_live_line_collections", None)
     if live_list is None:
@@ -571,8 +656,23 @@ def _draw_line_collection(
     return collection
 
 
-def sync_line_collections_in_spec(fig: Any) -> bool:
-    """Synchronize post-hoc mutations on live ``LineCollection`` artists into Rust ``FigureSpec``."""
+def sync_line_collections_in_spec(fig: object, *, phase: str = "all") -> bool:
+    """Synchronize post-hoc mutations on live ``LineCollection`` artists into Rust ``FigureSpec``.
+
+    Parameters
+    ----------
+    fig : Figure
+        Target figure whose axes may own live ``LineCollection`` records.
+    phase : {'all', 'data', 'transformed'}, default 'all'
+        Restrict sync to data-coordinate collections (``'data'``, updating
+        autolimits before dependent artists resolve) or transformed collections
+        (``'transformed'``, after data limits are finalized).
+
+    Returns
+    -------
+    bool
+        ``True`` if any collection series in the native spec was updated.
+    """
     fb = figure_bridge(fig)
     raw_fig_handle = fb.raw_handle()
     if raw_fig_handle is None:
@@ -592,18 +692,28 @@ def sync_line_collections_in_spec(fig: Any) -> bool:
         return False
 
     updates: list[
-        tuple[Any, dict[str, Any], list[dict[str, Any]], tuple[Any, ...]]
+        tuple[Any, dict[str, Any], list[dict[str, Any]], tuple[object, ...], bool]
     ] = []
     for ax in candidates:
         for rec in getattr(ax, "_live_line_collections", ()):
+            if rec.get("detached"):
+                continue
             rec_raw = getattr(rec.get("owner_handle"), "_raw", rec.get("owner_handle"))
             if rec_raw is not raw_fig_handle:
                 continue
-            new_specs, new_sig = _extract_line_collection_specs(
+            tf_now = _needs_point_transform(
+                ax, _extract_artist_transform(rec["collection"])
+            )
+            is_tf_rec = tf_now or bool(rec.get("needs_tf", False))
+            if phase == "data" and is_tf_rec:
+                continue
+            if phase == "transformed" and not is_tf_rec:
+                continue
+            new_specs, new_sig, new_needs_tf = _extract_line_collection_specs(
                 ax, rec["collection"], autolim=bool(rec["autolim"])
             )
             if new_sig != rec.get("last_signature"):
-                updates.append((ax, rec, new_specs, new_sig))
+                updates.append((ax, rec, new_specs, new_sig, new_needs_tf))
 
     if not updates:
         return False
@@ -615,7 +725,7 @@ def sync_line_collections_in_spec(fig: Any) -> bool:
         return False
 
     changed = False
-    for ax, rec, new_specs, new_sig in updates:
+    for ax, rec, new_specs, new_sig, new_needs_tf in updates:
         ax_spec, _, _ = _find_axes_spec_with_host(spec_doc, int(ax._id))
         if ax_spec is None:
             continue
@@ -635,7 +745,6 @@ def sync_line_collections_in_spec(fig: Any) -> bool:
                 indices.append(new_idx)
             changed = True
 
-        # Blank out any leftover slots if segment count shrank or collection became empty.
         for j in range(len(new_specs), len(indices)):
             slot_idx = indices[j]
             if (
@@ -648,6 +757,7 @@ def sync_line_collections_in_spec(fig: Any) -> bool:
                 changed = True
 
         rec["last_signature"] = new_sig
+        rec["needs_tf"] = new_needs_tf
 
     if changed:
         fb.restore_spec_dict(spec_doc)

@@ -394,6 +394,8 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 linespacing=float(linespacing) if linespacing is not None else None,
                 **fig_style_kw,
             )
+            if self._figure is not None:
+                setattr(self._figure, "_fig_ann_count_next", None)
             return cast("Axes", self)
 
         ann_idx_before: int | None = None
@@ -439,6 +441,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             clip_on=bool(clip_on) if clip_on is not None else None,
             **style_kw,
         )
+        setattr(direct_target_ax, "_ann_count_next", None)
         if blended_record is not None and ann_idx_before is not None:
             from .annotate_helpers import _register_blended_annotation_record
 

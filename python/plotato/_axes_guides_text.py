@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
@@ -19,6 +18,7 @@ from ._axes_helpers import (
     _validate_transform_object,
     _validate_transform_owner,
 )
+from ._axes_helpers_text_sync import _next_annotation_index
 from .wcs import _is_wcs_transform, transform_xy_for_wcs
 
 if TYPE_CHECKING:
@@ -64,6 +64,7 @@ class _AxesGuidesTextMixin(_MixinBase):
         rotation_deg: float | None = None,
         alpha: float | None = None,
         zorder: float | None = None,
+        visible: bool = True,
         border: bool | None = None,
         bordercolor: str | None = None,
         borderwidth: float | None = None,
@@ -134,6 +135,9 @@ class _AxesGuidesTextMixin(_MixinBase):
             Opacity multiplier in ``[0, 1]`` applied to the text color.
         zorder : float, optional
             Drawing stack order hint stored on the returned text proxy.
+        visible : bool, default True
+            When ``False``, hide the text initially while allowing later
+            ``set_visible(True)`` to reveal it.
         border : bool, optional
             Draw a contrasting halo/outline around text glyphs.
         bordercolor : str, optional
@@ -320,35 +324,14 @@ class _AxesGuidesTextMixin(_MixinBase):
                 include_alpha=True,
             )
 
-        ann_idx_before: int | None = None
-        if hasattr(self._handle, "spec_meta_json") or hasattr(self._handle, "to_json"):
-            try:
-                raw_json = (
-                    self._handle.spec_meta_json()
-                    if hasattr(self._handle, "spec_meta_json")
-                    else self._handle.to_json()
-                )
-                spec_doc = json.loads(raw_json)
-                if is_figure_tf:
-                    if isinstance(spec_doc.get("annotations"), list):
-                        ann_idx_before = len(spec_doc["annotations"])
-                else:
-                    from .annotate_helpers import _find_axes_spec_entry
-
-                    ax_sp = _find_axes_spec_entry(spec_doc, int(target_ax_obj._id))
-                    if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
-                        ann_idx_before = len(ax_sp["annotations"])
-            except (
-                AttributeError,
-                KeyError,
-                RuntimeError,
-                TypeError,
-                ValueError,
-            ) as exc:
-                _LOGGER.debug(
-                    "Failed to inspect annotation count before text emit: %s", exc
-                )
-                ann_idx_before = None
+        is_visible = bool(visible)
+        emit_text = str(s) if is_visible else ""
+        ann_idx_before = _next_annotation_index(
+            self._figure if is_figure_tf else target_ax_obj,
+            self._handle,
+            is_figure=is_figure_tf,
+            axes_id=None if is_figure_tf else int(target_ax_obj._id),
+        )
 
         if is_figure_tf:
             fig_style_kw = {
@@ -357,7 +340,7 @@ class _AxesGuidesTextMixin(_MixinBase):
                 if k not in ("bbox_radius_pt", "bbox_linewidth")
             }
             self._handle.add_figure_annotation(
-                str(s),
+                emit_text,
                 float(tx),
                 float(ty),
                 color=emit_color,
@@ -372,7 +355,7 @@ class _AxesGuidesTextMixin(_MixinBase):
         else:
             self._handle.add_annotation(
                 target_ax_obj._id,
-                str(s),
+                emit_text,
                 tx,
                 ty,
                 color=emit_color,
@@ -401,11 +384,18 @@ class _AxesGuidesTextMixin(_MixinBase):
             if fontstyle is not None
             else (str(style) if style is not None else "normal")
         )
+        # Preserve caller coordinates for blended transforms so get_position()/set_position() round-trip.
+        proxy_pos = (
+            (float(blended_record["raw_x"]), float(blended_record["raw_y"]))
+            if blended_record is not None
+            else (tx, ty)
+        )
         txt_proxy = _TextProxy(
             str(s),
-            position=(tx, ty),
+            position=proxy_pos,
             fontfamily=fontfamily if fontfamily is not None else family,
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
+            visible=is_visible,
             color=eff_color,
             alpha=alpha,
             fontsize=eff_fs if eff_fs is not None else 8.5,
@@ -428,6 +418,7 @@ class _AxesGuidesTextMixin(_MixinBase):
             in_axes_fraction=frac,
             container=self.texts,
             blended_record=blended_record,
+            init_fingerprint=(emit_text, float(tx), float(ty)),
         )
         self.texts.append(txt_proxy)
         return txt_proxy

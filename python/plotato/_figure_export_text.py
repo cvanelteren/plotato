@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import json
-import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 from ._typing import ColorLike, ColorSequence, TransformLike
 import numpy as np
 from . import axes as _axes_mod
 from ._axes_helpers import _coerce_font_family
-
-_LOGGER = logging.getLogger("plotato")
+from ._axes_helpers_text_sync import _next_annotation_index
 
 if TYPE_CHECKING:
     pass
@@ -61,6 +58,7 @@ class _FigureExportTextMixin(_MixinBase):
         bboxpad: float | None = None,
         transform: TransformLike | None = None,
         zorder: float | None = None,
+        visible: bool = True,
         **extra_kwargs: Any,
     ) -> Any:
         """Add styled text at figure-fraction coordinates ``(x, y)`` in ``[0, 1] x [0, 1]``.
@@ -136,6 +134,9 @@ class _FigureExportTextMixin(_MixinBase):
             or blended transform) interpreting ``(x, y)``; defaults to figure fraction.
         zorder : float, optional
             Drawing order hint (accepted for Matplotlib compatibility).
+        visible : bool, default True
+            When ``False``, hide the text initially while allowing later
+            ``set_visible(True)`` to reveal it.
         **extra_kwargs : Any
             Additional Matplotlib-compatible font metadata such as ``fontfamily``,
             ``family``, ``fontname``, or ``name``.
@@ -209,6 +210,7 @@ class _FigureExportTextMixin(_MixinBase):
             _axes_mod._validate_transform_owner(tf_kind, tf_owner, target_fig=self)
 
         pos_x, pos_y = float(x), float(y)
+        is_visible = bool(visible)
         if tf_kind in ("data", "xaxis", "yaxis") and tf_owner is not None:
             txt_proxy = tf_owner.text(
                 x,
@@ -228,6 +230,7 @@ class _FigureExportTextMixin(_MixinBase):
                 rotation=rotation,
                 rotation_deg=rotation_deg,
                 zorder=zorder,
+                visible=is_visible,
                 border=border,
                 bordercolor=bordercolor,
                 borderwidth=borderwidth,
@@ -240,12 +243,12 @@ class _FigureExportTextMixin(_MixinBase):
             )
             if not hasattr(self, "texts"):
                 self.texts: list[object] = []
+            txt_proxy._add_container(self.texts)
             self.texts.append(txt_proxy)
             return txt_proxy
 
         bind_kind = "figure"
         bind_axes_id: int | None = None
-        ann_idx_before: int | None = None
         target_ax = None
         if tf_kind == "axes":
             target_ax = (
@@ -257,39 +260,18 @@ class _FigureExportTextMixin(_MixinBase):
                 bind_kind = "axes"
                 bind_axes_id = int(target_ax._id)
 
-        if hasattr(self._handle, "spec_meta_json") or hasattr(self._handle, "to_json"):
-            try:
-                raw_json = (
-                    self._handle.spec_meta_json()
-                    if hasattr(self._handle, "spec_meta_json")
-                    else self._handle.to_json()
-                )
-                spec_doc = json.loads(raw_json)
-                if bind_kind == "axes" and bind_axes_id is not None:
-                    from .annotate_helpers import _find_axes_spec_entry
+        ann_idx_before = _next_annotation_index(
+            target_ax if (bind_kind == "axes" and target_ax is not None) else self,
+            self._handle,
+            is_figure=(bind_kind == "figure"),
+            axes_id=bind_axes_id,
+        )
 
-                    ax_sp = _find_axes_spec_entry(spec_doc, bind_axes_id)
-                    if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
-                        ann_idx_before = len(ax_sp["annotations"])
-                elif isinstance(spec_doc.get("annotations"), list):
-                    ann_idx_before = len(spec_doc["annotations"])
-            except (
-                AttributeError,
-                KeyError,
-                RuntimeError,
-                TypeError,
-                ValueError,
-            ) as exc:
-                _LOGGER.debug(
-                    "Failed to inspect annotation count before figure text emit: %s",
-                    exc,
-                )
-                ann_idx_before = None
-
+        emit_text = str(s) if is_visible else ""
         if bind_kind == "axes" and target_ax is not None:
             self._handle.add_annotation(
                 target_ax._id,
-                str(s),
+                emit_text,
                 pos_x,
                 pos_y,
                 color=eff_col,
@@ -313,7 +295,7 @@ class _FigureExportTextMixin(_MixinBase):
             ).ravel()
             pos_x, pos_y = float(fig_pt[0]), float(fig_pt[1])
             self._handle.add_figure_annotation(
-                str(s),
+                emit_text,
                 pos_x,
                 pos_y,
                 color=eff_col,
@@ -327,7 +309,7 @@ class _FigureExportTextMixin(_MixinBase):
             )
         else:
             self._handle.add_figure_annotation(
-                str(s),
+                emit_text,
                 pos_x,
                 pos_y,
                 color=eff_col,
@@ -356,6 +338,7 @@ class _FigureExportTextMixin(_MixinBase):
             position=(pos_x, pos_y),
             fontfamily=fontfamily if fontfamily is not None else family,
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
+            visible=is_visible,
             color=base_col,
             alpha=alpha,
             fontsize=eff_fs if eff_fs is not None else 8.5,
@@ -376,6 +359,7 @@ class _FigureExportTextMixin(_MixinBase):
             axes_id=bind_axes_id,
             in_axes_fraction=(bind_kind == "axes"),
             container=self.texts,
+            init_fingerprint=(emit_text, float(pos_x), float(pos_y)),
         )
         self.texts.append(txt_proxy)
         return txt_proxy

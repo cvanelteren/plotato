@@ -537,3 +537,436 @@ class TestLineCollection:
         assert len(purple_lines) == 1
         assert purple_lines[0]["x"] == pytest.approx([2.0, 18.0], abs=0.2)
         assert purple_lines[0]["y"] == pytest.approx([18.0, 18.0], abs=0.2)
+
+
+# ---------------------------------------------------------------------------
+# 4. Codex Review Regression Matrix (Blockers 1-5 + Gaps 6-13)
+# ---------------------------------------------------------------------------
+
+
+def _red_pixel_mask(arr: np.ndarray) -> np.ndarray:
+    return (arr[:, :, 0] > 160) & (arr[:, :, 1] < 90) & (arr[:, :, 2] < 90)
+
+
+def _blue_pixel_mask(arr: np.ndarray) -> np.ndarray:
+    return (arr[:, :, 2] > 140) & (arr[:, :, 0] < 90) & (arr[:, :, 1] < 130)
+
+
+class TestCodexReviewRegressions:
+    def test_blocker1_nan_gap_stays_broken_in_line_collection_and_path_arrow(
+        self,
+    ) -> None:
+        gap = [(0.1, 0.5), (0.3, 0.5), (np.nan, np.nan), (0.7, 0.5), (0.9, 0.5)]
+
+        # LineCollection must preserve NaN gap from get_paths() with zero red pixels in gap.
+        fig_lc, ax_lc = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_lc.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        ax_lc.add_collection(LineCollection([gap], colors="#dd2233", linewidths=4.0))
+        svg_lc = fig_lc.to_svg()
+        png_lc = _png_rgba(fig_lc)
+        rm_lc = _red_pixel_mask(png_lc)
+        mid = png_lc.shape[1] // 2
+        assert rm_lc[:, mid - 8 : mid + 8].sum() == 0
+        assert rm_lc[:, : mid - 8].sum() > 40
+        assert rm_lc[:, mid + 8 :].sum() > 40
+        assert len(re.findall(r'stroke="#dd2233"', svg_lc)) >= 1
+        # Verify SVG path contains two separate move commands (broken stroke).
+        m_paths = re.findall(r'<path[^>]*d="([^"]+)"[^>]*stroke="#dd2233"', svg_lc)
+        if not m_paths:
+            m_paths = re.findall(r'<path[^>]*stroke="#dd2233"[^>]*d="([^"]+)"', svg_lc)
+        assert m_paths and m_paths[0].count("M") >= 2
+
+        # Path-only FancyArrowPatch must also split subpaths at nonfinite vertices.
+        fig_pa, ax_pa = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_pa.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        ax_pa.add_patch(
+            mpatches.FancyArrowPatch(
+                path=MPath(gap),
+                arrowstyle="-",
+                color="#dd2233",
+                linewidth=3.0,
+                shrinkA=0.0,
+                shrinkB=0.0,
+            )
+        )
+        png_pa = _png_rgba(fig_pa)
+        rm_pa = _red_pixel_mask(png_pa)
+        mid_pa = png_pa.shape[1] // 2
+        assert rm_pa[:, mid_pa - 8 : mid_pa + 8].sum() == 0
+        assert rm_pa[:, : mid_pa - 8].sum() > 20
+        assert rm_pa[:, mid_pa + 8 :].sum() > 20
+
+    def test_blocker2_cla_detaches_collections_arrows_and_text_slots(self) -> None:
+        line = [(0.1, 0.5), (0.9, 0.5)]
+
+        # 2a. Transformed LineCollection cleared by cla() must not overwrite new plot.
+        fig1, ax1 = plt.subplots(refwidth=2.6, refaspect=1)
+        ax1.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        old_tf = LineCollection(
+            [line], colors="#dd2233", linewidths=4.0, transform=ax1.transAxes
+        )
+        ax1.add_collection(old_tf)
+        ax1.cla()
+        ax1.format(xlim=(10.0, 20.0), ylim=(10.0, 20.0), grid=False)
+        ax1.plot([11.0, 19.0], [18.0, 18.0], color="#2255dd", linewidth=4.0)
+        png1 = _png_rgba(fig1)
+        assert len(ax1.collections) == 0
+        assert _red_pixel_mask(png1).sum() == 0
+        assert _blue_pixel_mask(png1).sum() > 100
+
+        # 2b. Data-coordinate LineCollection mutated after cla() must not overwrite new plot.
+        fig2, ax2 = plt.subplots(refwidth=2.6, refaspect=1)
+        old_data = LineCollection(
+            [[(0.1, 0.2), (0.9, 0.2)]], colors="#dd2233", linewidths=4.0
+        )
+        ax2.add_collection(old_data)
+        ax2.cla()
+        ax2.plot([0.1, 0.9], [0.8, 0.8], color="#2255dd", linewidth=4.0)
+        old_data.set_color("#dd2233")
+        old_data.set_linewidth(6.0)
+        png2 = _png_rgba(fig2)
+        assert _red_pixel_mask(png2).sum() == 0
+        assert _blue_pixel_mask(png2).sum() > 100
+
+        # 2c. Queued and removed text proxies before/after cla() must not overwrite replacement text.
+        fig3, ax3 = plt.subplots(refwidth=2.6, refaspect=1)
+        old_t = ax3.text(0.2, 0.2, "Old", color="#dd2233")
+        old_t.set_text("Queued")
+        old_rem = ax3.text(0.4, 0.4, "RemovedBeforeCla", color="#dd2233")
+        old_rem.remove()
+        ax3.cla()
+        new_t = ax3.text(0.5, 0.5, "Replacement", color="#2255dd")
+        svg3 = fig3.to_svg()
+        assert new_t.get_text() == "Replacement"
+        assert "Replacement" in svg3
+        assert "Queued" not in svg3
+        assert "Old" not in svg3
+
+        # Mutating/removing detached proxy after cla() must be a no-op on the scene.
+        old_t.set_text("StaleGhost")
+        old_t.remove()
+        svg3_after = fig3.to_svg()
+        assert "Replacement" in svg3_after
+        assert "StaleGhost" not in svg3_after
+
+    @pytest.mark.parametrize("cls", [mpatches.FancyArrowPatch, plt.FancyArrowPatch])
+    def test_blocker3_path_arrow_live_setters_and_initial_invisible(
+        self, cls: Any
+    ) -> None:
+        line = [(0.1, 0.5), (0.9, 0.5)]
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        p = cls(
+            path=MPath(line, [MPath.MOVETO, MPath.LINETO]),
+            arrowstyle="-|>",
+            color="#dd2233",
+            linewidth=2.0,
+            mutation_scale=22.0,
+            shrinkA=0.0,
+            shrinkB=0.0,
+        )
+        ax.add_patch(p)
+        png_vis = _png_rgba(fig)
+        assert _red_pixel_mask(png_vis).sum() > 120
+
+        # Hide via set_visible(False)
+        p.set_visible(False)
+        png_hid = _png_rgba(fig)
+        assert _red_pixel_mask(png_hid).sum() == 0
+
+        # Reveal and mutate color, linewidth, linestyle, arrowstyle, mutation_scale, alpha, shrinkB
+        p.set_visible(True)
+        p.set_color("#2255dd")
+        p.set_linewidth(6.0)
+        p.set_linestyle("--")
+        p.set_arrowstyle("<->")
+        p.set_mutation_scale(36.0)
+        p.set_alpha(0.5)
+        svg_mut1 = fig.to_svg()
+        png_mut1 = _png_rgba(fig)
+        assert "#2255dd" in svg_mut1
+        assert "stroke-dasharray" in svg_mut1
+        assert _red_pixel_mask(png_mut1).sum() == 0
+        assert _changed_pixels(png_hid, png_mut1) > 150
+
+        # Mutate shrinkB directly and verify SVG/PNG updates
+        p.shrinkB = 40.0
+        svg_shrunk = fig.to_svg()
+        assert svg_shrunk != svg_mut1
+
+        # Initial visible=False -> later set_visible(True) reveals arrow
+        fig_inv, ax_inv = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_inv.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        p_inv = cls(
+            path=MPath(line, [MPath.MOVETO, MPath.LINETO]),
+            arrowstyle="-|>",
+            color="#dd2233",
+            linewidth=3.0,
+            mutation_scale=22.0,
+            shrinkA=0.0,
+            shrinkB=0.0,
+            visible=False,
+        )
+        ax_inv.add_patch(p_inv)
+        assert _red_pixel_mask(_png_rgba(fig_inv)).sum() == 0
+        p_inv.set_visible(True)
+        assert _red_pixel_mask(_png_rgba(fig_inv)).sum() > 120
+
+    def test_blocker4_transformed_multi_subpath_arrow_keeps_shaft_after_limits_change(
+        self,
+    ) -> None:
+        path = MPath(
+            [(0.1, 0.5), (0.3, 0.5), (0.7, 0.5), (0.9, 0.5)],
+            [MPath.MOVETO, MPath.LINETO, MPath.MOVETO, MPath.LINETO],
+        )
+        for style in ("<->", "-"):
+            fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+            ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+            ax.add_patch(
+                mpatches.FancyArrowPatch(
+                    path=path,
+                    transform=ax.transAxes,
+                    arrowstyle=style,
+                    mutation_scale=22.0,
+                    color="#dd2233",
+                    linewidth=3.0,
+                    shrinkA=0.0,
+                    shrinkB=0.0,
+                )
+            )
+            ax.format(xlim=(10.0, 20.0), ylim=(10.0, 20.0), grid=False)
+            png = _png_rgba(fig)
+            rm = _red_pixel_mask(png)
+            mid = png.shape[1] // 2
+            assert rm[:, mid - 8 : mid + 8].sum() == 0
+            assert rm[:, : mid - 8].sum() > 40
+            assert rm[:, mid + 8 :].sum() > 40
+
+    def test_blocker5_first_and_second_exports_identical_when_data_collection_mutates(
+        self,
+    ) -> None:
+        line = [(0.1, 0.5), (0.9, 0.5)]
+
+        # Case A: data LineCollection mutated via set_segments
+        fig_a, ax_a = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_a.format(grid=False)
+        ax_a.add_collection(
+            LineCollection(
+                [line], colors="#dd2233", linewidths=4.0, transform=ax_a.transAxes
+            )
+        )
+        data_a = LineCollection(
+            [[(0.0, 0.0), (1.0, 1.0)]], colors="#2255dd", linewidths=2.0
+        )
+        ax_a.add_collection(data_a)
+        data_a.set_segments([[(20.0, 20.0), (30.0, 30.0)]])
+
+        svg_a1 = fig_a.to_svg()
+        png_a1_bytes = fig_a.to_png(dpi=96)
+        svg_a2 = fig_a.to_svg()
+        png_a2_bytes = fig_a.to_png(dpi=96)
+        assert svg_a1 == svg_a2
+        assert png_a1_bytes == png_a2_bytes
+        arr_a1 = np.asarray(Image.open(io.BytesIO(png_a1_bytes)).convert("RGBA"))
+        assert _red_pixel_mask(arr_a1).sum() > 200
+
+        # Case B: data LineCollection hidden via set_visible(False) while another series sets bounds
+        fig_b, ax_b = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_b.format(grid=False)
+        ax_b.add_collection(
+            LineCollection(
+                [line], colors="#dd2233", linewidths=4.0, transform=ax_b.transAxes
+            )
+        )
+        data_b = LineCollection(
+            [[(0.0, 0.0), (1.0, 1.0)]], colors="#2255dd", linewidths=2.0
+        )
+        ax_b.add_collection(data_b)
+        ax_b.plot([20.0, 30.0], [20.0, 30.0], color="#16a34a")
+        data_b.set_visible(False)
+
+        svg_b1 = fig_b.to_svg()
+        png_b1_bytes = fig_b.to_png(dpi=96)
+        svg_b2 = fig_b.to_svg()
+        png_b2_bytes = fig_b.to_png(dpi=96)
+        assert svg_b1 == svg_b2
+        assert png_b1_bytes == png_b2_bytes
+        arr_b1 = np.asarray(Image.open(io.BytesIO(png_b1_bytes)).convert("RGBA"))
+        assert _red_pixel_mask(arr_b1).sum() > 200
+
+    def test_gap6_repeated_ax_text_is_o1_with_single_metadata_seed(self) -> None:
+        fig, ax = plt.subplots()
+        real_handle = fig._handle
+        meta_calls = 0
+        to_json_calls = 0
+
+        class _CountingHandle:
+            def __init__(self, raw: Any) -> None:
+                self._raw = raw
+
+            def spec_meta_json(self) -> str:
+                nonlocal meta_calls
+                meta_calls += 1
+                return self._raw.spec_meta_json()
+
+            def to_json(self) -> str:
+                nonlocal to_json_calls
+                to_json_calls += 1
+                return self._raw.to_json()
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(self._raw, name)
+
+        proxy = _CountingHandle(real_handle)
+        fig._handle = proxy
+        ax._handle = proxy
+        for i in range(400):
+            ax.text(0.1, 0.2, f"L{i}")
+        assert meta_calls <= 1
+        assert to_json_calls == 0
+
+        # Mutating the last proxy still maps cleanly to annotation slot 399.
+        ax.texts[-1].set_text("TailMutated")
+        svg = fig.to_svg()
+        assert "TailMutated" in svg
+
+    def test_gap7_line_collection_explicit_none_color_draws_nothing(self) -> None:
+        segs = [[(0.1, y), (0.9, y)] for y in (0.2, 0.5, 0.8)]
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        lc = LineCollection(segs, colors="none", linewidths=4.0)
+        ax.add_collection(lc)
+        svg = fig.to_svg()
+        png = _png_rgba(fig)
+        assert "#1f77b4" not in svg
+        assert _blue_pixel_mask(png).sum() == 0
+
+        # Post-add set_color("none") hides previously blue strokes.
+        fig2, ax2 = plt.subplots(refwidth=2.6, refaspect=1)
+        ax2.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        lc2 = LineCollection(segs, colors="#2255dd", linewidths=4.0)
+        ax2.add_collection(lc2)
+        assert _blue_pixel_mask(_png_rgba(fig2)).sum() > 200
+        lc2.set_color("none")
+        assert _blue_pixel_mask(_png_rgba(fig2)).sum() == 0
+
+    def test_gap8_blended_text_position_round_trip(self) -> None:
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        ax.format(xlim=(0.0, 100.0), ylim=(0.0, 100.0), grid=False)
+        t = ax.text(
+            50.0, 0.5, "Blend", transform=ax.get_xaxis_transform(), color="#dd2233"
+        )
+        assert t.get_position() == pytest.approx((50.0, 0.5))
+        svg_before = fig.to_svg()
+        png_before = _png_rgba(fig)
+        assert _red_pixel_mask(png_before).sum() > 20
+
+        t.set_position(t.get_position())
+        assert t.get_position() == pytest.approx((50.0, 0.5))
+        svg_after = fig.to_svg()
+        png_after = _png_rgba(fig)
+        assert svg_after == svg_before
+        assert np.array_equal(png_after, png_before)
+
+    def test_gap9_fig_text_with_axes_data_transform_remove_clears_fig_texts(
+        self,
+    ) -> None:
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        tf = fig.text(0.4, 0.4, "FigureData", transform=ax.transData, color="#dd2233")
+        assert tf in fig.texts
+        tf.remove()
+        assert tf not in fig.texts
+        assert tf not in ax.texts
+        assert "FigureData" not in fig.to_svg()
+
+    def test_gap10_hollow_path_arrowhead_leaves_center_unfilled(self) -> None:
+        line = [(0.1, 0.5), (0.9, 0.5)]
+        fig_hollow, ax_hollow = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_hollow.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        ax_hollow.add_patch(
+            mpatches.FancyArrowPatch(
+                path=MPath(line),
+                arrowstyle="-|>",
+                mutation_scale=45.0,
+                edgecolor="#dd2233",
+                facecolor="none",
+                linewidth=2.0,
+                shrinkA=0.0,
+                shrinkB=0.0,
+            )
+        )
+        fig_filled, ax_filled = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_filled.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        ax_filled.add_patch(
+            mpatches.FancyArrowPatch(
+                path=MPath(line),
+                arrowstyle="-|>",
+                mutation_scale=45.0,
+                edgecolor="#dd2233",
+                facecolor="#dd2233",
+                linewidth=2.0,
+                shrinkA=0.0,
+                shrinkB=0.0,
+            )
+        )
+        svg_h = fig_hollow.to_svg()
+        assert 'fill="none"' in svg_h or 'fill-opacity="0"' in svg_h
+        red_hollow = int(_red_pixel_mask(_png_rgba(fig_hollow)).sum())
+        red_filled = int(_red_pixel_mask(_png_rgba(fig_filled)).sum())
+        assert red_hollow > 80
+        assert red_filled > red_hollow + 100
+
+    def test_gap11_simple_arrowstyle_honors_tail_width(self) -> None:
+        curve = MPath(
+            [(0.1, 0.2), (0.5, 0.95), (0.9, 0.2)],
+            [MPath.MOVETO, MPath.CURVE3, MPath.CURVE3],
+        )
+        fig_thin, ax_thin = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_thin.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        ax_thin.add_patch(
+            mpatches.FancyArrowPatch(
+                path=curve,
+                arrowstyle="simple,tail_width=0.1",
+                mutation_scale=30.0,
+                color="#dd2233",
+            )
+        )
+        fig_wide, ax_wide = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_wide.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        ax_wide.add_patch(
+            mpatches.FancyArrowPatch(
+                path=curve,
+                arrowstyle="simple,tail_width=0.8",
+                mutation_scale=30.0,
+                color="#dd2233",
+            )
+        )
+        assert fig_thin.to_svg() != fig_wide.to_svg()
+        red_thin = int(_red_pixel_mask(_png_rgba(fig_thin)).sum())
+        red_wide = int(_red_pixel_mask(_png_rgba(fig_wide)).sum())
+        assert red_wide > 3 * red_thin
+
+    def test_gap12_native_fancy_arrow_rejects_ambiguous_path_and_endpoints(
+        self,
+    ) -> None:
+        p = MPath([(0.1, 0.5), (0.9, 0.5)])
+        with pytest.raises(ValueError, match="not both"):
+            plt.FancyArrowPatch((0.0, 0.0), (1.0, 1.0), path=p)
+        with pytest.raises(ValueError, match="not both"):
+            plt.FancyArrowPatch((0.0, 0.0), path=p)
+        with pytest.raises(ValueError, match="requires either"):
+            plt.FancyArrowPatch((0.0, 0.0))
+
+    def test_gap13_initial_text_visible_false_and_later_reveal(self) -> None:
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        t = ax.text(0.3, 0.5, "HiddenInit", color="#dd2233", visible=False)
+        assert not t.get_visible()
+        assert "HiddenInit" not in fig.to_svg()
+        assert _red_pixel_mask(_png_rgba(fig)).sum() == 0
+
+        t.set_visible(True)
+        assert t.get_visible()
+        assert "HiddenInit" in fig.to_svg()
+        assert _red_pixel_mask(_png_rgba(fig)).sum() > 20

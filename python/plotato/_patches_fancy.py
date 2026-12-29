@@ -261,7 +261,8 @@ class FancyArrowPatch(Patch):
       triangular arrowheads scaled by ``mutation_scale``.
     - ``shrinkA`` and ``shrinkB`` default to ``0.0`` points (Matplotlib defaults
       to ``2`` points); when nonzero, endpoints are trimmed by exact arc length
-      in points.
+      in points (capped at 85% of total path length), including for explicit
+      ``path=...`` arrows where Plotato honors requested shrink values.
 
     Examples
     --------
@@ -288,6 +289,15 @@ class FancyArrowPatch(Patch):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        has_pos = posA is not None or posB is not None
+        if path is not None and has_pos:
+            raise ValueError(
+                "FancyArrowPatch accepts either (posA, posB) or path=..., not both"
+            )
+        if path is None and (posA is None or posB is None):
+            raise ValueError(
+                "FancyArrowPatch requires either both (posA, posB) or path=..."
+            )
         self._path_original: object | None = path
         if posA is not None and posB is not None:
             self._posA: tuple[float, float] | None = (float(posA[0]), float(posA[1]))
@@ -297,10 +307,6 @@ class FancyArrowPatch(Patch):
                 self._posB,
             )
         else:
-            if path is None:
-                raise ValueError(
-                    "FancyArrowPatch requires either (posA, posB) or path=..."
-                )
             self._posA = None
             self._posB = None
             self._posA_posB = None

@@ -28,7 +28,7 @@ class _FigureGuidesSyncMixin(_MixinBase):
         """Synchronize Python-side format metadata, ABC templates, and sharing masks into Rust `FigureSpec`."""
         # 0. Propagate post-hoc mutations on live `_TextProxy` objects (including figure-only texts)
         if getattr(self, "_dirty_text_proxies", None):
-            from ._axes_helpers_text import _sync_dirty_text_proxies_in_spec
+            from ._axes_helpers_text_sync import _sync_dirty_text_proxies_in_spec
 
             _sync_dirty_text_proxies_in_spec(self)
 
@@ -163,6 +163,17 @@ class _FigureGuidesSyncMixin(_MixinBase):
         if py_needs_json or rust_needs_json:
             self._sync_complex_layout_rules_json()
 
+        # 6b. Sync data-coordinate LineCollection mutations FIRST so autolimits
+        # settle before layout-dependent arrows, blended labels, and transformed collections.
+        has_live_collections = bool(
+            getattr(self, "_live_collection_axes", None)
+            or any(getattr(a, "_live_line_collections", None) for a in self._axes)
+        )
+        if has_live_collections:
+            from ._patches_collections import sync_line_collections_in_spec
+
+            sync_line_collections_in_spec(self, phase="data")
+
         # 7. Refresh custom styled arrows in place via `spec_meta_json()` + typed patch setters
         if getattr(self, "_custom_arrow_axes", None) or any(
             getattr(a, "_custom_arrows", None) for a in self._axes
@@ -201,13 +212,12 @@ class _FigureGuidesSyncMixin(_MixinBase):
             if sync_transformed_patches_in_spec(cast("Figure", self), tp_spec_doc):
                 self._handle.restore_from_json(json.dumps(tp_spec_doc))
 
-        # 11. Refresh live LineCollection artists (post-hoc set_array/set_cmap/set_clim/set_color/etc. or non-data transforms)
-        if getattr(self, "_live_collection_axes", None) or any(
-            getattr(a, "_live_line_collections", None) for a in self._axes
-        ):
+        # 11. Refresh transformed LineCollection artists (transAxes / transFigure / blended)
+        # AFTER data-space bounds and limits are finalized so first and second exports match.
+        if has_live_collections:
             from ._patches_collections import sync_line_collections_in_spec
 
-            sync_line_collections_in_spec(self)
+            sync_line_collections_in_spec(self, phase="transformed")
 
     def _collect_live_datashade_colormaps(self) -> list[str]:
         """Return `__datashade_*` colormap names referenced by queued guides and live datashade layer inputs."""
