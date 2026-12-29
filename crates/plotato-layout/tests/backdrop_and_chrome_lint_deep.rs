@@ -294,10 +294,9 @@ fn lint_backdrop_samples_all_patch_and_series_fills_under_annotations() {
     }
     let ctrl_report = check_figure(&ctrl);
     assert!(
-        !ctrl_report
-            .findings
-            .iter()
-            .any(|f| f.code.contains("contrast") && f.message.contains("HighContrast")),
+        !ctrl_report.findings.iter().any(|f| {
+            f.code == "low_text_contrast" && f.element.as_deref() == Some("axes[0].annotation[0]")
+        }),
         "white text on dark navy rect must not trigger contrast warning: {:?}",
         ctrl_report.findings
     );

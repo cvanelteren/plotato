@@ -121,23 +121,41 @@ fn mathtext_parser_layout_and_mhchem_cover_commands_accents_symbols_and_formulas
     assert!(has_rich_mathtext(r"$\frac{a}{b}$"));
     assert!(!has_rich_mathtext("plain label"));
 
-    // mhchem formulas & reactions
+    // mhchem formulas & reactions: assert exact Unicode formatted outputs
     let chem_cases = [
-        "H2SO4",
-        "Fe^3+ + 3OH- -> Fe(OH)3",
-        "2H2 + O2 <=> 2H2O",
-        "CuSO4.5H2O",
-        "^{235}_{92}U -> ^{231}_{90}Th + ^{4}_{2}He",
-        "CO2(g) + H2O(l) <-> H2CO3(aq)",
-        "A ->[heat][catalyst] B",
-        "CH3-CH=CH-CH#CH",
+        ("H2SO4", "H\u{2082}SO\u{2084}"),
+        (
+            "Fe^3+ + 3OH- -> Fe(OH)3",
+            "Fe\u{00b3}\u{207a} + 3OH\u{207b} \u{2192} Fe(OH)\u{2083}",
+        ),
+        (
+            "2H2 + O2 <=> 2H2O",
+            "2H\u{2082} + O\u{2082} \u{21cc} 2H\u{2082}O",
+        ),
+        ("CuSO4.5H2O", "CuSO\u{2084}\u{22c5}5H\u{2082}O"),
+        (
+            "^{235}_{92}U -> ^{231}_{90}Th + ^{4}_{2}He",
+            "\u{00b2}\u{00b3}\u{2075}\u{2089}\u{2082}U \u{2192} \u{00b2}\u{00b3}\u{00b9}\u{2089}\u{2080}Th + \u{2074}\u{2082}He",
+        ),
+        (
+            "CO2(g) + H2O(l) <-> H2CO3(aq)",
+            "CO\u{2082}(g) + H\u{2082}O(l) \u{2194} H\u{2082}CO\u{2083}(aq)",
+        ),
+        ("A ->[heat][catalyst] B", "A \u{2192}[heat / catalyst] B"),
+        ("CH3-CH=CH-CH#CH", "CH\u{2083}-CH=CH-CH\u{2261}CH"),
     ];
-    for c in chem_cases {
-        let out = format_chem_formula(c);
-        assert!(!out.is_empty(), "empty chem output for {c}");
+    for (input, expected) in chem_cases {
+        assert_eq!(
+            format_chem_formula(input),
+            expected,
+            "unexpected chem output for {input}"
+        );
     }
     let expanded = expand_mhchem_in_text(r"Acid \ce{H2SO4} in \ce{H2O} gives \ce{H3O+ + HSO4-}");
-    assert!(expanded.contains("H"));
+    assert_eq!(
+        expanded,
+        "Acid H\u{2082}SO\u{2084} in H\u{2082}O gives H\u{2083}O\u{207a} + HSO\u{2084}\u{207b}"
+    );
 }
 
 #[test]
