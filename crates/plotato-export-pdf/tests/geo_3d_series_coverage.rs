@@ -515,5 +515,63 @@ fn pdf_renders_all_2d_geo_and_3d_series_types_and_mathtext() {
     let layout = solve_layout(&fig).unwrap();
     let pdf = render_pdf_with_layout(&fig, &layout).unwrap();
     assert!(pdf.starts_with(b"%PDF-1."));
-    assert!(pdf.len() > 4000);
+    assert!(pdf.windows(5).any(|w| w == b"%%EOF"));
+    assert!(pdf.windows(5).any(|w| w == b"/Page") && pdf.windows(9).any(|w| w == b"/Contents"));
+    assert!(
+        pdf.windows(8).any(|w| w == b"/XObject") || pdf.windows(6).any(|w| w == b"/Image"),
+        "expected raster image XObject for Image/GeoRaster series in PDF"
+    );
+
+    // Decompress content streams and verify real PDF vector/text/image drawing operators exist.
+    use std::io::Read;
+    let mut pos = 0usize;
+    let mut found_path = false;
+    let mut found_paint = false;
+    let mut found_image_do = false;
+    while let Some(rel) = pdf[pos..].windows(6).position(|w| w == b"stream") {
+        let mut s_start = pos + rel + 6;
+        if pdf.get(s_start) == Some(&b'\r') {
+            s_start += 1;
+        }
+        if pdf.get(s_start) == Some(&b'\n') {
+            s_start += 1;
+        }
+        let Some(end_rel) = pdf[s_start..].windows(9).position(|w| w == b"endstream") else {
+            break;
+        };
+        let mut raw = &pdf[s_start..s_start + end_rel];
+        while raw.ends_with(b"\n") || raw.ends_with(b"\r") {
+            raw = &raw[..raw.len() - 1];
+        }
+        let mut dec = Vec::new();
+        let mut z = flate2::read::ZlibDecoder::new(raw);
+        let buf = if z.read_to_end(&mut dec).is_ok() && !dec.is_empty() {
+            dec
+        } else {
+            raw.to_vec()
+        };
+        let text = String::from_utf8_lossy(&buf);
+        for line in text.lines() {
+            let t = line.trim();
+            if t.ends_with(" m") || t.ends_with(" l") || t.ends_with(" re") {
+                found_path = true;
+            }
+            if matches!(t, "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*")
+                || t.ends_with(" S")
+                || t.ends_with(" f")
+                || t.ends_with(" f*")
+                || t.ends_with(" B")
+            {
+                found_paint = true;
+            }
+            if t.ends_with(" Do") {
+                found_image_do = true;
+            }
+        }
+        pos = s_start + end_rel + 9;
+    }
+    assert!(
+        found_path && found_paint && found_image_do,
+        "decompressed PDF content stream must contain path, paint, and image XObject Do operators (path={found_path}, paint={found_paint}, do={found_image_do})"
+    );
 }

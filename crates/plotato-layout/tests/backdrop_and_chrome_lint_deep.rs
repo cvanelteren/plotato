@@ -255,8 +255,50 @@ fn lint_backdrop_samples_all_patch_and_series_fills_under_annotations() {
     }
 
     let report = check_figure(&fig);
+    let has_onrect_contrast = report.findings.iter().any(|f| {
+        f.code == "low_text_contrast"
+            && f.message.contains("axes[0].annotation[0]")
+            && f.message.contains("#1e293b")
+            && f.message.contains("#0f172a")
+    });
     assert!(
-        !report.findings.is_empty(),
-        "expected contrast and colormap lint findings"
+        has_onrect_contrast,
+        "expected specific low_text_contrast warning for dark-on-dark axes[0].annotation[0] (OnRect), got: {:?}",
+        report
+            .findings
+            .iter()
+            .map(|f| (&f.code, &f.message))
+            .collect::<Vec<_>>()
+    );
+
+    // Negative control: bright white annotation over the exact same dark navy Rect must NOT trigger contrast warning.
+    let mut ctrl = FigureSpec::subplots(1, 1);
+    {
+        let ax = ctrl.axes_mut(0).unwrap();
+        ax.config.xlim = Some((0.0, 10.0));
+        ax.config.ylim = Some((0.0, 10.0));
+        ax.patches.push(PatchSpec::Rect {
+            x: 0.5,
+            y: 0.5,
+            width: 3.0,
+            height: 3.0,
+            facecolor: dark_navy,
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 1.0,
+            hatch: HatchPattern::None,
+            zorder: Some(1),
+        });
+        ax.annotations
+            .push(make_ann("HighContrast", 2.0, 2.0, Color::WHITE));
+    }
+    let ctrl_report = check_figure(&ctrl);
+    assert!(
+        !ctrl_report
+            .findings
+            .iter()
+            .any(|f| f.code.contains("contrast") && f.message.contains("HighContrast")),
+        "white text on dark navy rect must not trigger contrast warning: {:?}",
+        ctrl_report.findings
     );
 }

@@ -2,7 +2,7 @@ use std::ffi::{CStr, CString};
 use std::ptr;
 
 use plotato_ffi::{
-    plotato_add_adjusted_labels, plotato_add_arrhenius, plotato_add_circos_ideogram,
+    PlotatoBuffer, plotato_add_adjusted_labels, plotato_add_arrhenius, plotato_add_circos_ideogram,
     plotato_add_cyclic_voltammetry, plotato_add_cytometry_gate, plotato_add_gene_track,
     plotato_add_ir_spectrum, plotato_add_line, plotato_add_miami, plotato_add_molecule2d_preset,
     plotato_add_nmr_spectrum, plotato_add_nyquist, plotato_add_oncoprint,
@@ -14,6 +14,50 @@ use plotato_ffi::{
     plotato_render_embed_html, plotato_render_html, plotato_render_pdf, plotato_render_png_cpu,
     plotato_render_svg, plotato_render_tiff_cpu,
 };
+
+struct BufGuard(Option<PlotatoBuffer>);
+
+impl BufGuard {
+    fn new(buf: PlotatoBuffer) -> Self {
+        Self(Some(buf))
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        let b = self.0.as_ref().expect("buffer active");
+        assert!(!b.ptr.is_null() && b.len > 0);
+        unsafe { std::slice::from_raw_parts(b.ptr, b.len) }
+    }
+}
+
+impl Drop for BufGuard {
+    fn drop(&mut self) {
+        if let Some(buf) = self.0.take()
+            && !buf.ptr.is_null()
+        {
+            unsafe { plotato_free_buffer(buf) };
+        }
+    }
+}
+
+fn assert_svg_buf(buf: PlotatoBuffer, expected_text: &str) {
+    let g = BufGuard::new(buf);
+    let s = std::str::from_utf8(g.as_bytes()).expect("SVG buffer must be UTF-8");
+    assert!(
+        s.starts_with("<svg") && s.trim_end().ends_with("</svg>"),
+        "expected valid <svg>...</svg> document"
+    );
+    assert!(
+        s.contains("<path")
+            || s.contains("<circle")
+            || s.contains("<rect")
+            || s.contains("<polygon"),
+        "SVG must contain real rendered geometry elements"
+    );
+    assert!(
+        s.contains(expected_text),
+        "expected SVG to contain {expected_text:?}"
+    );
+}
 
 fn cstr(s: &str) -> CString {
     CString::new(s).unwrap()
@@ -231,9 +275,7 @@ fn ffi_bio_cohort_miami_scrna_upset_and_gene_track_happy_and_error_paths() {
         let bad_gene = cstr(r#"{"name": "MissingExons"}"#);
         assert_eq!(plotato_add_gene_track(fig, 0, bad_gene.as_ptr()), -1);
 
-        let svg = plotato_render_svg(fig);
-        assert!(!svg.ptr.is_null() && svg.len > 200);
-        plotato_free_buffer(svg);
+        assert_svg_buf(plotato_render_svg(fig), "TP53");
         plotato_figure_free(fig);
     }
 }
@@ -415,9 +457,7 @@ fn ffi_bio_extra_waterfall_swimmer_oncoprint_ramachandran_circos_and_cytometry()
             0
         );
 
-        let svg = plotato_render_svg(fig);
-        assert!(!svg.ptr.is_null() && svg.len > 200);
-        plotato_free_buffer(svg);
+        assert_svg_buf(plotato_render_svg(fig), "CD4+");
         plotato_figure_free(fig);
     }
 }
@@ -663,17 +703,56 @@ fn ffi_chem_spectro_broken_axes_journal_export_and_adjusted_labels() {
             0
         );
 
-        // Render across SVG, PDF, PNG CPU, TIFF CPU, HTML, Embed HTML.
-        for buf in [
-            plotato_render_svg(broken_fig),
-            plotato_render_pdf(broken_fig),
-            plotato_render_png_cpu(broken_fig, 72.0),
-            plotato_render_tiff_cpu(broken_fig, 72.0, ptr::null(), false),
-            plotato_render_html(broken_fig),
-            plotato_render_embed_html(broken_fig),
-        ] {
-            assert!(!buf.ptr.is_null() && buf.len > 50);
-            plotato_free_buffer(buf);
+        // Render and validate binary/text structure across SVG, PDF, PNG CPU, TIFF CPU, HTML, Embed HTML.
+        assert_svg_buf(plotato_render_svg(broken_fig), "PtA");
+        {
+            let pdf = BufGuard::new(plotato_render_pdf(broken_fig));
+            let b = pdf.as_bytes();
+            assert!(
+                b.starts_with(b"%PDF-1.")
+                    && b.windows(5).any(|w| w == b"/Page")
+                    && b.windows(9).any(|w| w == b"/Contents")
+                    && b.windows(5).any(|w| w == b"%%EOF"),
+                "PDF FFI buffer must contain valid PDF header, /Page, /Contents, and %%EOF"
+            );
+        }
+        {
+            let png = BufGuard::new(plotato_render_png_cpu(broken_fig, 72.0));
+            let b = png.as_bytes();
+            assert!(b.len() > 64 && b.starts_with(b"\x89PNG\r\n\x1a\n") && &b[12..16] == b"IHDR");
+            let w = u32::from_be_bytes([b[16], b[17], b[18], b[19]]);
+            let h = u32::from_be_bytes([b[20], b[21], b[22], b[23]]);
+            assert!(w >= 100 && h >= 50 && b.windows(4).any(|x| x == b"IDAT"));
+        }
+        {
+            let tiff = BufGuard::new(plotato_render_tiff_cpu(
+                broken_fig,
+                72.0,
+                ptr::null(),
+                false,
+            ));
+            let b = tiff.as_bytes();
+            assert!(b.len() > 500 && (b.starts_with(b"II*\0") || b.starts_with(b"MM\0*")));
+        }
+        {
+            let html = BufGuard::new(plotato_render_html(broken_fig));
+            let s = std::str::from_utf8(html.as_bytes()).expect("HTML UTF-8");
+            assert!(
+                s.contains("<svg")
+                    && s.contains("<path")
+                    && s.contains("application/json")
+                    && s.contains("__plotatoInitEmbed")
+            );
+        }
+        {
+            let emb = BufGuard::new(plotato_render_embed_html(broken_fig));
+            let s = std::str::from_utf8(emb.as_bytes()).expect("embed HTML UTF-8");
+            assert!(
+                s.contains("plotato-embed")
+                    && s.contains("<svg")
+                    && s.contains("application/json")
+                    && s.contains("__plotatoInitEmbed")
+            );
         }
 
         // Null figure pointer checks return empty buffer and set last_error.

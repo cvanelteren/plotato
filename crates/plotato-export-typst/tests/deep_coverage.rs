@@ -294,8 +294,15 @@ fn typst_covers_taylor_quadrants_geo_edges_polar_twins_secondary_and_guides() {
     );
 
     let typ = render_typst(&fig).unwrap();
-    assert!(typ.contains("box(") || typ.contains("place("));
-    assert!(typ.len() > 2000);
+    assert!(typ.contains("#set page("));
+    assert!(typ.contains("Cartesian & Secondary") && typ.contains("Halo Box"));
+    // Validate the embedded SVG plot underlay actually contains real geometric marks (not an empty <svg/>).
+    assert!(
+        typ.contains("<path")
+            && typ.contains("<rect")
+            && (typ.contains("<circle") || typ.contains("<polygon")),
+        "Typst embedded SVG plot underlay must contain real path/rect/marker geometry"
+    );
 
     let frag = render_typst_with_options(
         &fig,
@@ -305,5 +312,9 @@ fn typst_covers_taylor_quadrants_geo_edges_polar_twins_secondary_and_guides() {
         },
     )
     .unwrap();
-    assert!(frag.len() > 1500);
+    assert!(frag.contains("#box(") && !frag.contains("#set page("));
+    assert!(
+        frag.contains("<path") && frag.contains("<rect"),
+        "Typst fragment embedded SVG underlay must contain real vector geometry"
+    );
 }

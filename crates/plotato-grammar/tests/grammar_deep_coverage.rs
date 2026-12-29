@@ -33,21 +33,22 @@ fn arrow_c_covers_large_utf8_temporal_units_offsets_all_dict_index_widths_and_er
 
     let dict_offsets: [i32; 3] = [0, 1, 2];
     let dict_data = b"xy";
-    let mut dict_bufs: [*const c_void; 3] = [
+    let mut dict_bufs: [[*const c_void; 3]; 4] = [[
         ptr::null(),
         dict_offsets.as_ptr().cast(),
         dict_data.as_ptr().cast(),
-    ];
-    let mut dict_schema = ArrowSchema {
+    ]; 4];
+    // Separate dictionary schema/array backing objects per dictionary column (no &mut aliasing).
+    let mut dict_schemas: [ArrowSchema; 4] = std::array::from_fn(|_| ArrowSchema {
         format: fmt_u.as_ptr(),
         ..ArrowSchema::empty()
-    };
-    let mut dict_array = ArrowArray {
+    });
+    let mut dict_arrays: [ArrowArray; 4] = std::array::from_fn(|k| ArrowArray {
         length: 2,
         n_buffers: 3,
-        buffers: dict_bufs.as_mut_ptr(),
+        buffers: dict_bufs[k].as_mut_ptr(),
         ..ArrowArray::empty()
-    };
+    });
 
     let idx_c8: [i8; 3] = [0, 1, 0];
     let idx_u16: [u16; 3] = [0, 0, 1];
@@ -76,6 +77,14 @@ fn arrow_c_covers_large_utf8_temporal_units_offsets_all_dict_index_widths_and_er
         &fmt_big_u, &fmt_tsm, &fmt_tsu, &fmt_tdm, &fmt_tts, &fmt_ttm, &fmt_ttn, &fmt_ttu, &fmt_c8,
         &fmt_u16, &fmt_i32, &fmt_u64,
     ];
+    let mut dict_s_ptrs: Vec<*mut ArrowSchema> = dict_schemas
+        .iter_mut()
+        .map(|s| s as *mut ArrowSchema)
+        .collect();
+    let mut dict_a_ptrs: Vec<*mut ArrowArray> = dict_arrays
+        .iter_mut()
+        .map(|a| a as *mut ArrowArray)
+        .collect();
     let mut schemas: Vec<ArrowSchema> = fmts
         .iter()
         .enumerate()
@@ -87,7 +96,7 @@ fn arrow_c_covers_large_utf8_temporal_units_offsets_all_dict_index_widths_and_er
                 ..ArrowSchema::empty()
             };
             if i >= 8 {
-                s.dictionary = &mut dict_schema;
+                s.dictionary = dict_s_ptrs[i - 8];
             }
             s
         })
@@ -104,7 +113,7 @@ fn arrow_c_covers_large_utf8_temporal_units_offsets_all_dict_index_widths_and_er
                 ..ArrowArray::empty()
             };
             if i >= 8 {
-                a.dictionary = &mut dict_array;
+                a.dictionary = dict_a_ptrs[i - 8];
             }
             a
         })
@@ -135,6 +144,28 @@ fn arrow_c_covers_large_utf8_temporal_units_offsets_all_dict_index_widths_and_er
         tbl.column("col_0").unwrap().get_category(1).as_deref(),
         Some("ccc")
     );
+    // Verify exact decoded temporal unit values with offset=1 (rows 1 and 2 of t_i64/t_i32):
+    let assert_close = |col: &str, row: usize, expected: f64| {
+        let got = tbl.column(col).unwrap().get_f64(row).unwrap();
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "{col}[{row}]: expected {expected}, got {got}"
+        );
+    };
+    assert_close("col_1", 0, 1.0); // tsm: 1_000 ms -> 1.0 s
+    assert_close("col_1", 1, 2.0);
+    assert_close("col_2", 0, 1e-3); // tsu: 1_000 us -> 1e-3 s
+    assert_close("col_2", 1, 2e-3);
+    assert_close("col_3", 0, 1.0); // tdm: 1_000 ms -> 1.0 s
+    assert_close("col_3", 1, 2.0);
+    assert_close("col_4", 0, 100.0); // tts: 100 s -> 100.0 s
+    assert_close("col_4", 1, 200.0);
+    assert_close("col_5", 0, 0.1); // ttm: 100 ms -> 0.1 s
+    assert_close("col_5", 1, 0.2);
+    assert_close("col_6", 0, 1e-6); // ttn: 1_000 ns -> 1e-6 s
+    assert_close("col_6", 1, 2e-6);
+    assert_close("col_7", 0, 1e-3); // ttu: 1_000 us -> 1e-3 s
+    assert_close("col_7", 1, 2e-3);
     assert_eq!(
         tbl.column("col_8").unwrap().get_category(0).as_deref(),
         Some("y")
@@ -145,30 +176,82 @@ fn arrow_c_covers_large_utf8_temporal_units_offsets_all_dict_index_widths_and_er
     );
 
     // Error paths: unsupported format, negative length, insufficient buffers, missing dict array.
+    let run_single_err = |child_s: &mut ArrowSchema, child_a: &mut ArrowArray| {
+        let mut bs_ptr = child_s as *mut ArrowSchema;
+        let mut ba_ptr = child_a as *mut ArrowArray;
+        let rs = ArrowSchema {
+            format: fmt_s.as_ptr(),
+            n_children: 1,
+            children: &mut bs_ptr,
+            ..ArrowSchema::empty()
+        };
+        let ra = ArrowArray {
+            length: child_a.length.max(0),
+            n_children: 1,
+            children: &mut ba_ptr,
+            ..ArrowArray::empty()
+        };
+        unsafe { Table::from_arrow_c_struct(&rs, &ra) }
+    };
+
+    // 1. Unsupported format
     let bad_fmt = CString::new("zz_unsupported").unwrap();
     let mut bad_child_s = ArrowSchema {
         format: bad_fmt.as_ptr(),
         ..ArrowSchema::empty()
     };
     let mut bad_child_a = ArrowArray::empty();
-    let mut bs_ptr = &mut bad_child_s as *mut _;
-    let mut ba_ptr = &mut bad_child_a as *mut _;
-    let bad_root_s = ArrowSchema {
-        format: fmt_s.as_ptr(),
-        n_children: 1,
-        children: &mut bs_ptr,
+    assert!(matches!(
+        run_single_err(&mut bad_child_s, &mut bad_child_a),
+        Err(GrammarError::ArrowImport(_))
+    ));
+    // 2. Negative length
+    let mut neg_s = ArrowSchema {
+        format: fmt_tts.as_ptr(),
         ..ArrowSchema::empty()
     };
-    let bad_root_a = ArrowArray {
-        length: 1,
-        n_children: 1,
-        children: &mut ba_ptr,
+    let mut neg_a = ArrowArray {
+        length: -1,
         ..ArrowArray::empty()
     };
     assert!(matches!(
-        unsafe { Table::from_arrow_c_struct(&bad_root_s, &bad_root_a) },
+        run_single_err(&mut neg_s, &mut neg_a),
         Err(GrammarError::ArrowImport(_))
     ));
+    // 3. Insufficient buffers
+    let mut insuff_s = ArrowSchema {
+        format: fmt_tts.as_ptr(),
+        ..ArrowSchema::empty()
+    };
+    let mut insuff_a = ArrowArray {
+        length: 1,
+        n_buffers: 1,
+        buffers: ptr::null_mut(),
+        ..ArrowArray::empty()
+    };
+    assert!(matches!(
+        run_single_err(&mut insuff_s, &mut insuff_a),
+        Err(GrammarError::ArrowImport(_))
+    ));
+    // 4. Missing dictionary array when dictionary schema is set
+    let mut missing_dict_bufs: [*const c_void; 2] = [ptr::null(), idx_c8.as_ptr().cast()];
+    let mut missing_dict_s = ArrowSchema {
+        format: fmt_c8.as_ptr(),
+        dictionary: dict_s_ptrs[0],
+        ..ArrowSchema::empty()
+    };
+    let mut missing_dict_a = ArrowArray {
+        length: 1,
+        n_buffers: 2,
+        buffers: missing_dict_bufs.as_mut_ptr(),
+        dictionary: ptr::null_mut(),
+        ..ArrowArray::empty()
+    };
+    assert!(matches!(
+        run_single_err(&mut missing_dict_s, &mut missing_dict_a),
+        Err(GrammarError::ArrowImport(ref m)) if m.contains("dictionary")
+    ));
+    let _ = (&mut dict_s_ptrs, &mut dict_a_ptrs);
 }
 
 #[test]

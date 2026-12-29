@@ -300,21 +300,55 @@ fn hit_test_and_engine_cover_all_series_types_projections_brushing_and_transitio
 
     let mut engine = PlotatoEngine::from_spec(fig).unwrap();
 
-    // Sweep hit_test and hit_test_mark across EVERY panel's plot box (center + grid points).
+    // Sweep hit_test and hit_test_mark across EVERY panel's plot box and verify concrete hits.
     let boxes: Vec<_> = engine.layout().axes.iter().map(|a| a.plot_box).collect();
+    let mut axes_hit_set = std::collections::BTreeSet::new();
+    let mut mark_kinds = std::collections::BTreeSet::new();
     for (idx, pb) in boxes.iter().enumerate() {
         for &(fx, fy) in &[(0.25, 0.25), (0.5, 0.5), (0.75, 0.75)] {
             let px = pb.x + fx * pb.width;
             let py = pb.y + fy * pb.height;
-            let _ = engine.hit_test(px, py, Some(40.0));
-            let _ = engine.hit_test_mark(px, py, Some(40.0));
-            let _ = hit_test(engine.spec(), engine.layout(), px, py, 40.0);
+            if let Some(ht) = engine.hit_test(px, py, Some(40.0)) {
+                assert_eq!(ht.axes_id, idx);
+                axes_hit_set.insert(idx);
+            }
+            let m1 = engine.hit_test_mark(px, py, Some(40.0));
+            let m2 = hit_test(engine.spec(), engine.layout(), px, py, 40.0);
+            assert_eq!(
+                m1.as_ref()
+                    .map(|m| (m.axes_id, m.series_index, m.point_index)),
+                m2.as_ref()
+                    .map(|m| (m.axes_id, m.series_index, m.point_index)),
+                "engine.hit_test_mark must agree with free hit_test"
+            );
+            if let Some(m) = m2 {
+                assert_eq!(m.axes_id, idx);
+                mark_kinds.insert(m.series_kind);
+            }
         }
         if idx == 4 {
             let tr = engine.taylor_readout(4, pb.center_x(), pb.center_y());
             assert!(tr.is_ok());
         }
     }
+    for expected_ax in [0usize, 1, 2, 3, 4] {
+        assert!(
+            axes_hit_set.contains(&expected_ax),
+            "expected engine.hit_test to hit panel {expected_ax}, got {axes_hit_set:?}"
+        );
+    }
+    assert!(
+        mark_kinds.len() >= 3,
+        "expected hit_test_mark to resolve at least 3 distinct series kinds, got {mark_kinds:?}"
+    );
+    // Exact data-point hit on Log/Symlog panel 3:
+    let (lsx, lsy) = engine.data_to_screen(3, 10.0, 0.0).unwrap();
+    let log_mark = engine
+        .hit_test_mark(lsx, lsy, Some(15.0))
+        .expect("Log/Symlog scatter point (10, 0) must resolve a concrete MarkHit");
+    assert_eq!(log_mark.axes_id, 3);
+    assert_eq!(log_mark.series_kind, "scatter");
+    assert_eq!(log_mark.point_index, 1);
 
     // Brush selection (screen box + data box + clear_selection).
     let pb0 = boxes[0];
@@ -344,7 +378,7 @@ fn hit_test_and_engine_cover_all_series_types_projections_brushing_and_transitio
     let pu = engine
         .apply_patch(r#"[{"op":"replace","path":"/suptitle","value":"Engine Patched"}]"#)
         .unwrap();
-    assert!(pu.svg.starts_with("<svg"));
+    assert!(pu.svg.starts_with("<svg") && pu.svg.contains("Engine Patched"));
 
     engine
         .begin_transition_patch(

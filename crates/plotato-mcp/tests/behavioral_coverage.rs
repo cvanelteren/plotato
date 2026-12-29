@@ -1,12 +1,39 @@
 use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use plotato_core::FigureSpec;
+use plotato_core::{CoordSpace, DisplayList, DisplayRect, FigureSpec, FillStyle, PaintCmd};
 use plotato_mcp::{
     CliAction, FigureCache, McpServer, SCHEMA_TOPICS, SUPPORTED_SCHEMA_LANGS, ServerConfig,
     ToolError, call_tool, help_text, parse_cli_args, query_schema_with_lang, sample_minimal_spec,
     serve_io, tool_definitions, tool_definitions_compact, version_string, write_sandboxed_file,
 };
+use plotato_style::{Color, HatchPattern};
 use serde_json::{Map, Value, json};
+
+static TEMP_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
+struct ScopedTempDir(PathBuf);
+
+impl ScopedTempDir {
+    fn new(prefix: &str) -> Self {
+        let id = TEMP_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("{prefix}_{}_{}", std::process::id(), id));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for ScopedTempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 fn args_obj(v: Value) -> Map<String, Value> {
     v.as_object().cloned().expect("expected JSON object")
@@ -48,17 +75,45 @@ fn cli_parsing_help_version_and_all_schema_topics_and_langs() {
     assert!(tool_definitions().len() >= 10);
     assert_eq!(tool_definitions_compact().len(), 3);
 
-    // Query EVERY schema topic and EVERY supported language idiom.
+    // Query EVERY schema topic and EVERY supported language idiom, verifying real schema payload.
     for &topic in SCHEMA_TOPICS {
         let resp = query_schema_with_lang(Some(topic), None, 20, None).unwrap();
-        assert!(resp.is_object(), "topic {topic} must return JSON object");
+        let obj = resp
+            .as_object()
+            .unwrap_or_else(|| panic!("topic {topic} must return JSON object"));
+        assert!(
+            !obj.is_empty(),
+            "topic {topic} must return non-empty schema document"
+        );
+        assert!(
+            obj.contains_key("topic")
+                || obj.contains_key("description")
+                || obj.contains_key("summary")
+                || obj.contains_key("fields")
+                || obj.contains_key("variants")
+                || obj.contains_key("examples"),
+            "topic {topic} missing expected schema keys: {:?}",
+            obj.keys().collect::<Vec<_>>()
+        );
     }
     for &lang in SUPPORTED_SCHEMA_LANGS {
         let resp = query_schema_with_lang(Some("overview"), None, 20, Some(lang)).unwrap();
-        assert!(resp.is_object(), "lang {lang} must return JSON object");
+        let obj = resp.as_object().unwrap();
+        assert!(!obj.is_empty() && obj.get("lang").and_then(Value::as_str).is_some());
     }
-    let search_res = query_schema_with_lang(None, Some("colorbar"), 10, Some("python")).unwrap();
-    assert!(search_res.is_object());
+    let search_res = query_schema_with_lang(None, Some("viridis"), 10, Some("python")).unwrap();
+    let search_obj = search_res.as_object().unwrap();
+    let matches_obj = search_obj
+        .get("matches")
+        .and_then(Value::as_object)
+        .expect("search for viridis must return matches object");
+    assert!(
+        matches_obj
+            .get("colormaps")
+            .and_then(Value::as_array)
+            .is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some("Viridis"))),
+        "search for viridis must match Viridis colormap: {matches_obj:?}"
+    );
     assert!(query_schema_with_lang(Some("not_a_topic"), None, 10, None).is_err());
     assert!(query_schema_with_lang(Some("overview"), None, 10, Some("cobol")).is_err());
 }
@@ -68,45 +123,38 @@ fn sandbox_enforces_traversal_symlink_nul_and_directory_boundaries() {
     // Disabled when allow_output_dir is None.
     assert!(write_sandboxed_file("a.svg", b"<svg/>", None).is_err());
 
-    let tmp_base = std::env::temp_dir().join(format!("plotato_mcp_sb_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp_base);
-    std::fs::create_dir_all(&tmp_base).unwrap();
+    let tmp_base = ScopedTempDir::new("plotato_mcp_sb");
 
     // Valid nested write creates subdirectory and atomically writes file.
-    let written = write_sandboxed_file("sub/dir/out.svg", b"<svg></svg>", Some(&tmp_base)).unwrap();
+    let written =
+        write_sandboxed_file("sub/dir/out.svg", b"<svg></svg>", Some(tmp_base.path())).unwrap();
     assert_eq!(std::fs::read(&written).unwrap(), b"<svg></svg>");
 
     // Reject empty, NUL, trailing slash, root itself, existing dir, and `..` escape.
-    assert!(write_sandboxed_file("   ", b"x", Some(&tmp_base)).is_err());
-    assert!(write_sandboxed_file("a\0b.svg", b"x", Some(&tmp_base)).is_err());
-    assert!(write_sandboxed_file("sub/", b"x", Some(&tmp_base)).is_err());
-    assert!(write_sandboxed_file(".", b"x", Some(&tmp_base)).is_err());
-    assert!(write_sandboxed_file("sub", b"x", Some(&tmp_base)).is_err());
-    assert!(write_sandboxed_file("../escape.svg", b"x", Some(&tmp_base)).is_err());
+    assert!(write_sandboxed_file("   ", b"x", Some(tmp_base.path())).is_err());
+    assert!(write_sandboxed_file("a\0b.svg", b"x", Some(tmp_base.path())).is_err());
+    assert!(write_sandboxed_file("sub/", b"x", Some(tmp_base.path())).is_err());
+    assert!(write_sandboxed_file(".", b"x", Some(tmp_base.path())).is_err());
+    assert!(write_sandboxed_file("sub", b"x", Some(tmp_base.path())).is_err());
+    assert!(write_sandboxed_file("../escape.svg", b"x", Some(tmp_base.path())).is_err());
 
     #[cfg(unix)]
     {
-        let outside = std::env::temp_dir().join(format!("plotato_mcp_out_{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&outside);
-        let sym_dir = tmp_base.join("link_dir");
-        std::os::unix::fs::symlink(&outside, &sym_dir).unwrap();
-        assert!(write_sandboxed_file("link_dir/escape.svg", b"x", Some(&tmp_base)).is_err());
+        let outside = ScopedTempDir::new("plotato_mcp_out");
+        let sym_dir = tmp_base.path().join("link_dir");
+        std::os::unix::fs::symlink(outside.path(), &sym_dir).unwrap();
+        assert!(write_sandboxed_file("link_dir/escape.svg", b"x", Some(tmp_base.path())).is_err());
 
-        let sym_file = tmp_base.join("link.svg");
-        std::os::unix::fs::symlink(outside.join("target.svg"), &sym_file).unwrap();
-        assert!(write_sandboxed_file("link.svg", b"x", Some(&tmp_base)).is_err());
-        let _ = std::fs::remove_dir_all(&outside);
+        let sym_file = tmp_base.path().join("link.svg");
+        std::os::unix::fs::symlink(outside.path().join("target.svg"), &sym_file).unwrap();
+        assert!(write_sandboxed_file("link.svg", b"x", Some(tmp_base.path())).is_err());
     }
-
-    let _ = std::fs::remove_dir_all(&tmp_base);
 }
 
 #[test]
 fn compose_exec_render_qa_inspect_and_grammar_tools_cover_happy_and_error_paths() {
     let mut cache = FigureCache::new(16);
-    let tmp_dir = std::env::temp_dir().join(format!("plotato_mcp_tools_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp_dir);
-    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let tmp_dir = ScopedTempDir::new("plotato_mcp_tools");
 
     let mut fig_a = FigureSpec::subplots(1, 1);
     fig_a
@@ -130,7 +178,7 @@ fn compose_exec_render_qa_inspect_and_grammar_tools_cover_happy_and_error_paths(
                 "output_path": format!("render_{fmt}.out")
             })),
             &mut cache,
-            Some(&tmp_dir),
+            Some(tmp_dir.path()),
         )
         .unwrap_or_else(|e| panic!("plotato_render({fmt}) failed: {e:?}"));
         assert!(!out.content.is_empty());
@@ -154,7 +202,7 @@ fn compose_exec_render_qa_inspect_and_grammar_tools_cover_happy_and_error_paths(
             "dpi": 72.0
         })),
         &mut cache,
-        Some(&tmp_dir),
+        Some(tmp_dir.path()),
     )
     .unwrap();
     assert!(!comp_grid.content.is_empty());
@@ -272,24 +320,65 @@ fn compose_exec_render_qa_inspect_and_grammar_tools_cover_happy_and_error_paths(
         .is_ok()
     );
 
-    // DisplayList via plotato_exec.
+    // Valid typed DisplayList via plotato_exec: must succeed and render the blue rectangle!
+    let mut dl = DisplayList::new();
+    dl.commands.push(PaintCmd::Rect {
+        rect: DisplayRect {
+            x: 0.1,
+            y: 0.1,
+            width: 0.6,
+            height: 0.5,
+        },
+        fill: Some(FillStyle {
+            color: Color::from_hex("#2563eb").unwrap(),
+            alpha: 1.0,
+            hatch: Some(HatchPattern::None),
+        }),
+        stroke: None,
+        space: CoordSpace::AxesFraction,
+    });
+    let dl_json = serde_json::to_value(&dl).unwrap();
     let dl_out = call_tool(
         "plotato_exec",
         &args_obj(json!({
+            "spec": spec_a,
+            "display_list": dl_json,
+            "format": "svg"
+        })),
+        &mut cache,
+        None,
+    )
+    .expect("valid typed DisplayList must succeed in plotato_exec");
+    let dl_svg = dl_out
+        .content
+        .iter()
+        .find_map(|c| c.get("text").and_then(Value::as_str))
+        .expect("plotato_exec must return text payload");
+    assert!(
+        dl_svg.contains("<rect") && dl_svg.to_ascii_lowercase().contains("#2563eb"),
+        "rendered SVG must include the DisplayList blue rectangle"
+    );
+
+    // Malformed DisplayList (string fill instead of FillStyle struct) must return ValidationError.
+    let bad_dl_err = call_tool(
+        "plotato_exec",
+        &args_obj(json!({
+            "spec": spec_a,
             "display_list": {
-                "width_pt": 200.0,
-                "height_pt": 150.0,
                 "commands": [
-                    {"Rect": {"x": 10.0, "y": 10.0, "width": 80.0, "height": 50.0, "fill": "#2563eb", "stroke": null, "stroke_width": 0.0, "alpha": 1.0}}
+                    {"Rect": {"rect": {"x": 0.1, "y": 0.1, "width": 0.5, "height": 0.5}, "fill": "#2563eb"}}
                 ]
             },
             "format": "svg"
         })),
         &mut cache,
         None,
+    )
+    .expect_err("malformed string fill in DisplayList must be rejected");
+    assert!(
+        matches!(bad_dl_err, ToolError::Execution { error_type, .. } if error_type == "ValidationError"),
+        "expected ValidationError for malformed DisplayList, got {bad_dl_err:?}"
     );
-    // DisplayList schema may use lowercase tag; verify either Ok or clean ValidationError (no panic).
-    assert!(dl_out.is_ok() || matches!(dl_out, Err(ToolError::Execution { .. })));
 
     // 4. QA, validate, inspect, render_figure_svg, list_journal_presets, unknown tool.
     assert!(
@@ -341,8 +430,6 @@ fn compose_exec_render_qa_inspect_and_grammar_tools_cover_happy_and_error_paths(
         call_tool("no_such_tool", &args_obj(json!({})), &mut cache, None),
         Err(ToolError::UnknownTool(_))
     ));
-
-    let _ = std::fs::remove_dir_all(&tmp_dir);
 }
 
 #[test]

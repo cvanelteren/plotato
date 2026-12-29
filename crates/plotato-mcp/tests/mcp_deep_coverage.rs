@@ -89,6 +89,75 @@ fn mcp_protocol_content_length_framing_compact_tools_and_error_handling() {
     assert!(out_str.contains("\"id\":11"));
 }
 
+fn assert_tool_ok_json(
+    resp: &serde_json::Value,
+    ctx: &str,
+) -> (serde_json::Value, Vec<serde_json::Value>) {
+    assert!(
+        resp.get("error").is_none(),
+        "{ctx}: unexpected JSON-RPC error: {resp}"
+    );
+    let res = resp
+        .get("result")
+        .unwrap_or_else(|| panic!("{ctx}: missing result field: {resp}"));
+    assert_ne!(
+        res.get("isError").and_then(|v| v.as_bool()),
+        Some(true),
+        "{ctx}: tool returned isError=true: {resp}"
+    );
+    let content = res
+        .get("content")
+        .and_then(|v| v.as_array())
+        .unwrap_or_else(|| panic!("{ctx}: missing content array: {resp}"));
+    assert!(!content.is_empty(), "{ctx}: empty content array");
+    assert_eq!(content[0]["type"], "text", "{ctx}: expected text content");
+    let text = content[0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{ctx}: missing text payload"));
+    let parsed = serde_json::from_str(text)
+        .unwrap_or_else(|e| panic!("{ctx}: tool payload is not valid JSON ({e}): {text}"));
+    (parsed, content.clone())
+}
+
+fn find_svg_in_content<'a>(
+    content: &'a [serde_json::Value],
+    meta: &'a serde_json::Value,
+) -> Option<&'a str> {
+    if let Some(s) = meta
+        .get("text")
+        .or_else(|| meta.get("svg"))
+        .and_then(|v| v.as_str())
+        .filter(|s| s.starts_with("<svg"))
+    {
+        return Some(s);
+    }
+    content
+        .iter()
+        .skip(1)
+        .filter_map(|c| c.get("text").and_then(|v| v.as_str()))
+        .find(|s| s.starts_with("<svg"))
+}
+
+fn assert_tool_is_error(resp: &serde_json::Value, ctx: &str) {
+    assert!(
+        resp.get("error").is_none(),
+        "{ctx}: expected tool error, got RPC error: {resp}"
+    );
+    assert_eq!(
+        resp["result"]["isError"].as_bool(),
+        Some(true),
+        "{ctx}: expected isError=true: {resp}"
+    );
+    let text = resp["result"]["content"][0]["text"].as_str().unwrap_or("");
+    let parsed: serde_json::Value = serde_json::from_str(text).expect("error payload must be JSON");
+    assert!(
+        parsed
+            .get("error")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| !s.is_empty())
+    );
+}
+
 #[test]
 fn mcp_compose_exec_qa_and_cached_figure_workflows() {
     use plotato_core::{FigureSpec, SeriesSpec, StepMode};
@@ -146,22 +215,24 @@ fn mcp_compose_exec_qa_and_cached_figure_workflows() {
     let r_a = call_tool(
         &mut server,
         "plotato_render",
-        json!({ "spec": spec_a, "format": "svg" }),
+        json!({ "spec": spec_a, "format": "svg", "return_content": true }),
     );
-    assert!(r_a["result"]["isError"] != true, "render A failed: {r_a}");
-    let body_a: serde_json::Value =
-        serde_json::from_str(r_a["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let (body_a, content_a) = assert_tool_ok_json(&r_a, "render A");
+    assert_eq!(body_a["ok"], json!(true));
     let fig_a_id = body_a["figure_id"].as_str().unwrap().to_string();
+    let svg_a = find_svg_in_content(&content_a, &body_a).expect("render A must include SVG");
+    assert!(svg_a.contains("Panel A") && svg_a.contains("<path"));
 
     let r_b = call_tool(
         &mut server,
         "plotato_render",
-        json!({ "spec": spec_b, "format": "svg" }),
+        json!({ "spec": spec_b, "format": "svg", "return_content": true }),
     );
-    assert!(r_b["result"]["isError"] != true);
-    let body_b: serde_json::Value =
-        serde_json::from_str(r_b["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let (body_b, content_b) = assert_tool_ok_json(&r_b, "render B");
+    assert_eq!(body_b["ok"], json!(true));
     let fig_b_id = body_b["figure_id"].as_str().unwrap().to_string();
+    let svg_b = find_svg_in_content(&content_b, &body_b).expect("render B must include SVG");
+    assert!(svg_b.contains("Panel B") && svg_b.contains("<rect"));
     assert!(server.cached_figure_count() >= 2);
 
     // Compose nested hstack/vstack tree with cached figure_ids, empty slot, abc, collect_legends, spacing
@@ -182,25 +253,30 @@ fn mcp_compose_exec_qa_and_cached_figure_workflows() {
             "wspace_pt": 10.0,
             "hspace_pt": 12.0,
             "share_x": "col",
-            "format": "svg"
+            "format": "svg",
+            "return_content": true
         }),
     );
-    assert!(comp["result"]["isError"] != true, "compose failed: {comp}");
+    let (comp_body, comp_content) = assert_tool_ok_json(&comp, "compose");
+    assert_eq!(comp_body["ok"], json!(true));
+    let comp_svg =
+        find_svg_in_content(&comp_content, &comp_body).expect("compose must include SVG");
+    assert!(comp_svg.contains("Composed Tree") && comp_svg.contains("<path"));
 
     let comp_err = call_tool(
         &mut server,
         "plotato_compose",
         json!({ "figures": [{ "figure_id": "nonexistent_fig_999" }] }),
     );
-    assert_eq!(comp_err["result"]["isError"], true);
+    assert_tool_is_error(&comp_err, "compose missing figure_id");
     let comp_both_err = call_tool(
         &mut server,
         "plotato_compose",
         json!({ "figures": { "hstack": [fig_a_id], "vstack": [fig_b_id] } }),
     );
-    assert_eq!(comp_both_err["result"]["isError"], true);
+    assert_tool_is_error(&comp_both_err, "compose both hstack and vstack");
 
-    // plotato_exec: figure_id + patch + format (svg, pdf, tiff) + compose inside exec
+    // plotato_exec: figure_id + patch + format (svg, tiff) + compose inside exec
     let exec_svg = call_tool(
         &mut server,
         "plotato_exec",
@@ -209,13 +285,15 @@ fn mcp_compose_exec_qa_and_cached_figure_workflows() {
             "patch": [
                 { "op": "replace", "path": "/suptitle", "value": "Exec Patched" }
             ],
-            "format": "svg"
+            "format": "svg",
+            "return_content": true
         }),
     );
-    assert!(
-        exec_svg["result"]["isError"] != true,
-        "exec svg failed: {exec_svg}"
-    );
+    let (exec_svg_body, exec_svg_content) = assert_tool_ok_json(&exec_svg, "exec svg");
+    assert_eq!(exec_svg_body["ok"], json!(true));
+    let patched_svg =
+        find_svg_in_content(&exec_svg_content, &exec_svg_body).expect("exec svg must include SVG");
+    assert!(patched_svg.contains("Exec Patched") && patched_svg.contains("<path"));
 
     let exec_tiff = call_tool(
         &mut server,
@@ -229,17 +307,17 @@ fn mcp_compose_exec_qa_and_cached_figure_workflows() {
             "format": "tiff"
         }),
     );
-    assert!(
-        exec_tiff["result"]["isError"] != true,
-        "exec tiff failed: {exec_tiff}"
-    );
+    let (exec_tiff_body, _) = assert_tool_ok_json(&exec_tiff, "exec tiff");
+    assert_eq!(exec_tiff_body["ok"], json!(true));
+    assert_eq!(exec_tiff_body["format"], json!("tiff"));
+    assert!(exec_tiff_body["bytes"].as_u64().is_some_and(|n| n > 200));
 
     let exec_err = call_tool(
         &mut server,
         "plotato_exec",
         json!({ "figure_id": "no_such_figure_id" }),
     );
-    assert_eq!(exec_err["result"]["isError"], true);
+    assert_tool_is_error(&exec_err, "exec unknown figure_id");
 
     // QA on figure with truncated bar axis
     let qa_res = call_tool(
@@ -247,5 +325,12 @@ fn mcp_compose_exec_qa_and_cached_figure_workflows() {
         "check_figure_qa",
         json!({ "spec": spec_b, "journal": "nature" }),
     );
-    assert!(qa_res["result"]["isError"] != true, "qa failed: {qa_res}");
+    let (qa_body, _) = assert_tool_ok_json(&qa_res, "qa");
+    assert!(
+        qa_body
+            .get("findings")
+            .and_then(|v| v.as_array())
+            .is_some_and(|f| !f.is_empty()),
+        "QA on truncated bar axis must report findings: {qa_body}"
+    );
 }

@@ -214,13 +214,22 @@ fn geotiff_roundtrip_and_natural_earth_cache_roundtrip() {
     }
     assert!(read_geotiff_bytes(b"not a tiff", None).is_err());
 
-    let tmp = std::env::temp_dir().join(format!("plotato_ne_cache_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
+    struct ScopedTempDir(std::path::PathBuf);
+    impl Drop for ScopedTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let tmp_guard = ScopedTempDir(
+        std::env::temp_dir().join(format!("plotato_ne_cache_{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&tmp_guard.0);
+    let tmp = &tmp_guard.0;
     let _default_dir = default_natural_earth_cache_dir();
     let path = natural_earth_cache_path(
         NaturalEarthResolution::Res110m,
         NaturalEarthLayer::Coastlines,
-        Some(&tmp),
+        Some(tmp),
     );
     assert!(path.to_string_lossy().contains("110m"));
 
@@ -236,13 +245,13 @@ fn geotiff_roundtrip_and_natural_earth_cache_roundtrip() {
         NaturalEarthResolution::Res50m,
         NaturalEarthLayer::Coastlines,
         lines_gj,
-        Some(&tmp),
+        Some(tmp),
     )
     .unwrap();
     let loaded_lines = load_natural_earth_lines(
         NaturalEarthResolution::Res50m,
         NaturalEarthLayer::Coastlines,
-        Some(&tmp),
+        Some(tmp),
     )
     .unwrap();
     assert!(!loaded_lines.lines.is_empty());
@@ -259,12 +268,9 @@ fn geotiff_roundtrip_and_natural_earth_cache_roundtrip() {
         NaturalEarthResolution::Res50m,
         NaturalEarthLayer::Countries,
         countries_gj,
-        Some(&tmp),
+        Some(tmp),
     )
     .unwrap();
-    let loaded_c =
-        load_natural_earth_countries(NaturalEarthResolution::Res50m, Some(&tmp)).unwrap();
+    let loaded_c = load_natural_earth_countries(NaturalEarthResolution::Res50m, Some(tmp)).unwrap();
     assert_eq!(loaded_c.countries.len(), 1);
-
-    let _ = std::fs::remove_dir_all(&tmp);
 }

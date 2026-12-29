@@ -1,3 +1,5 @@
+#![cfg(feature = "wgpu")]
+
 use std::sync::Arc;
 
 use plotato_core::{
@@ -112,8 +114,21 @@ fn scene3d_gpu_benchmark_covers_mesh_points_volume_and_isosurface_layers() {
     }
 
     // Also render full RGBA frame through GPU pipeline
-    if let Ok(img) = render_rgba(&fig, 72.0) {
-        assert!(img.width > 50 && img.height > 50);
+    match render_rgba(&fig, 72.0) {
+        Ok(img) => {
+            assert!(img.width > 50 && img.height > 50);
+            let first = &img.pixels[0..4];
+            assert!(
+                img.pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|px| px.as_slice() != first),
+                "GPU rendered 3D scene must not be blank"
+            );
+        }
+        Err(e) if is_gpu_unavailable_error(&e) => {}
+        Err(e) => panic!("unexpected render_rgba error on 3D layers: {e:?}"),
     }
 }
 
@@ -276,7 +291,18 @@ fn polar_and_geo_basic_series_cover_all_variants_in_wgpu() {
     }
 
     match render_rgba(&fig, 72.0) {
-        Ok(img) => assert!(img.width > 100 && img.height > 100),
+        Ok(img) => {
+            assert!(img.width > 100 && img.height > 100);
+            let first = &img.pixels[0..4];
+            assert!(
+                img.pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|px| px.as_slice() != first),
+                "GPU rendered polar/geo scene must not be blank"
+            );
+        }
         Err(e) if is_gpu_unavailable_error(&e) => {}
         Err(e) => panic!("render_rgba polar/geo failed: {e:?}"),
     }

@@ -10,6 +10,37 @@ use plotato_export_pdf::{
 use plotato_layout::solve_layout;
 use plotato_style::{Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TickDirection};
 
+fn decompress_pdf_streams(pdf: &[u8]) -> Vec<Vec<u8>> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = pdf[pos..].windows(6).position(|w| w == b"stream") {
+        let mut s_start = pos + rel + 6;
+        if pdf.get(s_start) == Some(&b'\r') {
+            s_start += 1;
+        }
+        if pdf.get(s_start) == Some(&b'\n') {
+            s_start += 1;
+        }
+        let Some(end_rel) = pdf[s_start..].windows(9).position(|w| w == b"endstream") else {
+            break;
+        };
+        let mut raw = &pdf[s_start..s_start + end_rel];
+        while raw.ends_with(b"\n") || raw.ends_with(b"\r") {
+            raw = &raw[..raw.len() - 1];
+        }
+        let mut dec = Vec::new();
+        let mut z = flate2::read::ZlibDecoder::new(raw);
+        if z.read_to_end(&mut dec).is_ok() && !dec.is_empty() {
+            out.push(dec);
+        } else if !raw.is_empty() {
+            out.push(raw.to_vec());
+        }
+        pos = s_start + end_rel + 9;
+    }
+    out
+}
+
 fn assert_valid_pdf(pdf: &[u8], context: &str) {
     assert!(
         pdf.len() > 256,
@@ -21,6 +52,30 @@ fn assert_valid_pdf(pdf: &[u8], context: &str) {
     assert!(
         tail.contains("%%EOF"),
         "{context}: missing %%EOF trailer: {tail:?}"
+    );
+    assert!(
+        pdf.windows(5).any(|w| w == b"/Page") && pdf.windows(9).any(|w| w == b"/Contents"),
+        "{context}: PDF missing /Page or /Contents dictionary entries"
+    );
+    let streams = decompress_pdf_streams(pdf);
+    assert!(
+        !streams.is_empty(),
+        "{context}: PDF contains no decodable content/resource streams"
+    );
+    let has_drawing_ops = streams.iter().any(|s| {
+        let text = String::from_utf8_lossy(s);
+        text.contains(" re")
+            || text.contains(" m\n")
+            || text.contains(" l\n")
+            || text.contains(" S\n")
+            || text.contains(" f\n")
+            || text.contains(" Do")
+            || text.contains("Tj")
+            || text.contains("TJ")
+    });
+    assert!(
+        has_drawing_ops,
+        "{context}: decompressed PDF streams lack drawing/text/XObject operators"
     );
 }
 

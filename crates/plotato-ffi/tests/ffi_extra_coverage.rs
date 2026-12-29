@@ -2,24 +2,60 @@ use std::ffi::CString;
 use std::ptr;
 
 use plotato_ffi::{
-    plotato_add_bar, plotato_add_beeswarm, plotato_add_bode_magnitude, plotato_add_bode_phase,
-    plotato_add_card, plotato_add_colorbar, plotato_add_contour, plotato_add_dendrogram,
-    plotato_add_dose_response, plotato_add_energy_diagram, plotato_add_errorbar,
-    plotato_add_fill_between, plotato_add_grouped_boxplot, plotato_add_grouped_violin,
-    plotato_add_heatmap, plotato_add_hist, plotato_add_ipf_triangle, plotato_add_kaplan_meier,
-    plotato_add_legend, plotato_add_line, plotato_add_manhattan, plotato_add_ms_mirror,
-    plotato_add_phylo_tree, plotato_add_poincare_geodesics, plotato_add_poincare_grid,
-    plotato_add_poincare_nodes, plotato_add_quaternary_line, plotato_add_raincloud,
-    plotato_add_ridgeline, plotato_add_risk_table, plotato_add_scatter, plotato_add_seqlogo,
-    plotato_add_skewt_grid, plotato_add_skewt_sounding, plotato_add_smith_grid,
-    plotato_add_smith_impedance, plotato_add_stat_bracket, plotato_add_stereonet_grid,
-    plotato_add_stereonet_planes, plotato_add_stereonet_poles, plotato_add_stereonet_small_circle,
-    plotato_add_ternary_scatter, plotato_figure_free, plotato_figure_new, plotato_figure_to_json,
-    plotato_format_axes, plotato_format_chem_formula, plotato_free_buffer,
-    plotato_geo_projection_names, plotato_hierarchical_cluster_order,
+    PlotatoBuffer, plotato_add_bar, plotato_add_beeswarm, plotato_add_bode_magnitude,
+    plotato_add_bode_phase, plotato_add_card, plotato_add_colorbar, plotato_add_contour,
+    plotato_add_dendrogram, plotato_add_dose_response, plotato_add_energy_diagram,
+    plotato_add_errorbar, plotato_add_fill_between, plotato_add_grouped_boxplot,
+    plotato_add_grouped_violin, plotato_add_heatmap, plotato_add_hist, plotato_add_ipf_triangle,
+    plotato_add_kaplan_meier, plotato_add_legend, plotato_add_line, plotato_add_manhattan,
+    plotato_add_ms_mirror, plotato_add_phylo_tree, plotato_add_poincare_geodesics,
+    plotato_add_poincare_grid, plotato_add_poincare_nodes, plotato_add_quaternary_line,
+    plotato_add_raincloud, plotato_add_ridgeline, plotato_add_risk_table, plotato_add_scatter,
+    plotato_add_seqlogo, plotato_add_skewt_grid, plotato_add_skewt_sounding,
+    plotato_add_smith_grid, plotato_add_smith_impedance, plotato_add_stat_bracket,
+    plotato_add_stereonet_grid, plotato_add_stereonet_planes, plotato_add_stereonet_poles,
+    plotato_add_stereonet_small_circle, plotato_add_ternary_scatter, plotato_figure_free,
+    plotato_figure_new, plotato_figure_to_json, plotato_format_axes, plotato_format_chem_formula,
+    plotato_free_buffer, plotato_geo_projection_names, plotato_hierarchical_cluster_order,
     plotato_mann_whitney_u_pvalue, plotato_render_svg, plotato_set_axes_geo, plotato_set_ternary,
     plotato_welch_ttest_pvalue,
 };
+
+struct BufGuard(Option<PlotatoBuffer>);
+
+impl BufGuard {
+    fn new(buf: PlotatoBuffer) -> Self {
+        Self(Some(buf))
+    }
+
+    fn as_str(&self) -> &str {
+        let b = self.0.as_ref().expect("buffer active");
+        assert!(!b.ptr.is_null() && b.len > 0);
+        let bytes = unsafe { std::slice::from_raw_parts(b.ptr, b.len) };
+        std::str::from_utf8(bytes).expect("FFI text buffer must be valid UTF-8")
+    }
+}
+
+impl Drop for BufGuard {
+    fn drop(&mut self) {
+        if let Some(buf) = self.0.take()
+            && !buf.ptr.is_null()
+        {
+            unsafe { plotato_free_buffer(buf) };
+        }
+    }
+}
+
+fn assert_svg_geometry(buf: PlotatoBuffer, expected_needle: &str) {
+    let g = BufGuard::new(buf);
+    let s = g.as_str();
+    assert!(s.starts_with("<svg") && s.trim_end().ends_with("</svg>"));
+    assert!(s.contains("<path") || s.contains("<circle") || s.contains("<rect"));
+    assert!(
+        s.contains(expected_needle),
+        "SVG missing {expected_needle:?}"
+    );
+}
 
 fn cstr(s: &str) -> CString {
     CString::new(s).unwrap()
@@ -35,12 +71,24 @@ fn ffi_sci_chem_projections_and_extra_functions() {
         let red = cstr("#dc2626");
         let lbl = cstr("Series");
 
-        let chem = plotato_format_chem_formula(cstr("Fe^3+ + 3OH- -> Fe(OH)3").as_ptr());
-        assert!(!chem.ptr.is_null() && chem.len > 0);
-        plotato_free_buffer(chem);
-        let projs = plotato_geo_projection_names();
-        assert!(!projs.ptr.is_null() && projs.len > 10);
-        plotato_free_buffer(projs);
+        {
+            let chem = BufGuard::new(plotato_format_chem_formula(
+                cstr("Fe^3+ + 3OH- -> Fe(OH)3").as_ptr(),
+            ));
+            let s = chem.as_str();
+            assert!(
+                s.contains("Fe") && s.contains("OH"),
+                "unexpected formatted chem formula: {s:?}"
+            );
+        }
+        {
+            let projs = BufGuard::new(plotato_geo_projection_names());
+            let s = projs.as_str();
+            assert!(
+                s.contains("robinson") && s.contains("mercator"),
+                "expected geo projection names list, got: {s:?}"
+            );
+        }
 
         // Panel 0: Geo projection setter + error
         assert_eq!(
@@ -302,9 +350,7 @@ fn ffi_sci_chem_projections_and_extra_functions() {
             0
         );
 
-        let svg = plotato_render_svg(fig);
-        assert!(!svg.ptr.is_null() && svg.len > 200);
-        plotato_free_buffer(svg);
+        assert_svg_geometry(plotato_render_svg(fig), "kcal/mol");
         plotato_figure_free(fig);
     }
 }
@@ -727,13 +773,17 @@ fn ffi_bio_survival_genomics_and_series_extra() {
         );
         assert_eq!(plotato_add_legend(fig, 11, cstr("upper right").as_ptr()), 0);
 
-        let js = plotato_figure_to_json(fig);
-        assert!(!js.ptr.is_null() && js.len > 100);
-        plotato_free_buffer(js);
+        {
+            let js = BufGuard::new(plotato_figure_to_json(fig));
+            let parsed: serde_json::Value =
+                serde_json::from_str(js.as_str()).expect("figure JSON must parse cleanly");
+            let axes = parsed["axes"].as_array().expect("figure JSON axes array");
+            assert_eq!(axes.len(), 16);
+            assert_eq!(axes[11]["config"]["title"].as_str(), Some("Panel 11"));
+            assert!(!axes[7]["series"].as_array().unwrap().is_empty());
+        }
 
-        let svg = plotato_render_svg(fig);
-        assert!(!svg.ptr.is_null() && svg.len > 200);
-        plotato_free_buffer(svg);
+        assert_svg_geometry(plotato_render_svg(fig), "Panel 11");
         plotato_figure_free(fig);
     }
 }

@@ -181,14 +181,66 @@ fn hit_test_covers_pie_histogram_boxplot_violin_stem_image_quadmesh_contour() {
     let engine = PlotatoEngine::from_spec(fig.clone()).unwrap();
     let layout = engine.layout();
 
-    // Hit-test the center and offset positions of every panel
-    for ax_l in &layout.axes {
+    // Probe exact data_to_screen coordinates on each panel plus center offsets, and verify concrete MarkHit and engine.hit_test identities.
+    let mut hit_kinds = std::collections::BTreeSet::new();
+    let mut mark_axes = std::collections::BTreeSet::new();
+    let mut engine_axes = std::collections::BTreeSet::new();
+    let exact_probes: &[(usize, f64, f64)] = &[
+        (1, 2.0, 1.5),
+        (2, 1.0, 3.0),
+        (3, 1.0, 2.5),
+        (4, 1.0, 3.0),
+        (4, 0.5, 2.0),
+        (5, 1.0, 1.0),
+        (6, 0.5, 0.5),
+        (7, 1.0, 1.0),
+    ];
+    for &(ax_idx, dx, dy) in exact_probes {
+        if let Some((px, py)) = engine.data_to_screen(ax_idx, dx, dy) {
+            if let Some(eh) = engine.hit_test(px, py, Some(30.0)) {
+                assert_eq!(eh.axes_id, ax_idx);
+                engine_axes.insert(eh.axes_id);
+            }
+            if let Some(hit) = hit_test(&fig, layout, px, py, 30.0) {
+                assert_eq!(hit.axes_id, ax_idx);
+                assert!(hit.distance_px <= 30.0 + 1e-6);
+                mark_axes.insert(hit.axes_id);
+                hit_kinds.insert(hit.series_kind);
+            }
+        }
+    }
+    for (ax_idx, ax_l) in layout.axes.iter().enumerate() {
         let pb = ax_l.plot_box;
         for (fx, fy) in [(0.5, 0.5), (0.35, 0.45), (0.65, 0.55), (0.5, 0.75)] {
             let px = pb.x + pb.width * fx;
             let py = pb.y + pb.height * fy;
-            let _ = hit_test(&fig, layout, px, py, 20.0);
+            if let Some(eh) = engine.hit_test(px, py, Some(20.0)) {
+                assert_eq!(eh.axes_id, ax_idx);
+                engine_axes.insert(eh.axes_id);
+            }
+            if let Some(hit) = hit_test(&fig, layout, px, py, 20.0) {
+                assert_eq!(hit.axes_id, ax_idx);
+                assert!(hit.distance_px <= 20.0 + 1e-6);
+                mark_axes.insert(hit.axes_id);
+                hit_kinds.insert(hit.series_kind);
+            }
         }
+    }
+    assert_eq!(
+        engine_axes.len(),
+        8,
+        "engine.hit_test must resolve every panel 0..8, got {engine_axes:?}"
+    );
+    assert_eq!(
+        mark_axes,
+        [0usize, 1, 4].into_iter().collect(),
+        "expected mark hits on pie (0), histogram (1), and stem+errorbar (4) panels"
+    );
+    for expected_kind in ["pie", "histogram", "stem", "errorbar"] {
+        assert!(
+            hit_kinds.contains(expected_kind),
+            "expected hit_test to resolve series kind {expected_kind:?}, got {hit_kinds:?}"
+        );
     }
     // Pie panel specifically should hit a wedge near center + slight offset
     let pb0 = layout.axes[0].plot_box;
@@ -198,8 +250,12 @@ fn hit_test_covers_pie_histogram_boxplot_violin_stem_image_quadmesh_contour() {
         pb0.center_x() + 10.0,
         pb0.center_y() - 5.0,
         20.0,
-    );
-    assert!(pie_hit.is_some());
+    )
+    .expect("pie panel should resolve a concrete wedge hit");
+    assert_eq!(pie_hit.axes_id, 0);
+    assert_eq!(pie_hit.series_index, 0);
+    assert_eq!(pie_hit.series_kind, "pie");
+    assert!(pie_hit.point_index < 3);
 }
 
 #[test]
@@ -275,7 +331,59 @@ fn html_scene3d_decimation_globe_and_wasm_patch_edges() {
     }
 
     let html = render_interactive_html(&fig).unwrap();
-    assert!(html.contains("<html") && html.len() > 10_000);
+    assert!(
+        html.contains("<html")
+            && html.contains("<svg")
+            && html.contains("<path")
+            && html.contains("__plotatoInitEmbed")
+            && html.contains("application/json"),
+        "HTML must contain full SVG geometry, interactive controller, and JSON scene payload"
+    );
+    // Extract and parse embedded JSON payload to verify Mesh3D decimation & Globe3D scene data.
+    let json_start = html
+        .find("<script type=\"application/json\"")
+        .and_then(|i| html[i..].find('>').map(|j| i + j + 1))
+        .expect("missing embedded application/json payload");
+    let json_end = html[json_start..]
+        .find("</script>")
+        .map(|j| json_start + j)
+        .expect("unclosed application/json script");
+    let payload: serde_json::Value =
+        serde_json::from_str(&html[json_start..json_end]).expect("valid embedded payload JSON");
+    let axes = payload["axes"].as_array().expect("payload.axes array");
+    assert_eq!(axes.len(), 2);
+    let mesh_series = axes[0]["series_3d"]
+        .as_array()
+        .expect("panel 0 series_3d array");
+    assert!(!mesh_series.is_empty(), "expected Mesh3D in series_3d");
+    let mesh_verts = mesh_series[0]["vertices"]
+        .as_array()
+        .expect("decimated mesh vertices");
+    let prim_count = mesh_series[0]
+        .get("tris")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .or_else(|| {
+            mesh_series[0]
+                .get("quads")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+        })
+        .expect("decimated mesh must emit tris or quads");
+    assert!(
+        !mesh_verts.is_empty() && mesh_verts.len() < side * side,
+        "Mesh3D vertices must be decimated below {} input vertices, got {}",
+        side * side,
+        mesh_verts.len()
+    );
+    assert!(
+        prim_count > 0 && prim_count <= 12_000,
+        "Mesh3D primitives must be decimated within 12,000 budget (from 44,402 tris), got {prim_count}"
+    );
+    assert!(
+        !axes[1]["series_3d"].as_array().unwrap().is_empty(),
+        "Globe3D panel must serialize non-empty series_3d scene data"
+    );
 
     // 3. plotato-wasm JSON patch edge cases: array append "-", index insert/remove, move, copy, test, errors
     let doc = json!({"arr": [1, 2, 3], "obj": {"a~b": {"c/d": 10}}});

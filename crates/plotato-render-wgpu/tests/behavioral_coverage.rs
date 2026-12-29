@@ -1,7 +1,9 @@
+#[cfg(feature = "wgpu")]
+use plotato_core::Camera3D;
 use plotato_core::{
-    AxesProjection, Camera3D, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
-    FigureSpec, GeoProjection, GuideAlign, GuideSpec, GuideTarget, Interpolation, LegendLocation,
-    PolarConfig, RenderOptions, ScaleKind, SeriesSpec, Side, StepMode,
+    AxesProjection, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, FigureSpec,
+    GeoProjection, GuideAlign, GuideSpec, GuideTarget, Interpolation, LegendLocation, PolarConfig,
+    RenderOptions, ScaleKind, SeriesSpec, Side, StepMode,
 };
 use plotato_layout::solve_layout;
 use plotato_render_wgpu::{
@@ -9,8 +11,53 @@ use plotato_render_wgpu::{
     render_png_cpu, render_rgba_auto_with_options, render_rgba_cpu, render_rgba_cpu_direct,
 };
 #[cfg(feature = "wgpu")]
-use plotato_render_wgpu::{GpuContext, RetainedGpuScene, SceneCache};
+use plotato_render_wgpu::{RetainedGpuScene, SceneCache};
 use plotato_style::{Color, FontWeight, LineStyle, MarkerShape, TickDirection};
+use std::io::Cursor;
+
+fn assert_decoded_png_non_blank(png_bytes: &[u8], expected_w: u32, expected_h: u32, context: &str) {
+    let decoder = png::Decoder::new(Cursor::new(png_bytes));
+    let mut reader = decoder
+        .read_info()
+        .unwrap_or_else(|e| panic!("{context}: invalid PNG stream: {e}"));
+    let mut buf = vec![0u8; reader.output_buffer_size().unwrap()];
+    let info = reader
+        .next_frame(&mut buf)
+        .unwrap_or_else(|e| panic!("{context}: failed decoding PNG frame: {e}"));
+    assert_eq!(info.width, expected_w, "{context}: PNG width mismatch");
+    assert_eq!(info.height, expected_h, "{context}: PNG height mismatch");
+    let pixels = &buf[..info.buffer_size()];
+    let bpp = info.color_type.samples() * (info.bit_depth as usize / 8);
+    assert!(bpp >= 3 && pixels.len() >= bpp * 2);
+    let first = &pixels[..bpp];
+    assert!(
+        pixels.chunks_exact(bpp).any(|px| px != first),
+        "{context}: decoded PNG pixels are completely uniform"
+    );
+    // Verify interior plot region also contains non-background pixels
+    let row_bytes = info.width as usize * bpp;
+    let y0 = (info.height as usize) / 4;
+    let y1 = ((info.height as usize) * 3) / 4;
+    let x0 = (info.width as usize) / 4;
+    let x1 = ((info.width as usize) * 3) / 4;
+    let mut interior_distinct = false;
+    for y in y0..y1 {
+        let row = &pixels[y * row_bytes..(y + 1) * row_bytes];
+        for x in x0..x1 {
+            if &row[x * bpp..(x + 1) * bpp] != first {
+                interior_distinct = true;
+                break;
+            }
+        }
+        if interior_distinct {
+            break;
+        }
+    }
+    assert!(
+        interior_distinct,
+        "{context}: decoded PNG interior plot region is blank"
+    );
+}
 
 fn assert_non_blank_rgba(img: &RgbaImage, context: &str) {
     assert!(img.width > 0 && img.height > 0, "{context}: empty image");
@@ -360,6 +407,7 @@ fn cpu_direct_and_tessellate_cover_geo_series_contours_quadmesh_and_rasters() {
     }
 
     let layout = solve_layout(&fig).unwrap();
+    assert_eq!(layout.axes.len(), 4);
     let img = render_rgba_cpu(&fig, 72.0).unwrap();
     assert_non_blank_rgba(&img, "cpu geo + quadmesh + fields");
 
@@ -531,7 +579,12 @@ fn cpu_direct_and_tessellate_cover_polar_and_all_colorbar_variants() {
     assert_non_blank_rgba(&img, "cpu_direct polar + all colorbars");
 
     let png = render_png_cpu(&fig, 72.0).unwrap();
-    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert_decoded_png_non_blank(
+        &png,
+        img.width,
+        img.height,
+        "render_png_cpu polar + colorbars",
+    );
 
     let _cpu_backend = CpuRasterBackend;
     let auto_img = render_rgba_auto_with_options(&fig, &RenderOptions::fast(72.0)).unwrap();
@@ -577,20 +630,25 @@ fn retained_scene3d_benchmark_handles_invalid_dpi_and_executes_when_gpu_availabl
         });
     }
     let layout = solve_layout(&fig).unwrap();
-    let retained = RetainedGpuScene::build(&fig, &layout, &RenderOptions::quality(72.0)).unwrap();
+    // Always verify CPU fallback rendering works regardless of GPU availability.
+    let cpu_img = render_rgba_cpu(&fig, 72.0).unwrap();
+    assert_non_blank_rgba(&cpu_img, "3D surface cpu fallback");
+
+    let retained = match RetainedGpuScene::build(&fig, &layout, &RenderOptions::quality(72.0)) {
+        Ok(r) => r,
+        Err(e) if is_gpu_unavailable_error(&e) => return,
+        Err(e) => panic!("unexpected RetainedGpuScene::build error: {e:?}"),
+    };
     let err = retained
         .benchmark_scene3d_gpu_pass_ms(&fig, 0.0, false)
         .expect_err("zero dpi must error");
     assert!(matches!(err, WgpuError::Device(_)));
 
-    if GpuContext::shared().is_ok() {
-        let ms_no_msaa = retained
-            .benchmark_scene3d_gpu_pass_ms(&fig, 72.0, false)
-            .expect("3D benchmark pass without MSAA should succeed");
-        assert!(ms_no_msaa.is_finite() && ms_no_msaa >= 0.0);
-        let ms_msaa = retained
-            .benchmark_scene3d_gpu_pass_ms(&fig, 72.0, true)
-            .expect("3D benchmark pass with MSAA should succeed");
-        assert!(ms_msaa.is_finite() && ms_msaa >= 0.0);
+    for msaa in [false, true] {
+        match retained.benchmark_scene3d_gpu_pass_ms(&fig, 72.0, msaa) {
+            Ok(ms) => assert!(ms.is_finite() && ms >= 0.0),
+            Err(e) if is_gpu_unavailable_error(&e) => return,
+            Err(e) => panic!("unexpected 3D benchmark error (msaa={msaa}): {e:?}"),
+        }
     }
 }

@@ -376,4 +376,23 @@ fn svg_all_24_markers_fields_secondary_axes_and_overlays() {
     assert!(svg.contains("Halo Box"));
     assert!(svg.contains("2X + 1"));
     assert!(svg.contains("Orthographic"));
+
+    // Verify marker geometry is actually emitted (killing any skip-push_marker mutation):
+    // Panel 0 carries all 24 marker shapes; removing its series must drop circle/polygon/path count sharply.
+    let count_geom = |s: &str| {
+        s.matches("<circle").count()
+            + s.matches("<polygon").count()
+            + s.matches("<path").count()
+            + s.matches("<rect").count()
+            + s.matches("<line").count()
+    };
+    let mut fig_no_markers = fig.clone();
+    fig_no_markers.axes_mut(0).unwrap().series.clear();
+    let svg_no_markers = render_svg(&fig_no_markers).expect("render_svg without markers");
+    let full_count = count_geom(&svg);
+    let stripped_count = count_geom(&svg_no_markers);
+    assert!(
+        full_count >= stripped_count + 24,
+        "expected >= 24 additional SVG marker geometry primitives for all 24 MarkerShapes (full={full_count}, without={stripped_count})"
+    );
 }

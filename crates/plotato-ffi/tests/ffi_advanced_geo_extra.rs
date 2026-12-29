@@ -2,7 +2,7 @@ use std::ffi::CString;
 use std::ptr;
 
 use plotato_ffi::{
-    plotato_add_bifurcation, plotato_add_bland_altman, plotato_add_chord,
+    PlotatoBuffer, plotato_add_bifurcation, plotato_add_bland_altman, plotato_add_chord,
     plotato_add_country_choropleth, plotato_add_curved_quiver, plotato_add_fixed_points,
     plotato_add_forest, plotato_add_geo_raster, plotato_add_geo_scalebar,
     plotato_add_geojson_choropleth, plotato_add_great_circle, plotato_add_north_arrow,
@@ -10,6 +10,18 @@ use plotato_ffi::{
     plotato_add_volcano, plotato_figure_free, plotato_figure_new, plotato_free_buffer,
     plotato_render_svg, plotato_set_axes_geo, plotato_set_basemap,
 };
+
+struct BufGuard(Option<PlotatoBuffer>);
+
+impl Drop for BufGuard {
+    fn drop(&mut self) {
+        if let Some(buf) = self.0.take()
+            && !buf.ptr.is_null()
+        {
+            unsafe { plotato_free_buffer(buf) };
+        }
+    }
+}
 
 fn cstr(s: &str) -> CString {
     CString::new(s).unwrap()
@@ -326,9 +338,19 @@ fn ffi_advanced_geo_dynamical_and_statistical_panels() {
             -1
         );
 
-        let svg = plotato_render_svg(fig);
-        assert!(!svg.ptr.is_null() && svg.len > 200);
-        plotato_free_buffer(svg);
+        let svg = BufGuard(Some(plotato_render_svg(fig)));
+        let raw = svg.0.as_ref().unwrap();
+        assert!(!raw.ptr.is_null() && raw.len > 200);
+        let svg_str = std::str::from_utf8(std::slice::from_raw_parts(raw.ptr, raw.len))
+            .expect("SVG must be valid UTF-8");
+        assert!(
+            svg_str.starts_with("<svg")
+                && svg_str.trim_end().ends_with("</svg>")
+                && svg_str.contains("<path")
+                && svg_str.contains("Speed"),
+            "rendered FFI SVG must contain real SVG geometry and Radar label"
+        );
+        drop(svg);
         plotato_figure_free(fig);
     }
 }

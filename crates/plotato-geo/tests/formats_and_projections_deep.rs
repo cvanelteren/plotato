@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use plotato_geo::{
-    GeoProjection, geo_tick_labels_with_options, graticule_lines_with_explicit,
+    GeoProjection, GeoTiffData, geo_tick_labels_with_options, graticule_lines_with_explicit,
     list_geopackage_layers, minor_graticule_lines_with_explicit, orthographic_clip_polygon,
     orthographic_clip_polyline, parse_shapefile_features, parse_wkb_batch_to_geojson_collection,
     parse_wkb_rings, parse_wkb_to_geojson_value, project_lonlat, read_geopackage_bytes,
@@ -272,6 +272,10 @@ fn wkb_geotiff_decompression_and_geopackage_error_paths() {
     tiff.extend_from_slice(&packbits_data);
     let gt = read_geotiff_bytes(&tiff, None).unwrap();
     assert_eq!((gt.height, gt.width), (2, 2));
+    match &gt.data {
+        GeoTiffData::Scalar(v) => assert_eq!(v.as_slice(), &[10.0, 20.0, 30.0, 50.0]),
+        GeoTiffData::Rgba(_) => panic!("expected scalar PackBits+Predictor=2 GeoTiffData"),
+    }
 
     // Deflate-compressed Big-Endian ("MM") TIFF with 16-bit samples
     let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -304,6 +308,10 @@ fn wkb_geotiff_decompression_and_geopackage_error_paths() {
     tiff_be.extend_from_slice(&deflated);
     let gt_be = read_geotiff_bytes(&tiff_be, None).unwrap();
     assert_eq!((gt_be.height, gt_be.width), (2, 2));
+    match &gt_be.data {
+        GeoTiffData::Scalar(v) => assert_eq!(v.as_slice(), &[10.0, 20.0, 30.0, 40.0]),
+        GeoTiffData::Rgba(_) => panic!("expected scalar Big-Endian Deflate GeoTiffData"),
+    }
 
     // GeoTIFF & GeoPackage error paths
     assert!(read_geotiff_bytes(b"not a tiff", None).is_err());

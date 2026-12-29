@@ -2,11 +2,23 @@ use std::ffi::CString;
 use std::ptr;
 
 use plotato_ffi::{
-    PlotatoBarOpts, PlotatoHeatmapOpts, PlotatoLineOpts, PlotatoScatterOpts,
+    PlotatoBarOpts, PlotatoBuffer, PlotatoHeatmapOpts, PlotatoLineOpts, PlotatoScatterOpts,
     plotato_add_bar_styled, plotato_add_heatmap_styled, plotato_add_line_styled,
     plotato_add_scatter_styled, plotato_add_series_colorbar, plotato_figure_free,
     plotato_figure_new, plotato_free_buffer, plotato_render_svg, plotato_set_axes_limits,
 };
+
+struct BufGuard(Option<PlotatoBuffer>);
+
+impl Drop for BufGuard {
+    fn drop(&mut self) {
+        if let Some(buf) = self.0.take()
+            && !buf.ptr.is_null()
+        {
+            unsafe { plotato_free_buffer(buf) };
+        }
+    }
+}
 
 fn cstr(s: &str) -> CString {
     CString::new(s).unwrap()
@@ -192,9 +204,20 @@ fn ffi_styled_series_half_nan_limits_and_series_colorbar_cover_helpers() {
             0
         );
 
-        let svg = plotato_render_svg(fig);
-        assert!(!svg.ptr.is_null() && svg.len > 200);
-        plotato_free_buffer(svg);
+        let svg = BufGuard(Some(plotato_render_svg(fig)));
+        let raw = svg.0.as_ref().unwrap();
+        assert!(!raw.ptr.is_null() && raw.len > 200);
+        let svg_str = std::str::from_utf8(std::slice::from_raw_parts(raw.ptr, raw.len))
+            .expect("SVG must be valid UTF-8");
+        assert!(
+            svg_str.starts_with("<svg")
+                && svg_str.trim_end().ends_with("</svg>")
+                && svg_str.contains("<path")
+                && svg_str.contains("<rect")
+                && svg_str.contains("CVal"),
+            "rendered styled-series SVG must contain real SVG paths, rects, and colorbar label"
+        );
+        drop(svg);
         plotato_figure_free(fig);
     }
 }

@@ -389,26 +389,62 @@ fn transition_interpolates_all_1d_2d_3d_and_distribution_series_and_renders_3d_g
     // Interactive HTML5 for rich 3D + Globe3D figure exercises html/scene3d/{globe,series,mod}.rs!
     let html = render_interactive_html(&from).expect("interactive 3D+Globe HTML should render");
     assert!(html.contains("<!DOCTYPE html>") || html.contains("<!doctype html>"));
-    assert!(html.contains("<svg"));
+    assert!(
+        html.contains("<svg") && (html.contains("<path") || html.contains("<rect")),
+        "interactive HTML must embed rendered SVG geometry, not an empty <svg/>"
+    );
+    assert!(
+        html.contains("__plotatoInitEmbed") && html.contains("application/json"),
+        "interactive HTML must embed controller script and JSON interaction payload"
+    );
+    // Extract and parse embedded interaction JSON payload to verify 3D & Globe3D scene data.
+    let json_start = html
+        .find("<script type=\"application/json\"")
+        .and_then(|i| html[i..].find('>').map(|j| i + j + 1))
+        .expect("missing embedded application/json script tag");
+    let json_end = html[json_start..]
+        .find("</script>")
+        .map(|j| json_start + j)
+        .expect("unclosed application/json script tag");
+    let payload: Value =
+        serde_json::from_str(&html[json_start..json_end]).expect("valid embedded payload JSON");
+    let axes_meta = payload["axes"].as_array().expect("payload.axes array");
+    assert_eq!(axes_meta.len(), 4);
+    assert!(
+        !axes_meta[2]["series_3d"].as_array().unwrap().is_empty(),
+        "3D panel must serialize non-empty series_3d scene data"
+    );
+    assert!(
+        !axes_meta[3]["series_3d"].as_array().unwrap().is_empty(),
+        "Globe3D panel must serialize non-empty series_3d scene data"
+    );
 
     // HtmlBackend + JSON entrypoints.
     let backend = HtmlBackend;
     assert_eq!(backend.kind(), BackendKind::Html);
     assert!(!backend.name().is_empty());
     let out = backend.render(&from, &RenderOptions::default()).unwrap();
-    assert!(matches!(out, RenderOutput::Html(_)));
+    match out {
+        RenderOutput::Html(doc) => {
+            assert!(doc.contains("__plotatoInitEmbed") && doc.contains("application/json"));
+        }
+        other => panic!("expected RenderOutput::Html, got {other:?}"),
+    }
 
     let simple_json = FigureSpec::subplots(1, 1).to_json().unwrap();
-    assert!(render_svg_json(&simple_json).unwrap().starts_with("<svg"));
+    let simple_svg = render_svg_json(&simple_json).unwrap();
+    assert!(simple_svg.starts_with("<svg") && simple_svg.contains("</svg>"));
+    let simple_html = render_interactive_html_json(&simple_json).unwrap();
     assert!(
-        render_interactive_html_json(&simple_json)
-            .unwrap()
-            .contains("<svg")
+        simple_html.contains("<svg")
+            && simple_html.contains("application/json")
+            && simple_html.contains("__plotatoInitEmbed")
     );
+    let simple_embed = render_embed_html_json(&simple_json).unwrap();
     assert!(
-        render_embed_html_json(&simple_json)
-            .unwrap()
-            .contains("plotato-embed")
+        simple_embed.contains("plotato-embed")
+            && simple_embed.contains("application/json")
+            && simple_embed.contains("__plotatoInitEmbed")
     );
     assert!(
         solve_layout_from_json(&simple_json)
@@ -418,8 +454,13 @@ fn transition_interpolates_all_1d_2d_3d_and_distribution_series_and_renders_3d_g
 
     // Orbit 3D JSON happy path & error paths.
     let three_d_json = from.to_json().unwrap();
+    let base_3d_svg = render_svg_json(&three_d_json).unwrap();
     let orbited = orbit_3d_svg_json(&three_d_json, 2, 35.0, 45.0).unwrap();
-    assert!(orbited.starts_with("<svg"));
+    assert!(orbited.starts_with("<svg") && orbited.contains("<path"));
+    assert_ne!(
+        orbited, base_3d_svg,
+        "orbiting 3D camera must produce different projected SVG geometry"
+    );
     assert!(matches!(
         orbit_3d_svg_json(&three_d_json, 2, f64::NAN, 0.0),
         Err(WasmError::InvalidCameraAngle { .. })

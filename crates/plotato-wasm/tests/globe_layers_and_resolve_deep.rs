@@ -239,19 +239,49 @@ fn globe3d_and_scene3d_layers_html_and_multi_projection_hit_resolve() {
     }
 
     let html = render_interactive_html(&fig).unwrap();
-    assert!(html.contains("<html") && html.len() > 8000);
+    assert!(
+        html.contains("<html")
+            && html.contains("<svg")
+            && (html.contains("<path") || html.contains("<circle") || html.contains("<polygon"))
+            && html.contains("__plotatoInitEmbed")
+            && html.contains("application/json"),
+        "HTML must embed rendered SVG geometry, JS controller, and JSON scene payload"
+    );
+    let json_start = html
+        .find("<script type=\"application/json\"")
+        .and_then(|i| html[i..].find('>').map(|j| i + j + 1))
+        .expect("missing embedded application/json payload");
+    let json_end = html[json_start..]
+        .find("</script>")
+        .map(|j| json_start + j)
+        .expect("unclosed application/json script");
+    let payload: serde_json::Value =
+        serde_json::from_str(&html[json_start..json_end]).expect("valid embedded payload JSON");
+    let axes = payload["axes"].as_array().expect("payload.axes array");
+    assert_eq!(axes.len(), 4);
+    assert!(
+        !axes[0]["series_3d"].as_array().unwrap().is_empty(),
+        "Globe3D panel must emit non-empty 3D scene layers"
+    );
+    assert!(
+        axes[1]["series_3d"].as_array().unwrap().len() >= 3,
+        "3D panel must serialize Surface3D + Mesh/Points/Isosurface layers"
+    );
 
     let eng = PlotatoEngine::from_spec(fig.clone()).unwrap();
     let lay = eng.layout();
-    for ax_l in &lay.axes {
-        let pb = ax_l.plot_box;
-        let _ = hit_test(&fig, lay, pb.center_x(), pb.center_y(), 24.0);
-        let _ = hit_test(
-            &fig,
-            lay,
-            pb.x + pb.width * 0.35,
-            pb.y + pb.height * 0.45,
-            24.0,
-        );
-    }
+    // Resolve concrete marks at exact projected screen coordinates for Taylor (panel 2) and Geo (panel 3).
+    let pb2 = lay.axes[2].plot_box;
+    let taylor_hit = eng.hit_test(pb2.center_x(), pb2.center_y(), Some(40.0));
+    assert!(
+        taylor_hit.as_ref().is_some_and(|h| h.axes_id == 2),
+        "expected Taylor panel hit on axes 2, got {taylor_hit:?}"
+    );
+    let (geo_sx, geo_sy) = eng.data_to_screen(3, 0.0, 0.0).unwrap();
+    let geo_mark = hit_test(&fig, lay, geo_sx, geo_sy, 24.0)
+        .expect("Geo Robinson scatter point at (0, 0) must resolve a concrete MarkHit");
+    assert_eq!(geo_mark.axes_id, 3);
+    assert_eq!(geo_mark.series_kind, "scatter");
+    assert_eq!(geo_mark.point_index, 0);
+    assert_eq!(geo_mark.series_label.as_deref(), Some("Loc"));
 }

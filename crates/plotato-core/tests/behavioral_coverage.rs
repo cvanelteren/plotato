@@ -526,7 +526,17 @@ fn reactive_runtime_validation_eval_and_core_json_patch_work_end_to_end() {
                 "step": 0.5,
                 "value": 2.0,
                 "bindings": [
-                    {"kind": "axes_xlim", "axes_id": 0, "lo": 0.0, "hi_scale": 1.0}
+                    {
+                        "kind": "json_patch_template",
+                        "layout_invariant": true,
+                        "ops": [
+                            {
+                                "op": "replace",
+                                "path": "/axes/0/series/0/Line/linewidth",
+                                "value": {"source": "affine", "scale": 0.5, "offset": 1.0}
+                            }
+                        ]
+                    }
                 ]
             },
             {
@@ -535,7 +545,7 @@ fn reactive_runtime_validation_eval_and_core_json_patch_work_end_to_end() {
                 "label": "Show",
                 "value": true,
                 "bindings": [
-                    {"kind": "series_visibility", "axes_id": 0, "series_index": 0}
+                    {"kind": "series_visibility", "axes_id": 0, "series_indices": [0]}
                 ]
             },
             {
@@ -543,9 +553,19 @@ fn reactive_runtime_validation_eval_and_core_json_patch_work_end_to_end() {
                 "id": "mode",
                 "label": "Mode",
                 "options": [{"value": "a", "label": "Alpha"}, {"value": "b", "label": "Beta"}],
-                "value": "a",
+                "selected": "a",
                 "bindings": [
-                    {"kind": "title", "axes_id": 0, "template": "Mode: {value}"}
+                    {
+                        "kind": "json_patch_template",
+                        "layout_invariant": false,
+                        "ops": [
+                            {
+                                "op": "replace",
+                                "path": "/axes/0/config/title",
+                                "value": {"source": "format_string", "template": "Mode: {value}"}
+                            }
+                        ]
+                    }
                 ]
             }
         ],
@@ -556,15 +576,34 @@ fn reactive_runtime_validation_eval_and_core_json_patch_work_end_to_end() {
             {"id": "b0", "axes_ids": [0, 1], "linked": true}
         ]
     }"#;
-    let parsed_inter = InteractiveSpec::from_json(inter_json);
-    if let Ok(inter) = parsed_inter {
-        fig.interactive = Some(inter);
-        if fig.validate().is_ok() {
-            let mut rt = ReactiveRuntime::new(fig.clone()).unwrap();
-            let eff = rt.set_param("show_line", ParamValue::Bool(false)).unwrap();
-            assert_eq!(eff.tier, UpdateTier::VisibilityOnly);
-            let _ = rt.set_param("mode", ParamValue::Text("b".to_string()));
-        }
+    let inter = InteractiveSpec::from_json(inter_json)
+        .expect("valid InteractiveSpec JSON must deserialize");
+    fig.interactive = Some(inter);
+    fig.validate()
+        .expect("FigureSpec with valid InteractiveSpec must validate");
+
+    let mut rt = ReactiveRuntime::new(fig.clone()).expect("ReactiveRuntime::new must succeed");
+    let eff_toggle = rt.set_param("show_line", ParamValue::Bool(false)).unwrap();
+    assert_eq!(eff_toggle.tier, UpdateTier::VisibilityOnly);
+    assert!(
+        eff_toggle.touched_axes.contains(&0)
+            && series_alpha(&eff_toggle.spec.axes[0].series[0]).abs() < 1e-6,
+        "toggling show_line=false must zero alpha of axes 0 series 0"
+    );
+
+    let eff_mode = rt
+        .set_param("mode", ParamValue::Text("b".to_string()))
+        .unwrap();
+    assert_eq!(
+        eff_mode.spec.axes[0].config.title.as_deref(),
+        Some("Mode: b")
+    );
+
+    let eff_gain = rt.set_param("gain", ParamValue::Number(4.0)).unwrap();
+    if let SeriesSpec::Line { linewidth, .. } = &eff_gain.spec.axes[0].series[0] {
+        assert!((*linewidth - 3.0).abs() < 1e-6);
+    } else {
+        panic!("expected Line series on axes 0");
     }
 
     // Invalid interactive specs caught by reactive/validate.rs:

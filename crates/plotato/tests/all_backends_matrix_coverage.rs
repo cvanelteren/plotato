@@ -7,48 +7,33 @@ use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextVAlign,
 };
 
+fn hex(s: &str) -> Color {
+    Color::from_hex(s).unwrap()
+}
+
 fn build_kitchen_sink_spec() -> FigureSpec {
     let mut fig = FigureSpec::subplots(3, 5);
     fig.size_in = Some((16.0, 10.0));
     fig.suptitle = Some("All-Backends Coverage Matrix".into());
 
-    // 0: All 24 markers (Scatter + Line)
+    // 0: All 24 markers (Scatter)
     {
         let ax = fig.axes_mut(0).unwrap();
-        let markers = [
-            MarkerShape::Circle,
-            MarkerShape::Square,
-            MarkerShape::TriangleUp,
-            MarkerShape::TriangleDown,
-            MarkerShape::TriangleLeft,
-            MarkerShape::TriangleRight,
-            MarkerShape::Diamond,
-            MarkerShape::HalfCircleLeft,
-            MarkerShape::Pentagon,
-            MarkerShape::Hexagon,
-            MarkerShape::Octagon,
-            MarkerShape::Star,
-            MarkerShape::Plus,
-            MarkerShape::PlusFilled,
-            MarkerShape::Cross,
-            MarkerShape::XFilled,
-            MarkerShape::Point,
-            MarkerShape::Pixel,
-            MarkerShape::HLine,
-            MarkerShape::VLine,
-            MarkerShape::TriDown,
-            MarkerShape::TriUp,
-            MarkerShape::TriLeft,
-            MarkerShape::TriRight,
-        ];
+        #[rustfmt::skip]
+        let markers = {
+            use MarkerShape::*;
+            [
+                Circle, Square, TriangleUp, TriangleDown, TriangleLeft, TriangleRight, Diamond,
+                HalfCircleLeft, Pentagon, Hexagon, Octagon, Star, Plus, PlusFilled, Cross, XFilled,
+                Point, Pixel, HLine, VLine, TriDown, TriUp, TriLeft, TriRight,
+            ]
+        };
         for (i, m) in markers.iter().enumerate() {
-            let xv = (i % 6) as f64;
-            let yv = (i / 6) as f64;
             ax.series.push(SeriesSpec::Scatter {
-                x: vec![xv],
-                y: vec![yv],
+                x: vec![(i % 6) as f64],
+                y: vec![(i / 6) as f64],
                 sizes: vec![32.0],
-                color: Color::from_hex("#2563eb").unwrap(),
+                color: hex("#2563eb"),
                 c_values: None,
                 colormap: None,
                 vmin: None,
@@ -69,11 +54,7 @@ fn build_kitchen_sink_spec() -> FigureSpec {
     fig.axes_mut(1).unwrap().series.push(SeriesSpec::Pie {
         values: vec![40.0, 35.0, 25.0],
         labels: vec!["X".into(), "Y".into(), "Z".into()],
-        colors: vec![
-            Color::from_hex("#2563eb").unwrap(),
-            Color::from_hex("#dc2626").unwrap(),
-            Color::from_hex("#16a34a").unwrap(),
-        ],
+        colors: vec![hex("#2563eb"), hex("#dc2626"), hex("#16a34a")],
         explode: vec![0.0, 0.08, 0.0],
         start_angle_deg: 30.0,
         show_pct: true,
@@ -762,31 +743,53 @@ fn build_kitchen_sink_spec() -> FigureSpec {
 
 #[test]
 fn kitchen_sink_renders_across_svg_pdf_typst_html_and_wgpu_tessellation() {
+    use std::io::Cursor;
+
     let spec = build_kitchen_sink_spec();
     let fig = Figure::from_spec(spec.clone());
 
     let svg = fig.to_svg().unwrap();
-    assert!(svg.starts_with("<svg") && svg.len() > 5000);
+    assert!(svg.starts_with("<svg") && svg.contains("</svg>"));
+    assert!(
+        svg.contains("<path")
+            && svg.contains("<circle")
+            && svg.contains("All-Backends Coverage Matrix")
+    );
 
     let pdf = fig.to_pdf().unwrap();
-    assert!(pdf.starts_with(b"%PDF-1.") && pdf.len() > 5000);
+    assert!(pdf.starts_with(b"%PDF-1.") && pdf.windows(5).any(|w| w == b"%%EOF"));
+    assert!(pdf.windows(5).any(|w| w == b"/Page") && pdf.windows(9).any(|w| w == b"/Contents"));
 
     let typ = fig.to_typst().unwrap();
-    assert!(typ.len() > 2000);
+    assert!(typ.contains("All-Backends Coverage Matrix"));
+    assert!(typ.contains("format: \"svg\"") || typ.contains("image("));
 
     let html = fig.to_html().unwrap();
-    assert!(html.contains("<html") && html.len() > 5000);
+    assert!(html.contains("<html") && html.contains("<script") && html.contains("<svg"));
 
-    // Exercise the full WGPU GPU tessellation pipeline + rendering
+    let check_cpu_png = || {
+        let png_bytes = fig.to_png_cpu(72.0).unwrap();
+        let mut reader = png::Decoder::new(Cursor::new(&png_bytes))
+            .read_info()
+            .expect("valid CPU PNG");
+        let mut buf = vec![0u8; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).expect("decodable CPU PNG");
+        assert!(info.width > 100 && info.height > 100);
+        let px = &buf[..info.buffer_size()];
+        let bpp = info.color_type.samples() * (info.bit_depth as usize / 8);
+        assert!(px.chunks_exact(bpp).any(|p| p != &px[..bpp]));
+    };
+
+    #[cfg(feature = "wgpu")]
     match plotato_render_wgpu::render_rgba(&spec, 72.0) {
         Ok(img) => {
             assert!(img.width > 100 && img.height > 100);
+            let first = &img.pixels[0..4];
+            assert!(img.pixels.as_chunks::<4>().0.iter().any(|p| p != first));
         }
-        Err(e) if plotato_render_wgpu::is_gpu_unavailable_error(&e) => {
-            // Even without a live GPU adapter, CPU fallback must succeed
-            let png = fig.to_png_cpu(72.0).unwrap();
-            assert!(png.starts_with(&[137, 80, 78, 71]));
-        }
+        Err(e) if plotato_render_wgpu::is_gpu_unavailable_error(&e) => check_cpu_png(),
         Err(e) => panic!("unexpected render_rgba error: {e:?}"),
     }
+    #[cfg(not(feature = "wgpu"))]
+    check_cpu_png();
 }

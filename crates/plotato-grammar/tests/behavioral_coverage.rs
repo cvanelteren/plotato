@@ -365,11 +365,43 @@ fn arrow_c_stream_imports_multi_batch_and_validates_errors() {
         st.err_msg.as_ptr()
     }
 
-    // Null stream pointer error.
-    let err_null = unsafe { Table::from_arrow_c_stream(ptr::null_mut()) }.unwrap_err();
-    assert!(matches!(err_null, GrammarError::ArrowImport(_)));
+    unsafe extern "C" fn release_mock_stream(stream: *mut ArrowArrayStream) {
+        if stream.is_null() {
+            return;
+        }
+        unsafe {
+            (*stream).release = None;
+            (*stream).private_data = ptr::null_mut();
+        }
+    }
 
-    // Multi-batch happy path.
+    // Null stream pointer and missing callback errors (matches arrow_c.rs::from_arrow_c_stream).
+    let err_null = unsafe { Table::from_arrow_c_stream(ptr::null_mut()) }.unwrap_err();
+    assert!(
+        matches!(err_null, GrammarError::ArrowImport(ref m) if m.contains("null")),
+        "expected null stream pointer error, got {err_null:?}"
+    );
+    let mut missing_schema_stream = ArrowArrayStream {
+        get_schema: None,
+        get_next: Some(get_next),
+        get_last_error: None,
+        release: Some(release_mock_stream),
+        private_data: ptr::null_mut(),
+    };
+    let err_no_schema =
+        unsafe { Table::from_arrow_c_stream(&mut missing_schema_stream) }.unwrap_err();
+    assert!(matches!(err_no_schema, GrammarError::ArrowImport(ref m) if m.contains("get_schema")));
+    let mut missing_next_stream = ArrowArrayStream {
+        get_schema: Some(get_schema),
+        get_next: None,
+        get_last_error: None,
+        release: Some(release_mock_stream),
+        private_data: ptr::null_mut(),
+    };
+    let err_no_next = unsafe { Table::from_arrow_c_stream(&mut missing_next_stream) }.unwrap_err();
+    assert!(matches!(err_no_next, GrammarError::ArrowImport(ref m) if m.contains("get_next")));
+
+    // Multi-batch happy path with real Arrow C Stream release callback.
     let mut state = Box::new(MockStreamState {
         fmt_s: CString::new("+s").unwrap(),
         fmt_g: CString::new("g").unwrap(),
@@ -392,17 +424,22 @@ fn arrow_c_stream_imports_multi_batch_and_validates_errors() {
         get_schema: Some(get_schema),
         get_next: Some(get_next),
         get_last_error: Some(get_last_error),
-        release: None,
+        release: Some(release_mock_stream),
         private_data: (&mut *state as *mut MockStreamState).cast(),
     };
     let tbl = unsafe { Table::from_arrow_c_stream(&mut stream) }.unwrap();
     assert_eq!(tbl.nrows(), 4);
+    assert_eq!(tbl.column("val").unwrap().get_f64(0), Some(1.0));
     assert_eq!(tbl.column("val").unwrap().get_f64(3), Some(4.0));
 
     // Error propagation via get_last_error.
     state.fail_get_next = true;
     let err = unsafe { Table::from_arrow_c_stream(&mut stream) }.unwrap_err();
     assert!(err.to_string().contains("mock stream failure"));
+    if let Some(rel) = stream.release {
+        unsafe { rel(&mut stream) };
+    }
+    assert!(stream.release.is_none());
 
     // Invalid struct format error.
     let bad_fmt = CString::new("g").unwrap();

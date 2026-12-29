@@ -1,12 +1,95 @@
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use plotato::{
     Aes, AnimationBackend, AnimationConfig, AnimationFormat, AxisScaleSpec, ColorScaleSpec,
     EmbedHtmlOptions, FacetScales, Grammar, LegendLocation, PlotatoError, Position, SmoothMethod,
     StreamPlot, Table, TypstExportOptions, embed_html_runtime_js, encode_apng, encode_gif,
-    export_animation_ffmpeg_with_bin, export_rgba_frames_ffmpeg_with_bin, render_animation_frames,
-    save_animation, subplots,
+    render_animation_frames, save_animation, subplots,
 };
+#[cfg(unix)]
+use plotato::{export_animation_ffmpeg_with_bin, export_rgba_frames_ffmpeg_with_bin};
 use plotato_render_wgpu::RgbaImage;
 use plotato_style::Color;
+
+static TEMP_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
+struct ScopedTempDir(PathBuf);
+
+impl ScopedTempDir {
+    fn new(prefix: &str) -> Self {
+        let id = TEMP_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("{prefix}_{}_{}", std::process::id(), id));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for ScopedTempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn assert_decoded_gif(bytes: &[u8], expected_frames: usize, expected_w: u16, expected_h: u16) {
+    let mut opts = gif::DecodeOptions::new();
+    opts.set_color_output(gif::ColorOutput::RGBA);
+    let mut decoder = opts
+        .read_info(Cursor::new(bytes))
+        .expect("valid GIF89a header");
+    assert_eq!(decoder.width(), expected_w);
+    assert_eq!(decoder.height(), expected_h);
+    let mut frames = Vec::new();
+    while let Some(frame) = decoder.read_next_frame().expect("valid GIF frame") {
+        assert!(frame.width > 0 && frame.height > 0);
+        assert!(frame.delay > 0, "GIF frame delay must be positive");
+        let first = &frame.buffer[0..4];
+        assert!(
+            frame
+                .buffer
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|px| px.as_slice() != first),
+            "GIF frame pixels must not be uniform"
+        );
+        frames.push(frame.buffer.to_vec());
+    }
+    assert_eq!(frames.len(), expected_frames, "GIF frame count mismatch");
+    if expected_frames > 1 {
+        assert_ne!(
+            frames[0],
+            frames[expected_frames - 1],
+            "animated GIF frames should differ"
+        );
+    }
+}
+
+fn assert_decoded_apng(bytes: &[u8], expected_frames: u32, expected_w: u32, expected_h: u32) {
+    let decoder = png::Decoder::new(Cursor::new(bytes));
+    let mut reader = decoder.read_info().expect("valid APNG header");
+    let info = reader.info();
+    assert_eq!(info.width, expected_w);
+    assert_eq!(info.height, expected_h);
+    let actl = info
+        .animation_control()
+        .expect("APNG must include acTL animation control chunk");
+    assert_eq!(actl.num_frames, expected_frames);
+    let mut buf = vec![0u8; reader.output_buffer_size().unwrap()];
+    let out = reader.next_frame(&mut buf).expect("valid APNG first frame");
+    let px = &buf[..out.buffer_size()];
+    let first = &px[0..4];
+    assert!(
+        px.as_chunks::<4>().0.iter().any(|p| p.as_slice() != first),
+        "APNG frame must not be blank"
+    );
+}
 
 fn sample_frames(count: usize) -> Vec<plotato_core::FigureSpec> {
     (0..count)
@@ -73,19 +156,28 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
     assert!(render_animation_frames(&[], 48.0, "cpu").is_err());
     assert!(render_animation_frames(&specs, 0.0, "cpu").is_err());
 
-    // APNG encoding (infinite & finite loop) + error cases.
+    // APNG encoding (infinite & finite loop) + full decode verification + error cases.
     let apng = encode_apng(&frames, 12.0, 0).unwrap();
-    assert!(apng.starts_with(b"\x89PNG\r\n\x1a\n"));
-    assert!(apng.windows(4).any(|w| w == b"acTL"));
+    assert_decoded_apng(&apng, 3, frames[0].width, frames[0].height);
     assert!(encode_apng(&[], 12.0, 0).is_err());
     assert!(encode_apng(&frames, -1.0, 0).is_err());
 
-    // GIF89a encoding (global palette quantization + NETSCAPE2.0 loop).
+    // GIF89a encoding (global palette quantization + NETSCAPE2.0 loop) + full decode verification.
     let gif_bytes = encode_gif(&frames, 10.0, 0).unwrap();
-    assert!(gif_bytes.starts_with(b"GIF89a"));
     assert!(gif_bytes.windows(11).any(|w| w == b"NETSCAPE2.0"));
+    assert_decoded_gif(
+        &gif_bytes,
+        3,
+        frames[0].width as u16,
+        frames[0].height as u16,
+    );
     let gif_once = encode_gif(&frames[..1], 10.0, 1).unwrap();
-    assert!(gif_once.starts_with(b"GIF89a"));
+    assert_decoded_gif(
+        &gif_once,
+        1,
+        frames[0].width as u16,
+        frames[0].height as u16,
+    );
     assert!(encode_gif(&[], 10.0, 0).is_err());
 
     // Mismatched frame dimensions fail validation.
@@ -103,10 +195,8 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
     ];
     assert!(encode_gif(&bad_frames, 10.0, 0).is_err());
 
-    // save_animation for .apng and .gif.
-    let tmp = std::env::temp_dir().join(format!("plotato_anim_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).unwrap();
+    // save_animation for .apng and .gif with RAII temp directory cleanup.
+    let tmp = ScopedTempDir::new("plotato_anim");
 
     let cfg = AnimationConfig {
         dpi: 48.0,
@@ -114,19 +204,29 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
         loops: 0,
         backend: AnimationBackend::Cpu,
     };
-    let apng_path = tmp.join("out.apng");
-    let gif_path = tmp.join("out.gif");
+    let apng_path = tmp.path().join("out.apng");
+    let gif_path = tmp.path().join("out.gif");
     save_animation(&specs, &apng_path, &cfg).unwrap();
     save_animation(&specs, &gif_path, &cfg).unwrap();
-    assert!(std::fs::read(&apng_path).unwrap().starts_with(b"\x89PNG"));
-    assert!(std::fs::read(&gif_path).unwrap().starts_with(b"GIF89a"));
+    assert_decoded_apng(
+        &std::fs::read(&apng_path).unwrap(),
+        3,
+        frames[0].width,
+        frames[0].height,
+    );
+    assert_decoded_gif(
+        &std::fs::read(&gif_path).unwrap(),
+        3,
+        frames[0].width as u16,
+        frames[0].height as u16,
+    );
 
     // Mock ffmpeg executable tests (success with odd & even dimensions, failure with stderr, not found).
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
 
-        let ok_bin = tmp.join("mock_ffmpeg_ok.sh");
+        let ok_bin = tmp.path().join("mock_ffmpeg_ok.sh");
         std::fs::write(
             &ok_bin,
             "#!/bin/sh\ncat > /dev/null\nlast=\"\"\nfor a in \"$@\"; do last=\"$a\"; done\nprintf 'MOCKVIDEO' > \"$last\"\n",
@@ -136,7 +236,7 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
         perms.set_mode(0o755);
         std::fs::set_permissions(&ok_bin, perms).unwrap();
 
-        let fail_bin = tmp.join("mock_ffmpeg_fail.sh");
+        let fail_bin = tmp.path().join("mock_ffmpeg_fail.sh");
         std::fs::write(
             &fail_bin,
             "#!/bin/sh\necho 'mock codec error' >&2\nexit 1\n",
@@ -146,7 +246,7 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
         fperms.set_mode(0o755);
         std::fs::set_permissions(&fail_bin, fperms).unwrap();
 
-        let mp4_out = tmp.join("nested/out.mp4");
+        let mp4_out = tmp.path().join("nested/out.mp4");
         let odd_frames = vec![
             RgbaImage {
                 width: 5,
@@ -172,7 +272,7 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
         .unwrap();
         assert_eq!(std::fs::read(&mp4_out).unwrap(), b"MOCKVIDEO");
 
-        let webm_out = tmp.join("out.webm");
+        let webm_out = tmp.path().join("out.webm");
         export_animation_ffmpeg_with_bin(
             &specs,
             &webm_out,
@@ -191,7 +291,7 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
         // Failure propagates stderr message.
         let err = export_rgba_frames_ffmpeg_with_bin(
             &odd_frames,
-            tmp.join("fail.mp4"),
+            tmp.path().join("fail.mp4"),
             AnimationFormat::Mp4,
             24.0,
             fail_bin.to_str().unwrap(),
@@ -205,7 +305,7 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
         // Non-existent binary returns helpful error.
         let nf = export_rgba_frames_ffmpeg_with_bin(
             &odd_frames,
-            tmp.join("nf.mp4"),
+            tmp.path().join("nf.mp4"),
             AnimationFormat::Mp4,
             24.0,
             "__plotato_nonexistent_ffmpeg_bin__",
@@ -216,8 +316,6 @@ fn animation_formats_backends_apng_gif_and_ffmpeg_pipe_paths() {
         .unwrap_err();
         assert!(nf.to_string().contains("not found"));
     }
-
-    let _ = std::fs::remove_dir_all(&tmp);
 }
 
 #[test]
@@ -262,17 +360,14 @@ fn figure_embed_typst_save_and_fluent_grammar_facade() {
             .contains("#image(bytes(")
     );
 
-    let tmp = std::env::temp_dir().join(format!("plotato_save_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).unwrap();
+    let tmp = ScopedTempDir::new("plotato_save");
     for ext in ["svg", "pdf", "png", "html", "typ", "json"] {
-        let p = tmp.join(format!("fig.{ext}"));
+        let p = tmp.path().join(format!("fig.{ext}"));
         fig.save(&p)
             .unwrap_or_else(|e| panic!("save(.{ext}) failed: {e}"));
         assert!(std::fs::metadata(&p).unwrap().len() > 20);
     }
-    assert!(fig.save(tmp.join("fig.unsupported")).is_err());
-    let _ = std::fs::remove_dir_all(&tmp);
+    assert!(fig.save(tmp.path().join("fig.unsupported")).is_err());
 
     // Fluent Grammar facade exercising grammar/mod.rs + grammar/scales.rs.
     let table = Table::new()
@@ -399,12 +494,12 @@ fn stream_plot_and_stream_axes_handle_cover_caching_deltas_and_exports() {
     let _ = sp.render_svg().unwrap();
     assert!(sp.layout_solve_count() >= 2);
 
-    let tmp_svg = std::env::temp_dir().join(format!("plotato_stream_{}.svg", std::process::id()));
+    let tmp_stream = ScopedTempDir::new("plotato_stream");
+    let tmp_svg = tmp_stream.path().join("stream.svg");
     sp.save(&tmp_svg).unwrap();
     assert!(
         std::fs::read_to_string(&tmp_svg)
             .unwrap()
             .starts_with("<svg")
     );
-    let _ = std::fs::remove_file(&tmp_svg);
 }
