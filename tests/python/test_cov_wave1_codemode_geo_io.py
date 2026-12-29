@@ -12,7 +12,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import cftime
-import duckdb
 import numpy as np
 import pandas as pd
 import pyarrow as pa
@@ -93,7 +92,8 @@ class TestCodemodeWorker:
         fig, ax = plt.subplots(figsize=(3.0, 2.0))
         ax.plot([0.0, 1.0, 2.0], [0.0, 1.0, 0.5])
         png_res = cw._render_figure(fig, output_format="png", dpi=72.0, backend="cpu")
-        assert png_res["mime_type"] == "image/png" and (png_res["width_px"] or 0) > 0
+        assert png_res["mime_type"] == "image/png"
+        assert png_res["width_px"] == 216 and png_res["height_px"] == 144
         for fmt, mime in [
             ("svg", "image/svg+xml"),
             ("pdf", "application/pdf"),
@@ -107,7 +107,9 @@ class TestCodemodeWorker:
         with pytest.raises(ValueError, match="Unsupported output_format"):
             cw._render_figure(fig, output_format="bmp", dpi=72.0, backend=None)
 
-    def test_run_payload_restricted_unsafe_errors_and_main(self) -> None:
+    def test_run_payload_restricted_unsafe_errors_and_main(
+        self, tmp_path: Path
+    ) -> None:
         with patch.object(cw, "_apply_posix_limits", return_value=None):
             # 1. Successful restricted execution with data & fig.show()
             res_ok = cw._run_payload(
@@ -127,15 +129,17 @@ class TestCodemodeWorker:
             assert "hello_cm" in str(res_ok["stdout"])
             assert "<svg" in str(res_ok["text"])
 
-            # 2. Restricted mode blocks Figure.save()
+            # 2. Restricted mode blocks Figure.save() without creating the target file
+            blocked_target = tmp_path / "should_block.svg"
             res_blocked = cw._run_payload(
                 {
-                    "code": "fig, ax = plt.subplots(); fig.save('/tmp/should_block.svg')",
+                    "code": f"fig, ax = plt.subplots(); fig.save({str(blocked_target)!r})",
                     "output_format": "svg",
                 }
             )
             assert res_blocked["ok"] is False
             assert res_blocked["error_type"] == "PermissionError"
+            assert not blocked_target.exists()
 
             # 3. No figure created error
             res_nofig = cw._run_payload({"code": "x = 1 + 2", "output_format": "svg"})
@@ -439,12 +443,6 @@ class TestGeoIoShapefileCrsAndDataDetect:
         assert _is_pyarrow_table(tbl) is True
         assert np.allclose(_get_column(tbl, "a"), [1.0, 2.0])
 
-        rel = duckdb.sql("SELECT 1 AS a UNION ALL SELECT 2 AS a")
-        assert _is_duckdb_relation(rel) is True
-        assert len(_get_column(rel, "a")) == 2
-        with pytest.raises(KeyError):
-            _get_column(rel, "missing")
-
         ds = xr.Dataset({"v": ("x", [1.0, 2.0])}, coords={"x": [0.0, 1.0]})
         assert _is_xarray_dataset(ds) is True and _is_xarray_dataarray(ds["v"]) is True
         assert np.allclose(_get_column(ds, "x"), [0.0, 1.0])
@@ -496,3 +494,11 @@ class TestGeoIoShapefileCrsAndDataDetect:
             is_datetime_array(xr.DataArray(pd.date_range("2025-01-01", periods=2)))
             is True
         )
+
+    def test_data_detect_duckdb_relation(self) -> None:
+        duckdb = pytest.importorskip("duckdb")
+        rel = duckdb.sql("SELECT 1 AS a UNION ALL SELECT 2 AS a")
+        assert _is_duckdb_relation(rel) is True
+        assert np.allclose(_get_column(rel, "a"), [1.0, 2.0])
+        with pytest.raises(KeyError):
+            _get_column(rel, "missing")

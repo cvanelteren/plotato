@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import duckdb
 import numpy as np
 import pandas as pd
 import pyarrow as pa
@@ -228,11 +227,6 @@ class TestChemEnergyNormalizeAndLayers3D:
             and pws_pa[0]["states"][1]["is_transition_state"] is True
         )
 
-        rel = duckdb.sql(
-            "SELECT 'SM' AS label, 0.0 AS energy UNION ALL SELECT 'P', -5.0"
-        )
-        pws_db = _normalize_table(rel)
-        assert len(pws_db[0]["states"]) == 2
         with pytest.raises(ValueError, match="energy column"):
             _normalize_table({"foo": [1.0, 2.0]})
 
@@ -240,6 +234,16 @@ class TestChemEnergyNormalizeAndLayers3D:
         ep = EnergyPathway(states=[EnergyState("A", 0.0)], name="Main", color="#111111")
         eb = EnergyBracket(from_state="A", to_state=0, label="dG")
         assert ep.name == "Main" and eb.label == "dG"
+
+    def test_energy_normalize_duckdb_relation(self) -> None:
+        duckdb = pytest.importorskip("duckdb")
+        rel = duckdb.sql(
+            "SELECT 'SM' AS label, 0.0 AS energy UNION ALL SELECT 'P', -5.0"
+        )
+        pws_db = _normalize_table(rel)
+        assert len(pws_db) == 1 and len(pws_db[0]["states"]) == 2
+        assert pws_db[0]["states"][0]["label"] == "SM"
+        assert pws_db[0]["states"][1]["energy"] == pytest.approx(-5.0)
 
     def test_layers3d_helpers_and_axes_methods(self) -> None:
         # Low-level validators

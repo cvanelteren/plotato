@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import numpy as np
 import pandas as pd
@@ -211,7 +212,18 @@ class TestBrokenAxisBandsAndPoincareCoerce:
         bax.fill_between(x, mat, stack=False, color="#16a34a")
         # All-NaN band with label still registers legend entry cleanly
         bax.fill_between(x, np.full_like(x, np.nan), 0.0, label="EmptyBand")
-        assert "<svg" in bax.fig.to_svg()
+        svg_b = bax.fig.to_svg()
+        assert len(bax.axs) == 2
+        assert "<svg" in svg_b
+        assert len(re.findall(r"<clipPath\b", svg_b)) >= 2
+        assert len(re.findall(r"<path\b", svg_b)) >= 10
+        svg_b_lower = svg_b.lower()
+        assert (
+            "#2563eb" in svg_b_lower
+            and "#dc2626" in svg_b_lower
+            and "#16a34a" in svg_b_lower
+        )
+        assert "Band1" in svg_b and "/" in svg_b
 
         with pytest.raises(ValueError):
             bax.fill_between([0.0, 1.0], [1.0, 2.0, 3.0], [0.0, 0.0])

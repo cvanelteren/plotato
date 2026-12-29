@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -245,13 +246,19 @@ class TestProjectionsAndMosaicParsing:
 
         # Apply duck-typed Galactic and Ecliptic WCS via subplots
         fig_w1, ax_w1 = plt.subplots(proj=wcs_gal)
-        assert ax_w1._wcs_frame == "GALACTIC" and "<svg" in fig_w1.to_svg()
+        svg_w1 = fig_w1.to_svg()
+        assert ax_w1._wcs_frame == "GALACTIC" and "<svg" in svg_w1
+        assert len(re.findall(r"<(path|line)\b", svg_w1)) >= 2
         fig_w2, ax_w2 = plt.subplots(
             proj="wcs", proj_kw={"frame": "ECLIPTIC", "cdelt": (-0.01, 0.01)}
         )
-        assert ax_w2._wcs_frame == "ECLIPTIC" and "<svg" in fig_w2.to_svg()
+        svg_w2 = fig_w2.to_svg()
+        assert ax_w2._wcs_frame == "ECLIPTIC" and "<svg" in svg_w2
+        assert len(re.findall(r"<(path|line)\b", svg_w2)) >= 2
         fig_w3, ax_w3 = plt.subplots(proj="wcs", proj_kw={"wcs": wcs_ecl})
-        assert ax_w3._wcs_frame == "ECLIPTIC" and "<svg" in fig_w3.to_svg()
+        svg_w3 = fig_w3.to_svg()
+        assert ax_w3._wcs_frame == "ECLIPTIC" and "<svg" in svg_w3
+        assert len(re.findall(r"<(path|line)\b", svg_w3)) >= 2
 
         # Duck-typed Cartopy CRS with rich proj4_params
         fake_crs = SimpleNamespace(
@@ -272,15 +279,18 @@ class TestProjectionsAndMosaicParsing:
         parsed_crs = _extract_cartopy_crs_params(fake_crs)
         assert parsed_crs is not None
         pname, pkw = parsed_crs
+        assert pname == "lcc"
         assert pkw["center_lon"] == -95.0
         assert pkw["std_parallels"] == (33.0, 45.0)
         assert pkw["southern"] is True
 
-        # Apply real Cartopy projection
-        import cartopy.crs as ccrs
-
-        fig_cc, ax_cc = plt.subplots(proj=ccrs.Robinson(central_longitude=20.0))
-        assert "<svg" in fig_cc.to_svg()
+    def test_cartopy_robinson_projection_renders(self) -> None:
+        ccrs = pytest.importorskip("cartopy.crs")
+        fig_cc, _ = plt.subplots(proj=ccrs.Robinson(central_longitude=20.0))
+        svg_cc = fig_cc.to_svg()
+        assert "<svg" in svg_cc
+        assert len(re.findall(r"<path\b", svg_cc)) >= 3
+        assert len(svg_cc) > 1000
 
     def test_apply_projection_polar_taylor_geo_globe_and_errors(self) -> None:
         # Polar with full keyword surface
@@ -300,10 +310,13 @@ class TestProjectionsAndMosaicParsing:
             },
         )
         ax_p.plot([0.0, 1.0, 2.0], [1.0, 2.0, 1.5])
-        assert "<svg" in fig_p.to_svg()
+        svg_p = fig_p.to_svg()
+        assert "<svg" in svg_p
+        assert len(re.findall(r"<path\b", svg_p)) >= 5
+        assert "Azimuth" in svg_p and "Radius" in svg_p
 
         # Taylor with rlim fallback, corr_ticks, theta_unit, corr_label
-        fig_t, ax_t = plt.subplots(
+        fig_t, _ = plt.subplots(
             proj="taylor",
             proj_kw={
                 "quadrant": "half",
@@ -314,10 +327,13 @@ class TestProjectionsAndMosaicParsing:
                 "corr_label": "Correlation ($r$)",
             },
         )
-        assert "<svg" in fig_t.to_svg()
+        svg_t = fig_t.to_svg()
+        assert "<svg" in svg_t
+        assert len(re.findall(r"<path\b", svg_t)) >= 3
+        assert "Correlation" in svg_t
 
         # Geo with rich kwargs + geo map_projection wrapper
-        fig_g, ax_g = plt.subplots(
+        fig_g, _ = plt.subplots(
             proj="geo",
             proj_kw={
                 "map_projection": "lcc",
@@ -340,18 +356,27 @@ class TestProjectionsAndMosaicParsing:
                 "innerborders": "#999999",
             },
         )
-        assert "<svg" in fig_g.to_svg()
+        svg_g = fig_g.to_svg()
+        assert "<svg" in svg_g
+        assert len(re.findall(r"<path\b", svg_g)) >= 5
+        assert "\u00b0" in svg_g
 
         # Geo innerborders="none" and globe3d
         fig_g2, _ = plt.subplots(
             proj="merc",
             proj_kw={"innerborders": "none", "lon_step": 30.0, "lat_step": 20.0},
         )
-        assert "<svg" in fig_g2.to_svg()
+        svg_g2 = fig_g2.to_svg()
+        assert "<svg" in svg_g2
+        assert len(re.findall(r"<path\b", svg_g2)) >= 3
+        assert len(svg_g2) > 500
         fig_gl, _ = plt.subplots(
             proj="globe3d", proj_kw={"coastlines": True, "graticules": True}
         )
-        assert "<svg" in fig_gl.to_svg()
+        svg_gl = fig_gl.to_svg()
+        assert "<svg" in svg_gl
+        assert len(re.findall(r"<path\b", svg_gl)) >= 1
+        assert len(re.findall(r"<(circle|ellipse)\b", svg_gl)) >= 1
 
         # Errors
         with pytest.raises(TypeError):

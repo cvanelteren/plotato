@@ -183,11 +183,41 @@ class TestColormapCoreAndOps:
         with pytest.raises(ValueError):
             cm.append("plasma", ratios=[1.0, 0.0])
 
-        # to_discrete
+        # to_discrete: explicit name, sampled RGBA values including alpha ramp, single-sample rule, and invalid counts
         disc = cm.to_discrete(4, name="d4")
-        assert isinstance(disc, DiscreteColormap) and len(disc.colors()) == 4
-        disc_pos = cm.to_discrete([0.0, 0.5, 1.0])
-        assert isinstance(disc_pos, DiscreteColormap) and len(disc_pos.colors()) == 3
+        assert isinstance(disc, DiscreteColormap)
+        assert disc.name == "d4" and len(disc.colors()) == 4
+        assert disc.sample_rgba(0.0) == pytest.approx(
+            cm.sample_rgba(0.0), abs=0.5 / 255 + 1e-6
+        )
+        assert disc.sample_rgba(1.0) == pytest.approx(
+            cm.sample_rgba(1.0), abs=0.5 / 255 + 1e-6
+        )
+
+        cm_bw = Colormap(["#000000", "#ffffff"], name="bw_ramp").copy()
+        cm_bw.set_alpha([0.2, 1.0])
+        positions = [0.0, 0.25, 0.75, 1.0]
+        disc_pos = cm_bw.to_discrete(positions, name="bw_nonuniform")
+        assert isinstance(disc_pos, DiscreteColormap)
+        assert disc_pos.name == "bw_nonuniform" and len(disc_pos.colors()) == 4
+        for idx, pos in enumerate(positions):
+            got = disc_pos.sample_rgba((idx + 0.5) / len(positions))
+            expected = cm_bw.sample_rgba(pos)
+            assert got == pytest.approx(expected, abs=0.5 / 255 + 1e-6)
+
+        # Plotato samples a single discrete bin at midpoint t=0.5.
+        disc_one = Colormap(["#000000", "#ffffff"]).to_discrete(1, name="bw_mid")
+        assert disc_one.name == "bw_mid" and len(disc_one.colors()) == 1
+        assert disc_one.sample_rgba(0.0) == pytest.approx(
+            (0.5, 0.5, 0.5, 1.0), abs=1.0 / 255 + 1e-6
+        )
+
+        with pytest.raises(ValueError):
+            cm_bw.to_discrete(0)
+        with pytest.raises(ValueError):
+            cm_bw.to_discrete(-2)
+        with pytest.raises(ValueError):
+            cm_bw.to_discrete([])
 
 
 class TestColormapSubclassesAndRegistry:

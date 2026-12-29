@@ -154,12 +154,12 @@ class TestScaleBridgeAndAnnotateCoords:
 
 
 class TestGeoIoWarp:
-    def test_reproject_coords_geojson_and_warp_raster(self) -> None:
+    def test_reproject_coords_and_geojson_builtin_crs(self) -> None:
         assert "pyproj" in str(_unsupported_crs_error("EPSG:99999"))
         with pytest.raises(ValueError, match="invalid EPSG"):
             _reject_malformed_epsg_str("EPSG:abc", context="Test")
 
-        # Builtin EPSG:3857 and exotic pyproj EPSG:2154 (Lambert-93) + PROJJSON fallback
+        # Built-in EPSG:3857 reprojection without requiring pyproj
         lon_b, lat_b = reproject_coords_to_wgs84(
             [0.0, 111319.49], [0.0, 111325.14], "EPSG:3857"
         )
@@ -167,6 +167,31 @@ class TestGeoIoWarp:
             1.0, abs=1e-2
         )
 
+        with pytest.raises(ValueError):
+            reproject_coords_to_wgs84([0.0], [0.0, 1.0], "EPSG:3857")
+
+        fc_wgs = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"id": 1},
+                    "geometry": {"type": "Point", "coordinates": [2.35, 48.85]},
+                }
+            ],
+        }
+        assert reproject_geojson_to_wgs84(fc_wgs, "EPSG:4326") is fc_wgs
+        assert (
+            reproject_geojson_to_wgs84(
+                {"type": "FeatureCollection", "features": []}, "EPSG:3857"
+            )["features"]
+            == []
+        )
+
+    def test_reproject_and_warp_raster_pyproj(self) -> None:
+        pytest.importorskip("pyproj")
+
+        # Exotic pyproj EPSG:2154 (Lambert-93) + PROJJSON fallback
         lon_ex, lat_ex = reproject_coords_to_wgs84([652469.0], [6862035.0], "EPSG:2154")
         assert 2.0 < lon_ex[0] < 3.0 and 48.0 < lat_ex[0] < 49.5
 
@@ -174,9 +199,6 @@ class TestGeoIoWarp:
             {"id": {"authority": "EPSG", "code": 2154}}, "EPSG:4326"
         )
         assert t_projjson is not None
-
-        with pytest.raises(ValueError):
-            reproject_coords_to_wgs84([0.0], [0.0, 1.0], "EPSG:3857")
 
         # GeoJSON batch reprojection including GeometryCollection & empty features
         fc = {
@@ -204,7 +226,6 @@ class TestGeoIoWarp:
         fc_wgs = reproject_geojson_to_wgs84(fc, "EPSG:2154")
         pt_coords = fc_wgs["features"][0]["geometry"]["geometries"][0]["coordinates"]
         assert 2.0 < pt_coords[0] < 3.0 and 48.0 < pt_coords[1] < 49.5
-        assert reproject_geojson_to_wgs84(fc, "EPSG:4326") is fc
         assert (
             reproject_geojson_to_wgs84(
                 {"type": "FeatureCollection", "features": []}, "EPSG:2154"

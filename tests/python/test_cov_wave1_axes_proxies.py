@@ -201,6 +201,7 @@ class TestArtistsSpinesAndLayout:
         bbox = sc.get_datalim()
         assert bbox.xmin == pytest.approx(0.5) and bbox.ymax == pytest.approx(3.5)
 
+        # _ArtistHandle.set_zorder/get_zorder is an intentional compatibility stub returning 1.0.
         sc.set_zorder(5)
         sc.set_visible(True)
         assert sc.get_visible() is True and sc.get_zorder() == 1.0
