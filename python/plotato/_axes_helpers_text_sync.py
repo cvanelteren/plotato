@@ -80,36 +80,41 @@ def _entry_matches_fingerprint(cand: object, fp: tuple[str, float, float]) -> bo
 def _resolve_proxy_annotation_entry(
     ann_list: list[object], proxy: Any
 ) -> dict[str, Any] | None:
-    """Resolve the annotation dict owned by ``proxy``, rejecting mismatched slots."""
+    """Resolve the registered annotation dict owned by ``proxy`` without rebinding across slots."""
     idx = proxy._bind_ann_idx
-    if idx is None or not ann_list:
+    if idx is None or not (0 <= idx < len(ann_list)):
+        return None
+    cand = ann_list[idx]
+    if not isinstance(cand, dict):
         return None
     fp: tuple[str, float, float] | None = getattr(proxy, "_init_fingerprint", None)
-    if fp is not None:
-        if 0 <= idx < len(ann_list) and _entry_matches_fingerprint(ann_list[idx], fp):
+    if fp is None:
+        return cand
+    if _entry_matches_fingerprint(cand, fp):
+        proxy._init_fingerprint = None
+        return cand
+    # Blended annotations legitimately update their fractional axis coordinate during
+    # layout sync; verify against the latest resolved coordinates stored on the
+    # blended record (or the fixed data axis) without ever rebinding to a sibling slot.
+    blended = getattr(proxy, "_bind_blended_record", None)
+    if isinstance(blended, dict) and cand.get("text") == fp[0]:
+        rx = blended.get("resolved_x")
+        ry = blended.get("resolved_y")
+        if (
+            isinstance(rx, (int, float))
+            and isinstance(ry, (int, float))
+            and abs(float(cand.get("x", 0.0)) - float(rx)) <= 1e-6
+            and abs(float(cand.get("y", 0.0)) - float(ry)) <= 1e-6
+        ):
             proxy._init_fingerprint = None
-            cand_ok = ann_list[idx]
-            return cand_ok if isinstance(cand_ok, dict) else None
-        # Scan forward first, then backward, for an exact match; never write to a
-        # mismatched slot if identity verification fails.
-        start = max(0, min(idx, len(ann_list)))
-        for scan_i in range(start, len(ann_list)):
-            cand = ann_list[scan_i]
-            if _entry_matches_fingerprint(cand, fp):
-                proxy._bind_ann_idx = scan_i
-                proxy._init_fingerprint = None
-                return cand if isinstance(cand, dict) else None
-        for scan_i in range(start - 1, -1, -1):
-            cand = ann_list[scan_i]
-            if _entry_matches_fingerprint(cand, fp):
-                proxy._bind_ann_idx = scan_i
-                proxy._init_fingerprint = None
-                return cand if isinstance(cand, dict) else None
-        return None
-    if 0 <= idx < len(ann_list):
-        cand_last = ann_list[idx]
-        if isinstance(cand_last, dict):
-            return cand_last
+            return cand
+        bkind = blended.get("kind")
+        if bkind == "xaxis" and abs(float(cand.get("x", 0.0)) - fp[1]) <= 1e-6:
+            proxy._init_fingerprint = None
+            return cand
+        if bkind == "yaxis" and abs(float(cand.get("y", 0.0)) - fp[2]) <= 1e-6:
+            proxy._init_fingerprint = None
+            return cand
     return None
 
 
@@ -153,6 +158,7 @@ def _sync_dirty_text_proxies_in_spec(fig: object) -> bool:
             ax_spec, _, _ = _find_axes_spec_with_host(spec_doc, proxy._bind_axes_id)
             if ax_spec is not None and isinstance(ax_spec.get("annotations"), list):
                 ann_list = ax_spec["annotations"]
+        ann_entry: dict[str, Any] | None = None
         if ann_list is not None:
             ann_entry = _resolve_proxy_annotation_entry(ann_list, proxy)
             if ann_entry is not None and proxy._apply_to_annotation_spec(ann_entry):
@@ -160,7 +166,7 @@ def _sync_dirty_text_proxies_in_spec(fig: object) -> bool:
         proxy._dirty_fields.clear()
         # Once a removal has been flushed to the spec, permanently detach the proxy
         # so later edits on the dead handle cannot touch reused slots after cla().
-        if getattr(proxy, "_removed", False):
+        if getattr(proxy, "_removed", False) and ann_entry is not None:
             proxy._detach()
 
     if changed:

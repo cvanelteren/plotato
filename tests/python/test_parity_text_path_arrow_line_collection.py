@@ -1089,3 +1089,106 @@ class TestParityEdgeCaseRegressions:
         assert np.array_equal(png_first, png_second)
         assert svg_first == svg_ctrl
         assert np.array_equal(png_first, png_ctrl)
+
+    @pytest.mark.parametrize(
+        ("transform_kind", "limits_kw"),
+        [
+            ("xaxis", {"ylim": (10.0, 20.0)}),
+            ("yaxis", {"xlim": (10.0, 20.0)}),
+        ],
+    )
+    def test_blended_text_mutations_after_limits_change_and_intervening_export(
+        self, transform_kind: str, limits_kw: dict[str, tuple[float, float]]
+    ) -> None:
+        def _make_fig(visible: bool = True) -> tuple[plt.Figure, plt.Axes, _TextProxy]:
+            fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+            ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+            tf = (
+                ax.get_xaxis_transform()
+                if transform_kind == "xaxis"
+                else ax.get_yaxis_transform()
+            )
+            txt = ax.text(
+                0.5,
+                0.5,
+                "Original",
+                color="#dd2233",
+                transform=tf,
+                visible=visible,
+            )
+            ax.format(**limits_kw)
+            return fig, ax, txt
+
+        # 1. set_text after intervening export (SVG and PNG)
+        fig_st, _, t_st = _make_fig(visible=True)
+        svg_before = fig_st.to_svg()
+        png_before = _png_rgba(fig_st)
+        assert "Original" in svg_before
+        assert _red_pixel_mask(png_before).sum() > 20
+
+        t_st.set_text("Changed")
+        svg_after = fig_st.to_svg()
+        png_after = _png_rgba(fig_st)
+        assert "Changed" in svg_after
+        assert "Original" not in svg_after
+        assert svg_after != svg_before
+        assert _changed_pixels(png_before, png_after) > 20
+
+        # 2. remove() after intervening export (SVG and PNG)
+        fig_rm, ax_rm, t_rm = _make_fig(visible=True)
+        assert "Original" in fig_rm.to_svg()
+        assert _red_pixel_mask(_png_rgba(fig_rm)).sum() > 20
+
+        t_rm.remove()
+        assert t_rm not in ax_rm.texts
+        assert "Original" not in fig_rm.to_svg()
+        assert _red_pixel_mask(_png_rgba(fig_rm)).sum() == 0
+
+        # 3. visible=False -> intervening export -> set_visible(True) (SVG and PNG)
+        fig_vis, _, t_vis = _make_fig(visible=False)
+        assert "Original" not in fig_vis.to_svg()
+        assert _red_pixel_mask(_png_rgba(fig_vis)).sum() == 0
+
+        t_vis.set_visible(True)
+        assert "Original" in fig_vis.to_svg()
+        assert _red_pixel_mask(_png_rgba(fig_vis)).sum() > 20
+
+    def test_blended_text_never_rebinds_onto_matching_sibling_after_limits_change(
+        self,
+    ) -> None:
+        # Fresh control with red "Changed" at blended (0.5, 0.5) -> data (0.5, 1.0)
+        # and blue "Original" at data (0.5, 0.5).
+        fig_ctrl, ax_ctrl = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_ctrl.format(xlim=(0.0, 1.0), ylim=(0.0, 2.0), grid=False)
+        ax_ctrl.text(
+            0.5,
+            0.5,
+            "Changed",
+            color="#dd2233",
+            transform=ax_ctrl.get_xaxis_transform(),
+        )
+        ax_ctrl.text(0.5, 0.5, "Original", color="#2255dd")
+        svg_ctrl = fig_ctrl.to_svg()
+        png_ctrl = _png_rgba(fig_ctrl)
+
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        red_blended = ax.text(
+            0.5,
+            0.5,
+            "Original",
+            color="#dd2233",
+            transform=ax.get_xaxis_transform(),
+        )
+        ax.text(0.5, 0.5, "Original", color="#2255dd")
+        ax.format(ylim=(0.0, 2.0))
+        _ = fig.to_svg()
+        _ = _png_rgba(fig)
+
+        red_blended.set_text("Changed")
+        svg_after = fig.to_svg()
+        png_after = _png_rgba(fig)
+        assert "Changed" in svg_after
+        assert "Original" in svg_after
+        assert svg_after == svg_ctrl
+        assert np.array_equal(png_after, png_ctrl)

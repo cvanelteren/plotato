@@ -189,6 +189,7 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
             if not isinstance(ann, dict):
                 continue
             kind = rec.get("kind")
+            coord_updated = False
             if kind == "xaxis":
                 new_y = _frac_to_data_coord(
                     float(rec["raw_y"]),
@@ -200,6 +201,7 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
                 if math.isfinite(new_y):
                     ann["y"] = float(new_y)
                     dirty = True
+                    coord_updated = True
             elif kind == "yaxis":
                 new_x = _frac_to_data_coord(
                     float(rec["raw_x"]),
@@ -211,6 +213,10 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
                 if math.isfinite(new_x):
                     ann["x"] = float(new_x)
                     dirty = True
+                    coord_updated = True
+            if coord_updated:
+                rec["resolved_x"] = float(ann.get("x", 0.0))
+                rec["resolved_y"] = float(ann.get("y", 0.0))
             rec["layout_key"] = cur_key
 
     return dirty
