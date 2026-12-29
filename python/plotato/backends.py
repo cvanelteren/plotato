@@ -78,7 +78,11 @@ _BACKEND_ALIASES: dict[str, str] = {
 
 def _render_wgpu(fig: Figure | _FigureMixinHost, **kwargs: Any) -> bytes:
     """Render a figure to PNG bytes using the hardware GPU ``wgpu`` rasterizer."""
-    return fig.to_png(**kwargs)
+    kw = dict(kwargs)
+    fast = kw.pop("fast", None)
+    if fast is not None and "backend" not in kw:
+        kw["backend"] = "wgpu-fast" if fast else "wgpu-quality"
+    return fig.to_png(**kw)
 
 
 def _render_cpu(fig: Figure | _FigureMixinHost, **kwargs: Any) -> bytes:
