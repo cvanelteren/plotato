@@ -526,6 +526,8 @@ class _ColormapOpsMixin:
                     for i in range(count)
                 ]
             )
+        from ._colors_subclasses import DiscreteColormap
+
         return DiscreteColormap(cols, name=name or self.base_name)
 
     def reversed(self: Any) -> Colormap:
