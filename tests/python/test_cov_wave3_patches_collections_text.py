@@ -45,6 +45,19 @@ from plotato._patches_collections import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_line_collection_styling_batching_and_live_sync() -> None:
     """LineCollection supports custom dashes, capstyles, uniform batching, and post-hoc shrink/grow sync."""
     fig, ax = plt.subplots(figsize=(5.0, 3.4))

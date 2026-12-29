@@ -34,19 +34,50 @@ from plotato._sphinx_ext_render import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_animation_encode_pillow_gif_and_mocked_ffmpeg_stream(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """_write_gif_from_rgba_pillow and _stream_rgba_to_ffmpeg handle odd dims, progress, errors, and BrokenPipe."""
-    f0 = np.full(
-        (15, 17, 4), 120, dtype=np.uint8
-    )  # odd H and W -> triggers pad filter for yuv420p
-    f1 = np.full((15, 17, 4), 200, dtype=np.uint8)
+    from PIL import Image as PilImage
 
-    # Pillow GIF with loop=0
+    # Odd H and W (15x17) -> triggers pad filter for yuv420p; non-uniform RGB channels
+    f0 = np.full((15, 17, 4), 120, dtype=np.uint8)
+    f0[:7, :8, :3] = [20, 40, 220]
+    f0[:, :, 3] = 255
+    f1 = np.full((15, 17, 4), 200, dtype=np.uint8)
+    f1[7:, 8:, :3] = [220, 60, 30]
+    f1[:, :, 3] = 255
+
+    # Pillow GIF with loop=0: decode and verify frame count, exact dimensions, and non-uniform pixels
     gif_out = tmp_path / "anim_pillow.gif"
     res_gif = _write_gif_from_rgba_pillow([f0, f1], gif_out, fps=10, loop=0)
-    assert res_gif.is_file() and res_gif.read_bytes().startswith(b"GIF8")
+    assert res_gif.is_file()
+    with PilImage.open(res_gif) as im:
+        assert im.format == "GIF"
+        assert im.size == (17, 15)
+        assert getattr(im, "n_frames", 1) == 2
+        im.seek(0)
+        im.load()
+        arr0 = np.asarray(im.convert("RGB"), dtype=np.uint8)
+        im.seek(1)
+        im.load()
+        arr1 = np.asarray(im.convert("RGB"), dtype=np.uint8)
+        assert arr0.shape == (15, 17, 3) and int(np.ptp(arr0)) > 50
+        assert arr1.shape == (15, 17, 3) and int(np.ptp(arr1)) > 50
+        assert not np.array_equal(arr0, arr1)
 
     # 0 frames -> ValueError
     with pytest.raises(ValueError, match="0 frames"):
@@ -152,7 +183,8 @@ def test_sphinx_ext_options_and_render_full_paths(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Invalid external"):
         resolve_script_path("bad\x00.py", source_dir=tmp_path)
 
-    # _unwrap_figure handles Figure, wrapper with .fig, and unrelated object
+    # Take snapshot BEFORE creating the figure so restore returns pre-test current figure
+    snap = _snapshot_plotato_state()
     fig, ax = plt.subplots()
     ax.plot([0.0, 1.0], [1.0, 2.0])
     assert _unwrap_figure(fig) is fig
@@ -160,7 +192,6 @@ def test_sphinx_ext_options_and_render_full_paths(tmp_path: Path) -> None:
     assert _unwrap_figure("not-a-fig") is None
 
     # State snapshot/restore resets quarto state when snapshot lacked quarto_state
-    snap = _snapshot_plotato_state()
     snap["quarto_state"] = None
     _restore_plotato_state(snap)
 

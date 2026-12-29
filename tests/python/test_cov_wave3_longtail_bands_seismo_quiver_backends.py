@@ -32,6 +32,19 @@ from plotato.geo_seismo_strat import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_broken_axis_bands_and_bars_spans_branches() -> None:
     """Verify BrokenAxes.fill_between and Axes.axhspan/area/areax/fill_betweenx branches."""
     bax = plt.sci_proj.broken_axes(xlims=((0.0, 5.0), (10.0, 15.0)))
@@ -254,19 +267,34 @@ def test_extra_flow_curved_quiver_and_network_graph_branches() -> None:
 
 def test_backends_matplotlib_render_and_registry_validation() -> None:
     """Verify matplotlib figure rendering, key normalization, backend mode routing, and unregister."""
+    import io
+
     from matplotlib.figure import Figure as MplFigure
+    from PIL import Image as PilImage
+
+    from plotato.backends import list_backends
 
     mpl_fig = MplFigure(figsize=(2.0, 1.5))
     mpl_ax = mpl_fig.add_subplot(111)
-    mpl_ax.plot([0, 1], [0, 1])
+    mpl_ax.plot([0, 1], [0, 1], color="#cc2244")
     assert _render_matplotlib(mpl_fig, return_figure=True) is mpl_fig
     svg_out = _render_matplotlib(mpl_fig, format="svg", dpi=72)
-    assert isinstance(svg_out, str) and "<svg" in svg_out
+    assert (
+        isinstance(svg_out, str)
+        and "<svg" in svg_out
+        and "<path" in svg_out
+        and "#cc2244" in svg_out.lower()
+    )
     png_out = _render_matplotlib(mpl_fig, format="png", dpi=72)
-    assert isinstance(png_out, bytes) and png_out.startswith(b"\x89PNG")
+    assert isinstance(png_out, bytes)
+    with PilImage.open(io.BytesIO(png_out)) as mpl_im:
+        mpl_im.load()
+        assert mpl_im.size == (144, 108)
+        mpl_arr = np.asarray(mpl_im.convert("RGB"), dtype=np.uint8)
+        assert int(np.ptp(mpl_arr)) > 50
 
     fig, ax = plt.subplots(figsize=(2.5, 1.8))
-    ax.plot([0, 1, 2], [0, 1, 0])
+    ax.plot([0, 1, 2], [0, 1, 0], color="#1d4ed8")
     converted = _render_matplotlib(fig, return_figure=True)
     assert isinstance(converted, MplFigure)
 
@@ -279,6 +307,22 @@ def test_backends_matplotlib_render_and_registry_validation() -> None:
     with pytest.raises(TypeError, match="renderer must be callable"):
         register_backend("bad_cb", 123)  # type: ignore[arg-type]
 
+    # Verify wgpu-fast and wgpu-quality forward exact backend mode & dpi to to_png
+    recorded_calls: list[dict[str, object]] = []
+
+    class _RecordingFig:
+        def to_png(self, **kwargs: object) -> bytes:
+            recorded_calls.append(dict(kwargs))
+            return b"recorded"
+
+    rec_fig = _RecordingFig()
+    assert render_figure(rec_fig, backend="wgpu-fast", dpi=72) == b"recorded"  # type: ignore[arg-type]
+    assert render_figure(rec_fig, backend="wgpu-quality", dpi=96) == b"recorded"  # type: ignore[arg-type]
+    assert recorded_calls == [
+        {"dpi": 72, "backend": "wgpu-fast"},
+        {"dpi": 96, "backend": "wgpu-quality"},
+    ]
+
     prev = get_backend()
     try:
         register_backend("custom_w3_test", lambda _f, **_kw: "custom-ok")
@@ -286,10 +330,17 @@ def test_backends_matplotlib_render_and_registry_validation() -> None:
         assert get_backend() == "custom_w3_test"
         unregister_backend("custom_w3_test")
         assert get_backend() == "wgpu"
-        # Render via wgpu-fast and wgpu-quality dispatch
+        # Render real PNGs via wgpu-fast and wgpu-quality and decode with Pillow
         out_fast = render_figure(fig, backend="wgpu-fast", dpi=72)
         out_qual = render_figure(fig, backend="wgpu-quality", dpi=72)
-        assert isinstance(out_fast, bytes) and out_fast.startswith(b"\x89PNG")
-        assert isinstance(out_qual, bytes) and out_qual.startswith(b"\x89PNG")
+        assert isinstance(out_fast, bytes) and isinstance(out_qual, bytes)
+        for raw_png in (out_fast, out_qual):
+            with PilImage.open(io.BytesIO(raw_png)) as im:
+                im.load()
+                assert im.size == (180, 130)
+                arr = np.asarray(im.convert("RGB"), dtype=np.uint8)
+                assert int(np.ptp(arr)) > 50
     finally:
+        if "custom_w3_test" in list_backends():
+            unregister_backend("custom_w3_test")
         set_backend(prev)

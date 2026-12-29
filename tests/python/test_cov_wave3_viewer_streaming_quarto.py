@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 import plotato as plt
@@ -82,6 +83,19 @@ class _FakeProc:
     def kill(self) -> None:
         self.killed = True
         self._alive = False
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_viewer_live_session_ipc_callbacks_launch_and_main(
@@ -224,18 +238,33 @@ def test_streaming_queued_guide_flush_and_loop_budget() -> None:
     sf.append(0.0, 0.5)
     sf.append(1.0, 1.2)
 
+    import io
+
+    from PIL import Image as PilImage
+
     # Queue a legend before each render call so queued-guide flush branches trigger
     fig.legend(loc="r", queue=True)
     rgba = sf.render_rgba(dpi=72.0)
-    assert rgba.ndim == 3 and rgba.shape[2] == 4
+    assert (
+        rgba.ndim == 3
+        and rgba.shape[0] > 50
+        and rgba.shape[1] > 50
+        and rgba.shape[2] == 4
+        and rgba.dtype == np.uint8
+        and int(np.ptp(rgba[:, :, :3])) > 50
+    )
 
     fig.legend(loc="b", queue=True)
     png = sf.render_png(dpi=72.0)
-    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    with PilImage.open(io.BytesIO(png)) as im:
+        im.load()
+        assert im.size[0] > 50 and im.size[1] > 50
+        arr_png = np.asarray(im.convert("RGB"), dtype=np.uint8)
+        assert int(np.ptp(arr_png)) > 50
 
     fig.legend(loc="t", queue=True)
     svg = sf.render_svg()
-    assert svg.startswith("<svg") and "Live" in svg
+    assert svg.startswith("<svg") and "Live" in svg and "<path" in svg
 
     # run_loop with max_frames and fast frame budget (exercises sleep/max_frames exit)
     stats = sf.run_loop(
@@ -306,9 +335,19 @@ def test_quarto_helpers_mime_filtering_and_display_wrapper(
     ax.plot([0.0, 1.0, 2.0], [1.0, 2.0, 1.5])
     monkeypatch.setenv("QUARTO_FIG_DPI", "120")
 
+    import io
+
+    from PIL import Image as PilImage
+
     saved_q2 = dict(quarto_mod._QUARTO_STATE)
     try:
         quarto_mod._QUARTO_STATE["enabled"] = True
+        expected_primary_mime = {
+            "png": "image/png",
+            "svg": "image/svg+xml",
+            "html": "text/html",
+            "pdf": "application/pdf",
+        }
         for fmt in ("png", "svg", "html", "pdf"):
             quarto_mod._QUARTO_STATE["format"] = fmt
             disp = quarto_mod.QuartoEmbed(fig)
@@ -317,7 +356,37 @@ def test_quarto_helpers_mime_filtering_and_display_wrapper(
                 include={"text/html", "image/svg+xml", "image/png", "application/pdf"},
                 exclude={"text/plain"},
             )
-            assert isinstance(bundle, (dict, tuple))
+            data_map = bundle[0] if isinstance(bundle, tuple) else bundle
+            assert isinstance(data_map, dict)
+            prim_key = expected_primary_mime[fmt]
+            assert prim_key in data_map
+            payload = data_map[prim_key]
+            if fmt == "png":
+                assert isinstance(payload, bytes)
+                with PilImage.open(io.BytesIO(payload)) as im:
+                    im.load()
+                    assert im.size[0] > 100 and im.size[1] > 100
+                    assert (
+                        int(np.ptp(np.asarray(im.convert("RGB"), dtype=np.uint8))) > 50
+                    )
+            elif fmt == "svg":
+                assert (
+                    isinstance(payload, str)
+                    and "<svg" in payload
+                    and "<path" in payload
+                )
+            elif fmt == "html":
+                assert (
+                    isinstance(payload, str)
+                    and "<svg" in payload
+                    and "<path" in payload
+                )
+            elif fmt == "pdf":
+                assert (
+                    isinstance(payload, bytes)
+                    and payload.startswith(b"%PDF")
+                    and len(payload) > 200
+                )
 
         quarto_mod._QUARTO_STATE["format"] = "png"
         disp_png = quarto_mod.QuartoEmbed(fig)

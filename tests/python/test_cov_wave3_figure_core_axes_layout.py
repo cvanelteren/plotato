@@ -14,6 +14,19 @@ from plotato.gridspec import GridSpec
 from plotato.patches import Line2D, Rectangle
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_figure_core_axes_add_subplot_add_axes_add_artist_and_clear() -> None:
     """Figure add_subplot, add_axes, add_artist, set_size_inches, and clear cover all core paths."""
     fig = plt.figure(figsize=(6.0, 4.0))

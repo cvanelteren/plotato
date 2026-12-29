@@ -18,6 +18,19 @@ from plotato._axes_helpers_artists import _ArtistBase, _ArtistHandle, _StickyEdg
 from plotato.external import ExternalSlotPayload
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_artist_handle_and_spine_proxy_edge_behaviors() -> None:
     """Verify _ArtistBase, _ArtistHandle, and _SpineProxy fallback and bounds APIs."""
     assert _ArtistBase().draw(None) is None
@@ -143,24 +156,26 @@ def test_axes_guides_norm_temporal_ticks_and_layout_flags(
     svg = fig.to_svg()
     assert "2024/01/01" in svg or "2024" in svg
 
-    # _is_ticklabel_on across sides and loc variants
+    # _is_ticklabel_on across sides and loc variants (top-left a00 vs bottom-left a10)
     fig2, axs2 = plt.subplots(nrows=2, ncols=2)
     a00 = axs2[0, 0]
+    a10 = axs2[1, 0]
     a00._format_meta["xticklabel_loc"] = False
     assert a00._is_ticklabel_on("bottom") is False
     a00._format_meta["xticklabel_loc"] = True
-    assert isinstance(a00._is_ticklabel_on("bottom"), bool)
+    assert a00._is_ticklabel_on("bottom") is False
     a00._format_meta["xticklabel_loc"] = "bottom"
-    assert isinstance(a00._is_ticklabel_on("bottom"), bool)
+    assert a00._is_ticklabel_on("bottom") is False
     a00._format_meta["xticklabel_loc"] = "unknown_loc"
-    assert isinstance(a00._is_ticklabel_on("bottom"), bool)
+    assert a00._is_ticklabel_on("bottom") is False
+    a10._format_meta["xticklabel_loc"] = "bottom"
+    assert a10._is_ticklabel_on("bottom") is True
     a00._format_meta["yticklabel_loc"] = "left"
-    assert isinstance(a00._is_ticklabel_on("left"), bool)
+    assert a00._is_ticklabel_on("left") is True
     a00._format_meta["yticklabel_loc"] = "right"
-    assert isinstance(a00._is_ticklabel_on("right"), bool)
-    assert a00._is_ticklabel_on("top") is False or isinstance(
-        a00._is_ticklabel_on("top"), bool
-    )
+    assert a00._is_ticklabel_on("right") is False
+    a00._format_meta["xticklabel_loc"] = "top"
+    assert a00._is_ticklabel_on("top") is False
     assert a00._is_ticklabel_on("nonsense") is False
 
     # Top and right panel suppression

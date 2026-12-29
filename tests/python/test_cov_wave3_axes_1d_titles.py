@@ -11,6 +11,19 @@ import pytest
 import plotato as plt
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_axes_1d_plot_negpos_nan_runs_rasterize_and_inputs() -> None:
     """1D plot handles negpos NaN-split runs, rasterize variants, pandas Series, Pint, and capstyles."""
     fig, ax = plt.subplots(figsize=(5.5, 3.5))
@@ -144,7 +157,18 @@ def test_axes_1d_scatter_rasterize_sizes_colors_grouped_and_inbounds() -> None:
     )
     ax_iy.format(ylim=(1.5, 3.5))
     ax_iy.scatter([500.0, 1.0, 2.0, -500.0], [0.0, 2.0, 3.0, 10.0], inbounds=True)
-    assert fig.to_svg().startswith("<svg") and fig_ib.to_svg().startswith("<svg")
+
+    # Assert real plotted scatter geometry/colors/inbounds limits (not just "<svg" prefix)
+    svg_main = fig.to_svg()
+    assert svg_main.startswith("<svg") and "<circle" in svg_main
+    svg_sr = fig_sr.to_svg()
+    assert svg_sr.startswith("<svg") and "<image" in svg_sr
+    svg_ib = fig_ib.to_svg()
+    assert svg_ib.startswith("<svg") and "<circle" in svg_ib
+    y_lo, y_hi = ax_ix.get_ylim()
+    assert -10.0 < y_lo < 2.0 and 1.0 < y_hi < 10.0
+    x_lo, x_hi = ax_iy.get_xlim()
+    assert -10.0 < x_lo < 2.0 and 1.0 < x_hi < 10.0
 
 
 def test_axes_format_titles_prop_cycle_cla_and_abc() -> None:

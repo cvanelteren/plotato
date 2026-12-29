@@ -18,6 +18,19 @@ from plotato._demos_swatches import (
 from plotato.compose import ComposeGroup, Spacer, compose
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_colors_cmap_and_cycle_advanced_construction_and_slicing() -> None:
     """Colormap and Cycle handle single-color, matplotlib fallback, cut/shift/alpha, and mixed sampling."""
     # Single-color perceptual colormap + cut + shift + alpha + reversed + shifted 180

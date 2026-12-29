@@ -30,6 +30,19 @@ from plotato.patches import FancyArrowPatch
 from plotato.ternary import barycentric_to_cartesian, init_ternary_axes
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_ternary_init_axes_grid_ticks_and_barycentric_normalization() -> None:
     """Verify non-unit barycentric normalization and full ternary axes decoration."""
     xs, ys = barycentric_to_cartesian([20.0, 0.0], [30.0, 0.0], [50.0, 0.0])

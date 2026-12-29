@@ -23,6 +23,19 @@ from plotato._scales_logicle import LogicleScale, Scale, _solve_logicle_d
 from plotato.units import _fontsize_to_pt, arange, edges, edges2d, units
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_axes_format_locators_fast_apply_and_limits() -> None:
     """Verify fast_apply bypasses, locator layout-bounds fallback, auto-invert xlim, and text/preamble."""
     fig, ax = plt.subplots()

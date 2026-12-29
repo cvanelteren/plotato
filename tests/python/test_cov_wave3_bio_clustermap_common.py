@@ -35,6 +35,19 @@ from plotato.bio._common import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_bio_common_table_and_coercion_helpers() -> None:
     """bio/_common covers pyarrow/polars-duck tables, column conversions, booleans, and axes post-processing."""
     pa_tbl = pa.table({"a": [1, 2], "b": [b"x", b""]})

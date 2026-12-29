@@ -19,6 +19,19 @@ from plotato._extra_stats_beeswarm import _normalize_feature_groups, beeswarm
 from plotato._extra_stats_ridgeline import ridgeline
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_beeswarm_shap_levels_feature_groups_and_validation() -> None:
     """beeswarm handles DataFrame/dict/2D feature_values, 2D/1D levels, max_display, zero_line, and errors."""
     df_fv = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})

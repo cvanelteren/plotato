@@ -28,6 +28,19 @@ from plotato.ternary import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_ternary_init_grid_ticks_labels_and_unnormalized_coords() -> None:
     """init_ternary_axes draws full grid, tick marks, labels, and handles non-unit barycentric sums."""
     x, y = barycentric_to_cartesian([50.0, 0.0], [25.0, 0.0], [25.0, 0.0], scale=None)
@@ -150,7 +163,13 @@ def test_facet_grid_xarray_dataset_extraction() -> None:
     )
     fg = FacetGrid(ds, col="grp", axwidth=2.5, axheight=2.0)
     fg.map(plt.Axes.plot, "t", "val")
-    assert fg.fig.to_svg().startswith("<svg")
+    svg_fg = fg.fig.to_svg()
+    assert (
+        svg_fg.startswith("<svg")
+        and "<path" in svg_fg
+        and "G1" in svg_fg
+        and "G2" in svg_fg
+    )
     with pytest.raises(KeyError):
         fg._rebind_xarray_columns(["nonexistent_var"])
 

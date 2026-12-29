@@ -24,6 +24,19 @@ from plotato._annotate_helpers_sync import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_axes_core_sync_cmap_cycle_pint_and_datetime_guides() -> None:
     """Axes sync handles single-color colormaps, cycle specs, Pint unit conversion, and datetime ticks."""
     import pint

@@ -30,6 +30,19 @@ from plotato._geo_io_metadata import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_geo_io_crs_ellipsoids_cf_projjson_and_crs_objects() -> None:
     """_geo_io_crs classifies ellipsoids, CF mappings, PROJJSON dicts, and derived/rotated CRS."""
     assert _coord_1d_values(np.array([1.0])) is None
@@ -264,24 +277,47 @@ def test_geo_io_metadata_xarray_duck_and_tiff_tags() -> None:
 
 
 def test_geo_io_geotiff_pillow_compressed_fallback_and_missing_file(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """load_geotiff handles missing files and Pillow fallback for compressed TIFFs."""
+    """load_geotiff handles missing files, native rust_geotiff, and Pillow fallback without importing rasterio."""
+    import sys
+
     missing = tmp_path / "does_not_exist.tif"
     with pytest.raises(FileNotFoundError, match="GeoTIFF file not found"):
-        load_geotiff(missing)
+        load_geotiff(missing, prefer_rasterio=False)
     with pytest.raises(FileNotFoundError, match="GeoTIFF file not found"):
         load_geotiff_rust(missing)
 
-    # Save a DEFLATE/LZW-compressed RGB TIFF with GeoTIFF extent tags via Pillow
+    # Save an LZW-compressed RGB TIFF via Pillow
     rgb = np.zeros((6, 8, 3), dtype=np.uint8)
     rgb[:, :, 0] = 180
     rgb[:, :, 1] = 90
     tif_path = tmp_path / "compressed_rgb.tif"
     Image.fromarray(rgb, mode="RGB").save(tif_path, compression="tiff_lzw")
 
-    arr, extent, meta = load_geotiff(tif_path, band=1, prefer_rust=False)
-    assert arr.shape == (6, 8)
-    assert float(arr[0, 0]) == pytest.approx(180.0)
-    assert len(extent) == 4
-    assert "reader" in meta
+    # Block rasterio import so cold rasterio never leaks GDAL_CURL_CA_BUNDLE / PROJ_CURL_CA_BUNDLE
+    monkeypatch.setitem(sys.modules, "rasterio", None)
+
+    # First confirm native pure-Rust decoder handles compressed TIFF when rasterio is disabled
+    arr_rust, extent_rust, meta_rust = load_geotiff(
+        tif_path, band=1, prefer_rasterio=False, prefer_rust=False
+    )
+    assert arr_rust.shape == (6, 8)
+    assert float(arr_rust[0, 0]) == pytest.approx(180.0)
+    assert len(extent_rust) == 4
+    assert meta_rust["reader"] == "rust_geotiff"
+
+    # Simulate native Rust decoder failure -> must fall back cleanly to pillow+geotiff_tags
+    monkeypatch.setattr(
+        "plotato._plotato.read_geotiff_rust",
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            RuntimeError("simulated rust decoder error")
+        ),
+    )
+    arr_pil, extent_pil, meta_pil = load_geotiff(
+        tif_path, band=1, prefer_rasterio=False, prefer_rust=False
+    )
+    assert meta_pil["reader"] == "pillow+geotiff_tags"
+    assert arr_pil.shape == (6, 8)
+    assert float(arr_pil[0, 0]) == pytest.approx(180.0)
+    assert len(extent_pil) == 4

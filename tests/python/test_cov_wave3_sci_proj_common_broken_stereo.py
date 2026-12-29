@@ -38,6 +38,19 @@ from plotato.sci_proj._stereonet_planes import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_sci_proj_common_helpers_and_result_mixins(tmp_path: Path) -> None:
     """sci_proj/_common helpers, theme inspection, and FigureResultMixin/TupleResultMixin work."""
     fig, axs = plt.subplots(1, 1, figsize=(4.0, 2.8))

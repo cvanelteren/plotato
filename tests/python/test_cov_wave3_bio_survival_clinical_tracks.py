@@ -40,6 +40,19 @@ from plotato.bio._survival_dose_types import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_bio_survival_dose_types_and_stats_edge_cases() -> None:
     """Survival and dose-response types, event coercion, KM extractors, logrank, and Hill fit validation work."""
     # Event coercion: float array, object array with bool/int/str/missing/invalid

@@ -33,6 +33,19 @@ from plotato._legends_registry import (
 from plotato._legends_size_geo import geolegend
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_legend_ref_and_proxy_lifecycle_queued_and_emitted() -> None:
     """_LegendRef and _LegendProxy handle queued slots, flush binding, removal, and stale references."""
     fig, ax = plt.subplots(figsize=(4.8, 3.2))

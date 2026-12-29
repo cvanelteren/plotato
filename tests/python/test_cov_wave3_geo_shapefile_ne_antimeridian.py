@@ -43,6 +43,19 @@ def _wkb_polygon(ring: list[tuple[float, float]]) -> bytes:
     return struct.pack("<BIII", 1, 3, 1, len(ring)) + body
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_wkb_multipoint_multiline_multipolygon_collection_and_errors() -> None:
     """parse_wkb decodes MultiPoint, MultiLineString, MultiPolygon, GeometryCollection, Z/M, and rejects truncated buffers."""
     p1 = _wkb_point(1.0, 2.0)

@@ -33,6 +33,19 @@ from plotato.chem._phase_mol_tie_line import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_broken_axes_core_and_scatter_branches() -> None:
     """Verify BrokenAxes log sync, dunders, cycle/hue/color/masked scatter, and validation."""
     bax = plt.sci_proj.broken_axes(xlims=((0.0, 5.0), (10.0, 15.0)), yscale="log")
@@ -160,27 +173,99 @@ def test_axes_stats_hist_step_stacked_multibar_and_edges() -> None:
     x1 = rng.normal(0.0, 1.0, 40)
     x2 = rng.normal(1.5, 1.0, 40)
     edges = np.linspace(-3.0, 4.0, 8)
+    bin_w = float(edges[1] - edges[0])
+    c1, _ = np.histogram(x1, bins=edges)
+    c2, _ = np.histogram(x2, bins=edges)
+    total_area = float((c1.sum() + c2.sum()) * bin_w)
 
     fig, axs = plt.subplots(nrows=2, ncols=3)
     # Explicit array bins + step + cumulative + density
-    axs[0, 0].hist([x1, x2], bins=edges, histtype="step", cumulative=True, density=True)
+    r0 = axs[0, 0].hist(
+        [x1, x2], bins=edges, histtype="step", cumulative=True, density=True
+    )
     # Stacked + cumulative + density
-    axs[0, 1].hist([x1, x2], bins=edges, stacked=True, cumulative=True, density=True)
+    r1 = axs[0, 1].hist(
+        [x1, x2], bins=edges, stacked=True, cumulative=True, density=True
+    )
     # Multi-bar + cumulative + density
-    axs[0, 2].hist([x1, x2], bins=edges, stacked=False, cumulative=True, density=True)
-    # All-NaN inputs hit empty finite_parts early returns across all 3 emitters
-    axs[1, 0].hist([np.array([np.nan]), np.array([np.nan])], histtype="step")
-    axs[1, 0].hist([np.array([np.nan]), np.array([np.nan])], stacked=True)
-    axs[1, 0].hist([np.array([np.nan]), np.array([np.nan])], stacked=False)
+    r2 = axs[0, 2].hist(
+        [x1, x2], bins=edges, stacked=False, cumulative=True, density=True
+    )
+    # Empty inputs hit empty finite_parts early returns across all 3 emitters
+    r3a = axs[1, 0].hist([np.array([]), np.array([])], histtype="step")
+    r3b = axs[1, 0].hist([np.array([]), np.array([])], stacked=True)
+    r3c = axs[1, 0].hist([np.array([]), np.array([])], stacked=False)
     # DataFrame hue with stacked=True
     df_h = pd.DataFrame(
         {"v": np.concatenate([x1, x2]), "g": (["A"] * 40) + (["B"] * 40)}
     )
-    axs[1, 1].hist("v", hue="g", data=df_h, stacked=True, bins=6)
+    r4 = axs[1, 1].hist("v", hue="g", data=df_h, stacked=True, bins=6)
     # bins="auto" string fallback
-    axs[1, 2].hist(x1, bins="auto")
+    r5 = axs[1, 2].hist(x1, bins="auto")
+
+    assert (
+        r0 is axs[0, 0]
+        and r1 is axs[0, 1]
+        and r2 is axs[0, 2]
+        and r3a is axs[1, 0]
+        and r3b is axs[1, 0]
+        and r3c is axs[1, 0]
+        and r4 is axs[1, 1]
+        and r5 is axs[1, 2]
+    )
+
+    spec = json.loads(fig.to_json())
+    axes_spec = spec["axes"]
+    # Panel (0,0): step cumulative density produces 2 Line series matching expected cumulative density
+    step_s = axes_spec[0]["series"]
+    assert len(step_s) == 2 and all("Line" in s for s in step_s)
+    assert max(step_s[0]["Line"]["y"]) == pytest.approx(
+        float(c1.sum()) / total_area, rel=1e-5
+    )
+    assert max(step_s[1]["Line"]["y"]) == pytest.approx(
+        float(c2.sum()) / total_area, rel=1e-5
+    )
+
+    # Panel (0,1): stacked cumulative density -> 2 Bar series where bar1 bottoms == bar0 heights
+    stk_s = axes_spec[1]["series"]
+    assert len(stk_s) == 2 and all("Bar" in s for s in stk_s)
+    exp_h0 = np.cumsum(c1, dtype=np.float64) / total_area
+    exp_h1 = np.cumsum(c2, dtype=np.float64) / total_area
+    assert np.allclose(stk_s[0]["Bar"]["heights"], exp_h0, rtol=1e-5)
+    assert np.allclose(stk_s[1]["Bar"]["bottoms"], exp_h0, rtol=1e-5)
+    assert np.allclose(stk_s[1]["Bar"]["heights"], exp_h1, rtol=1e-5)
+
+    # Panel (0,2): multi-bar cumulative density -> each series normalized to its own total area
+    mb_s = axes_spec[2]["series"]
+    assert len(mb_s) == 2 and all("Bar" in s for s in mb_s)
+    assert np.allclose(
+        mb_s[0]["Bar"]["heights"],
+        np.cumsum(c1, dtype=np.float64) / (float(x1.size) * bin_w),
+        rtol=1e-5,
+    )
+    assert np.allclose(
+        mb_s[1]["Bar"]["heights"],
+        np.cumsum(c2, dtype=np.float64) / (float(x2.size) * bin_w),
+        rtol=1e-5,
+    )
+
+    # Panel (1,0): all-NaN emits 0 series
+    assert axes_spec[3]["series"] == []
+
+    # Panel (1,1): DataFrame hue stacked -> 2 labeled Bar series ("A", "B"), 40 samples each
+    hue_s = axes_spec[4]["series"]
+    assert [s["Bar"]["label"] for s in hue_s] == ["A", "B"]
+    assert sum(hue_s[0]["Bar"]["heights"]) == pytest.approx(40.0)
+    assert sum(hue_s[1]["Bar"]["heights"]) == pytest.approx(40.0)
+    assert np.allclose(hue_s[1]["Bar"]["bottoms"], hue_s[0]["Bar"]["heights"])
+
+    # Panel (1,2): auto bins -> native Histogram with all 40 seeded values
+    auto_s = axes_spec[5]["series"]
+    assert len(auto_s) == 1 and "Histogram" in auto_s[0]
+    assert np.allclose(auto_s[0]["Histogram"]["values"], x1)
+
     svg = fig.to_svg()
-    assert "<rect" in svg and "<path" in svg
+    assert "#0072b2" in svg.lower() and "#d55e00" in svg.lower()
 
 
 def test_facet_subsets_categorical_horizontal_datetime_and_empty() -> None:

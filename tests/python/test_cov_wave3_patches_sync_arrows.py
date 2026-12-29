@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import matplotlib.patches as mpatches
 import matplotlib.path as mpath
+import pytest
 
 import plotato as plt
 from plotato._patches_path_arrow import (
@@ -25,6 +26,19 @@ from plotato._patches_sync import (
     sync_transformed_patches_in_spec,
 )
 from plotato.patches import FancyArrowPatch, Line2D, Polygon, Rectangle
+
+
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
 
 
 def test_sync_transformed_patches_and_scatter_bounds_isolation() -> None:

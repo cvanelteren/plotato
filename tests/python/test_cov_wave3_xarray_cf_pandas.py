@@ -24,6 +24,19 @@ from plotato._xarray_cf_units import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_xarray_cf_units_crs_epsg_lon_and_diverging_helpers() -> None:
     """CF unit/CRS/EPSG/projection hint extractors handle rotated pole, polar, UTM, and edge cases."""
     assert _clean_cf_units("   ") is None
@@ -102,54 +115,74 @@ def test_xarray_cf_units_crs_epsg_lon_and_diverging_helpers() -> None:
 def test_xarray_accessor_1d_hue_2d_facet_and_hist() -> None:
     """xarray .plotato accessor handles 3D->hist default, 1D hue, and 2D row/col facet grids."""
     xr = pytest.importorskip("xarray")
-    plt.register_xarray_accessor()
+    from plotato import _xarray_accessor_classes as _xr_acc
 
-    # 3D DataArray defaults to histogram
-    da3 = xr.DataArray(
-        np.linspace(-2.0, 2.0, 24).reshape(2, 3, 4),
-        dims=["z", "y", "x"],
-        name="anomaly",
-    )
-    ax_h = da3.plotato()
-    svg_h = ax_h.figure.to_svg()
-    assert svg_h.startswith("<svg") and "<rect" in svg_h
+    missing = object()
+    prev_da = xr.DataArray.__dict__.get("plotato", missing)
+    prev_ds = xr.Dataset.__dict__.get("plotato", missing)
+    prev_names = set(_xr_acc._REGISTERED_NAMES)
+    try:
+        plt.register_xarray_accessor()
 
-    # 2D DataArray with 1D line + hue
-    da2 = xr.DataArray(
-        np.array([[1.0, 2.0, 3.0], [3.0, 2.5, 4.0]]),
-        dims=["scenario", "year"],
-        coords={"scenario": ["Low", "High"], "year": [2020, 2021, 2022]},
-        name="temp",
-    )
-    fig_l, ax_l = plt.subplots()
-    da2.plotato.line(ax=ax_l, hue="scenario")
-    svg_l = fig_l.to_svg()
-    assert "Low" in svg_l or "High" in svg_l or "<path" in svg_l
+        # 3D DataArray defaults to histogram
+        da3 = xr.DataArray(
+            np.linspace(-2.0, 2.0, 24).reshape(2, 3, 4),
+            dims=["z", "y", "x"],
+            name="anomaly",
+        )
+        ax_h = da3.plotato()
+        svg_h = ax_h.figure.to_svg()
+        assert svg_h.startswith("<svg") and "<rect" in svg_h
 
-    # 3D DataArray with row + col faceting (2x2)
-    da_fac = xr.DataArray(
-        np.arange(36.0).reshape(2, 2, 3, 3),
-        dims=["model", "season", "lat", "lon"],
-        coords={
-            "model": ["A", "B"],
-            "season": ["DJF", "JJA"],
-            "lat": [-30.0, 0.0, 30.0],
-            "lon": [-60.0, 0.0, 60.0],
-        },
-        name="sst",
-    )
-    fg_fig, _fg_axs = da_fac.plotato.pcolormesh(row="model", col="season")
-    svg_fg = fg_fig.to_svg()
-    assert "model = A" in svg_fg and "season = JJA" in svg_fg
+        # 2D DataArray with 1D line + hue
+        da2 = xr.DataArray(
+            np.array([[1.0, 2.0, 3.0], [3.0, 2.5, 4.0]]),
+            dims=["scenario", "year"],
+            coords={"scenario": ["Low", "High"], "year": [2020, 2021, 2022]},
+            name="temp",
+        )
+        fig_l, ax_l = plt.subplots()
+        da2.plotato.line(ax=ax_l, hue="scenario")
+        svg_l = fig_l.to_svg()
+        assert "Low" in svg_l or "High" in svg_l or "<path" in svg_l
 
-    # Direct contour and scatter accessor without explicit ax
-    da_c = xr.DataArray(
-        np.outer(np.sin(np.linspace(0, 3, 8)), np.cos(np.linspace(0, 3, 8))),
-        dims=["y", "x"],
-        coords={"y": np.linspace(0, 1, 8), "x": np.linspace(0, 1, 8)},
-    )
-    m_c = da_c.plotato.contour(figsize=(4.0, 3.0))
-    assert m_c is not None and m_c.vmin < m_c.vmax
+        # 3D DataArray with row + col faceting (2x2)
+        da_fac = xr.DataArray(
+            np.arange(36.0).reshape(2, 2, 3, 3),
+            dims=["model", "season", "lat", "lon"],
+            coords={
+                "model": ["A", "B"],
+                "season": ["DJF", "JJA"],
+                "lat": [-30.0, 0.0, 30.0],
+                "lon": [-60.0, 0.0, 60.0],
+            },
+            name="sst",
+        )
+        fg_fig, _fg_axs = da_fac.plotato.pcolormesh(row="model", col="season")
+        svg_fg = fg_fig.to_svg()
+        assert "model = A" in svg_fg and "season = JJA" in svg_fg
+
+        # Direct contour and scatter accessor without explicit ax
+        da_c = xr.DataArray(
+            np.outer(np.sin(np.linspace(0, 3, 8)), np.cos(np.linspace(0, 3, 8))),
+            dims=["y", "x"],
+            coords={"y": np.linspace(0, 1, 8), "x": np.linspace(0, 1, 8)},
+        )
+        m_c = da_c.plotato.contour(figsize=(4.0, 3.0))
+        assert m_c is not None and m_c.vmin < m_c.vmax
+    finally:
+        if prev_da is missing:
+            if "plotato" in xr.DataArray.__dict__:
+                delattr(xr.DataArray, "plotato")
+        else:
+            setattr(xr.DataArray, "plotato", prev_da)
+        if prev_ds is missing:
+            if "plotato" in xr.Dataset.__dict__:
+                delattr(xr.Dataset, "plotato")
+        else:
+            setattr(xr.Dataset, "plotato", prev_ds)
+        _xr_acc._REGISTERED_NAMES.clear()
+        _xr_acc._REGISTERED_NAMES.update(prev_names)
 
 
 def test_pandas_backend_frame_all_kinds_and_options() -> None:

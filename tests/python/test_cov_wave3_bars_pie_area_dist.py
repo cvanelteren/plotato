@@ -9,6 +9,19 @@ import pytest
 import plotato as plt
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_bar_and_barh_stats_vector_props_errorbars_and_grouped_stacked() -> None:
     """bar/barh cover 2D stat reduction, vector RGBA colors, edge align, horizontal errorbars, and stacked hue."""
     fig, axs = plt.subplots(2, 2, figsize=(7.5, 5.5))

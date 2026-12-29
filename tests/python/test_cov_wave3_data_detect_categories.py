@@ -39,6 +39,19 @@ from plotato._grammar_data import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_data_detect_duck_containers_temporal_and_cftime() -> None:
     """_data_detect handles duck-typed Polars/PyArrow/DuckDB/Narwhals/Pint containers and temporal scalars."""
 

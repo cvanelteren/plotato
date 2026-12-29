@@ -40,6 +40,19 @@ from plotato.wcs import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_geo_raster_vectors_and_contour_branches() -> None:
     """Verify geo_raster validation/orientations, geo_vector geometry types, and geo_contour/streamplot."""
     fig, ax = plt.subplots(proj="plate_carree")
@@ -407,7 +420,8 @@ def test_tickers_numeric_formatters_edge_cases() -> None:
     lf = LogFormatter(base=10.0, labelOnlyBase=False, minor_thresholds=(2.0, 0.5))
     assert lf.format_data(float("nan")) == ""
     assert lf.format_data(0.0) == "0"
-    assert lf.format_ticks([10.0]) == ["10¹"] or len(lf.format_ticks([10.0])) == 1
+    assert lf.format_ticks([10.0]) == ["10¹"]
+    assert lf.format_ticks([1.0, 10.0, 100.0]) == ["1", "10¹", "10²"]
     # Trigger _numdec > t_all and _numdec > t_few minor suppression
     lf._numdec = 5.0
     assert lf.format_data(20.0) == ""

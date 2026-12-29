@@ -28,6 +28,19 @@ from plotato.compose import (
 from plotato.figure import Figure, close, get_show_mode, legend, set_show_mode, show
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_figure_module_ops_show_mode_and_compose_operators() -> None:
     """Verify show_mode validation, Figure dunder compose ops, close/legend/show, and compose rebind."""
     prev_mode = get_show_mode()

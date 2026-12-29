@@ -39,16 +39,39 @@ from plotato.basemaps import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_codemode_worker_render_limits_and_payload_discovery(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify _codemode_worker rendering, posix limits, figure discovery, and error boundary."""
+    import base64
+
+    from PIL import Image as PilImage
+
     fig, ax = plt.subplots()
-    ax.plot([0, 1], [0, 1])
+    ax.plot([0, 1], [0, 1], color="#1d4ed8")
     png_res = _render_figure(fig, output_format="png", dpi=72.0, backend=None)
-    assert (
-        isinstance(png_res.get("data_base64"), str) and len(png_res["data_base64"]) > 20
-    )
+    raw_b64 = png_res.get("data_base64")
+    assert isinstance(raw_b64, str) and len(raw_b64) > 20
+    decoded_png = base64.b64decode(raw_b64, validate=True)
+    with PilImage.open(io.BytesIO(decoded_png)) as im:
+        im.load()
+        assert im.size == (int(png_res["width_px"]), int(png_res["height_px"]))
+        assert im.size[0] > 50 and im.size[1] > 50
+        arr = np.asarray(im.convert("RGB"), dtype=np.uint8)
+        assert int(np.ptp(arr)) > 50
 
     # _apply_posix_limits with mocked setrlimit so the live pytest worker is not given a 12s CPU kill limit
     import resource
@@ -302,9 +325,8 @@ def test_rc_theme_grammar_scales_export_spec_and_facet_helpers() -> None:
     assert _t_critical_95(1) > 10.0
     assert _t_critical_95(200) == pytest.approx(1.96)
     assert 1.96 < _t_critical_95(35) < 2.2
-    assert _callable_accepts(len)[0] is False or isinstance(
-        _callable_accepts(len)[2], list
-    )
+    has_vk, kw_names, pos_names = _callable_accepts(len)
+    assert has_vk is False and kw_names == set() and pos_names == ["obj"]
     assert _callable_accepts(lambda a, /, b=1: a + b)[2][0] == "a"
     assert _is_unbound_axes_method(123) is False
     assert _share_is_disabled(False) is True and _share_is_disabled(0) is True

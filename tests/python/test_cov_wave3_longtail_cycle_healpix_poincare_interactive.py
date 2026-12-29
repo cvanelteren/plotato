@@ -29,6 +29,19 @@ from plotato.sci_proj._poincare_coerce import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_colors_cycle_sampling_and_cycler_extraction() -> None:
     """Verify Cycle slicing, reversing, kw_colors, cycler extraction, and get_colors."""
     c_slice = Cycle("Set1", samples=3)

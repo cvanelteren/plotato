@@ -67,6 +67,19 @@ class _FakeAnyWidgetBase:
         self._observers.append((handler, list(names)))
 
 
+@pytest.fixture(autouse=True)
+def _restore_current_figure():
+    """Preserve plotato.figure._CURRENT_FIGURE identity across every test."""
+    import importlib
+
+    fig_mod = importlib.import_module("plotato.figure")
+    prev = fig_mod._CURRENT_FIGURE
+    try:
+        yield
+    finally:
+        fig_mod._CURRENT_FIGURE = prev
+
+
 def test_widget_updates_events_esm_and_headless_protocol() -> None:
     """HeadlessPlotatoWidget exercises update options, JSON str patch_spec, sequenced events, and errors."""
     fig, ax = plt.subplots(figsize=(4.5, 3.0))
