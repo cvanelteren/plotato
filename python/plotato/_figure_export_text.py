@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 from ._typing import ColorLike, ColorSequence, TransformLike
 import numpy as np
 from . import axes as _axes_mod
 from ._axes_helpers import _coerce_font_family
+
+_LOGGER = logging.getLogger("plotato")
 
 if TYPE_CHECKING:
     pass
@@ -151,11 +155,13 @@ class _FigureExportTextMixin(_MixinBase):
         >>> txt = fig.text(0.5, 0.96, "Decay Profile ($\\tau = 3.3$ s)", ha="center", weight="bold")
         >>> assert txt.get_text().startswith("Decay")
         """
-        eff_col = _axes_mod._coerce_single_color(color if color is not None else c)
-        if eff_col is not None and alpha is not None and float(alpha) < 0.999:
+        raw_col = color if color is not None else c
+        base_col = _axes_mod._coerce_single_color(raw_col)
+        eff_col = base_col
+        if alpha is not None and float(alpha) < 0.999:
             from .colors import rgba_to_hex, to_rgba
 
-            r, g, b, base_a = to_rgba(eff_col)
+            r, g, b, base_a = to_rgba(eff_col if eff_col is not None else "#000000")
             eff_col = rgba_to_hex(
                 (r, g, b, max(0.0, min(1.0, base_a * float(alpha)))),
                 include_alpha=True,
@@ -203,48 +209,13 @@ class _FigureExportTextMixin(_MixinBase):
             _axes_mod._validate_transform_owner(tf_kind, tf_owner, target_fig=self)
 
         pos_x, pos_y = float(x), float(y)
-        if tf_kind == "axes":
-            target_ax = (
-                tf_owner
-                if tf_owner is not None
-                else (self._axes[0] if self._axes else None)
-            )
-            if target_ax is not None:
-                self._handle.add_annotation(
-                    target_ax._id,
-                    str(s),
-                    pos_x,
-                    pos_y,
-                    color=eff_col,
-                    font_size=eff_fs,
-                    align=eff_align,
-                    valign=eff_valign,
-                    font_weight=str(eff_weight) if eff_weight is not None else None,
-                    linespacing=float(linespacing) if linespacing is not None else None,
-                    in_axes_fraction=True,
-                    font_family=eff_font_family,
-                    **style_kw,
-                )
-            else:
-                self._handle.add_figure_annotation(
-                    str(s),
-                    pos_x,
-                    pos_y,
-                    color=eff_col,
-                    font_size=eff_fs,
-                    align=eff_align,
-                    valign=eff_valign,
-                    font_weight=str(eff_weight) if eff_weight is not None else None,
-                    linespacing=float(linespacing) if linespacing is not None else None,
-                    font_family=eff_font_family,
-                    **fig_style_kw,
-                )
-        elif tf_kind in ("data", "xaxis", "yaxis") and tf_owner is not None:
-            tf_owner.text(
+        if tf_kind in ("data", "xaxis", "yaxis") and tf_owner is not None:
+            txt_proxy = tf_owner.text(
                 x,
                 y,
                 s,
-                color=eff_col,
+                color=base_col,
+                alpha=alpha,
                 fontsize=eff_fs,
                 ha=eff_align,
                 va=eff_valign,
@@ -256,6 +227,7 @@ class _FigureExportTextMixin(_MixinBase):
                 linespacing=linespacing,
                 rotation=rotation,
                 rotation_deg=rotation_deg,
+                zorder=zorder,
                 border=border,
                 bordercolor=bordercolor,
                 borderwidth=borderwidth,
@@ -265,6 +237,70 @@ class _FigureExportTextMixin(_MixinBase):
                 bboxpad=bboxpad,
                 transform=transform,
                 **extra_kwargs,
+            )
+            if not hasattr(self, "texts"):
+                self.texts: list[object] = []
+            self.texts.append(txt_proxy)
+            return txt_proxy
+
+        bind_kind = "figure"
+        bind_axes_id: int | None = None
+        ann_idx_before: int | None = None
+        target_ax = None
+        if tf_kind == "axes":
+            target_ax = (
+                tf_owner
+                if tf_owner is not None
+                else (self._axes[0] if self._axes else None)
+            )
+            if target_ax is not None:
+                bind_kind = "axes"
+                bind_axes_id = int(target_ax._id)
+
+        if hasattr(self._handle, "spec_meta_json") or hasattr(self._handle, "to_json"):
+            try:
+                raw_json = (
+                    self._handle.spec_meta_json()
+                    if hasattr(self._handle, "spec_meta_json")
+                    else self._handle.to_json()
+                )
+                spec_doc = json.loads(raw_json)
+                if bind_kind == "axes" and bind_axes_id is not None:
+                    from .annotate_helpers import _find_axes_spec_entry
+
+                    ax_sp = _find_axes_spec_entry(spec_doc, bind_axes_id)
+                    if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
+                        ann_idx_before = len(ax_sp["annotations"])
+                elif isinstance(spec_doc.get("annotations"), list):
+                    ann_idx_before = len(spec_doc["annotations"])
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug(
+                    "Failed to inspect annotation count before figure text emit: %s",
+                    exc,
+                )
+                ann_idx_before = None
+
+        if bind_kind == "axes" and target_ax is not None:
+            self._handle.add_annotation(
+                target_ax._id,
+                str(s),
+                pos_x,
+                pos_y,
+                color=eff_col,
+                font_size=eff_fs,
+                align=eff_align,
+                valign=eff_valign,
+                font_weight=str(eff_weight) if eff_weight is not None else None,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                in_axes_fraction=True,
+                font_family=eff_font_family,
+                **style_kw,
             )
         elif (
             tf_kind is None
@@ -303,27 +339,43 @@ class _FigureExportTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **fig_style_kw,
             )
+        init_rot: object = (
+            (-float(rotation_deg))
+            if rotation_deg is not None
+            else (rotation if rotation is not None else 0.0)
+        )
+        init_fs_style = (
+            str(fontstyle)
+            if fontstyle is not None
+            else (str(style) if style is not None else "normal")
+        )
+        if not hasattr(self, "texts"):
+            self.texts = []
         txt_proxy = _axes_mod._TextProxy(
             str(s),
             position=(pos_x, pos_y),
             fontfamily=fontfamily if fontfamily is not None else family,
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
+            color=base_col,
+            alpha=alpha,
+            fontsize=eff_fs if eff_fs is not None else 8.5,
+            fontweight=eff_weight if eff_weight is not None else "normal",
+            fontstyle=init_fs_style,
+            linespacing=float(linespacing) if linespacing is not None else None,
+            rotation=init_rot,
+            ha=eff_align if eff_align is not None else "left",
+            va=eff_valign if eff_valign is not None else "baseline",
+            zorder=float(zorder) if zorder is not None else 3.0,
+            bbox=bbox,
         )
-        if eff_col is not None:
-            txt_proxy.set_color(eff_col)
-        if eff_fs is not None:
-            txt_proxy.set_fontsize(eff_fs)
-        if eff_align is not None:
-            txt_proxy.set_ha(eff_align)
-        if eff_valign is not None:
-            txt_proxy.set_va(eff_valign)
-        if eff_weight is not None:
-            txt_proxy.set_fontweight(eff_weight)
-        if rotation is not None or rotation_deg is not None:
-            txt_proxy.set_rotation(
-                rotation_deg if rotation_deg is not None else rotation
-            )
-        if not hasattr(self, "texts"):
-            self.texts: list[object] = []
+        txt_proxy._bind_to_spec(
+            owner_fig=self,
+            owner_handle=self._handle,
+            kind=bind_kind,
+            ann_idx=ann_idx_before,
+            axes_id=bind_axes_id,
+            in_axes_fraction=(bind_kind == "axes"),
+            container=self.texts,
+        )
         self.texts.append(txt_proxy)
         return txt_proxy

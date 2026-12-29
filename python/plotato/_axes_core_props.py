@@ -113,6 +113,7 @@ def _axes_init(
     d["_fancy_arrows"] = []
     d["_blended_annotations"] = []
     d["_transformed_patches"] = []
+    d["_live_line_collections"] = []
     d["_insets"] = []
     d["_twins"] = []
     d["_format_meta"] = {}
@@ -225,22 +226,28 @@ def _axes_add_artist(self: Axes | _AxesMixinHost, artist: object) -> object:
 def _axes_add_collection(
     self: Axes | _AxesMixinHost, collection: object, autolim: bool = True
 ) -> object:
-    """Register a Matplotlib-compatible artist collection on this axes.
+    """Register and render a Matplotlib-compatible artist collection on this axes.
 
     Parameters
     ----------
     collection : Any
         Collection artist instance (such as a ``LineCollection`` or
-        ``PatchCollection``) to attach to ``self.collections``.
+        ``PatchCollection``) to attach to ``self.collections`` and render.
     autolim : bool, default True
-        Accepted for Matplotlib signature compatibility.
+        When ``True`` and the collection is in data coordinates, include its
+        segment bounds when computing axis limits.
 
     Returns
     -------
     Any
         The registered collection instance.
     """
-    self.collections.append(collection)
+    if not any(existing is collection for existing in self.collections):
+        self.collections.append(collection)
+    from ._patches_collections import _draw_line_collection, _is_line_collection
+
+    if _is_line_collection(collection):
+        _draw_line_collection(cast("Axes", self), collection, autolim=bool(autolim))
     return collection
 
 

@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 from ._patches_coerce import _transform_points_with_state
+from ._patches_path_arrow import _compute_path_arrow_display_geometry
 from ._patches_scale_bridge import (
     _collect_live_figure_axes,
     _compute_fancy_arrow_display_geometry,
@@ -320,22 +321,39 @@ def sync_fancy_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
                 continue
             if rec.get("layout_key") == cur_key:
                 continue
-            geom = _compute_fancy_arrow_display_geometry(
-                pos_a=rec["pos_a"],
-                pos_b=rec["pos_b"],
-                is_axes_transform=rec["is_axes_transform"],
-                rad=rec["rad"],
-                head_a=rec["head_a"],
-                head_b=rec["head_b"],
-                filled=rec["filled"],
-                hl_pt=rec["hl_pt"],
-                hw_half_pt=rec["hw_half_pt"],
-                shrink_a=rec["shrink_a"],
-                shrink_b=rec["shrink_b"],
-                state=state,
-                transform=rec.get("transform"),
-                ax=ax,
-            )
+            if rec.get("mode") == "path_arrow":
+                geom = _compute_path_arrow_display_geometry(
+                    path_verts=rec["path_verts"],
+                    path_codes=rec.get("path_codes"),
+                    is_axes_transform=rec["is_axes_transform"],
+                    head_a=rec["head_a"],
+                    head_b=rec["head_b"],
+                    filled=rec["filled"],
+                    hl_pt=rec["hl_pt"],
+                    hw_half_pt=rec["hw_half_pt"],
+                    shrink_a=rec["shrink_a"],
+                    shrink_b=rec["shrink_b"],
+                    state=state,
+                    transform=rec.get("transform"),
+                    ax=ax,
+                )
+            else:
+                geom = _compute_fancy_arrow_display_geometry(
+                    pos_a=rec["pos_a"],
+                    pos_b=rec["pos_b"],
+                    is_axes_transform=rec["is_axes_transform"],
+                    rad=rec["rad"],
+                    head_a=rec["head_a"],
+                    head_b=rec["head_b"],
+                    filled=rec["filled"],
+                    hl_pt=rec["hl_pt"],
+                    hw_half_pt=rec["hw_half_pt"],
+                    shrink_a=rec["shrink_a"],
+                    shrink_b=rec["shrink_b"],
+                    state=state,
+                    transform=rec.get("transform"),
+                    ax=ax,
+                )
             if geom is None:
                 continue
 
@@ -500,22 +518,39 @@ def sync_fancy_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> b
                 continue
             if rec.get("layout_key") == cur_key:
                 continue
-            geom = _compute_fancy_arrow_display_geometry(
-                pos_a=rec["pos_a"],
-                pos_b=rec["pos_b"],
-                is_axes_transform=rec["is_axes_transform"],
-                rad=rec["rad"],
-                head_a=rec["head_a"],
-                head_b=rec["head_b"],
-                filled=rec["filled"],
-                hl_pt=rec["hl_pt"],
-                hw_half_pt=rec["hw_half_pt"],
-                shrink_a=rec["shrink_a"],
-                shrink_b=rec["shrink_b"],
-                state=state,
-                transform=rec.get("transform"),
-                ax=ax,
-            )
+            if rec.get("mode") == "path_arrow":
+                geom = _compute_path_arrow_display_geometry(
+                    path_verts=rec["path_verts"],
+                    path_codes=rec.get("path_codes"),
+                    is_axes_transform=rec["is_axes_transform"],
+                    head_a=rec["head_a"],
+                    head_b=rec["head_b"],
+                    filled=rec["filled"],
+                    hl_pt=rec["hl_pt"],
+                    hw_half_pt=rec["hw_half_pt"],
+                    shrink_a=rec["shrink_a"],
+                    shrink_b=rec["shrink_b"],
+                    state=state,
+                    transform=rec.get("transform"),
+                    ax=ax,
+                )
+            else:
+                geom = _compute_fancy_arrow_display_geometry(
+                    pos_a=rec["pos_a"],
+                    pos_b=rec["pos_b"],
+                    is_axes_transform=rec["is_axes_transform"],
+                    rad=rec["rad"],
+                    head_a=rec["head_a"],
+                    head_b=rec["head_b"],
+                    filled=rec["filled"],
+                    hl_pt=rec["hl_pt"],
+                    hw_half_pt=rec["hw_half_pt"],
+                    shrink_a=rec["shrink_a"],
+                    shrink_b=rec["shrink_b"],
+                    state=state,
+                    transform=rec.get("transform"),
+                    ax=ax,
+                )
             if geom is None:
                 continue
 

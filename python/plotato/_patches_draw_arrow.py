@@ -33,6 +33,10 @@ from ._patches_emit import (
     _register_transformed_patch_record,
 )
 from ._patches_fancy import FancyArrowPatch
+from ._patches_path_arrow import (
+    _draw_path_fancy_arrow,
+    _extract_path_vertices_codes,
+)
 from ._patches_scale_bridge import (
     _compute_fancy_arrow_display_geometry,
     _extract_cartesian_transform_state,
@@ -100,6 +104,15 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
     pair = getattr(patch, "_posA_posB", None)
     if pair is None or len(pair) < 2 or pair[0] is None or pair[1] is None:
+        raw_path = getattr(patch, "_path_original", None)
+        if raw_path is None:
+            raw_path = getattr(patch, "path", None)
+        if raw_path is None and callable(getattr(patch, "get_path", None)):
+            raw_path = patch.get_path()
+        extracted = _extract_path_vertices_codes(raw_path)
+        if extracted is None:
+            return
+        _draw_path_fancy_arrow(ax, patch, style, extracted[0], extracted[1])
         return
     raw_a = (float(pair[0][0]), float(pair[0][1]))
     raw_b = (float(pair[1][0]), float(pair[1][1]))

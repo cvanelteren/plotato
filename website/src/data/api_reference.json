@@ -2715,22 +2715,28 @@
         "section": "Python top-level",
         "group": "Top-level plotting",
         "kind": "class",
-        "signature": "plt.FancyArrowPatch(posA, posB, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutation_scale=1.0, shrinkA=, ...)",
-        "full_signature": "plt.FancyArrowPatch(posA, posB, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutation_scale=1.0, shrinkA=0.0, shrinkB=0.0, **kwargs)",
+        "signature": "plt.FancyArrowPatch(posA=None, posB=None, path=None, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutatio, ...)",
+        "full_signature": "plt.FancyArrowPatch(posA=None, posB=None, path=None, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutation_scale=1.0, shrinkA=0.0, shrinkB=0.0, **kwargs)",
         "desc": "Straight or quadratic-Bezier curved arrow patch from `posA` to `posB`.",
         "full_desc": "Straight or quadratic-Bezier curved arrow patch from `posA` to `posB`.",
         "params": [
           {
             "name": "posA",
-            "type": "tuple[float, float]",
-            "default": "",
-            "desc": "Start point `(xA, yA)` of the arrow."
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "Start point `(xA, yA)` of the arrow (required unless `path` is given)."
           },
           {
             "name": "posB",
-            "type": "tuple[float, float]",
-            "default": "",
-            "desc": "End point `(xB, yB)` of the arrow."
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "End point `(xB, yB)` of the arrow (required unless `path` is given)."
+          },
+          {
+            "name": "path",
+            "type": "object | None",
+            "default": "None",
+            "desc": "Explicit Matplotlib-compatible path (exposing `vertices` and optional `codes`) used instead of `(posA, posB)`."
           },
           {
             "name": "arrowstyle",
@@ -32551,20 +32557,20 @@
         "kind": "method",
         "signature": "ax.add_collection(collection, autolim=True)",
         "full_signature": "ax.add_collection(collection, autolim=True)",
-        "desc": "Register a Matplotlib-compatible artist collection on this axes.",
-        "full_desc": "Register a Matplotlib-compatible artist collection on this axes.",
+        "desc": "Register and render a Matplotlib-compatible artist collection on this axes.",
+        "full_desc": "Register and render a Matplotlib-compatible artist collection on this axes.",
         "params": [
           {
             "name": "collection",
             "type": "Any",
             "default": "",
-            "desc": "Collection artist instance (such as a `LineCollection` or `PatchCollection`) to attach to `self.collections`."
+            "desc": "Collection artist instance (such as a `LineCollection` or `PatchCollection`) to attach to `self.collections` and render."
           },
           {
             "name": "autolim",
             "type": "bool",
             "default": "True",
-            "desc": "Accepted for Matplotlib signature compatibility."
+            "desc": "When `True` and the collection is in data coordinates, include its segment bounds when computing axis limits."
           }
         ],
         "returns": "Any The registered collection instance.",
@@ -66426,7 +66432,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=N, ...)",
-        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
+        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, alpha=None, zorder=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
         "desc": "Add styled text at `(x, y)` in data, axes-fraction, figure, or WCS world coordinates.",
         "full_desc": "Add styled text at `(x, y)` in data, axes-fraction, figure, or WCS world coordinates.",
         "params": [
@@ -66575,6 +66581,18 @@
             "desc": "Explicit counter-clockwise rotation angle in degrees."
           },
           {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Opacity multiplier in `[0, 1]` applied to the text color."
+          },
+          {
+            "name": "zorder",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Drawing stack order hint stored on the returned text proxy."
+          },
+          {
             "name": "border",
             "type": "bool | None",
             "default": "None",
@@ -66629,7 +66647,7 @@
             "desc": "Additional Matplotlib compatibility options such as `fontfamily` or `fontname`."
           }
         ],
-        "returns": "Axes `self` for method chaining.",
+        "returns": "_TextProxy Mutable text artist proxy stored in `self.texts`; post-hoc setter calls propagate into the rendered figure scene.",
         "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 6.0, 120)\ny = np.exp(-((x - 3.0) / 0.8) ** 2)\nfig, ax = plt.subplots()\nax.plot(x, y, color=\"#2563eb\")\nax.text(0.5, 0.88, \"Peak ($x_0 = 3.0$)\", transform=\"axes\", ha=\"center\", weight=\"bold\")\nassert len(ax.texts) == 1",
         "icon": "/generated/plot_types/annotate.svg"
       },

@@ -26,6 +26,12 @@ class _FigureGuidesSyncMixin(_MixinBase):
 
     def _sync_spec_for_render(self) -> None:
         """Synchronize Python-side format metadata, ABC templates, and sharing masks into Rust `FigureSpec`."""
+        # 0. Propagate post-hoc mutations on live `_TextProxy` objects (including figure-only texts)
+        if getattr(self, "_dirty_text_proxies", None):
+            from ._axes_helpers_text import _sync_dirty_text_proxies_in_spec
+
+            _sync_dirty_text_proxies_in_spec(self)
+
         if not self._axes:
             return
 
@@ -194,6 +200,14 @@ class _FigureGuidesSyncMixin(_MixinBase):
             tp_spec_doc = json.loads(self._handle.to_json())
             if sync_transformed_patches_in_spec(cast("Figure", self), tp_spec_doc):
                 self._handle.restore_from_json(json.dumps(tp_spec_doc))
+
+        # 11. Refresh live LineCollection artists (post-hoc set_array/set_cmap/set_clim/set_color/etc. or non-data transforms)
+        if getattr(self, "_live_collection_axes", None) or any(
+            getattr(a, "_live_line_collections", None) for a in self._axes
+        ):
+            from ._patches_collections import sync_line_collections_in_spec
+
+            sync_line_collections_in_spec(self)
 
     def _collect_live_datashade_colormaps(self) -> list[str]:
         """Return `__datashade_*` colormap names referenced by queued guides and live datashade layer inputs."""

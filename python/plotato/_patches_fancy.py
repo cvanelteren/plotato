@@ -226,10 +226,13 @@ class FancyArrowPatch(Patch):
 
     Parameters
     ----------
-    posA : tuple[float, float]
-        Start point ``(xA, yA)`` of the arrow.
-    posB : tuple[float, float]
-        End point ``(xB, yB)`` of the arrow.
+    posA : tuple[float, float], optional
+        Start point ``(xA, yA)`` of the arrow (required unless ``path`` is given).
+    posB : tuple[float, float], optional
+        End point ``(xB, yB)`` of the arrow (required unless ``path`` is given).
+    path : Path, optional
+        Explicit Matplotlib-compatible path (exposing ``vertices`` and optional
+        ``codes``) used instead of ``(posA, posB)``.
     arrowstyle : str or ArrowStyle, default: "->"
         Arrowhead style (for example ``"->"``, ``"<-"``, ``"<->"``, ``"-|>"``,
         ``"<|-"``, ``"<|-|>"``, ``"-"``, ``"simple"``, ``"fancy"``, ``"wedge"``)
@@ -273,9 +276,10 @@ class FancyArrowPatch(Patch):
 
     def __init__(
         self,
-        posA: tuple[float, float],
-        posB: tuple[float, float],
+        posA: tuple[float, float] | None = None,
+        posB: tuple[float, float] | None = None,
         *,
+        path: object | None = None,
         arrowstyle: str = "->",
         connectionstyle: str = "arc3,rad=0.0",
         mutation_scale: float = 1.0,
@@ -284,12 +288,22 @@ class FancyArrowPatch(Patch):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        self._posA: tuple[float, float] = (float(posA[0]), float(posA[1]))
-        self._posB: tuple[float, float] = (float(posB[0]), float(posB[1]))
-        self._posA_posB: tuple[tuple[float, float], tuple[float, float]] = (
-            self._posA,
-            self._posB,
-        )
+        self._path_original: object | None = path
+        if posA is not None and posB is not None:
+            self._posA: tuple[float, float] | None = (float(posA[0]), float(posA[1]))
+            self._posB: tuple[float, float] | None = (float(posB[0]), float(posB[1]))
+            self._posA_posB: tuple[tuple[float, float], tuple[float, float]] | None = (
+                self._posA,
+                self._posB,
+            )
+        else:
+            if path is None:
+                raise ValueError(
+                    "FancyArrowPatch requires either (posA, posB) or path=..."
+                )
+            self._posA = None
+            self._posB = None
+            self._posA_posB = None
         self._arrowstyle: object = arrowstyle
         self._connectionstyle: object = connectionstyle
         self._mutation_scale: float = float(mutation_scale)
@@ -314,7 +328,8 @@ class FancyArrowPatch(Patch):
             self._posA = (float(posA[0]), float(posA[1]))
         if posB is not None:
             self._posB = (float(posB[0]), float(posB[1]))
-        self._posA_posB = (self._posA, self._posB)
+        if self._posA is not None and self._posB is not None:
+            self._posA_posB = (self._posA, self._posB)
 
     def get_arrowstyle(self) -> Any:
         """Return the configured arrowhead style specification.

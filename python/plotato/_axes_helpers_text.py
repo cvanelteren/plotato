@@ -581,3 +581,131 @@ def _format_pint_label(obj: object) -> str | None:
         u_str = str(u)
     u_str = u_str.strip()
     return f"[{u_str}]" if u_str else None
+
+
+def _map_text_align_spec(ha: object) -> str:
+    """Normalize horizontal alignment to Rust ``TextAlign`` serde variant."""
+    tok = str(ha).strip().lower()
+    if tok in ("center", "centre", "c", "middle"):
+        return "Center"
+    if tok in ("right", "r"):
+        return "Right"
+    return "Left"
+
+
+def _map_text_valign_spec(va: object) -> str:
+    """Normalize vertical alignment to Rust ``TextVAlign`` serde variant."""
+    tok = str(va).strip().lower()
+    if tok in ("top", "t"):
+        return "Top"
+    if tok in ("bottom", "b"):
+        return "Bottom"
+    if tok == "baseline":
+        return "Baseline"
+    return "Center"
+
+
+def _map_font_weight_spec(weight: object) -> str:
+    """Normalize font weight to Rust ``FontWeight`` serde variant."""
+    tok = str(weight).strip().lower()
+    if tok in (
+        "bold",
+        "semibold",
+        "demibold",
+        "demi",
+        "heavy",
+        "black",
+        "extra bold",
+        "extrabold",
+        "ultrabold",
+        "600",
+        "700",
+        "800",
+        "900",
+    ):
+        return "Bold"
+    if tok in ("medium", "roman", "500"):
+        return "Medium"
+    try:
+        num = float(tok)
+    except ValueError:
+        return "Normal"
+    if num >= 600.0:
+        return "Bold"
+    if num >= 500.0:
+        return "Medium"
+    return "Normal"
+
+
+def _rgba_dict_from_color(
+    color: Any, alpha_override: float | None = None
+) -> dict[str, float] | None:
+    """Convert a Plotato/Matplotlib color spec to a Rust ``Color`` JSON dict."""
+    from ._axes_helpers_coercion import _coerce_single_color
+
+    col_str = _coerce_single_color(color)
+    if col_str is None:
+        return None
+    r, g, b, base_a = parse_color_rgba(col_str)
+    eff_a = (
+        base_a
+        if alpha_override is None
+        else max(0.0, min(1.0, base_a * float(alpha_override)))
+    )
+    return {"r": float(r), "g": float(g), "b": float(b), "a": float(eff_a)}
+
+
+def _sync_dirty_text_proxies_in_spec(fig: Any) -> bool:
+    """Propagate post-hoc mutations on live ``_TextProxy`` instances into Rust ``FigureSpec``."""
+    from ._spec_tree import find_axes_spec_with_host as _find_axes_spec_with_host
+
+    dirty_list = getattr(fig, "_dirty_text_proxies", None)
+    if not dirty_list:
+        return False
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return False
+    raw_fig_handle = getattr(fig_handle, "_raw", fig_handle)
+
+    pending = [
+        p
+        for p in dirty_list
+        if p._dirty_fields
+        and p._bind_ann_idx is not None
+        and getattr(p._bind_handle, "_raw", p._bind_handle) is raw_fig_handle
+    ]
+    fig._dirty_text_proxies = []
+    if not pending:
+        return False
+
+    try:
+        spec_doc = json.loads(fig_handle.to_json())
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug("Failed to decode spec JSON for text proxy sync: %s", exc)
+        return False
+
+    changed = False
+    for proxy in pending:
+        idx = proxy._bind_ann_idx
+        if idx is None:
+            continue
+        ann_list: list[Any] | None = None
+        if proxy._bind_kind == "figure":
+            raw_list = spec_doc.get("annotations")
+            if isinstance(raw_list, list):
+                ann_list = raw_list
+        elif proxy._bind_kind == "axes" and proxy._bind_axes_id is not None:
+            ax_spec, _, _ = _find_axes_spec_with_host(spec_doc, proxy._bind_axes_id)
+            if ax_spec is not None and isinstance(ax_spec.get("annotations"), list):
+                ann_list = ax_spec["annotations"]
+        if ann_list is not None and 0 <= idx < len(ann_list):
+            ann_entry = ann_list[idx]
+            if isinstance(ann_entry, dict) and proxy._apply_to_annotation_spec(
+                ann_entry
+            ):
+                changed = True
+        proxy._dirty_fields.clear()
+
+    if changed:
+        fig_handle.restore_from_json(json.dumps(spec_doc))
+    return changed
