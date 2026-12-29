@@ -15,6 +15,7 @@ from ._patches_coerce import _transform_points_with_state
 from ._patches_path_arrow import (
     _apply_path_arrow_to_spec,
     _extract_path_arrow_live_state,
+    _presync_path_arrow_data_bounds,
 )
 from ._patches_path_geom import _compute_path_arrow_display_geometry
 from ._patches_scale_bridge import (
@@ -286,6 +287,10 @@ def sync_fancy_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
     try:
         import json as _json
 
+        if _presync_path_arrow_data_bounds(fig, candidates, fig_handle):
+            refreshed = _json.loads(fig_handle.to_json())
+            spec_doc.clear()
+            spec_doc.update(refreshed)
         layout_doc = _json.loads(fig_handle.layout_json())
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
         _LOGGER.debug("Failed to decode layout_json during fancy arrow sync: %s", exc)
@@ -512,6 +517,13 @@ def sync_fancy_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> b
     try:
         import json as _json
 
+        if _presync_path_arrow_data_bounds(fig, candidates, fig_handle):
+            raw_meta = (
+                fig_handle.spec_meta_json()
+                if hasattr(fig_handle, "spec_meta_json")
+                else fig_handle.to_json()
+            )
+            spec_meta_doc = _json.loads(raw_meta)
         layout_doc = _json.loads(fig_handle.layout_json())
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
         _LOGGER.debug("Failed to decode layout_json during fancy arrow sync: %s", exc)

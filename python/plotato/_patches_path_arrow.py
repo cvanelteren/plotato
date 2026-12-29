@@ -8,7 +8,7 @@ from typing import Any, TYPE_CHECKING
 
 import numpy as np
 
-from ._bridge import axes_bridge
+from ._bridge import axes_bridge, figure_bridge
 from ._patches_coerce import (
     _axes_limits,
     _coerce_color,
@@ -87,6 +87,19 @@ def _fallback_path_cartesian_state(
         "invert_y": y0 > y1,
         "layout_key": None,
     }
+
+
+def _compute_path_data_bounds(
+    path_verts: list[tuple[float, float]],
+    path_codes: list[int] | None,
+) -> tuple[list[float], list[float]] | None:
+    sampled = _sample_path_subpaths(path_verts, path_codes, linear_subdiv=2)
+    flat = [p for sub in sampled for p in sub if _is_finite_pt(p)]
+    if len(flat) < 2:
+        return None
+    xs = [p[0] for p in flat]
+    ys = [p[1] for p in flat]
+    return ([min(xs), max(xs)], [min(ys), max(ys)])
 
 
 def _extract_path_arrow_live_state(
@@ -176,6 +189,21 @@ def _extract_path_arrow_live_state(
     hl_pt = max(0.5, mscale * hl_scale)
     hw_half_pt = max(0.25, mscale * hw_scale)
     drawable = visible and ls != "none" and eff_lw > 0.0
+    data_bounds = (
+        _compute_path_data_bounds(path_verts, path_codes)
+        if (drawable and not needs_tf)
+        else None
+    )
+    bounds_sig = (
+        drawable,
+        needs_tf,
+        None
+        if data_bounds is None
+        else (
+            tuple(round(v, 9) for v in data_bounds[0]),
+            tuple(round(v, 9) for v in data_bounds[1]),
+        ),
+    )
 
     path_sig = (
         tuple(
@@ -235,6 +263,8 @@ def _extract_path_arrow_live_state(
         "shrink_a": shrink_a,
         "shrink_b": shrink_b,
         "pullback": pullback,
+        "data_bounds": data_bounds,
+        "bounds_sig": bounds_sig,
         "style_sig": style_sig,
     }
 
@@ -300,7 +330,10 @@ def _apply_path_arrow_to_spec(
         line_body["alpha"] = float(live["alpha"])
         line_body["zorder"] = int(live["zorder"])
         line_body["exclude_from_bounds"] = bool(live["needs_tf"] or not visible)
-        if not visible or live["needs_tf"]:
+        data_bounds = live.get("data_bounds")
+        if visible and not live["needs_tf"] and data_bounds is not None:
+            line_body["bounds_override"] = [list(data_bounds[0]), list(data_bounds[1])]
+        else:
             line_body.pop("bounds_override", None)
 
     for head_flag, key_patch, key_line, head_key in (
@@ -584,6 +617,7 @@ def _draw_path_fancy_arrow(
                 "owner_handle": bridge.current_handle(),
                 "layout_key": None,
                 "style_sig": live["style_sig"],
+                "bounds_sig": live["bounds_sig"],
                 "path_verts": live["path_verts"],
                 "path_codes": live["path_codes"],
                 "is_axes_transform": live["is_axes_tf"],
@@ -605,3 +639,88 @@ def _draw_path_fancy_arrow(
                 "head_a_series_idx": head_a_series_idx,
             },
         )
+
+
+def _presync_path_arrow_data_bounds(
+    fig: object, candidates: list[Any], fig_handle: object
+) -> bool:
+    """Restore or clear untrimmed data bounds for path arrows whose visibility/bounds changed.
+
+    Runs before display geometry resolution so revealing an initially ``visible=False``
+    arrow on autoscaled axes settles final limits before arrowhead points are computed.
+    """
+    pending: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
+    for ax in candidates:
+        if getattr(ax, "_handle", None) is not fig_handle:
+            continue
+        ax_id = int(ax._id)
+        for rec in getattr(ax, "_fancy_arrows", ()):
+            if (
+                rec.get("detached")
+                or rec.get("owner_handle") is not fig_handle
+                or rec.get("mode") != "path_arrow"
+            ):
+                continue
+            artist = rec.get("artist")
+            if artist is None:
+                continue
+            live = _extract_path_arrow_live_state(
+                ax,
+                artist,
+                fallback_verts=rec["path_verts"],
+                fallback_codes=rec.get("path_codes"),
+            )
+            if live is None:
+                continue
+            if live["bounds_sig"] != rec.get("bounds_sig"):
+                pending.append((ax_id, rec, live))
+    if not pending:
+        return False
+
+    fb = figure_bridge(fig)
+    try:
+        spec_doc = fb.spec_dict()
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+        _LOGGER.debug(
+            "Failed to decode spec JSON for path arrow bounds pre-sync: %s", exc
+        )
+        return False
+
+    changed = False
+    for ax_id, rec, live in pending:
+        ax_sp, _, _ = _find_axes_spec_and_host(spec_doc, ax_id)
+        if ax_sp is None:
+            continue
+        series_list = ax_sp.get("series")
+        s_idx = rec.get("shaft_series_idx")
+        if (
+            s_idx is not None
+            and isinstance(series_list, list)
+            and 0 <= s_idx < len(series_list)
+            and isinstance(series_list[s_idx], dict)
+            and isinstance(series_list[s_idx].get("Line"), dict)
+        ):
+            line_body = series_list[s_idx]["Line"]
+            data_bounds = live.get("data_bounds")
+            if live["visible"] and not live["needs_tf"] and data_bounds is not None:
+                line_body["bounds_override"] = [
+                    list(data_bounds[0]),
+                    list(data_bounds[1]),
+                ]
+                line_body["exclude_from_bounds"] = False
+                if not line_body.get("x"):
+                    line_body["x"] = list(data_bounds[0])
+                    line_body["y"] = list(data_bounds[1])
+            else:
+                line_body.pop("bounds_override", None)
+                line_body["exclude_from_bounds"] = True
+                if not live["visible"]:
+                    line_body["x"] = []
+                    line_body["y"] = []
+            rec["bounds_sig"] = live["bounds_sig"]
+            rec["layout_key"] = None
+            changed = True
+
+    if changed:
+        fb.restore_spec_dict(spec_doc)
+    return changed

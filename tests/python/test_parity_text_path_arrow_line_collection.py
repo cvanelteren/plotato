@@ -540,7 +540,7 @@ class TestLineCollection:
 
 
 # ---------------------------------------------------------------------------
-# 4. Codex Review Regression Matrix (Blockers 1-5 + Gaps 6-13)
+# 4. Edge-Case Parity Regression Matrix
 # ---------------------------------------------------------------------------
 
 
@@ -552,7 +552,7 @@ def _blue_pixel_mask(arr: np.ndarray) -> np.ndarray:
     return (arr[:, :, 2] > 140) & (arr[:, :, 0] < 90) & (arr[:, :, 1] < 130)
 
 
-class TestCodexReviewRegressions:
+class TestParityEdgeCaseRegressions:
     def test_blocker1_nan_gap_stays_broken_in_line_collection_and_path_arrow(
         self,
     ) -> None:
@@ -970,3 +970,122 @@ class TestCodexReviewRegressions:
         assert t.get_visible()
         assert "HiddenInit" in fig.to_svg()
         assert _red_pixel_mask(_png_rgba(fig)).sum() > 20
+
+    @pytest.mark.parametrize("owner_kind", ["axes", "figure"])
+    def test_rejected_annotation_does_not_shift_subsequent_label_indices(
+        self, owner_kind: str
+    ) -> None:
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        owner: Any = ax if owner_kind == "axes" else fig
+
+        with pytest.raises(ValueError):
+            owner.text(0.1, 0.3, "Invalid", color="xyz-bad")
+
+        first = owner.text(0.2, 0.3, "First", color="#dd2233")
+        owner.text(0.6, 0.7, "Second", color="#2255dd")
+        first.set_text("Corrected")
+
+        svg = fig.to_svg()
+        png = _png_rgba(fig)
+        assert "Corrected" in svg
+        assert "Second" in svg
+        assert "First" not in svg
+        assert "Invalid" not in svg
+        # Red "Corrected" and blue "Second" must both render visibly in PNG.
+        assert _red_pixel_mask(png).sum() > 30
+        assert _blue_pixel_mask(png).sum() > 30
+
+    def test_removed_proxy_after_flush_and_fig_text_axes_transform_survive_cla(
+        self,
+    ) -> None:
+        # Case A: old.remove() -> flush save -> ax.cla() -> new -> save -> old.set_text("Again") -> save
+        fig1, ax1 = plt.subplots(refwidth=2.6, refaspect=1)
+        ax1.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        old1 = ax1.text(0.2, 0.2, "Old", color="#dd2233")
+        old1.remove()
+        _ = fig1.to_svg()
+        _ = _png_rgba(fig1)
+
+        ax1.cla()
+        ax1.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        new1 = ax1.text(0.5, 0.5, "Replacement", color="#2255dd")
+        svg_before = fig1.to_svg()
+        png_before = _png_rgba(fig1)
+        assert "Replacement" in svg_before
+        assert _blue_pixel_mask(png_before).sum() > 30
+
+        old1.set_text("Again")
+        svg_after = fig1.to_svg()
+        png_after = _png_rgba(fig1)
+        assert new1.get_text() == "Replacement"
+        assert "Replacement" in svg_after
+        assert "Again" not in svg_after
+        assert svg_after == svg_before
+        assert np.array_equal(png_after, png_before)
+
+        # Case B: old = fig.text(..., transform=ax.transAxes) -> ax.cla() -> new -> old.set_text("Stale")
+        fig2, ax2 = plt.subplots(refwidth=2.6, refaspect=1)
+        ax2.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        old2 = fig2.text(0.2, 0.2, "Original", transform=ax2.transAxes, color="#dd2233")
+        ax2.cla()
+        ax2.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False)
+        ax2.text(0.5, 0.5, "Replacement", color="#2255dd")
+        old2.set_text("Stale")
+
+        svg2 = fig2.to_svg()
+        png2 = _png_rgba(fig2)
+        assert "Replacement" in svg2
+        assert "Stale" not in svg2
+        assert "Original" not in svg2
+        assert _blue_pixel_mask(png2).sum() > 30
+        assert _red_pixel_mask(png2).sum() == 0
+
+    @pytest.mark.parametrize("cls", [mpatches.FancyArrowPatch, plt.FancyArrowPatch])
+    def test_reveal_initially_invisible_path_arrow_on_autolim_matches_control(
+        self, cls: Any
+    ) -> None:
+        line_path = MPath([(0.1, 0.5), (0.9, 0.5)], [MPath.MOVETO, MPath.LINETO])
+
+        # Fresh visible control on autoscaled axes
+        fig_ctrl, ax_ctrl = plt.subplots(refwidth=2.6, refaspect=1)
+        ax_ctrl.add_patch(
+            cls(
+                path=line_path,
+                arrowstyle="-|>",
+                mutation_scale=22.0,
+                color="#dd2233",
+                linewidth=2.0,
+                shrinkA=0.0,
+                shrinkB=0.0,
+                visible=True,
+            )
+        )
+        svg_ctrl = fig_ctrl.to_svg()
+        png_ctrl = _png_rgba(fig_ctrl)
+
+        # Initially invisible arrow -> save hidden -> reveal -> first & second saves
+        fig, ax = plt.subplots(refwidth=2.6, refaspect=1)
+        p = cls(
+            path=line_path,
+            arrowstyle="-|>",
+            mutation_scale=22.0,
+            color="#dd2233",
+            linewidth=2.0,
+            shrinkA=0.0,
+            shrinkB=0.0,
+            visible=False,
+        )
+        ax.add_patch(p)
+        assert _red_pixel_mask(_png_rgba(fig)).sum() == 0
+
+        p.set_visible(True)
+        svg_first = fig.to_svg()
+        png_first = _png_rgba(fig)
+        svg_second = fig.to_svg()
+        png_second = _png_rgba(fig)
+
+        assert svg_first == svg_second
+        assert np.array_equal(png_first, png_second)
+        assert svg_first == svg_ctrl
+        assert np.array_equal(png_first, png_ctrl)

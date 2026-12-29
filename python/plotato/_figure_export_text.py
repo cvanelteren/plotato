@@ -8,7 +8,10 @@ from ._typing import ColorLike, ColorSequence, TransformLike
 import numpy as np
 from . import axes as _axes_mod
 from ._axes_helpers import _coerce_font_family
-from ._axes_helpers_text_sync import _next_annotation_index
+from ._axes_helpers_text_sync import (
+    _commit_annotation_index,
+    _peek_annotation_index,
+)
 
 if TYPE_CHECKING:
     pass
@@ -260,8 +263,11 @@ class _FigureExportTextMixin(_MixinBase):
                 bind_kind = "axes"
                 bind_axes_id = int(target_ax._id)
 
-        ann_idx_before = _next_annotation_index(
-            target_ax if (bind_kind == "axes" and target_ax is not None) else self,
+        ann_owner = (
+            target_ax if (bind_kind == "axes" and target_ax is not None) else self
+        )
+        ann_idx_before = _peek_annotation_index(
+            ann_owner,
             self._handle,
             is_figure=(bind_kind == "figure"),
             axes_id=bind_axes_id,
@@ -284,6 +290,7 @@ class _FigureExportTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **style_kw,
             )
+            _commit_annotation_index(ann_owner, ann_idx_before, is_figure=False)
         elif (
             tf_kind is None
             and transform is not None
@@ -307,6 +314,7 @@ class _FigureExportTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **fig_style_kw,
             )
+            _commit_annotation_index(ann_owner, ann_idx_before, is_figure=True)
         else:
             self._handle.add_figure_annotation(
                 emit_text,
@@ -321,6 +329,7 @@ class _FigureExportTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **fig_style_kw,
             )
+            _commit_annotation_index(ann_owner, ann_idx_before, is_figure=True)
         init_rot: object = (
             (-float(rotation_deg))
             if rotation_deg is not None
@@ -357,6 +366,8 @@ class _FigureExportTextMixin(_MixinBase):
             kind=bind_kind,
             ann_idx=ann_idx_before,
             axes_id=bind_axes_id,
+            owner_axes=target_ax if bind_kind == "axes" else None,
+            bind_generation=int(getattr(ann_owner, "_clear_generation", 0)),
             in_axes_fraction=(bind_kind == "axes"),
             container=self.texts,
             init_fingerprint=(emit_text, float(pos_x), float(pos_y)),

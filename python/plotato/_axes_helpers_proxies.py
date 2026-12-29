@@ -230,10 +230,12 @@ class _TextProxy:
         self._dirty_fields: set[str] = set()
         # Live Rust spec binding populated by Axes.text() / Figure.text().
         self._bind_fig: Any = None
+        self._bind_axes: object = None
         self._bind_handle: Any = None
         self._bind_kind: str | None = None
         self._bind_axes_id: int | None = None
         self._bind_ann_idx: int | None = None
+        self._bind_generation: int = 0
         self._bind_in_axes_fraction: bool = False
         self._bind_containers: list[list[Any]] = []
         self._bind_blended_record: dict[str, Any] | None = None
@@ -249,6 +251,8 @@ class _TextProxy:
         kind: str,
         ann_idx: int | None,
         axes_id: int | None = None,
+        owner_axes: object = None,
+        bind_generation: int = 0,
         in_axes_fraction: bool = False,
         container: list[Any] | None = None,
         blended_record: dict[str, Any] | None = None,
@@ -256,10 +260,12 @@ class _TextProxy:
     ) -> None:
         self._detached = False
         self._bind_fig = owner_fig
+        self._bind_axes = owner_axes
         self._bind_handle = owner_handle
         self._bind_kind = kind
         self._bind_axes_id = None if axes_id is None else int(axes_id)
         self._bind_ann_idx = ann_idx
+        self._bind_generation = int(bind_generation)
         self._bind_in_axes_fraction = bool(in_axes_fraction)
         self._bind_containers = [container] if container is not None else []
         self._bind_blended_record = blended_record
@@ -273,16 +279,34 @@ class _TextProxy:
         """Disconnect this proxy from its cleared axes/figure so later edits are local no-ops."""
         self._detached = True
         self._bind_fig = None
+        self._bind_axes = None
         self._bind_handle = None
         self._bind_kind = None
         self._bind_axes_id = None
         self._bind_ann_idx = None
         self._bind_containers = []
         self._bind_blended_record = None
+        self._init_fingerprint = None
         self._dirty_fields.clear()
 
-    def _mark_dirty(self, field: str) -> None:
+    def _is_generation_current(self) -> bool:
+        """Return whether the bound axes/figure has not been cleared since creation."""
         if self._detached:
+            return False
+        if self._bind_kind == "axes" and self._bind_axes is not None:
+            cur_gen = int(getattr(self._bind_axes, "_clear_generation", 0))
+            if cur_gen != self._bind_generation:
+                self._detach()
+                return False
+        elif self._bind_kind == "figure" and self._bind_fig is not None:
+            cur_gen = int(getattr(self._bind_fig, "_clear_generation", 0))
+            if cur_gen != self._bind_generation:
+                self._detach()
+                return False
+        return True
+
+    def _mark_dirty(self, field: str) -> None:
+        if not self._is_generation_current():
             return
         self._dirty_fields.add(field)
         fig = self._bind_fig

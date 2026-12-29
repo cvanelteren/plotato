@@ -18,7 +18,10 @@ from ._axes_helpers import (
     _validate_transform_object,
     _validate_transform_owner,
 )
-from ._axes_helpers_text_sync import _next_annotation_index
+from ._axes_helpers_text_sync import (
+    _commit_annotation_index,
+    _peek_annotation_index,
+)
 from .wcs import _is_wcs_transform, transform_xy_for_wcs
 
 if TYPE_CHECKING:
@@ -326,8 +329,9 @@ class _AxesGuidesTextMixin(_MixinBase):
 
         is_visible = bool(visible)
         emit_text = str(s) if is_visible else ""
-        ann_idx_before = _next_annotation_index(
-            self._figure if is_figure_tf else target_ax_obj,
+        ann_owner = self._figure if is_figure_tf else target_ax_obj
+        ann_idx_before = _peek_annotation_index(
+            ann_owner,
             self._handle,
             is_figure=is_figure_tf,
             axes_id=None if is_figure_tf else int(target_ax_obj._id),
@@ -352,6 +356,7 @@ class _AxesGuidesTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **fig_style_kw,
             )
+            _commit_annotation_index(ann_owner, ann_idx_before, is_figure=True)
         else:
             self._handle.add_annotation(
                 target_ax_obj._id,
@@ -369,6 +374,7 @@ class _AxesGuidesTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **style_kw,
             )
+            _commit_annotation_index(ann_owner, ann_idx_before, is_figure=False)
             if blended_record is not None and ann_idx_before is not None:
                 from .annotate_helpers import _register_blended_annotation_record
 
@@ -415,6 +421,8 @@ class _AxesGuidesTextMixin(_MixinBase):
             kind="figure" if is_figure_tf else "axes",
             ann_idx=ann_idx_before,
             axes_id=None if is_figure_tf else int(target_ax_obj._id),
+            owner_axes=None if is_figure_tf else target_ax_obj,
+            bind_generation=int(getattr(ann_owner, "_clear_generation", 0)),
             in_axes_fraction=frac,
             container=self.texts,
             blended_record=blended_record,

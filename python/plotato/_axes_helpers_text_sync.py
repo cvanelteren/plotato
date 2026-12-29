@@ -19,23 +19,21 @@ def _invalidate_annotation_count(owner: object, *, is_figure: bool = False) -> N
     setattr(owner, attr, None)
 
 
-def _next_annotation_index(
+def _peek_annotation_index(
     owner: object,
     handle: object,
     *,
     is_figure: bool,
     axes_id: int | None = None,
 ) -> int | None:
-    """Allocate the 0-based annotation slot index in O(1) amortized time.
+    """Return the next 0-based annotation slot index in O(1) without advancing the counter.
 
-    Seeds once from ``spec_meta_json()`` only when the counter is uninitialized
-    (first call or after another helper added/removed annotations), then
-    increments in O(1) on subsequent calls without re-serializing metadata.
+    Call :func:`_commit_annotation_index` only after the native insertion succeeds so
+    rejected annotations (e.g. invalid color) never shift subsequent label indices.
     """
     attr = "_fig_ann_count_next" if is_figure else "_ann_count_next"
     cached = getattr(owner, attr, None) if owner is not None else None
     if isinstance(cached, int) and cached >= 0:
-        setattr(owner, attr, cached + 1)
         return cached
     meta_fn = getattr(handle, "spec_meta_json", None)
     to_json_fn = getattr(handle, "to_json", None)
@@ -56,40 +54,58 @@ def _next_annotation_index(
         _LOGGER.debug("Failed to seed annotation count from spec metadata: %s", exc)
         return None
     if idx is not None and owner is not None:
-        setattr(owner, attr, idx + 1)
+        setattr(owner, attr, idx)
     return idx
+
+
+def _commit_annotation_index(
+    owner: object, idx: int | None, *, is_figure: bool
+) -> None:
+    """Advance the cached O(1) annotation counter after native insertion succeeds."""
+    if owner is None or idx is None:
+        return
+    attr = "_fig_ann_count_next" if is_figure else "_ann_count_next"
+    setattr(owner, attr, int(idx) + 1)
+
+
+def _entry_matches_fingerprint(cand: object, fp: tuple[str, float, float]) -> bool:
+    return (
+        isinstance(cand, dict)
+        and cand.get("text") == fp[0]
+        and abs(float(cand.get("x", 0.0)) - fp[1]) <= 1e-6
+        and abs(float(cand.get("y", 0.0)) - fp[2]) <= 1e-6
+    )
 
 
 def _resolve_proxy_annotation_entry(
     ann_list: list[object], proxy: Any
 ) -> dict[str, Any] | None:
+    """Resolve the annotation dict owned by ``proxy``, rejecting mismatched slots."""
     idx = proxy._bind_ann_idx
     if idx is None or not ann_list:
         return None
-    fp = getattr(proxy, "_init_fingerprint", None)
-    if 0 <= idx < len(ann_list):
-        cand = ann_list[idx]
-        if isinstance(cand, dict):
-            if fp is None or (
-                cand.get("text") == fp[0]
-                and abs(float(cand.get("x", 0.0)) - fp[1]) <= 1e-6
-                and abs(float(cand.get("y", 0.0)) - fp[2]) <= 1e-6
-            ):
-                proxy._init_fingerprint = None
-                return cand
+    fp: tuple[str, float, float] | None = getattr(proxy, "_init_fingerprint", None)
     if fp is not None:
-        start = max(0, idx)
+        if 0 <= idx < len(ann_list) and _entry_matches_fingerprint(ann_list[idx], fp):
+            proxy._init_fingerprint = None
+            cand_ok = ann_list[idx]
+            return cand_ok if isinstance(cand_ok, dict) else None
+        # Scan forward first, then backward, for an exact match; never write to a
+        # mismatched slot if identity verification fails.
+        start = max(0, min(idx, len(ann_list)))
         for scan_i in range(start, len(ann_list)):
             cand = ann_list[scan_i]
-            if (
-                isinstance(cand, dict)
-                and cand.get("text") == fp[0]
-                and abs(float(cand.get("x", 0.0)) - fp[1]) <= 1e-6
-                and abs(float(cand.get("y", 0.0)) - fp[2]) <= 1e-6
-            ):
+            if _entry_matches_fingerprint(cand, fp):
                 proxy._bind_ann_idx = scan_i
                 proxy._init_fingerprint = None
-                return cand
+                return cand if isinstance(cand, dict) else None
+        for scan_i in range(start - 1, -1, -1):
+            cand = ann_list[scan_i]
+            if _entry_matches_fingerprint(cand, fp):
+                proxy._bind_ann_idx = scan_i
+                proxy._init_fingerprint = None
+                return cand if isinstance(cand, dict) else None
+        return None
     if 0 <= idx < len(ann_list):
         cand_last = ann_list[idx]
         if isinstance(cand_last, dict):
@@ -111,6 +127,7 @@ def _sync_dirty_text_proxies_in_spec(fig: object) -> bool:
         p
         for p in dirty_list
         if not getattr(p, "_detached", False)
+        and p._is_generation_current()
         and p._dirty_fields
         and p._bind_ann_idx is not None
         and getattr(p._bind_handle, "_raw", p._bind_handle) is raw_fig_handle
@@ -127,7 +144,7 @@ def _sync_dirty_text_proxies_in_spec(fig: object) -> bool:
 
     changed = False
     for proxy in pending:
-        ann_list: list[Any] | None = None
+        ann_list: list[object] | None = None
         if proxy._bind_kind == "figure":
             raw_list = spec_doc.get("annotations")
             if isinstance(raw_list, list):
@@ -141,6 +158,10 @@ def _sync_dirty_text_proxies_in_spec(fig: object) -> bool:
             if ann_entry is not None and proxy._apply_to_annotation_spec(ann_entry):
                 changed = True
         proxy._dirty_fields.clear()
+        # Once a removal has been flushed to the spec, permanently detach the proxy
+        # so later edits on the dead handle cannot touch reused slots after cla().
+        if getattr(proxy, "_removed", False):
+            proxy._detach()
 
     if changed:
         fig_handle.restore_from_json(json.dumps(spec_doc))
