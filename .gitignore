@@ -6,6 +6,11 @@ __pycache__/
 *.so
 *.pyd
 .pytest_cache/
+.coverage
+.coverage.*
+coverage-python.xml
+lcov-rust.info
+lcov.info
 dist/
 build/
 *.egg-info/
