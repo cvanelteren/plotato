@@ -40,8 +40,36 @@ def test_top_level_geo_helpers() -> None:
     )
 
 
-def test_country_choropleth_zero_cartopy_all_backends() -> None:
+class _BlockCartopyImport:
+    """Meta-path finder that blocks and records any attempt to import cartopy."""
+
+    def __init__(self) -> None:
+        self.attempted: list[str] = []
+
+    def find_spec(
+        self,
+        fullname: str,
+        path: object = None,
+        target: object = None,
+    ) -> None:
+        if fullname == "cartopy" or fullname.startswith("cartopy."):
+            self.attempted.append(fullname)
+            raise ModuleNotFoundError(
+                f"Blocked import of {fullname!r} in zero-cartopy test"
+            )
+        return None
+
+
+def test_country_choropleth_zero_cartopy_all_backends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Country choropleth runs purely in Rust across SVG, PDF, and CPU PNG without Cartopy."""
+    for mod_name in [
+        name for name in sys.modules if name == "cartopy" or name.startswith("cartopy.")
+    ]:
+        monkeypatch.delitem(sys.modules, mod_name)
+    blocker = _BlockCartopyImport()
+    monkeypatch.setattr(sys, "meta_path", [blocker, *sys.meta_path])
     assert "cartopy" not in sys.modules
 
     data = {
@@ -70,7 +98,10 @@ def test_country_choropleth_zero_cartopy_all_backends() -> None:
     _assert_valid_pdf(fig.to_pdf())
     _assert_valid_png(fig.to_png(backend="cpu"))
 
-    assert "cartopy" not in sys.modules
+    assert not blocker.attempted
+    assert not any(
+        name == "cartopy" or name.startswith("cartopy.") for name in sys.modules
+    )
 
 
 def test_country_choropleth_sequence_form_and_missing_kw() -> None:

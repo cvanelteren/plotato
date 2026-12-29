@@ -36,16 +36,19 @@ function _json_escape(io::IO, s::AbstractString)
     write(io, '"')
 end
 
-function _write_json(io::IO, val)
+function _grammar_write_json(io::IO, val)
     if val === nothing || val === missing
         write(io, "null")
     elseif val isa Bool
         write(io, val ? "true" : "false")
     elseif val isa Integer
-        print(io, Int64(val))
-    elseif val isa AbstractFloat
-        if isfinite(val)
-            print(io, Float64(val))
+        print(io, val)
+    elseif val isa Real
+        f = Float64(val)
+        if isfinite(f)
+            print(io, f)
+        elseif isfinite(val)
+            throw(ArgumentError("Grammar JSON numeric value overflows Float64: $val"))
         else
             write(io, "null")
         end
@@ -55,7 +58,7 @@ function _write_json(io::IO, val)
         write(io, '[')
         for (i, item) in enumerate(val)
             i > 1 && write(io, ',')
-            _write_json(io, item)
+            _grammar_write_json(io, item)
         end
         write(io, ']')
     elseif val isa AbstractDict
@@ -65,9 +68,21 @@ function _write_json(io::IO, val)
             v === nothing && continue
             first_item || write(io, ',')
             first_item = false
-            _json_escape(io, String(k))
+            _json_escape(io, string(k))
             write(io, ':')
-            _write_json(io, v)
+            _grammar_write_json(io, v)
+        end
+        write(io, '}')
+    elseif val isa NamedTuple
+        write(io, '{')
+        first_item = true
+        for (k, v) in pairs(val)
+            v === nothing && continue
+            first_item || write(io, ',')
+            first_item = false
+            _json_escape(io, string(k))
+            write(io, ':')
+            _grammar_write_json(io, v)
         end
         write(io, '}')
     else
@@ -77,7 +92,7 @@ end
 
 function _to_json_str(obj)::String
     io = IOBuffer()
-    _write_json(io, obj)
+    _grammar_write_json(io, obj)
     return String(take!(io))
 end
 
