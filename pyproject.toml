@@ -82,3 +82,24 @@ line-length = 88
 [tool.ruff.lint]
 select = ["E", "F"]
 ignore = ["E402", "E501", "E741"]
+
+[tool.coverage.run]
+source = ["plotato"]
+relative_files = true
+
+[tool.coverage.paths]
+source = [
+    "python/plotato",
+    "**/site-packages/plotato",
+    "**/dist-packages/plotato",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if typing\\.TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "@(typing\\.)?overload",
+    "raise NotImplementedError",
+]

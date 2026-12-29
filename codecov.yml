@@ -1,0 +1,48 @@
+codecov:
+  require_ci_to_pass: false
+
+coverage:
+  precision: 2
+  round: down
+  range: "60..95"
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+        informational: true
+    patch:
+      default:
+        target: auto
+        informational: true
+
+comment:
+  layout: "reach,diff,flags,files"
+  behavior: default
+  require_changes: true
+
+flags:
+  python:
+    paths:
+      - python/plotato/
+    carryforward: true
+  rust:
+    paths:
+      - crates/
+    carryforward: true
+  julia:
+    paths:
+      - julia/src/
+    carryforward: true
+
+ignore:
+  - "tests/**"
+  - "benchmarks/**"
+  - "scripts/**"
+  - "website/**"
+  - "docs/**"
+  - "examples/**"
+  - "crates/*/tests/**"
+  - "crates/*/benches/**"
+  - "crates/*/examples/**"
+  - "julia/test/**"
