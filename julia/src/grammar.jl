@@ -36,7 +36,7 @@ function _json_escape(io::IO, s::AbstractString)
     write(io, '"')
 end
 
-function _write_json(io::IO, val)
+function _grammar_write_json(io::IO, val)
     if val === nothing || val === missing
         write(io, "null")
     elseif val isa Bool
@@ -55,7 +55,7 @@ function _write_json(io::IO, val)
         write(io, '[')
         for (i, item) in enumerate(val)
             i > 1 && write(io, ',')
-            _write_json(io, item)
+            _grammar_write_json(io, item)
         end
         write(io, ']')
     elseif val isa AbstractDict
@@ -67,7 +67,7 @@ function _write_json(io::IO, val)
             first_item = false
             _json_escape(io, String(k))
             write(io, ':')
-            _write_json(io, v)
+            _grammar_write_json(io, v)
         end
         write(io, '}')
     else
@@ -77,7 +77,7 @@ end
 
 function _to_json_str(obj)::String
     io = IOBuffer()
-    _write_json(io, obj)
+    _grammar_write_json(io, obj)
     return String(take!(io))
 end
 

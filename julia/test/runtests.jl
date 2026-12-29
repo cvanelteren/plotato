@@ -1448,3 +1448,8 @@ end
     @test isempty(Test.detect_ambiguities(Plotato))
     free!(fig)
 end
+
+include("test_core_ffi_figure_axes.jl")
+include("test_stats_multivar_geo_compose.jl")
+include("test_scientific_chem_bio.jl")
+include("test_grammar_interactive_layers3d.jl")
