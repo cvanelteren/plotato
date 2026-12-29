@@ -180,6 +180,9 @@ class FigureBridge:
 
     def remove_axes_annotations_at(self, axes_id: int, indices: Sequence[int]) -> int:
         """Remove specific annotation indices from ``axes_id``."""
+        for ax in getattr(self._figure, "_axes", ()) or ():
+            if int(getattr(ax, "_id", -1)) == int(axes_id):
+                setattr(ax, "_ann_count_next", None)
         return self._resolve_handle().remove_axes_annotations_at(
             int(axes_id), list(indices)
         )
@@ -324,10 +327,12 @@ class AxesBridge:
 
     def add_text(self, text: str, x: float, y: float, **kwargs: object) -> None:
         """Emit a native text annotation on this axes."""
+        setattr(self._axes, "_ann_count_next", None)
         return self._resolve_handle().add_annotation(self._index, text, x, y, **kwargs)
 
     def add_annotation(self, text: str, x: float, y: float, **kwargs: object) -> None:
         """Emit a native annotation on this axes."""
+        setattr(self._axes, "_ann_count_next", None)
         return self._resolve_handle().add_annotation(self._index, text, x, y, **kwargs)
 
     def add_arrow(

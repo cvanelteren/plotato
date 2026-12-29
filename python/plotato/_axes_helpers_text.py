@@ -581,3 +581,75 @@ def _format_pint_label(obj: object) -> str | None:
         u_str = str(u)
     u_str = u_str.strip()
     return f"[{u_str}]" if u_str else None
+
+
+def _map_text_align_spec(ha: object) -> str:
+    """Normalize horizontal alignment to Rust ``TextAlign`` serde variant."""
+    tok = str(ha).strip().lower()
+    if tok in ("center", "centre", "c", "middle"):
+        return "Center"
+    if tok in ("right", "r"):
+        return "Right"
+    return "Left"
+
+
+def _map_text_valign_spec(va: object) -> str:
+    """Normalize vertical alignment to Rust ``TextVAlign`` serde variant."""
+    tok = str(va).strip().lower()
+    if tok in ("top", "t"):
+        return "Top"
+    if tok in ("bottom", "b"):
+        return "Bottom"
+    if tok == "baseline":
+        return "Baseline"
+    return "Center"
+
+
+def _map_font_weight_spec(weight: object) -> str:
+    """Normalize font weight to Rust ``FontWeight`` serde variant."""
+    tok = str(weight).strip().lower()
+    if tok in (
+        "bold",
+        "semibold",
+        "demibold",
+        "demi",
+        "heavy",
+        "black",
+        "extra bold",
+        "extrabold",
+        "ultrabold",
+        "600",
+        "700",
+        "800",
+        "900",
+    ):
+        return "Bold"
+    if tok in ("medium", "roman", "500"):
+        return "Medium"
+    try:
+        num = float(tok)
+    except ValueError:
+        return "Normal"
+    if num >= 600.0:
+        return "Bold"
+    if num >= 500.0:
+        return "Medium"
+    return "Normal"
+
+
+def _rgba_dict_from_color(
+    color: Any, alpha_override: float | None = None
+) -> dict[str, float] | None:
+    """Convert a Plotato/Matplotlib color spec to a Rust ``Color`` JSON dict."""
+    from ._axes_helpers_coercion import _coerce_single_color
+
+    col_str = _coerce_single_color(color)
+    if col_str is None:
+        return None
+    r, g, b, base_a = parse_color_rgba(col_str)
+    eff_a = (
+        base_a
+        if alpha_override is None
+        else max(0.0, min(1.0, base_a * float(alpha_override)))
+    )
+    return {"r": float(r), "g": float(g), "b": float(b), "a": float(eff_a)}

@@ -409,6 +409,26 @@ def _parse_arrowstyle(
     return (begin, end, filled, hl, hw)
 
 
+def _parse_arrowstyle_tail_width(arrowstyle: object) -> float | None:
+    """Return ``tail_width`` scale for ``simple``/``fancy``/``wedge`` styles, else ``None``."""
+    if isinstance(arrowstyle, str):
+        name, params = _parse_style_spec(arrowstyle)
+        if name == "simple":
+            return float(params.get("tail_width", 0.2))
+        if name == "fancy":
+            return float(params.get("tail_width", 0.4))
+        if name == "wedge":
+            return float(params.get("tail_width", 0.3))
+        return None
+    cls_name = type(arrowstyle).__name__.lower()
+    if cls_name in ("simple", "fancy", "wedge"):
+        tw = getattr(arrowstyle, "tail_width", None)
+        if tw is not None:
+            return float(tw)
+        return 0.2 if cls_name == "simple" else (0.4 if cls_name == "fancy" else 0.3)
+    return None
+
+
 def _parse_connectionstyle(connectionstyle: object) -> tuple[str, float]:
     """Return ``(kind, rad)`` for a connection style string or duck-typed object."""
     if connectionstyle is None:

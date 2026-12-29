@@ -10,7 +10,14 @@ from typing import Any, TYPE_CHECKING
 if TYPE_CHECKING:
     from .figure import Figure
 
+from ._bridge import figure_bridge
 from ._patches_coerce import _transform_points_with_state
+from ._patches_path_arrow import (
+    _apply_path_arrow_to_spec,
+    _extract_path_arrow_live_state,
+    _presync_path_arrow_data_bounds,
+)
+from ._patches_path_geom import _compute_path_arrow_display_geometry
 from ._patches_scale_bridge import (
     _collect_live_figure_axes,
     _compute_fancy_arrow_display_geometry,
@@ -280,6 +287,10 @@ def sync_fancy_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
     try:
         import json as _json
 
+        if _presync_path_arrow_data_bounds(fig, candidates, fig_handle):
+            refreshed = _json.loads(fig_handle.to_json())
+            spec_doc.clear()
+            spec_doc.update(refreshed)
         layout_doc = _json.loads(fig_handle.layout_json())
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
         _LOGGER.debug("Failed to decode layout_json during fancy arrow sync: %s", exc)
@@ -316,8 +327,54 @@ def sync_fancy_arrows_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> bool:
         )
 
         for rec in records:
-            if rec.get("owner_handle") is not fig_handle:
+            if rec.get("detached") or rec.get("owner_handle") is not fig_handle:
                 continue
+            if rec.get("mode") == "path_arrow":
+                artist = rec.get("artist")
+                live = (
+                    _extract_path_arrow_live_state(
+                        ax,
+                        artist,
+                        fallback_verts=rec["path_verts"],
+                        fallback_codes=rec.get("path_codes"),
+                    )
+                    if artist is not None
+                    else None
+                )
+                if live is None:
+                    continue
+                style_changed = live["style_sig"] != rec.get("style_sig")
+                layout_changed = rec.get("layout_key") != cur_key
+                if not style_changed and not layout_changed:
+                    continue
+                geom = (
+                    _compute_path_arrow_display_geometry(
+                        path_verts=live["path_verts"],
+                        path_codes=live["path_codes"],
+                        is_axes_transform=live["is_axes_tf"],
+                        head_a=live["head_a"],
+                        head_b=live["head_b"],
+                        filled=live["filled"],
+                        hl_pt=live["hl_pt"],
+                        hw_half_pt=live["hw_half_pt"],
+                        shrink_a=live["shrink_a"],
+                        shrink_b=live["shrink_b"],
+                        state=state,
+                        transform=live["transform"]
+                        if live["needs_tf"] and not live["is_axes_tf"]
+                        else None,
+                        ax=ax,
+                        shaft_pullback_factor=live["pullback"],
+                    )
+                    if live["visible"]
+                    else None
+                )
+                if _apply_path_arrow_to_spec(ax_spec, rec, live, geom):
+                    dirty = True
+                rec["style_sig"] = live["style_sig"]
+                rec["layout_key"] = cur_key
+                continue
+
             if rec.get("layout_key") == cur_key:
                 continue
             geom = _compute_fancy_arrow_display_geometry(
@@ -460,12 +517,22 @@ def sync_fancy_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> b
     try:
         import json as _json
 
+        if _presync_path_arrow_data_bounds(fig, candidates, fig_handle):
+            raw_meta = (
+                fig_handle.spec_meta_json()
+                if hasattr(fig_handle, "spec_meta_json")
+                else fig_handle.to_json()
+            )
+            spec_meta_doc = _json.loads(raw_meta)
         layout_doc = _json.loads(fig_handle.layout_json())
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
         _LOGGER.debug("Failed to decode layout_json during fancy arrow sync: %s", exc)
         return False
 
     dirty = False
+    json_path_updates: list[
+        tuple[int, dict[str, Any], dict[str, Any], dict[str, Any] | None, object]
+    ] = []
     for ax in candidates:
         if getattr(ax, "_handle", None) is not fig_handle:
             continue
@@ -496,28 +563,81 @@ def sync_fancy_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> b
         )
 
         for rec in records:
-            if rec.get("owner_handle") is not fig_handle:
+            if rec.get("detached") or rec.get("owner_handle") is not fig_handle:
                 continue
-            if rec.get("layout_key") == cur_key:
-                continue
-            geom = _compute_fancy_arrow_display_geometry(
-                pos_a=rec["pos_a"],
-                pos_b=rec["pos_b"],
-                is_axes_transform=rec["is_axes_transform"],
-                rad=rec["rad"],
-                head_a=rec["head_a"],
-                head_b=rec["head_b"],
-                filled=rec["filled"],
-                hl_pt=rec["hl_pt"],
-                hw_half_pt=rec["hw_half_pt"],
-                shrink_a=rec["shrink_a"],
-                shrink_b=rec["shrink_b"],
-                state=state,
-                transform=rec.get("transform"),
-                ax=ax,
-            )
-            if geom is None:
-                continue
+            if rec.get("mode") == "path_arrow":
+                artist = rec.get("artist")
+                live = (
+                    _extract_path_arrow_live_state(
+                        ax,
+                        artist,
+                        fallback_verts=rec["path_verts"],
+                        fallback_codes=rec.get("path_codes"),
+                    )
+                    if artist is not None
+                    else None
+                )
+                if live is None:
+                    continue
+                style_changed = live["style_sig"] != rec.get("style_sig")
+                layout_changed = rec.get("layout_key") != cur_key
+                if not style_changed and not layout_changed:
+                    continue
+                geom = (
+                    _compute_path_arrow_display_geometry(
+                        path_verts=live["path_verts"],
+                        path_codes=live["path_codes"],
+                        is_axes_transform=live["is_axes_tf"],
+                        head_a=live["head_a"],
+                        head_b=live["head_b"],
+                        filled=live["filled"],
+                        hl_pt=live["hl_pt"],
+                        hw_half_pt=live["hw_half_pt"],
+                        shrink_a=live["shrink_a"],
+                        shrink_b=live["shrink_b"],
+                        state=state,
+                        transform=live["transform"]
+                        if live["needs_tf"] and not live["is_axes_tf"]
+                        else None,
+                        ax=ax,
+                        shaft_pullback_factor=live["pullback"],
+                    )
+                    if live["visible"]
+                    else None
+                )
+                shaft_has_nan = geom is not None and any(
+                    not (math.isfinite(float(p[0])) and math.isfinite(float(p[1])))
+                    for p in geom["shaft_data"]
+                )
+                if (
+                    style_changed
+                    or not live["visible"]
+                    or geom is None
+                    or shaft_has_nan
+                ):
+                    json_path_updates.append((ax_id, rec, live, geom, cur_key))
+                    continue
+            else:
+                if rec.get("layout_key") == cur_key:
+                    continue
+                geom = _compute_fancy_arrow_display_geometry(
+                    pos_a=rec["pos_a"],
+                    pos_b=rec["pos_b"],
+                    is_axes_transform=rec["is_axes_transform"],
+                    rad=rec["rad"],
+                    head_a=rec["head_a"],
+                    head_b=rec["head_b"],
+                    filled=rec["filled"],
+                    hl_pt=rec["hl_pt"],
+                    hw_half_pt=rec["hw_half_pt"],
+                    shrink_a=rec["shrink_a"],
+                    shrink_b=rec["shrink_b"],
+                    state=state,
+                    transform=rec.get("transform"),
+                    ax=ax,
+                )
+                if geom is None:
+                    continue
 
             if rec["mode"] == "straight_arrow":
                 sa_d = geom["sa_data"]
@@ -630,5 +750,27 @@ def sync_fancy_arrows_in_handle(fig: Figure, spec_meta_doc: dict[str, Any]) -> b
                             dirty = True
 
             rec["layout_key"] = cur_key
+
+    if json_path_updates:
+        fb = figure_bridge(fig)
+        try:
+            full_spec = fb.spec_dict()
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug(
+                "Failed to decode spec JSON for live path arrow sync: %s", exc
+            )
+            return dirty
+        spec_dirty = False
+        for ax_id_u, rec_u, live_u, geom_u, key_u in json_path_updates:
+            ax_sp_u, _, _ = _find_axes_spec_and_host(full_spec, ax_id_u)
+            if ax_sp_u is not None and _apply_path_arrow_to_spec(
+                ax_sp_u, rec_u, live_u, geom_u
+            ):
+                spec_dirty = True
+            rec_u["style_sig"] = live_u["style_sig"]
+            rec_u["layout_key"] = key_u
+        if spec_dirty:
+            fb.restore_spec_dict(full_spec)
+            dirty = True
 
     return dirty

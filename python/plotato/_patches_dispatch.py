@@ -73,7 +73,13 @@ def draw_patch(ax: Axes, patch: Any) -> Any:
     """
     _record_collection(ax, patch, is_line=False)
     _record_label(ax, patch)
-    if not _is_visible(patch):
+    is_fancy_arrow = (
+        isinstance(patch, FancyArrowPatch)
+        or type(patch).__name__ == "FancyArrowPatch"
+        or hasattr(patch, "_posA_posB")
+        or hasattr(patch, "_path_original")
+    )
+    if not _is_visible(patch) and not is_fancy_arrow:
         return patch
 
     native_fn = _NATIVE_PATCH_DISPATCH.get(type(patch))
@@ -142,7 +148,7 @@ def draw_patch(ax: Axes, patch: Any) -> Any:
         return patch
 
     # Structural duck-typing fallback for custom/mock patch classes.
-    if hasattr(patch, "_posA_posB"):
+    if hasattr(patch, "_posA_posB") or hasattr(patch, "_path_original"):
         _draw_fancy_arrow(ax, patch)
         return patch
     if callable(getattr(patch, "get_boxstyle", None)):
@@ -232,6 +238,11 @@ def draw_artist(ax: Axes, artist: object) -> object:
         if _is_visible(artist):
             _draw_line2d(ax, artist)
         return artist
+
+    from ._patches_collections import _is_line_collection
+
+    if _is_line_collection(artist):
+        return ax.add_collection(artist)
 
     if (
         isinstance(artist, Patch)

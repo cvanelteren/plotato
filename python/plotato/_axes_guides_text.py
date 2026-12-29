@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
@@ -18,6 +17,10 @@ from ._axes_helpers import (
     _TextProxy,
     _validate_transform_object,
     _validate_transform_owner,
+)
+from ._axes_helpers_text_sync import (
+    _commit_annotation_index,
+    _peek_annotation_index,
 )
 from .wcs import _is_wcs_transform, transform_xy_for_wcs
 
@@ -62,6 +65,9 @@ class _AxesGuidesTextMixin(_MixinBase):
         in_axes_fraction: bool | None = None,
         rotation: float | str | None = None,
         rotation_deg: float | None = None,
+        alpha: float | None = None,
+        zorder: float | None = None,
+        visible: bool = True,
         border: bool | None = None,
         bordercolor: str | None = None,
         borderwidth: float | None = None,
@@ -71,7 +77,7 @@ class _AxesGuidesTextMixin(_MixinBase):
         bboxpad: float | None = None,
         clip_on: bool | None = None,
         **extra_kwargs: Any,
-    ) -> Axes:
+    ) -> _TextProxy:
         """Add styled text at ``(x, y)`` in data, axes-fraction, figure, or WCS world coordinates.
 
         Parameters
@@ -128,6 +134,13 @@ class _AxesGuidesTextMixin(_MixinBase):
             Counter-clockwise rotation angle in degrees, or ``"horizontal"`` / ``"vertical"``.
         rotation_deg : float, optional
             Explicit counter-clockwise rotation angle in degrees.
+        alpha : float, optional
+            Opacity multiplier in ``[0, 1]`` applied to the text color.
+        zorder : float, optional
+            Drawing stack order hint stored on the returned text proxy.
+        visible : bool, default True
+            When ``False``, hide the text initially while allowing later
+            ``set_visible(True)`` to reveal it.
         border : bool, optional
             Draw a contrasting halo/outline around text glyphs.
         bordercolor : str, optional
@@ -150,8 +163,9 @@ class _AxesGuidesTextMixin(_MixinBase):
 
         Returns
         -------
-        Axes
-            ``self`` for method chaining.
+        _TextProxy
+            Mutable text artist proxy stored in ``self.texts``; post-hoc setter
+            calls propagate into the rendered figure scene.
 
         Examples
         --------
@@ -299,6 +313,30 @@ class _AxesGuidesTextMixin(_MixinBase):
             bboxpad=bboxpad,
             fontsize=eff_fs,
         )
+        eff_color = color
+        if eff_color is None and "c" in extra_kwargs:
+            eff_color = extra_kwargs["c"]
+        emit_color = eff_color
+        if alpha is not None and float(alpha) < 0.999:
+            from .colors import rgba_to_hex, to_rgba
+
+            base_col = emit_color if emit_color is not None else "#000000"
+            r, g, b, base_a = to_rgba(base_col)
+            emit_color = rgba_to_hex(
+                (r, g, b, max(0.0, min(1.0, base_a * float(alpha)))),
+                include_alpha=True,
+            )
+
+        is_visible = bool(visible)
+        emit_text = str(s) if is_visible else ""
+        ann_owner = self._figure if is_figure_tf else target_ax_obj
+        ann_idx_before = _peek_annotation_index(
+            ann_owner,
+            self._handle,
+            is_figure=is_figure_tf,
+            axes_id=None if is_figure_tf else int(target_ax_obj._id),
+        )
+
         if is_figure_tf:
             fig_style_kw = {
                 k: v
@@ -306,10 +344,10 @@ class _AxesGuidesTextMixin(_MixinBase):
                 if k not in ("bbox_radius_pt", "bbox_linewidth")
             }
             self._handle.add_figure_annotation(
-                str(s),
+                emit_text,
                 float(tx),
                 float(ty),
-                color=color,
+                color=emit_color,
                 font_size=eff_fs,
                 align=eff_align,
                 valign=eff_valign,
@@ -318,41 +356,14 @@ class _AxesGuidesTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **fig_style_kw,
             )
+            _commit_annotation_index(ann_owner, ann_idx_before, is_figure=True)
         else:
-            ann_idx_before: int | None = None
-            if blended_record is not None and (
-                hasattr(self._handle, "spec_meta_json")
-                or hasattr(self._handle, "to_json")
-            ):
-                try:
-                    raw_json = (
-                        self._handle.spec_meta_json()
-                        if hasattr(self._handle, "spec_meta_json")
-                        else self._handle.to_json()
-                    )
-                    spec_doc = json.loads(raw_json)
-                    from .annotate_helpers import _find_axes_spec_entry
-
-                    ax_sp = _find_axes_spec_entry(spec_doc, int(target_ax_obj._id))
-                    if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
-                        ann_idx_before = len(ax_sp["annotations"])
-                except (
-                    AttributeError,
-                    KeyError,
-                    RuntimeError,
-                    TypeError,
-                    ValueError,
-                ) as exc:
-                    _LOGGER.debug(
-                        "Failed to inspect annotation count before text emit: %s", exc
-                    )
-                    ann_idx_before = None
             self._handle.add_annotation(
                 target_ax_obj._id,
-                str(s),
+                emit_text,
                 tx,
                 ty,
-                color=color,
+                color=emit_color,
                 font_size=eff_fs,
                 align=eff_align,
                 valign=eff_valign,
@@ -363,33 +374,62 @@ class _AxesGuidesTextMixin(_MixinBase):
                 font_family=eff_font_family,
                 **style_kw,
             )
+            _commit_annotation_index(ann_owner, ann_idx_before, is_figure=False)
             if blended_record is not None and ann_idx_before is not None:
                 from .annotate_helpers import _register_blended_annotation_record
 
                 blended_record["ann_idx"] = ann_idx_before
                 _register_blended_annotation_record(target_ax_obj, blended_record)
+        init_rot: object = (
+            (-float(rotation_deg))
+            if rotation_deg is not None
+            else (rotation if rotation is not None else 0.0)
+        )
+        init_fs_style = (
+            str(fontstyle)
+            if fontstyle is not None
+            else (str(style) if style is not None else "normal")
+        )
+        # Preserve caller coordinates for blended transforms so get_position()/set_position() round-trip.
+        proxy_pos = (
+            (float(blended_record["raw_x"]), float(blended_record["raw_y"]))
+            if blended_record is not None
+            else (tx, ty)
+        )
         txt_proxy = _TextProxy(
             str(s),
-            position=(tx, ty),
+            position=proxy_pos,
             fontfamily=fontfamily if fontfamily is not None else family,
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
+            visible=is_visible,
+            color=eff_color,
+            alpha=alpha,
+            fontsize=eff_fs if eff_fs is not None else 8.5,
+            fontweight=eff_weight if eff_weight is not None else "normal",
+            fontstyle=init_fs_style,
+            linespacing=float(linespacing) if linespacing is not None else None,
+            rotation=init_rot,
+            ha=eff_align if eff_align is not None else "left",
+            va=eff_valign if eff_valign is not None else "center",
+            zorder=float(zorder) if zorder is not None else 3.0,
+            clip_on=clip_on,
+            bbox=bbox,
         )
-        if color is not None:
-            txt_proxy.set_color(color)
-        if eff_fs is not None:
-            txt_proxy.set_fontsize(eff_fs)
-        if eff_align is not None:
-            txt_proxy.set_ha(eff_align)
-        if eff_valign is not None:
-            txt_proxy.set_va(eff_valign)
-        if eff_weight is not None:
-            txt_proxy.set_fontweight(eff_weight)
-        if rotation is not None or rotation_deg is not None:
-            txt_proxy.set_rotation(
-                rotation_deg if rotation_deg is not None else rotation
-            )
+        txt_proxy._bind_to_spec(
+            owner_fig=self._figure,
+            owner_handle=self._handle,
+            kind="figure" if is_figure_tf else "axes",
+            ann_idx=ann_idx_before,
+            axes_id=None if is_figure_tf else int(target_ax_obj._id),
+            owner_axes=None if is_figure_tf else target_ax_obj,
+            bind_generation=int(getattr(ann_owner, "_clear_generation", 0)),
+            in_axes_fraction=frac,
+            container=self.texts,
+            blended_record=blended_record,
+            init_fingerprint=(emit_text, float(tx), float(ty)),
+        )
         self.texts.append(txt_proxy)
-        return cast("Axes", self)
+        return txt_proxy
 
     def card(
         self,
