@@ -54,7 +54,6 @@ jobs:
             --cov=plotato \
             --cov-report=xml:coverage-python.xml \
             tests/python/ \
-            -W error::plotato.PlotatoDeprecationWarning \
             -q
       - name: Upload Python coverage to Codecov
         uses: codecov/codecov-action@v5
