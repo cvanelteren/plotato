@@ -265,7 +265,9 @@ def test_extra_flow_curved_quiver_and_network_graph_branches() -> None:
     assert "NodeA" in svg and "OnlyFirst" in svg
 
 
-def test_backends_matplotlib_render_and_registry_validation() -> None:
+def test_backends_matplotlib_render_and_registry_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Verify matplotlib figure rendering, key normalization, backend mode routing, and unregister."""
     import io
 
@@ -330,9 +332,26 @@ def test_backends_matplotlib_render_and_registry_validation() -> None:
         assert get_backend() == "custom_w3_test"
         unregister_backend("custom_w3_test")
         assert get_backend() == "wgpu"
-        # Render real PNGs via wgpu-fast and wgpu-quality and decode with Pillow
-        out_fast = render_figure(fig, backend="wgpu-fast", dpi=72)
-        out_qual = render_figure(fig, backend="wgpu-quality", dpi=72)
+        # Render real PNGs via wgpu-fast and wgpu-quality, recording native calls and decoding with Pillow
+        native_calls: list[tuple[object, object]] = []
+        orig_to_png_with_backend = type(fig._handle).to_png_with_backend
+
+        def _recording_to_png_with_backend(
+            self_handle: object, dpi: object = None, backend: object = None
+        ) -> bytes:
+            if self_handle is fig._handle:
+                native_calls.append((dpi, backend))
+            return orig_to_png_with_backend(self_handle, dpi=dpi, backend=backend)
+
+        with monkeypatch.context() as mp:
+            mp.setattr(
+                type(fig._handle),
+                "to_png_with_backend",
+                _recording_to_png_with_backend,
+            )
+            out_fast = render_figure(fig, backend="wgpu-fast", dpi=72)
+            out_qual = render_figure(fig, backend="wgpu-quality", dpi=72)
+        assert native_calls == [(72, "wgpu-fast"), (72, "wgpu-quality")]
         assert isinstance(out_fast, bytes) and isinstance(out_qual, bytes)
         for raw_png in (out_fast, out_qual):
             with PilImage.open(io.BytesIO(raw_png)) as im:
