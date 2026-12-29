@@ -32,16 +32,30 @@ Base.getproperty(t::_FailingIndexTable, s::Symbol) = s === :x ? (v for v in t.fa
     # Missing optional symbol raises clear error
     @test_throws ErrorException Plotato._req_opt_sym(:plotato_nonexistent_symbol_for_test, "MissingFeature")
 
-    # Missing library path surfaces load error cleanly and restores original library
-    orig_lib = library_path()
-    try
-        set_library!("/nonexistent/path/libplotato_ffi_missing.so")
-        @test library_path() == "/nonexistent/path/libplotato_ffi_missing.so"
-        @test_throws ErrorException Figure(1, 1)
-    finally
-        set_library!(orig_lib)
+    # Missing library path surfaces load error cleanly in an isolated child Julia process
+    # without retiring or mutating the parent process's loaded library handles.
+    retired_before = length(Plotato._RETIRED_LIB_HANDLES)
+    active_proj = Base.active_project()
+    child_flags = String["--startup-file=no", "--project=$(active_proj)"]
+    if Base.JLOptions().code_coverage != 0
+        push!(child_flags, "--code-coverage=@$(pkgdir(Plotato))")
     end
-    @test library_path() == orig_lib
+    probe_code = """
+    using Plotato
+    set_library!("/nonexistent/path/libplotato_ffi_missing.so")
+    @assert library_path() == "/nonexistent/path/libplotato_ffi_missing.so"
+    try
+        Figure(1, 1)
+        exit(2)
+    catch err
+        msg = sprint(showerror, err)
+        @assert occursin("Failed to load Plotato C ABI library", msg)
+        println("MISSING_LIB_ERROR_OK")
+    end
+    """
+    child_out = read(`$(Base.julia_cmd()) $child_flags -e $probe_code`, String)
+    @test occursin("MISSING_LIB_ERROR_OK", child_out)
+    @test length(Plotato._RETIRED_LIB_HANDLES) == retired_before
 
     # _as_f64_axis across Missing Dates, Vector{Any} Dates, and Vector{Any} numbers
     dt_miss = Union{Missing, Date}[Date(2024, 1, 1), missing, Date(2024, 1, 3)]
@@ -94,9 +108,26 @@ end
 
     fig, axs = subplots(2, 1; width=5.0, height=4.0, dpi=120.0)
     @test length(axs) == 2
+    @test axs[1] isa Axes
+    @test Axes(fig, UInt32(0)) === axs[1]
+    @test axs[1].fig === fig && axs[1].index == UInt32(0)
     @test_throws BoundsError fig[0]
     @test_throws BoundsError fig[3]
     @test_throws BoundsError fig[3, 1]
+
+    # Direct Spacer type construction and composition behavior
+    sp = Spacer()
+    @test sp isa Spacer
+    @test sp === spacer()
+    f_sp, a_sp = subplots(1, 1; figsize=(3.2, 2.4), dpi=100.0)
+    plot!(a_sp, [0.0, 1.0, 2.0], [1.0, 2.0, 1.5]; color="#1b6ca8")
+    format!(a_sp; title="SpacerCheck")
+    plate_sp = sp | f_sp
+    @test plate_sp.ncols == 2 && plate_sp[1, 2] isa Axes
+    svg_sp = to_svg(plate_sp)
+    @test occursin("SpacerCheck", svg_sp) && occursin("#1b6ca8", svg_sp) && occursin("<path", svg_sp)
+    free!(plate_sp)
+    free!(f_sp)
 
     # Axes-level set_theme!, journal_preset!, and 3-arg spacing!
     @test set_theme!(axs[1], :light) === axs[1]
@@ -182,8 +213,14 @@ end
     end
     broken_axes!(fig, axs, [(0.0, 2.0), (48.0, 52.0)]; axis=:x, diagonal_slash_size=7.0, apply_ratios=true)
     @test_throws DimensionMismatch broken_axes!(fig, axs, [(0.0, 2.0)])
+    json_broken = to_json(fig)
+    @test occursin("48.0", json_broken) && occursin("52.0", json_broken) && occursin("width_ratios", json_broken)
     svg_broken = to_svg(fig)
-    @test occursin("<svg", svg_broken)
+    @test startswith(strip(svg_broken), "<svg") && occursin("</svg>", svg_broken)
+    @test length(svg_broken) > 1000
+    @test occursin("#1b6ca8", svg_broken)
+    @test occursin("<path", svg_broken) && occursin("<line", svg_broken)
+    @test occursin(">48<", svg_broken) || occursin(">50<", svg_broken) || occursin(">52<", svg_broken)
     free!(fig)
 
     # Standalone colorbar!, tuple limits/bounds, positional legend!, integer axis ids, adjust_text! obstacles
@@ -191,6 +228,7 @@ end
     z = [Float64(i + j) for i in 1:4, j in 1:4]
     heatmap!(ax2, z; cmap="Viridis")
     colorbar!(ax2; side="right", cmap="Viridis", vmin=2.0, vmax=8.0, label="Manual Scale")
+    xlim!(ax2, nothing, 4.0)
     xlim!(ax2, (0.0, 4.0))
     ylim!(ax2, (0.0, 4.0))
     xbounds!(ax2, (0.5, 3.5))
@@ -288,8 +326,14 @@ end
     @test_throws ArgumentError datashade_lines!(axs[2, 3], [0.0, 1.0], [0.0])
     @test_throws ArgumentError datashade_lines!(axs[2, 3], [0.0, 1.0], [0.0, 1.0]; values=[1.0])
 
+    spec_1d2d = to_json(fig)
+    @test !occursin("\"series\": []", spec_1d2d)
+    @test occursin("\"Bar\"", spec_1d2d) && occursin("\"ErrorBar\"", spec_1d2d) &&
+          occursin("\"FillBetween\"", spec_1d2d) && occursin("\"Image\"", spec_1d2d) &&
+          occursin("\"Contour\"", spec_1d2d)
     svg = to_svg(fig)
-    @test occursin("<svg", svg)
+    @test startswith(strip(svg), "<svg") && occursin("</svg>", svg) && length(svg) > 2000
+    @test occursin("<rect", svg) && occursin("<path", svg)
     @test occursin("<image href=\"data:image/png;base64,", svg)
     free!(fig)
 end

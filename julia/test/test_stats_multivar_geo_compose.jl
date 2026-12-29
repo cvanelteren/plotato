@@ -10,15 +10,24 @@ using Plotato
     ]
 
     # Exercise labels=nothing / hue_labels=nothing / weights=nothing / explicit bandwidth branches
+    # Place grouped_boxplot! on the bottom row so category xticklabels ("C1", "C2") render on the outer bottom edge
     beeswarm!(axs[1, 1], groups)
-    grouped_boxplot!(axs[1, 2], ["C1", "C2"], hue_data)
+    ridgeline!(axs[1, 2], groups; overlap=1.2, bandwidth=0.35, show_medians=false)
     grouped_violin!(axs[1, 3], ["C1", "C2"], hue_data; horizontal=false)
     raincloud!(axs[2, 1], groups; horizontal=false, show_box=true, show_means=false, show_rain=true)
-    ridgeline!(axs[2, 2], groups; overlap=1.2, bandwidth=0.35, show_medians=false)
+    grouped_boxplot!(axs[2, 2], ["C1", "C2"], hue_data)
     volcano!(axs[2, 3], [-2.0, -0.5, 0.3, 2.5], [1e-4, 0.2, 0.5, 1e-6])
 
+    spec_stats = to_json(fig)
+    @test fig.nrows == 2 && fig.ncols == 3
+    @test !occursin("\"series\": []", spec_stats)
+    @test occursin("C1", spec_stats) && occursin("C2", spec_stats)
     svg = to_svg(fig)
-    @test occursin("<svg", svg)
+    @test startswith(strip(svg), "<svg") && occursin("</svg>", svg) && length(svg) > 2000
+    @test length(collect(eachmatch(r"<circle\b", svg))) >= 10
+    @test length(collect(eachmatch(r"<path\b", svg))) >= 5
+    @test length(collect(eachmatch(r"<rect\b", svg))) >= 10
+    @test occursin("C2", svg) && occursin("log2 Fold Change", svg)
 
     # Validation checks across all statistical functions
     @test_throws DimensionMismatch beeswarm!(axs[1, 1], groups; labels=["OnlyOne"])
@@ -63,7 +72,12 @@ end
     radar!(axs[2, 3], ["A", "B", "C", "D"], [0.5 0.7 0.6 0.8; 0.9 0.4 0.8 0.6])
     legend!(axs[2, 3]; loc="upper right")
 
+    spec_mv = to_json(fig)
+    @test occursin("\"Polygon\"", spec_mv) && occursin("\"Line\"", spec_mv) &&
+          occursin("Left", spec_mv) && occursin("Single", spec_mv)
     svg = to_svg(fig)
+    @test startswith(strip(svg), "<svg") && occursin("</svg>", svg) && length(svg) > 2000
+    @test occursin("<rect", svg) && occursin("<path", svg) && occursin("<polygon", svg)
     @test occursin("Left", svg)
     @test occursin("Single", svg)
 

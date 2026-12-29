@@ -31,25 +31,45 @@ end
         grammar_labs(; title="Ribbon & Smoothers", xlabel="X", ylabel="Y", color="Cat", shape="Ch") |>
         grammar_theme(; name="publication", grid=true, dpi=120.0, legend_loc="upper left", show_legend=true)
 
+    spec_rib_grammar = grammar_spec_json(g_rib)
+    @test occursin("\"geom\":\"v_line\"", spec_rib_grammar) && occursin("\"xintercept\":3.5", spec_rib_grammar)
     fig_rib = build_figure(g_rib)
+    spec_rib_fig = to_json(fig_rib)
+    @test occursin("3.5", spec_rib_fig) && occursin("Dashed", spec_rib_fig)
+    @test occursin("\"FillBetween\"", spec_rib_fig) && occursin("\"Line\"", spec_rib_fig) && occursin("\"Scatter\"", spec_rib_fig)
     svg_rib = to_svg(fig_rib)
+    @test startswith(strip(svg_rib), "<svg") && occursin("</svg>", svg_rib) && length(svg_rib) > 2000
     @test occursin("Ribbon &amp; Smoothers", svg_rib) || occursin("Ribbon", svg_rib)
+    @test occursin("#c0392b", svg_rib) && occursin("stroke-dasharray", svg_rib)
+    @test occursin("<path", svg_rib) && occursin("<circle", svg_rib)
     free!(fig_rib)
 
     # 2. geom_bar, geom_area, geom_hist, geom_box, geom_violin
     bar_tbl = (cat = ["X", "Y", "Z"], val = [3.0, 5.0, 4.0])
     fig_bar = build_figure(Grammar(bar_tbl; x=:cat, y=:val) |> geom_bar(; width=0.6, position="identity", horizontal=false))
-    @test occursin("<svg", to_svg(fig_bar))
+    spec_bar = to_json(fig_bar)
+    @test occursin("\"Bar\"", spec_bar) && occursin("\"X\"", spec_bar) && occursin("\"Z\"", spec_bar)
+    svg_bar = to_svg(fig_bar)
+    @test startswith(strip(svg_bar), "<svg") && occursin("</svg>", svg_bar) && length(svg_bar) > 800
+    @test occursin("<rect", svg_bar) && occursin("X", svg_bar) && occursin("Y", svg_bar) && occursin("Z", svg_bar)
     free!(fig_bar)
 
     area_tbl = (t = [1.0, 2.0, 3.0, 4.0], v = [1.0, 2.5, 2.0, 3.2])
     fig_area = build_figure(Grammar(area_tbl; x=:t, y=:v) |> geom_area(; alpha=0.4, outline=true))
-    @test occursin("<svg", to_svg(fig_area))
+    spec_area = to_json(fig_area)
+    @test occursin("\"FillBetween\"", spec_area) && occursin("\"Line\"", spec_area)
+    svg_area = to_svg(fig_area)
+    @test startswith(strip(svg_area), "<svg") && occursin("</svg>", svg_area) && length(svg_area) > 800
+    @test occursin("<path", svg_area)
     free!(fig_area)
 
     hist_tbl = (v = [1.0, 1.2, 1.5, 2.0, 2.3, 2.5, 3.0, 3.1, 3.8],)
     fig_hist = build_figure(Grammar(hist_tbl; x=:v) |> geom_hist(; bins=5, density=true, cumulative=false))
-    @test occursin("<svg", to_svg(fig_hist))
+    spec_hist = to_json(fig_hist)
+    @test occursin("\"Histogram\"", spec_hist) && occursin("\"bins\": 5", spec_hist) && occursin("\"density\": true", spec_hist)
+    svg_hist = to_svg(fig_hist)
+    @test startswith(strip(svg_hist), "<svg") && occursin("</svg>", svg_hist) && length(svg_hist) > 800
+    @test length(collect(eachmatch(r"<rect\b", svg_hist))) >= 5
     free!(fig_hist)
 
     dist_tbl = (
@@ -57,11 +77,19 @@ end
         v = [1.0, 1.3, 1.7, 2.0, 2.2, 2.6, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6],
     )
     fig_box = build_figure(Grammar(dist_tbl; x=:g, y=:v) |> geom_box(; show_fliers=true, show_means=true))
-    @test occursin("<svg", to_svg(fig_box))
+    spec_box = to_json(fig_box)
+    @test !occursin("\"series\": []", spec_box) && occursin("G1", spec_box) && occursin("G2", spec_box)
+    svg_box = to_svg(fig_box)
+    @test startswith(strip(svg_box), "<svg") && occursin("</svg>", svg_box) && length(svg_box) > 800
+    @test occursin("<rect", svg_box) && occursin("<line", svg_box) && occursin("G1", svg_box) && occursin("G2", svg_box)
     free!(fig_box)
 
     fig_vio = build_figure(Grammar(dist_tbl; x=:g, y=:v) |> geom_violin(; show_box=true, show_median=true))
-    @test occursin("<svg", to_svg(fig_vio))
+    spec_vio = to_json(fig_vio)
+    @test !occursin("\"series\": []", spec_vio) && occursin("G1", spec_vio) && occursin("G2", spec_vio)
+    svg_vio = to_svg(fig_vio)
+    @test startswith(strip(svg_vio), "<svg") && occursin("</svg>", svg_vio) && length(svg_vio) > 800
+    @test (occursin("<path", svg_vio) || occursin("<polygon", svg_vio)) && occursin("G1", svg_vio) && occursin("G2", svg_vio)
     free!(fig_vio)
 
     # 3. Propertynames-based custom struct table + facet_grid row_order/col_order + facet_wrap order
@@ -70,12 +98,28 @@ end
         geom_point() |>
         facet_grid(; rows=:flag, cols=:tag, row_order=["true", "false"], col_order=["B", "A"], margin_titles=true)
     fig_pt = build_figure(g_pt)
-    @test occursin("<svg", to_svg(fig_pt))
+    @test fig_pt.nrows == 2 && fig_pt.ncols == 2
+    spec_pt = to_json(fig_pt)
+    @test !occursin("\"series\": []", spec_pt)
+    pos_b = findfirst("tag = B", spec_pt)
+    pos_a = findfirst("tag = A", spec_pt)
+    @test pos_b !== nothing && pos_a !== nothing && first(pos_b) < first(pos_a)
+    svg_pt = to_svg(fig_pt)
+    @test startswith(strip(svg_pt), "<svg") && occursin("</svg>", svg_pt) && length(svg_pt) > 1000
+    @test occursin("<circle", svg_pt) && occursin("tag = B", svg_pt) && occursin("tag = A", svg_pt)
     free!(fig_pt)
 
     g_wrap_ord = Grammar(pt; x=:x, y=:y) |> geom_point() |> facet_wrap(:tag; ncol=2, order=["B", "A"])
     fig_wo = build_figure(g_wrap_ord)
-    @test occursin("<svg", to_svg(fig_wo))
+    @test fig_wo.ncols == 2
+    spec_wo = to_json(fig_wo)
+    @test !occursin("\"series\": []", spec_wo)
+    wo_b = findfirst("tag = B", spec_wo)
+    wo_a = findfirst("tag = A", spec_wo)
+    @test wo_b !== nothing && wo_a !== nothing && first(wo_b) < first(wo_a)
+    svg_wo = to_svg(fig_wo)
+    @test startswith(strip(svg_wo), "<svg") && occursin("</svg>", svg_wo) && length(svg_wo) > 1000
+    @test occursin("<circle", svg_wo) && occursin("tag = B", svg_wo) && occursin("tag = A", svg_wo)
     free!(fig_wo)
 
     # 4. _extract_table_columns nothing and unsupported type + render_grammar_spec formats & error
@@ -84,12 +128,28 @@ end
 
     spec_str = grammar_spec_json(g_pt)
     svg_bytes = render_grammar_spec(spec_str, pt; format="svg")
-    @test startswith(String(svg_bytes), "<svg")
+    svg_rendered = String(svg_bytes)
+    @test startswith(strip(svg_rendered), "<svg") && occursin("</svg>", svg_rendered) && length(svg_rendered) > 1000
+    @test occursin("<circle", svg_rendered) && occursin("tag = B", svg_rendered)
     png_bytes = render_grammar_spec(spec_str, pt; format="png", dpi=96.0)
     @test png_bytes[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
     @test_throws ErrorException render_grammar_spec("{invalid", pt; format="svg")
 
-    # 5. Grammar JSON encoder escape/edge coverage (verifies nothing-omission & NaN -> null)
+    # 5. Public numeric option regressions: Rational opacity & Float64 overflow
+    g_rat = Grammar((x = [1.0, 2.0], y = [2.0, 4.0]); x = :x, y = :y) |> geom_point(; alpha = 1 // 2)
+    rat_spec = grammar_spec_json(g_rat)
+    @test occursin("\"alpha\":0.5", rat_spec) && !occursin("1//2", rat_spec)
+    fig_rat = build_figure(g_rat)
+    @test occursin("\"Scatter\"", to_json(fig_rat))
+    svg_rat = to_svg(fig_rat)
+    @test startswith(strip(svg_rat), "<svg") && occursin("</svg>", svg_rat) && occursin("<circle", svg_rat) && length(svg_rat) > 500
+    free!(fig_rat)
+
+    g_ovf = Grammar((x = [1.0, 2.0], y = [2.0, 4.0]); x = :x, y = :y) |> geom_point(; alpha = big"1e500")
+    @test_throws ArgumentError grammar_spec_json(g_ovf)
+    @test_throws ArgumentError build_figure(g_ovf)
+
+    # 6. Grammar JSON encoder escape/edge coverage (nothing-omission, non-finite -> null, UInt64, NamedTuple, Int-key Dict)
     io = IOBuffer()
     Plotato._json_escape(io, "a\"b\\c\nd\re\tf\x02")
     esc = String(take!(io))
@@ -101,6 +161,10 @@ end
     @test !occursin("\"c\":", enc)
     @test occursin("\"d\":true", enc)
     @test occursin("\"f\":\"z\"", enc)
+    @test Plotato._to_json_str(Dict("u" => typemax(UInt64))) == "{\"u\":18446744073709551615}"
+    @test Plotato._to_json_str((a = 1, b = nothing, c = 1 // 2, d = BigFloat("0.25"))) == "{\"a\":1,\"c\":0.5,\"d\":0.25}"
+    @test Plotato._to_json_str(Dict(1 => "a")) == "{\"1\":\"a\"}"
+    @test_throws ArgumentError Plotato._to_json_str(big"1e500")
 end
 
 @testset "Plotato.jl InteractiveSpec full branches and 3D camera linking" begin

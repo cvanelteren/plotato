@@ -11,8 +11,12 @@ using Plotato
     @test_throws DimensionMismatch stereonet_planes!(axs[1, 1], [10.0, 20.0], [30.0])
     @test_throws DimensionMismatch stereonet_poles!(axs[1, 1], [10.0, 20.0], [30.0])
 
-    # Smith chart grid & impedance sweep
+    # Smith chart grid & impedance sweep (verify smith_grid! actually populates grid/VSWR geometry)
+    json_before_smith = to_json(fig)
     smith_grid!(axs[1, 2]; show_admittance=true, show_vswr_circles=true)
+    json_after_smith = to_json(fig)
+    @test length(json_after_smith) > length(json_before_smith) + 10_000
+    @test occursin("VSWR", json_after_smith) && occursin("\"Line\"", json_after_smith)
     smith_impedance!(axs[1, 2], [50.0, 65.0, 40.0], [0.0, 25.0, -30.0]; z0=50.0, color="#1b6ca8", label="S11")
     @test_throws DimensionMismatch smith_impedance!(axs[1, 2], [50.0, 60.0], [10.0])
 
@@ -62,9 +66,12 @@ using Plotato
     @test_throws DimensionMismatch quaternary_scatter!(axs[2, 3], [0.5, 0.5], [0.2], [0.2, 0.2], [0.1, 0.1])
     @test_throws DimensionMismatch quaternary_line!(axs[2, 3], [0.5, 0.5], [0.2], [0.2, 0.2], [0.1, 0.1])
 
+    spec_sci = to_json(fig)
+    @test !occursin("\"series\": []", spec_sci)
     svg = to_svg(fig)
-    @test occursin("<svg", svg)
-    @test occursin("Fe", svg)
+    @test startswith(strip(svg), "<svg") && occursin("</svg>", svg) && length(svg) > 5000
+    @test occursin("<path", svg) && occursin("<circle", svg) && occursin("#1b6ca8", svg)
+    @test occursin("Fe", svg) && occursin("Cr", svg)
     free!(fig)
 
     # Fixed points Bool / Int / nothing-labels / error validation
@@ -83,11 +90,16 @@ using Plotato
 end
 
 @testset "Plotato.jl chemistry suite full coverage" begin
-    # format_chem_formula
+    # format_chem_formula exact Unicode subscript/superscript/arrow transformations
     h2so4 = format_chem_formula("H2SO4")
-    @test !isempty(h2so4) && occursin("H", h2so4) && occursin("O", h2so4)
+    @test h2so4 == "H\u2082SO\u2084"
+    @test h2so4 != "H2SO4"
+    fe3 = format_chem_formula("Fe^3+")
+    @test fe3 == "Fe\u00b3\u207a"
+    @test fe3 != "Fe^3+"
     rxn = format_chem_formula("2 H2 + O2 -> 2 H2O")
-    @test occursin("H", rxn)
+    @test rxn == "2 H\u2082 + O\u2082 \u2192 2 H\u2082O"
+    @test rxn != "2 H2 + O2 -> 2 H2O"
 
     fig, axs = subplots(3, 3; figsize=(13.5, 10.5), dpi=96.0)
 
@@ -149,9 +161,11 @@ end
     @test_throws DimensionMismatch ms_mirror!(axs[3, 2], [100.0, 200.0], [50.0], [100.0], [50.0])
     @test_throws DimensionMismatch ms_mirror!(axs[3, 2], [100.0], [50.0], [100.0, 200.0], [50.0])
 
+    spec_chem = to_json(fig)
+    @test !occursin("\"series\": []", spec_chem)
     svg = to_svg(fig)
-    @test occursin("<svg", svg)
-    @test occursin("Free Energy", svg)
+    @test startswith(strip(svg), "<svg") && occursin("</svg>", svg) && length(svg) > 5000
+    @test occursin("<path", svg) && occursin("Free Energy", svg)
     free!(fig)
 end
 
@@ -210,9 +224,12 @@ end
     @test_throws ArgumentError upset_bars!(axs[3, 1], ["A", "B"], masks; max_intersections=-1)
     @test_throws DimensionMismatch upset_bars!(axs[3, 1], ["A", "B"], [["x"]])
 
+    spec_bio = to_json(fig)
+    @test occursin("\"Scatter\"", spec_bio) && occursin("\"Line\"", spec_bio) && occursin("\"Bar\"", spec_bio)
+    @test occursin("Human", spec_bio) && occursin("Lead A", spec_bio)
     svg = to_svg(fig)
-    @test occursin("<svg", svg)
-    @test occursin("Human", svg)
+    @test startswith(strip(svg), "<svg") && occursin("</svg>", svg) && length(svg) > 5000
+    @test occursin("<rect", svg) && occursin("<path", svg) && occursin("Human", svg)
 
     # Cross-figure upset! error + risk_table vector-of-vectors & colors + miami labels + gene_track 2-tuple/Dict + waterfall responses + oncoprint Matrix + ramachandran unlabelled + circos Dict + cytometry Matrix/5-arg
     fig_b, axs_b = subplots(2, 3; figsize=(12.0, 7.5), dpi=96.0)
