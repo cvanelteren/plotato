@@ -32,32 +32,35 @@ impl RetainedGpuScene {
         let width_px = pt_to_px(self.scene.fig_width_pt, dpi).round().max(1.0) as u32;
         let height_px = pt_to_px(self.scene.fig_height_pt, dpi).round().max(1.0) as u32;
 
+        // Lock ordering & submission invariant: acquire `scene3d_cache` before
+        // `render_target_pool` and hold it through `queue.submit` (matching
+        // `render_frame_rgba` in `interactive/mod.rs`) so concurrent calls on a
+        // shared `RetainedGpuScene` cannot deadlock or race uniform writes.
+        let mut s3d_guard = self
+            .scene3d_cache
+            .lock()
+            .map_err(|e| WgpuError::Device(format!("scene3d cache poisoned: {e}")))?;
+        s3d_guard.begin_frame();
+        let mut prepared_items: Vec<(Rect, PreparedAxes3D)> = Vec::new();
+        for item in &self.scene.items {
+            if let SceneItem::Batch3D(b3) = item
+                && let Some(lc) = b3.layer_content.as_ref()
+                && let Some((_, _, vw, vh, _, _, _, _)) =
+                    rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+            {
+                let cam = live_camera_3d(spec, b3.axes_id, &b3.camera);
+                let (u, vp) =
+                    crate::scene3d_gpu::build_scene3d_uniform(&cam, vw, vh, dpi, &lc.lighting);
+                let prep = s3d_guard.prepare_axes(&ctx, bundle, b3.axes_id, &lc.content, &u, vp)?;
+                prepared_items.push((b3.plot_box, prep));
+            }
+        }
+
         ctx.with_render_target(width_px, height_px, msaa, |rt| {
             let color_view = rt.msaa_view.as_ref().unwrap_or(&rt.output_view);
             let resolve_target = rt.msaa_view.as_ref().map(|_| &rt.output_view);
             let depth_view = &rt.depth_view;
             let depth_gen = rt.depth_gen;
-
-            let mut s3d_guard = self
-                .scene3d_cache
-                .lock()
-                .map_err(|e| WgpuError::Device(format!("scene3d cache poisoned: {e}")))?;
-            s3d_guard.begin_frame();
-            let mut prepared_items: Vec<(Rect, PreparedAxes3D)> = Vec::new();
-            for item in &self.scene.items {
-                if let SceneItem::Batch3D(b3) = item
-                    && let Some(lc) = b3.layer_content.as_ref()
-                    && let Some((_, _, vw, vh, _, _, _, _)) =
-                        rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
-                {
-                    let cam = live_camera_3d(spec, b3.axes_id, &b3.camera);
-                    let (u, vp) =
-                        crate::scene3d_gpu::build_scene3d_uniform(&cam, vw, vh, dpi, &lc.lighting);
-                    let prep =
-                        s3d_guard.prepare_axes(&ctx, bundle, b3.axes_id, &lc.content, &u, vp)?;
-                    prepared_items.push((b3.plot_box, prep));
-                }
-            }
 
             let clear_a = self.scene.clear_color.a as f64;
             let clear = wgpu::Color {
@@ -217,6 +220,9 @@ impl RetainedGpuScene {
                 }
             }
             ctx.queue.submit(std::iter::once(encoder.finish()));
+            // Release after `queue.submit` so no concurrent `prepare_axes` can queue
+            // a uniform-buffer write ahead of this pass, while unlocking before poll.
+            drop(s3d_guard);
             ctx.device
                 .poll(wgpu::PollType::wait_indefinitely())
                 .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;

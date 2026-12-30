@@ -36,6 +36,15 @@ pub struct RetainedGpuScene {
     pub(super) ibuf_3d: Option<wgpu::Buffer>,
     pub(super) bg_2d_identity: wgpu::BindGroup,
     pub(super) image_textures: Vec<Option<Arc<CachedImageTexture>>>,
+    /// Per-scene 3D GPU buffer/bind-group LRU cache.
+    ///
+    /// Lock ordering & submission invariant: always lock `scene3d_cache` BEFORE
+    /// acquiring `GpuContext::render_target_pool` (via `GpuContext::with_render_target`),
+    /// and hold `scene3d_cache` through `ctx.queue.submit(...)` (releasing before
+    /// readback/`device.poll`) so concurrent `render_frame_rgba` and
+    /// `benchmark_scene3d_gpu_pass_ms` calls on a shared `RetainedGpuScene`
+    /// cannot AB-BA deadlock or overwrite shared per-axis uniform buffers ahead
+    /// of a pending frame's submission.
     pub(super) scene3d_cache: Mutex<Scene3DLruCache>,
 }
 
@@ -243,6 +252,7 @@ impl RetainedGpuScene {
 
         let chrome = build_dynamic_chrome(self, spec, &ctx);
 
+        // Lock ordering invariant: acquire `scene3d_cache` before `render_target_pool`.
         let mut s3d_guard = self
             .scene3d_cache
             .lock()
@@ -281,7 +291,6 @@ impl RetainedGpuScene {
                 msaa,
             };
             encode_interactive_passes(&mut encoder, &pass_params, &mut s3d_guard)?;
-            drop(s3d_guard);
 
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
@@ -302,6 +311,10 @@ impl RetainedGpuScene {
             );
 
             ctx.queue.submit(std::iter::once(encoder.finish()));
+            // Release after `queue.submit` so no concurrent `prepare_axes` can queue
+            // a uniform-buffer write ahead of this frame's pass, while still unlocking
+            // before blocking on GPU readback/poll.
+            drop(s3d_guard);
 
             let slice = staging_buf.slice(..);
             let (tx, rx) = std::sync::mpsc::channel();
@@ -581,6 +594,121 @@ mod tests {
         assert_ne!(
             img_250.pixels, img_268.pixels,
             "Globe3D interactive zoom should not snap distances in 2.5..=2.7 to 2.50"
+        );
+    }
+
+    #[test]
+    fn concurrent_render_and_benchmark_preserve_per_camera_pixels() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::sync::{Arc, Barrier};
+
+        use plotato_core::{LayerColor, LayerCommon, LayerSpec, PointsLayer};
+
+        if GpuContext::shared().is_err() {
+            return;
+        }
+        let n = 2048usize;
+        let mut positions = Vec::with_capacity(n);
+        for i in 0..n {
+            let frac = i as f32 / n as f32;
+            let t = frac * std::f32::consts::TAU * 6.0;
+            let r = 0.2 + 0.7 * frac;
+            positions.push([t.cos() * r, t.sin() * r, -1.0 + 2.0 * frac]);
+        }
+
+        let mut fig_a = FigureSpec::subplots(1, 1);
+        fig_a.axes[0].projection = AxesProjection::ThreeD(Camera3D {
+            elev_deg: 20.0,
+            azim_deg: -60.0,
+            distance: 3.0,
+            fov_deg: 35.0,
+            orthographic: false,
+        });
+        fig_a.axes[0].add_series(plotato_core::SeriesSpec::Layer(Box::new(
+            LayerSpec::Points(PointsLayer {
+                positions: Arc::from(positions),
+                color: LayerColor::Solid {
+                    color: Color::from_hex("#2563EB").unwrap(),
+                },
+                radius_pt: 2.5,
+                radii_pt: None,
+                common: LayerCommon::default(),
+            }),
+        )));
+
+        let mut fig_b = fig_a.clone();
+        if let AxesProjection::ThreeD(camera) = &mut fig_b.axes[0].projection {
+            camera.elev_deg = 55.0;
+            camera.azim_deg = 75.0;
+        }
+
+        let layout = solve_layout(&fig_a).expect("layout");
+        let opts = RenderOptions::fast(72.0);
+        let retained =
+            Arc::new(RetainedGpuScene::build(&fig_a, &layout, &opts).expect("retained 3D scene"));
+
+        let ref_a = retained
+            .render_interactive(&fig_a, 72.0, false, false)
+            .expect("serial reference A");
+        let (render_uniform_bytes, _) = retained.last_scene3d_upload_bytes();
+        assert_eq!(
+            render_uniform_bytes, 128,
+            "retained Scene3D render must upload the 128-byte per-axis camera uniform"
+        );
+        let _ = retained
+            .benchmark_scene3d_gpu_pass_ms(&fig_b, 72.0, false)
+            .expect("serial benchmark B");
+        let (bench_uniform_bytes, _) = retained.last_scene3d_upload_bytes();
+        assert_eq!(
+            bench_uniform_bytes, 128,
+            "retained Scene3D benchmark must upload the 128-byte per-axis camera uniform"
+        );
+        let ref_b = retained
+            .render_interactive(&fig_b, 72.0, false, false)
+            .expect("serial reference B");
+        assert_ne!(
+            ref_a.pixels, ref_b.pixels,
+            "distinct cameras must produce distinct 3D renders"
+        );
+
+        let barrier = Arc::new(Barrier::new(2));
+        let done = Arc::new(AtomicBool::new(false));
+        let bench_runs = Arc::new(AtomicUsize::new(0));
+
+        let retained_bench = Arc::clone(&retained);
+        let barrier_bench = Arc::clone(&barrier);
+        let done_bench = Arc::clone(&done);
+        let bench_runs_clone = Arc::clone(&bench_runs);
+        let fig_b_thread = fig_b.clone();
+
+        let bench_handle = std::thread::spawn(move || {
+            barrier_bench.wait();
+            while !done_bench.load(Ordering::Relaxed)
+                || bench_runs_clone.load(Ordering::Relaxed) == 0
+            {
+                let ms = retained_bench
+                    .benchmark_scene3d_gpu_pass_ms(&fig_b_thread, 72.0, false)
+                    .expect("concurrent benchmark pass");
+                assert!(ms.is_finite() && ms >= 0.0);
+                bench_runs_clone.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+
+        barrier.wait();
+        for iter in 0..32 {
+            let img = retained
+                .render_interactive(&fig_a, 72.0, false, false)
+                .expect("concurrent render A");
+            assert_eq!(
+                img.pixels, ref_a.pixels,
+                "concurrent benchmark must not corrupt camera A pixels (iter {iter})"
+            );
+        }
+        done.store(true, Ordering::Relaxed);
+        bench_handle.join().expect("benchmark thread panicked");
+        assert!(
+            bench_runs.load(Ordering::Relaxed) > 0,
+            "benchmark thread must execute at least once"
         );
     }
 }

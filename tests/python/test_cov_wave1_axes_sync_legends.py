@@ -119,6 +119,80 @@ class TestAxesCoreSync:
         assert _is_strictly_decreasing_1d([3.0, float("nan"), 1.0]) is True
         assert _is_strictly_decreasing_1d([float("nan"), 1.0]) is None
 
+    def test_artist_color_setters_respect_axes_subclass_color_converter(self) -> None:
+        import json
+
+        from plotato._axes_helpers import _ArtistHandle
+        from plotato.axes import Axes
+
+        class _GreenAxes(Axes):
+            @staticmethod
+            def _color_to_spec_rgba(
+                c: object, default_alpha: float = 1.0
+            ) -> dict[str, float] | None:
+                return {"r": 0.0, "g": 1.0, "b": 0.0, "a": float(default_alpha)}
+
+        fig, ax = plt.subplots()
+        sub_ax = _GreenAxes(fig, ax._handle, ax._id)
+        lines = sub_ax.plot([0.0, 1.0], [1.0, 2.0], color="#0000ff")
+        assert isinstance(lines, list)
+        line = lines[0]
+        sc = sub_ax.scatter([0.0, 1.0], [2.0, 3.0], color="#0000ff")
+        assert isinstance(sc, _ArtistHandle)
+
+        line.set_color("#ff0000")
+        sc.set_facecolors("#ff0000")
+
+        spec = json.loads(fig.to_json())
+        series = spec["axes"][0]["series"]
+        line_col = series[0]["Line"]["color"]
+        scatter_col = series[1]["Scatter"]["color"]
+        assert line_col["r"] == pytest.approx(0.0)
+        assert line_col["g"] == pytest.approx(1.0)
+        assert scatter_col["r"] == pytest.approx(0.0)
+        assert scatter_col["g"] == pytest.approx(1.0)
+
+    def test_scatter_numpy_string_color_vector_with_rgb_c_rows(self) -> None:
+        import json
+
+        # Numeric dtype=object RGB and RGBA arrays must preserve exact color and alpha
+        # on both scatter() and plot().
+        rgb_obj = np.array([1.0, 0.0, 0.0], dtype=object)
+        rgba_obj = np.array([1.0, 0.0, 0.0, 0.5], dtype=object)
+        fig_obj, ax_obj = plt.subplots()
+        ax_obj.scatter([0.0, 1.0, 2.0], [1.0, 2.0, 3.0], color=rgb_obj)
+        ax_obj.plot([0.0, 1.0, 2.0], [1.0, 2.0, 3.0], color=rgb_obj)
+        ax_obj.scatter([0.0, 1.0, 2.0], [2.0, 3.0, 4.0], color=rgba_obj)
+        ax_obj.plot([0.0, 1.0, 2.0], [2.0, 3.0, 4.0], color=rgba_obj)
+        spec_obj = json.loads(fig_obj.to_json())
+        series_obj = spec_obj["axes"][0]["series"]
+        for idx, (kind, exp_a) in enumerate(
+            [("Scatter", 1.0), ("Line", 1.0), ("Scatter", 0.5), ("Line", 0.5)]
+        ):
+            col = series_obj[idx][kind]["color"]
+            assert col["r"] == pytest.approx(1.0)
+            assert col["g"] == pytest.approx(0.0)
+            assert col["b"] == pytest.approx(0.0)
+            assert col["a"] == pytest.approx(exp_a, abs=1.0 / 255.0)
+
+        # Unicode and dtype=object string color vectors of lengths 2 and 3 (both
+        # standalone and with RGB c= rows taking precedence).
+        fig, ax = plt.subplots()
+        for dtype in (str, object):
+            for n_pts in (2, 3):
+                x = np.arange(n_pts, dtype=np.float64)
+                y = np.arange(n_pts, dtype=np.float64) + 1.0
+                str_colors = np.array(
+                    ["#ff0000", "#00ff00", "#0000ff"][:n_pts], dtype=dtype
+                )
+                rgb_rows = np.array(
+                    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]][:n_pts]
+                )
+                with pytest.warns(UserWarning, match=r"RGB\(A\) color array"):
+                    ax.scatter(x, y, color=str_colors, c=rgb_rows)
+                ax.scatter(x, y + 1.0, color=str_colors)
+        assert "<svg" in fig.to_svg()
+
 
 class TestLegendsHandlesAndEntries:
     def test_legend_handle_coercion_variant_conversion_and_flattening(self) -> None:

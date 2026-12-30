@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ._typing_protocols import _AxesMixinHost
+    from .axes import Axes
 
 
 import numpy as np
@@ -31,12 +35,12 @@ _LOGGER = logging.getLogger("plotato")
 _BUILTIN_CMAP_NAME_CACHE: dict[str, str] = {}
 
 
-def _axes_default_cmap(self: Any) -> str:
+def _axes_default_cmap(self: Axes | _AxesMixinHost) -> str:
     return resolve_cmap_name(rc["cmap"]) or "Fire"
 
 
 def _axes_register_cmap(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     cmap: Any,
     cmap_kw: dict[str, Any] | None = None,
 ) -> str:
@@ -108,11 +112,12 @@ def _axes_register_cmap(
                 lut[:, 3] = 255
             self._cmap_counter += 1
             unique_name = f"__mp_cmap_{self._id}_{self._cmap_counter}"
-            self._handle.register_colormap(unique_name, lut)
+            lut_list = lut.tolist()
+            self._handle.register_colormap(unique_name, lut_list)
             self._registered_cmaps[unique_name] = Colormap(
                 [
                     (r / 255.0, g / 255.0, b / 255.0, a / 255.0)
-                    for r, g, b, a in lut.tolist()
+                    for r, g, b, a in lut_list
                 ]
             )
             return unique_name
@@ -138,7 +143,7 @@ def _axes_find_ax_spec_in_doc(
     return find_axes_spec(spec_doc, ax_id)
 
 
-def _axes_current_series_count(self: Any) -> int:
+def _axes_current_series_count(self: Axes | _AxesMixinHost) -> int:
     try:
         return int(self._handle.axes_series_count(self._id))
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
@@ -178,7 +183,9 @@ def _axes_color_to_spec_rgba(
     return None
 
 
-def _axes_sync_artist_color(self: Any, artist: _ArtistHandle, c: object) -> None:
+def _axes_sync_artist_color(
+    self: Axes | _AxesMixinHost, artist: _ArtistHandle, c: object
+) -> None:
     rgba = self._color_to_spec_rgba(
         c, default_alpha=float(artist.alpha) if artist.alpha is not None else 1.0
     )
@@ -202,7 +209,9 @@ def _axes_sync_artist_color(self: Any, artist: _ArtistHandle, c: object) -> None
         _LOGGER.debug("Failed to sync artist color to native handle: %s", exc)
 
 
-def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: object) -> None:
+def _axes_sync_artist_facecolors(
+    self: Axes | _AxesMixinHost, artist: _ArtistHandle, c: object
+) -> None:
     if c is None:
         return
     try:
@@ -282,7 +291,9 @@ def _axes_sync_artist_facecolors(self: Any, artist: _ArtistHandle, c: object) ->
         _LOGGER.debug("Failed to sync scatter facecolors to native handle: %s", exc)
 
 
-def _axes_sync_artist_sizes(self: Any, artist: _ArtistHandle, s: object) -> None:
+def _axes_sync_artist_sizes(
+    self: Axes | _AxesMixinHost, artist: _ArtistHandle, s: object
+) -> None:
     if s is None:
         return
     try:
@@ -306,7 +317,7 @@ def _axes_sync_artist_sizes(self: Any, artist: _ArtistHandle, s: object) -> None
 
 
 def _axes_sync_artist_offsets(
-    self: Any, artist: _ArtistHandle, offsets: np.ndarray
+    self: Axes | _AxesMixinHost, artist: _ArtistHandle, offsets: np.ndarray
 ) -> None:
     try:
         idxs = getattr(artist, "_series_indices", None) or (
@@ -326,7 +337,7 @@ def _axes_sync_artist_offsets(
 
 
 def _axes_resolve_call_cycle(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     cycle: Any = None,
     cycle_kw: dict[str, Any] | None = None,
 ) -> list[str] | None:
@@ -342,7 +353,7 @@ def _axes_resolve_call_cycle(
 
 
 def _axes_resolve_call_cycle_entries(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     cycle: Any = None,
     cycle_kw: dict[str, Any] | None = None,
     *,
@@ -479,7 +490,7 @@ def _is_strictly_decreasing_1d(arr: object) -> bool | None:
 
 
 def _axes_maybe_auto_reverse(
-    self: Any,
+    self: Axes | _AxesMixinHost,
     x_arr: object = None,
     y_arr: object = None,
 ) -> None:
@@ -533,7 +544,7 @@ def _axes_maybe_auto_reverse(
 
 
 def _axes_convert_pint_axis(
-    self: Any, val: Any, axis: str, autoformat: bool
+    self: Axes | _AxesMixinHost, val: Any, axis: str, autoformat: bool
 ) -> tuple[object, str | None]:
     """Convert a Pint Quantity to this axes' active unit (or record its unit on first use)."""
     if not _is_duck_pint_quantity(val):

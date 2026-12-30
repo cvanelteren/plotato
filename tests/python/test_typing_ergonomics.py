@@ -1047,3 +1047,31 @@ def test_wave2_domain_bio_chem_sci_proj_call_site_ergonomics() -> None:
     bax = sci_proj.broken_axes(xlims=[(0.0, 10.0), (90.0, 100.0)], refwidth=4.2)
     bax.plot(t_brk, y_brk, color="#1d4ed8", linewidth=1.6, label="Signal")
     assert "<svg" in bax.fig.to_svg()
+
+
+def test_public_to_plotato_spec_client_and_subclass_typing() -> None:
+    """Public ``to_plotato_spec`` preserves downstream dict indexing and typed subclass overrides."""
+    from plotato.scales import BaseScale, LogScale
+    from plotato.tickers import BaseFormatter, BaseLocator
+
+    log_spec = LogScale(base=2.0).to_plotato_spec()
+    base: float = log_spec["base"]
+    spec_narrow: dict[str, str | int | float | bool | None] = log_spec
+    assert base == 2.0
+    assert spec_narrow["kind"] == "log"
+
+    class _CustomScale(BaseScale):
+        def to_plotato_spec(self) -> dict[str, str]:
+            return {"kind": "linear"}
+
+    class _CustomLocator(BaseLocator):
+        def to_plotato_spec(self) -> dict[str, int]:
+            return {"nbins": 5}
+
+    class _CustomFormatter(BaseFormatter):
+        def to_plotato_spec(self) -> dict[str, str]:
+            return {"kind": "auto"}
+
+    assert _CustomScale().to_plotato_spec()["kind"] == "linear"
+    assert _CustomLocator().to_plotato_spec()["nbins"] == 5
+    assert _CustomFormatter().to_plotato_spec()["kind"] == "auto"

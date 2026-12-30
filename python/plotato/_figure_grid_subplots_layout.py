@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
-from ._typing import ColorLike, ColorSequence, LabelLike
+from typing import TYPE_CHECKING, Any, cast
+from ._typing import ArrayLike, ColorLike, ColorSequence, LabelLike
 
 import numpy as np
 
@@ -29,16 +29,17 @@ from .rc import rc
 
 if TYPE_CHECKING:
     from .figure import Figure
+    from .gridspec import GridSpec
 
 _CACHED_FIGURE_CLS: type[Figure] | None = None
-_CACHED_GRIDSPEC_CLS: type[object] | None = None
+_CACHED_GRIDSPEC_CLS: type[GridSpec] | None = None
 
 
 def _resolve_subplots_layout(
     *,
-    nrows: Any,
+    nrows: int | ArrayLike | GridSpec,
     ncols: int,
-    array: Any,
+    array: ArrayLike | None,
     width_ratios: Sequence[float] | None,
     wratios: Sequence[float] | None,
     height_ratios: Sequence[float] | None,
@@ -60,10 +61,10 @@ def _resolve_subplots_layout(
     wspace: float | str | Sequence[float | str] | None,
     hspace: float | str | Sequence[float | str] | None,
     space: float | str | Sequence[float | str] | None,
-    left: Any,
-    right: Any,
-    top: Any,
-    bottom: Any,
+    left: float | str | None,
+    right: float | str | None,
+    top: float | str | None,
+    bottom: float | str | None,
     leftlabels: LabelLike | None,
     toplabels: LabelLike | None,
     collabels: LabelLike | None,
@@ -78,8 +79,8 @@ def _resolve_subplots_layout(
     spany: bool | int | None,
     span_x: bool | int | None,
     span_y: bool | int | None,
-    figsize: tuple[Any, Any] | None,
-    size_in: tuple[Any, Any] | None,
+    figsize: tuple[float | str, float | str] | None,
+    size_in: tuple[float | str, float | str] | None,
     dpi: float | None,
     theme: str | None,
     facecolor: ColorLike | ColorSequence | None,
@@ -94,8 +95,8 @@ def _resolve_subplots_layout(
     abcloc: str | None,
     abc_loc: str | None,
     align_row_titles: bool,
-    innerpad: Any,
-    pad: Any,
+    innerpad: float | str | None,
+    pad: float | str | None,
     align: bool | int | None,
     alignx: bool | int | None,
     aligny: bool | int | None,
@@ -204,15 +205,18 @@ def _resolve_subplots_layout(
         else (abc_loc if abc_loc is not None else str(dict.__getitem__(rc, "abcloc")))
     )
 
-    is_mosaic = not isinstance(nrows, (int, np.integer))
     mosaic_ids: list[int] | None = None
     mosaic_cells: list[tuple[int, int, int, int]] | None = None
 
-    if is_mosaic:
-        grid_rows, grid_cols, mosaic_cells, mosaic_ids = _parse_mosaic_array(nrows)
-    else:
+    if isinstance(nrows, (int, np.integer)):
+        is_mosaic = False
         grid_rows = int(nrows)
         grid_cols = int(ncols)
+    else:
+        is_mosaic = True
+        grid_rows, grid_cols, mosaic_cells, mosaic_ids = _parse_mosaic_array(
+            cast("ArrayLike", nrows)
+        )
 
     wr_list = (
         [float(v) for v in width_ratios]

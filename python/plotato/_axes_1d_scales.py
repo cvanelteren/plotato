@@ -487,6 +487,21 @@ class _Axes1DScalesMixin(_MixinBase):
                 per_point_str_colors = [str(v) for v in resolved_color]
             resolved_color = str(resolved_color[0])
         elif (
+            isinstance(resolved_color, np.ndarray)
+            and resolved_color.size > 0
+            and (
+                resolved_color.dtype.kind in ("U", "S", "T")
+                or (
+                    resolved_color.dtype.kind == "O"
+                    and all(isinstance(v, str) for v in resolved_color.ravel().tolist())
+                )
+            )
+        ):
+            flat_strs = [str(v) for v in resolved_color.ravel().tolist()]
+            if len(flat_strs) > 1:
+                per_point_str_colors = flat_strs
+            resolved_color = flat_strs[0]
+        elif (
             isinstance(resolved_color, str) and resolved_color.strip().lower() == "none"
         ):
             resolved_color = "#00000000"

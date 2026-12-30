@@ -1,5 +1,7 @@
 //! GPU vertex layouts, shader uniforms, render-target caches, and readback helpers.
 
+use std::collections::VecDeque;
+
 use bytemuck::{Pod, Zeroable};
 use plotato_style::MarkerShape;
 
@@ -271,6 +273,54 @@ pub struct CachedRenderTargets {
     pub depth_tex: wgpu::Texture,
     pub depth_view: wgpu::TextureView,
     pub staging_buf: wgpu::Buffer,
+}
+
+/// Bounded LRU pool of reusable offscreen [`CachedRenderTargets`] keyed by
+/// `(width_px, height_px, msaa)`.
+pub(crate) struct RenderTargetPool {
+    entries: VecDeque<CachedRenderTargets>,
+    capacity: usize,
+}
+
+impl RenderTargetPool {
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
+        Self {
+            entries: VecDeque::with_capacity(capacity),
+            capacity: capacity.max(1),
+        }
+    }
+
+    pub(crate) fn acquire_or_create<F>(
+        &mut self,
+        width_px: u32,
+        height_px: u32,
+        msaa: bool,
+        create: F,
+    ) -> Result<&CachedRenderTargets, WgpuError>
+    where
+        F: FnOnce(u32, u32, bool) -> Result<CachedRenderTargets, WgpuError>,
+    {
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .position(|rt| rt.width_px == width_px && rt.height_px == height_px && rt.msaa == msaa)
+        {
+            if pos + 1 != self.entries.len()
+                && let Some(entry) = self.entries.remove(pos)
+            {
+                self.entries.push_back(entry);
+            }
+        } else {
+            while self.entries.len() >= self.capacity {
+                self.entries.pop_front();
+            }
+            let created = create(width_px, height_px, msaa)?;
+            self.entries.push_back(created);
+        }
+        self.entries.back().ok_or_else(|| {
+            WgpuError::Device("render target pool empty after initialization".to_string())
+        })
+    }
 }
 
 /// Persistent GPU buffer that grows on demand and uploads via `queue.write_buffer`.

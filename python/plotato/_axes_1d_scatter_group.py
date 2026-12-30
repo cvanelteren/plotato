@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, TYPE_CHECKING, cast
 import numpy as np
 from ._axes_helpers import (
@@ -18,7 +19,7 @@ from .data import (
 )
 
 if TYPE_CHECKING:
-    from ._typing import SizeLike
+    from ._typing import ColorLike, ColorSequence, SizeLike
 
 
 if TYPE_CHECKING:
@@ -33,29 +34,29 @@ class _Axes1DScatterGroupMixin(_MixinBase):
     def _scatter_emit_grouped(
         self,
         *,
-        data: Any,
-        x: Any,
-        y: Any,
-        hue: Any,
-        by: Any,
+        data: object,
+        x: object,
+        y: object,
+        hue: object,
+        by: object,
         c_values: Any,
         eff_s: Any,
         per_point_str_colors: list[str] | None,
-        resolved_color: Any,
+        resolved_color: ColorLike | ColorSequence | None,
         resolved_ec: str | None,
         resolved_ew: float | None,
         eff_alpha: float,
-        eff_label: Any,
+        eff_label: object,
         marker: str | None,
         inbounds: bool | None,
-        raw_cmap: Any,
+        raw_cmap: object,
         cmap_kw: dict[str, Any] | None,
         norm: object,
         vmin: float | None,
         vmax: float | None,
         zorder: int | None,
         sc_cycle_prop: Any,
-        scatter_mappable: Any,
+        scatter_mappable: Callable[[object], Mappable],
         colorbar: object,
         colorbar_kw: dict[str, object] | None,
         legend: object,
@@ -123,7 +124,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
             )
             grp_color = (
                 resolved_color
-                if resolved_color is not None
+                if isinstance(resolved_color, str)
                 else sc_cycle_prop(idx, "color")
             )
             grp_mk = marker if marker is not None else sc_cycle_prop(idx, "marker")
@@ -283,9 +284,11 @@ class _Axes1DScatterGroupMixin(_MixinBase):
 
             if eff_grp_c is not None:
                 mappable = scatter_mappable(c_for_style)
-                use_cmap = mappable.colormap if mappable is not None else None
-                use_vmin = mappable.vmin if mappable is not None else None
-                use_vmax = mappable.vmax if mappable is not None else None
+                use_cmap: str | None = (
+                    mappable.colormap if mappable is not None else None
+                )
+                use_vmin: float | None = mappable.vmin if mappable is not None else None
+                use_vmax: float | None = mappable.vmax if mappable is not None else None
             else:
                 use_cmap = (
                     self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
