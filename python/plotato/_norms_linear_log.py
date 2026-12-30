@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 
 
 def _apply_norm_scalar_or_array(
-    value: Any,
-    fn: Any,
+    value: object,
+    fn: Callable[[np.ndarray], np.ndarray],
 ) -> object:
     is_scalar = np.isscalar(value)
     arr = np.asarray(value, dtype=np.float64)

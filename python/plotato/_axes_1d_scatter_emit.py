@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 import numpy as np
 from ._axes_helpers import (
@@ -15,10 +16,7 @@ from .data import (
 from .wcs import _is_skycoord, _is_wcs_transform, transform_xy_for_wcs
 
 if TYPE_CHECKING:
-    pass
-
-
-if TYPE_CHECKING:
+    from ._typing import ArrayLike, ColorLike, ColorSequence, TransformLike
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
@@ -30,24 +28,24 @@ class _Axes1DScatterEmitMixin(_MixinBase):
     def _scatter_emit_wcs_or_transformed(
         self,
         *,
-        x: Any,
-        y: Any,
-        transform: Any,
+        x: ArrayLike,
+        y: ArrayLike | None,
+        transform: TransformLike | None,
         c_values: Any,
-        scatter_mappable: Any,
-        raw_cmap: Any,
+        scatter_mappable: Callable[[object], Mappable],
+        raw_cmap: object,
         cmap_kw: dict[str, Any] | None,
         norm: object,
         vmin: float | None,
         vmax: float | None,
-        resolved_color: Any,
+        resolved_color: ColorLike | ColorSequence | None,
         call_colors: list[str] | None,
         eff_s: Any,
         marker: str | None,
         resolved_ec: str | None,
         resolved_ew: float | None,
         eff_alpha: float,
-        eff_label: Any,
+        eff_label: object,
         zorder: int | None,
         colorbar: object,
         colorbar_kw: dict[str, object] | None,
@@ -75,7 +73,7 @@ class _Axes1DScatterEmitMixin(_MixinBase):
                 use_vmin, use_vmax = self._apply_norm_and_bounds(norm, vmin, vmax)
             use_col = (
                 resolved_color
-                if resolved_color is not None
+                if isinstance(resolved_color, str)
                 else (
                     call_colors[0]
                     if call_colors
@@ -169,7 +167,7 @@ class _Axes1DScatterEmitMixin(_MixinBase):
                     )
                 use_col_tf = (
                     resolved_color
-                    if resolved_color is not None
+                    if isinstance(resolved_color, str)
                     else (
                         call_colors[0]
                         if call_colors
@@ -239,27 +237,27 @@ class _Axes1DScatterEmitMixin(_MixinBase):
     def _scatter_emit_2d_y(
         self,
         *,
-        x: Any,
+        x: object,
         y_2d: np.ndarray,
         auto_x_from_1arg: bool,
         has_stat_reduction: bool,
         eff_means: bool,
         eff_medians: bool,
-        eff_barstds: Any,
-        eff_boxstds: Any,
-        eff_shadestds: Any,
-        eff_fadestds: Any,
-        eff_barpctiles: Any,
-        eff_boxpctiles: Any,
-        eff_shadepctiles: Any,
-        eff_fadepctiles: Any,
+        eff_barstds: object,
+        eff_boxstds: object,
+        eff_shadestds: object,
+        eff_fadestds: object,
+        eff_barpctiles: object,
+        eff_boxpctiles: object,
+        eff_shadepctiles: object,
+        eff_fadepctiles: object,
         eff_s: Any,
         c_values: Any,
-        scatter_mappable: Any,
+        scatter_mappable: Callable[[object], Mappable],
         sc_cycle_prop: Any,
-        resolved_color: Any,
+        resolved_color: ColorLike | ColorSequence | None,
         call_colors: list[str] | None,
-        raw_cmap: Any,
+        raw_cmap: object,
         cmap_kw: dict[str, Any] | None,
         norm: object,
         vmin: float | None,
@@ -268,7 +266,7 @@ class _Axes1DScatterEmitMixin(_MixinBase):
         resolved_ec: str | None,
         resolved_ew: float | None,
         eff_alpha: float,
-        eff_label: Any,
+        eff_label: object,
         zorder: int | None,
         colorbar: object,
         colorbar_kw: dict[str, object] | None,
@@ -291,7 +289,7 @@ class _Axes1DScatterEmitMixin(_MixinBase):
                 self._apply_temporal_x_ticks(x, x_num, x_dt)
             use_col = (
                 resolved_color
-                if resolved_color is not None
+                if isinstance(resolved_color, str)
                 else (
                     call_colors[0]
                     if call_colors
@@ -392,7 +390,7 @@ class _Axes1DScatterEmitMixin(_MixinBase):
             cc = c_2d[:, col_idx] if c_2d is not None else None
             col_color = (
                 resolved_color
-                if resolved_color is not None
+                if isinstance(resolved_color, str)
                 else sc_cycle_prop(col_idx, "color")
             )
             col_mk = marker if marker is not None else sc_cycle_prop(col_idx, "marker")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
@@ -18,11 +18,37 @@ if TYPE_CHECKING:
     from ._colors_cmap import Colormap
     from ._colors_subclasses import DiscreteColormap
 
+    class _ColormapMixinHost:
+        name: str
+        base_name: str
+        _stops: list[tuple[float, float, float, float]]
+        _is_builtin: bool
+        left: float
+        right: float
+        reverse: bool
+        discrete: int | None
+        listmode: str | None
+        gamma: float
+        shift: float
+        _shifted_180: bool
+        cut_val: float | None
+        _alpha: float | Sequence[float] | None
+        _under: tuple[float, float, float, float] | None
+        _over: tuple[float, float, float, float] | None
+        _bad: tuple[float, float, float, float] | None
+        cyclic: bool
 
-class _ColormapOpsMixin:
+        def sample_rgba(self, t: float) -> tuple[float, float, float, float]: ...
+
+    _MixinBase = _ColormapMixinHost
+else:
+    _MixinBase = object
+
+
+class _ColormapOpsMixin(_MixinBase):
     """Sampling, LUT generation, slicing, and dunder operations for ``Colormap``."""
 
-    def sample(self: Any, t: float) -> str:
+    def sample(self, t: float) -> str:
         """Sample a ``#rrggbb`` hex color at normalized position ``t`` in ``[0, 1]``.
 
         Parameters
@@ -37,7 +63,7 @@ class _ColormapOpsMixin:
         """
         return rgba_to_hex(self.sample_rgba(t))
 
-    def colors(self: Any, n: int | None = None) -> list[str]:
+    def colors(self, n: int | None = None) -> list[str]:
         """Return ``n`` evenly sampled hex colors from this colormap.
 
         Parameters
@@ -66,7 +92,7 @@ class _ColormapOpsMixin:
             return [self.sample(0.5)]
         return [self.sample(i / float(count - 1)) for i in range(count)]
 
-    def to_discrete_cyclic_lut(self: Any, n_bins: int, n: int = 256) -> list[list[int]]:
+    def to_discrete_cyclic_lut(self, n_bins: int, n: int = 256) -> list[list[int]]:
         """Build a crisp non-interpolated stepped RGBA8 LUT cycling ``self._stops`` over ``n_bins`` bins.
 
         Parameters
@@ -101,7 +127,7 @@ class _ColormapOpsMixin:
             )
         return lut
 
-    def to_lut(self: Any, n: int = 256) -> list[list[int]]:
+    def to_lut(self, n: int = 256) -> list[list[int]]:
         """Return an ``n``-entry RGBA8 ``[[r, g, b, a], ...]`` lookup table for Rust.
 
         Parameters
@@ -139,7 +165,7 @@ class _ColormapOpsMixin:
             )
         return lut
 
-    def is_custom_or_sliced(self: Any) -> bool:
+    def is_custom_or_sliced(self) -> bool:
         """Return ``True`` if this colormap requires transferring a custom RGBA LUT to Rust.
 
         Returns
@@ -165,7 +191,7 @@ class _ColormapOpsMixin:
             or (self.cut_val is not None and self.cut_val != 0.0)
         )
 
-    def copy(self: Any, name: str | None = None) -> Colormap:
+    def copy(self, name: str | None = None) -> Colormap:
         """Return an independent copy of this colormap.
 
         Parameters
@@ -204,7 +230,7 @@ class _ColormapOpsMixin:
         return cm
 
     def truncate(
-        self: Any,
+        self,
         left: float | None = None,
         right: float | None = None,
         name: str | None = None,
@@ -245,7 +271,7 @@ class _ColormapOpsMixin:
         return cm
 
     def cut(
-        self: Any,
+        self,
         cut: float | None = 0.1,
         left: float | None = None,
         right: float | None = None,
@@ -331,7 +357,7 @@ class _ColormapOpsMixin:
         cm._bad = self._bad
         return cm
 
-    def shifted(self: Any, shift: float = 180.0, name: str | None = None) -> Colormap:
+    def shifted(self, shift: float = 180.0, name: str | None = None) -> Colormap:
         """Return a cyclically phase-shifted copy rotated by ``shift`` degrees.
 
         Parameters
@@ -371,7 +397,7 @@ class _ColormapOpsMixin:
         cm._bad = self._bad
         return cm
 
-    def set_alpha(self: Any, alpha: float | Sequence[float]) -> Colormap:
+    def set_alpha(self, alpha: float | Sequence[float]) -> Colormap:
         """Set a uniform opacity or multi-stop opacity ramp across the colormap.
 
         Parameters
@@ -419,10 +445,10 @@ class _ColormapOpsMixin:
             self._stops = [(r, g, b, a_val) for r, g, b, _ in self._stops]
             self._alpha = a_val
         self._is_builtin = False
-        return self
+        return cast("Colormap", self)
 
     def append(
-        self: Any,
+        self,
         *others: object,
         ratios: Sequence[float] | None = None,
         name: str | None = None,
@@ -486,7 +512,7 @@ class _ColormapOpsMixin:
         return cm_out
 
     def to_discrete(
-        self: Any, n: int | Sequence[float] = 10, name: str | None = None
+        self, n: int | Sequence[float] = 10, name: str | None = None
     ) -> DiscreteColormap:
         """Convert this colormap into a ``DiscreteColormap`` by sampling ``n`` colors.
 
@@ -530,7 +556,7 @@ class _ColormapOpsMixin:
 
         return DiscreteColormap(cols, name=name or self.base_name)
 
-    def reversed(self: Any) -> Colormap:
+    def reversed(self) -> Colormap:
         """Return a reversed copy of this colormap.
 
         Returns
@@ -542,7 +568,7 @@ class _ColormapOpsMixin:
 
         return Colormap(self, reverse=True)
 
-    def to_plotato_name(self: Any) -> str:
+    def to_plotato_name(self) -> str:
         """Return the canonical Plotato colormap name (with ``_r`` / ``_s`` suffixes).
 
         Returns
@@ -558,15 +584,15 @@ class _ColormapOpsMixin:
             )
         return self.name
 
-    def __call__(self: Any, t: float | Sequence[float] | np.ndarray) -> str | list[str]:
+    def __call__(self, t: float | Sequence[float] | np.ndarray) -> str | list[str]:
         if isinstance(t, (int, float, np.number)):
             return self.sample(float(t))
         return [self.sample(float(v)) for v in np.asarray(t, dtype=np.float64).ravel()]
 
-    def __str__(self: Any) -> str:
+    def __str__(self) -> str:
         return self.to_plotato_name()
 
-    def __repr__(self: Any) -> str:
+    def __repr__(self) -> str:
         return (
             f"Colormap({self.base_name!r}, left={self.left}, right={self.right}, "
             f"reverse={self.reverse}, discrete={self.discrete!r})"

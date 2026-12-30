@@ -19,7 +19,7 @@ use shaders::{
 use types::UNIT_QUAD_VERTICES;
 
 pub(crate) use types::{
-    BufferUnmapGuard, FrameBufferPool, GrowingGpuBuffer, compute_readback_layout,
+    BufferUnmapGuard, FrameBufferPool, GrowingGpuBuffer, RenderTargetPool, compute_readback_layout,
 };
 pub(crate) use types::{
     COLOR_FORMAT, CachedImageTexture, CachedRenderTargets, DEPTH_FORMAT, MSAA_SAMPLE_COUNT,
@@ -51,7 +51,7 @@ pub struct GpuContext {
     pub float32_filterable: bool,
     pub(crate) scene3d_pipelines: OnceLock<crate::scene3d_gpu::pipelines::Scene3DPipelineBundle>,
     pub image_cache: Mutex<VecDeque<Arc<CachedImageTexture>>>,
-    pub(crate) render_target_pool: Mutex<VecDeque<CachedRenderTargets>>,
+    pub(crate) render_target_pool: Mutex<RenderTargetPool>,
     pub(crate) frame_buffers: Mutex<FrameBufferPool>,
 }
 
@@ -190,27 +190,9 @@ impl GpuContext {
             .render_target_pool
             .lock()
             .map_err(|e| WgpuError::Device(format!("render target pool poisoned: {e}")))?;
-        if let Some(pos) = pool
-            .iter()
-            .position(|rt| rt.width_px == width_px && rt.height_px == height_px && rt.msaa == msaa)
-        {
-            if pos + 1 != pool.len()
-                && let Some(entry) = pool.remove(pos)
-            {
-                pool.push_back(entry);
-            }
-        } else {
-            while pool.len() >= RENDER_TARGET_POOL_CAPACITY {
-                pool.pop_front();
-            }
-            let created = self.create_render_targets(width_px, height_px, msaa)?;
-            pool.push_back(created);
-        }
-        let Some(rt) = pool.back() else {
-            return Err(WgpuError::Device(
-                "render target pool empty after initialization".to_string(),
-            ));
-        };
+        let rt = pool.acquire_or_create(width_px, height_px, msaa, |w, h, m| {
+            self.create_render_targets(w, h, m)
+        })?;
         f(rt)
     }
 
@@ -620,7 +602,9 @@ impl GpuContext {
             float32_filterable,
             scene3d_pipelines: OnceLock::new(),
             image_cache: Mutex::new(VecDeque::with_capacity(IMAGE_CACHE_CAPACITY)),
-            render_target_pool: Mutex::new(VecDeque::with_capacity(RENDER_TARGET_POOL_CAPACITY)),
+            render_target_pool: Mutex::new(RenderTargetPool::with_capacity(
+                RENDER_TARGET_POOL_CAPACITY,
+            )),
             frame_buffers: Mutex::new(frame_buffers),
         })
     }
@@ -707,21 +691,91 @@ mod tests {
         let Ok(ctx) = GpuContext::shared() else {
             return;
         };
-        let gen_a = ctx
-            .with_render_target(128, 96, true, |rt| Ok(rt.depth_gen))
-            .expect("target A");
-        let gen_b = ctx
-            .with_render_target(192, 128, false, |rt| Ok(rt.depth_gen))
-            .expect("target B");
+        // Use a dedicated pool so concurrent GPU tests sharing `GpuContext::shared()`
+        // cannot evict entries out from under this unit test.
+        let mut pool = RenderTargetPool::with_capacity(RENDER_TARGET_POOL_CAPACITY);
+        let gen_a = pool
+            .acquire_or_create(128, 96, true, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target A")
+            .depth_gen;
+        let gen_b = pool
+            .acquire_or_create(192, 128, false, |w, h, m| {
+                ctx.create_render_targets(w, h, m)
+            })
+            .expect("target B")
+            .depth_gen;
+        let gen_a_1x = pool
+            .acquire_or_create(128, 96, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target A 1x")
+            .depth_gen;
         assert_ne!(gen_a, gen_b);
+        assert_ne!(gen_a, gen_a_1x);
 
-        let gen_a_again = ctx
-            .with_render_target(128, 96, true, |rt| Ok(rt.depth_gen))
-            .expect("target A reuse");
-        let gen_b_again = ctx
-            .with_render_target(192, 128, false, |rt| Ok(rt.depth_gen))
-            .expect("target B reuse");
+        let gen_a_again = pool
+            .acquire_or_create(128, 96, true, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target A reuse")
+            .depth_gen;
+        let gen_b_again = pool
+            .acquire_or_create(192, 128, false, |w, h, m| {
+                ctx.create_render_targets(w, h, m)
+            })
+            .expect("target B reuse")
+            .depth_gen;
+        let gen_a_1x_again = pool
+            .acquire_or_create(128, 96, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target A 1x reuse")
+            .depth_gen;
         assert_eq!(gen_a, gen_a_again, "pooled target A should be reused");
         assert_eq!(gen_b, gen_b_again, "pooled target B should be reused");
+        assert_eq!(
+            gen_a_1x, gen_a_1x_again,
+            "pooled target A (1x) should be reused"
+        );
+    }
+
+    #[test]
+    fn render_target_pool_evicts_least_recently_used_entry() {
+        let Ok(ctx) = GpuContext::shared() else {
+            return;
+        };
+        let mut pool = RenderTargetPool::with_capacity(2);
+        let gen_a = pool
+            .acquire_or_create(64, 64, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target A")
+            .depth_gen;
+        let gen_b = pool
+            .acquire_or_create(96, 64, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target B")
+            .depth_gen;
+
+        // Touch A so B becomes the least-recently-used entry.
+        let gen_a_hit = pool
+            .acquire_or_create(64, 64, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target A hit")
+            .depth_gen;
+        assert_eq!(gen_a, gen_a_hit);
+
+        // Inserting C must evict B while retaining A.
+        let gen_c = pool
+            .acquire_or_create(128, 64, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target C")
+            .depth_gen;
+        assert_ne!(gen_c, gen_a);
+        assert_ne!(gen_c, gen_b);
+
+        let gen_a_retained = pool
+            .acquire_or_create(64, 64, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target A retained")
+            .depth_gen;
+        assert_eq!(gen_a, gen_a_retained, "recently used A must remain cached");
+
+        let gen_b_recreated = pool
+            .acquire_or_create(96, 64, false, |w, h, m| ctx.create_render_targets(w, h, m))
+            .expect("target B recreated")
+            .depth_gen;
+        assert_ne!(
+            gen_b, gen_b_recreated,
+            "least-recently-used B must be evicted when capacity is exceeded"
+        );
     }
 }

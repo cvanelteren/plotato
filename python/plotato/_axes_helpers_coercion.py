@@ -251,12 +251,20 @@ def _coerce_single_color(c: ColorLike | ColorSequence | None) -> Any:
             )
         return c
     if isinstance(c, np.ndarray):
-        if c.ndim == 2 and c.shape[0] > 0 and c.shape[1] in (3, 4):
-            return rgba_to_hex(
-                tuple(float(v) for v in c[0]), include_alpha=(c.shape[1] == 4)
-            )
-        if c.ndim == 1 and c.size in (3, 4):
-            return rgba_to_hex(tuple(float(v) for v in c), include_alpha=(c.size == 4))
+        is_text_arr = c.dtype.kind in ("U", "S", "T") or (
+            c.dtype.kind == "O"
+            and c.size > 0
+            and all(isinstance(v, str) for v in c.ravel().tolist())
+        )
+        if not is_text_arr:
+            if c.ndim == 2 and c.shape[0] > 0 and c.shape[1] in (3, 4):
+                return rgba_to_hex(
+                    tuple(float(v) for v in c[0]), include_alpha=(c.shape[1] == 4)
+                )
+            if c.ndim == 1 and c.size in (3, 4):
+                return rgba_to_hex(
+                    tuple(float(v) for v in c), include_alpha=(c.size == 4)
+                )
         return c
     if (
         isinstance(c, (tuple, list))
