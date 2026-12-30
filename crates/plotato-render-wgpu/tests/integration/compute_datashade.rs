@@ -1,8 +1,6 @@
 //! Integration tests for GPU compute datashader (`GpuPointBinner`), WGSL naga validation,
 //! and 4D `ImageCube` slice parity against CPU reference rendering.
 
-#![cfg(feature = "wgpu")]
-
 use plotato_core::cube::{cube_resolved_limits, cube_slice_to_image_series, extract_cube_slice};
 use plotato_core::datashade::binner::{
     MAX_GPU_STD_POINTS, Q_COORD_MAX, RetainedPointCloud, aggregate_points_with_binner,

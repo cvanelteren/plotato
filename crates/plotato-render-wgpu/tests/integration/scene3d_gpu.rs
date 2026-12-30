@@ -1,7 +1,5 @@
 //! Unit and GPU integration tests for the Scene3D GPU engine (`scene3d_gpu`).
 
-#![cfg(feature = "wgpu")]
-
 use std::sync::Arc;
 
 use plotato_core::{
