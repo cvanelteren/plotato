@@ -152,13 +152,8 @@ fn unpack_framed_replies(raw: &str) -> Vec<Value> {
     out
 }
 
-#[path = "mcp_stdio/framing_and_cache.rs"]
 mod framing_and_cache;
-#[path = "mcp_stdio/protocol_and_subprocess.rs"]
 mod protocol_and_subprocess;
-#[path = "mcp_stdio/qa_grammar_and_waves.rs"]
 mod qa_grammar_and_waves;
-#[path = "mcp_stdio/tools_and_render.rs"]
 mod tools_and_render;
-#[path = "mcp_stdio/unified_exec_and_compact.rs"]
 mod unified_exec_and_compact;
