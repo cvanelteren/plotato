@@ -257,10 +257,18 @@ pub(in crate::figure) fn finite_minmax(vals: &[f64]) -> (f64, f64) {
     }
 }
 
-pub(in crate::figure) fn auto_contour_levels(z: &[f64], count: usize) -> Vec<f64> {
+pub(in crate::figure) fn auto_contour_levels(
+    z: &[f64],
+    count: usize,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+) -> Vec<f64> {
     let n = count.max(1);
-    let (zmin, zmax) = finite_minmax(z);
-    if (zmax - zmin).abs() < 1e-15 {
+    let (raw_min, raw_max) = finite_minmax(z);
+    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(raw_min);
+    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(raw_max);
+    let (zmin, zmax) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+    if (zmax - zmin).abs() <= f64::MIN_POSITIVE {
         return vec![zmin];
     }
     if n == 1 {

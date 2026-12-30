@@ -20,6 +20,7 @@ from ._axes_helpers import (
     _coerce_fontsize_pt,
     _coerce_unit_pt,
     _normalize_guide_loc,
+    _unwrap_plotato_spec,
 )
 from .axes import (
     Axes,
@@ -42,6 +43,84 @@ else:
     _MixinBase = object
 
 _LOGGER = logging.getLogger("plotato")
+
+
+def _resolve_figure_colorbar_norm(
+    *,
+    norm: NormLike | None,
+    levels: LevelsLike | None,
+    discrete: bool | None,
+    mappable: Mappable | None,
+    resolved_vmin: float,
+    resolved_vmax: float,
+) -> object:
+    """Resolve the Rust-compatible colorbar norm spec for `Figure.colorbar`."""
+    cb_norm: object = (
+        getattr(norm, "to_plotato_spec")()
+        if (norm is not None and hasattr(norm, "to_plotato_spec"))
+        else norm
+    )
+    if cb_norm is not None:
+        return cb_norm
+    m_norm = getattr(mappable, "norm", None) if mappable is not None else None
+    m_discrete = getattr(mappable, "_discrete", None) if mappable is not None else None
+    eff_discrete = discrete if discrete is not None else m_discrete
+    if levels is not None:
+        if isinstance(levels, (int, np.integer)):
+            edges = np.linspace(
+                resolved_vmin, resolved_vmax, max(2, int(levels)) + 1
+            ).tolist()
+        else:
+            edges = [
+                float(v)
+                for v in np.asarray(levels, dtype=np.float64).ravel()
+                if np.isfinite(v)
+            ]
+        return {"kind": "boundary", "boundaries": edges} if len(edges) >= 2 else None
+    if discrete is True:
+        if m_norm is not None and getattr(m_norm, "kind", None) in (
+            "boundary",
+            "discrete",
+        ):
+            return _unwrap_plotato_spec(m_norm)
+        edges = (
+            mappable.levels
+            if (
+                mappable is not None
+                and mappable.levels is not None
+                and len(mappable.levels) >= 2
+            )
+            else np.linspace(resolved_vmin, resolved_vmax, 11).tolist()
+        )
+        if m_norm is not None:
+            return {
+                "kind": "discrete",
+                "boundaries": edges,
+                "inner": _unwrap_plotato_spec(m_norm),
+            }
+        return {"kind": "boundary", "boundaries": edges}
+    if (
+        eff_discrete is not False
+        and m_norm is not None
+        and getattr(m_norm, "kind", None) in ("boundary", "discrete")
+    ):
+        return _unwrap_plotato_spec(m_norm)
+    if (
+        eff_discrete is not False
+        and mappable is not None
+        and mappable.levels is not None
+        and len(mappable.levels) >= 2
+    ):
+        if m_norm is not None:
+            return {
+                "kind": "discrete",
+                "boundaries": mappable.levels,
+                "inner": _unwrap_plotato_spec(m_norm),
+            }
+        return {"kind": "boundary", "boundaries": mappable.levels}
+    if m_norm is not None:
+        return _unwrap_plotato_spec(m_norm)
+    return None
 
 
 class _FigureGuidesColorbarMixin(_MixinBase):
@@ -412,49 +491,14 @@ class _FigureGuidesColorbarMixin(_MixinBase):
         eff_draw_edges = draw_edges if draw_edges is not None else drawedges
         eff_tick_loc = tick_loc if tick_loc is not None else tickloc
 
-        cb_norm: Any = (
-            getattr(norm, "to_plotato_spec")()
-            if (norm is not None and hasattr(norm, "to_plotato_spec"))
-            else norm
+        cb_norm = _resolve_figure_colorbar_norm(
+            norm=norm,
+            levels=levels,
+            discrete=discrete,
+            mappable=mappable,
+            resolved_vmin=resolved_vmin,
+            resolved_vmax=resolved_vmax,
         )
-        if cb_norm is None:
-            if levels is not None:
-                if isinstance(levels, (int, np.integer)):
-                    edges = np.linspace(
-                        resolved_vmin, resolved_vmax, max(2, int(levels)) + 1
-                    ).tolist()
-                else:
-                    edges = [
-                        float(v)
-                        for v in np.asarray(levels, dtype=np.float64).ravel()
-                        if np.isfinite(v)
-                    ]
-                if len(edges) >= 2:
-                    cb_norm = {"kind": "boundary", "boundaries": edges}
-            elif discrete is True:
-                edges = (
-                    mappable.levels
-                    if (
-                        mappable is not None
-                        and mappable.levels is not None
-                        and len(mappable.levels) >= 2
-                    )
-                    else np.linspace(resolved_vmin, resolved_vmax, 11).tolist()
-                )
-                cb_norm = {"kind": "boundary", "boundaries": edges}
-            elif (
-                discrete is not False
-                and mappable is not None
-                and mappable.levels is not None
-                and len(mappable.levels) >= 2
-            ):
-                cb_norm = {"kind": "boundary", "boundaries": mappable.levels}
-            elif mappable is not None and mappable.norm is not None:
-                cb_norm = (
-                    mappable.norm.to_plotato_spec()
-                    if hasattr(mappable.norm, "to_plotato_spec")
-                    else mappable.norm
-                )
 
         eff_ticks = ticks
         cb_locator: Any = None

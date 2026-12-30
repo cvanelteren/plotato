@@ -251,8 +251,9 @@ fn render_colorbar_extend_caps(
         ..
     } = *ctx;
     let full = [r.x, r.y, r.width, r.height];
-    let min_col = sample_cmap_clamped(cmap, 0.0, cb.reverse);
-    let max_col = sample_cmap_clamped(cmap, 1.0, cb.reverse);
+    let cap_reverse = cb.reverse ^ cb.norm.is_descending();
+    let min_col = sample_cmap_clamped(cmap, 0.0, cap_reverse);
+    let max_col = sample_cmap_clamped(cmap, 1.0, cap_reverse);
     if cb.extend_rect {
         let push_rect_cap = |out: &mut String, x: f64, y: f64, w: f64, h: f64, fill: Color| {
             let _ = write!(
@@ -684,12 +685,18 @@ mod tests {
         let deg_log = ColorNorm::Discrete {
             boundaries: vec![],
             inner: Box::new(ColorNorm::Log),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         };
         assert!((colorbar_value_to_frac(10.0, 1.0, 100.0, &deg_log).unwrap() - 0.5).abs() < 1e-12);
 
         let deg_twoslope = ColorNorm::Discrete {
             boundaries: vec![],
             inner: Box::new(ColorNorm::TwoSlope { vcenter: 0.0 }),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         };
         let cmap = plotato_style::Colormap::by_name("BuRd").unwrap();
         let mut grad_out = String::new();

@@ -141,33 +141,42 @@ fn render_colorbar_body(
 
     let _ = with_rect_clip(surface, rect, |surface| {
         let discrete_spec = match &cb.norm {
-            ColorNorm::Boundary(edges) => Some((edges.as_slice(), None)),
-            ColorNorm::Discrete { boundaries, inner } => {
-                Some((boundaries.as_slice(), Some(inner.as_ref())))
-            }
+            ColorNorm::Boundary(edges) => Some((edges.as_slice(), None, None, None, false)),
+            ColorNorm::Discrete {
+                boundaries,
+                inner,
+                inner_vmin,
+                inner_vmax,
+                descending,
+            } => Some((
+                boundaries.as_slice(),
+                Some(inner.as_ref()),
+                *inner_vmin,
+                *inner_vmax,
+                *descending,
+            )),
             _ => None,
         };
-        if let Some((edges, inner_opt)) = discrete_spec
-            && edges.len() >= 2
+        if let Some((edges, inner_opt, inner_vmin, inner_vmax, descending)) = discrete_spec
+            && let Some(clean) = plotato_core::clean_sorted_boundaries(edges)
         {
-            let mut clean: Vec<f64> = edges.iter().copied().filter(|v| v.is_finite()).collect();
-            if !clean.windows(2).all(|w| w[0] <= w[1]) {
-                clean.sort_by(|a, b| a.total_cmp(b));
-            }
             let span = cb.vmax - cb.vmin;
             let valid_span = span.is_finite() && span.abs() >= 1e-30;
-            if clean.len() >= 2 {
+            {
                 let n_bins = clean.len() - 1;
                 let lo = clean[0];
                 let hi = clean[n_bins];
                 for b in 0..n_bins {
                     let col = if let Some(inner) = inner_opt {
                         let center = 0.5 * (clean[b] + clean[b + 1]);
-                        let raw_t = if (hi - lo).abs() < 1e-30 {
-                            inner.normalize(center, cb.vmin, cb.vmax)
-                        } else {
-                            inner.normalize(center, lo, hi)
-                        };
+                        let base_t = ColorNorm::discrete_bin_t(
+                            inner,
+                            center,
+                            (lo, hi),
+                            (cb.vmin, cb.vmax),
+                            (inner_vmin, inner_vmax),
+                        );
+                        let raw_t = if descending { 1.0 - base_t } else { base_t };
                         let t = if cb.reverse { 1.0 - raw_t } else { raw_t };
                         cmap.sample(t)
                     } else {

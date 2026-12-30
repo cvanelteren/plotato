@@ -280,6 +280,8 @@ pub enum SeriesSpec {
         vmin: Option<f64>,
         vmax: Option<f64>,
         linewidth: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        linewidths: Option<Vec<f64>>,
         #[serde(default)]
         linestyles: Option<Vec<LineStyle>>,
         alpha: f32,

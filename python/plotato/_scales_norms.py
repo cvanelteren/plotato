@@ -178,25 +178,20 @@ class DiscreteNorm:
                     _exc,
                 )
             levels_arr = np.asarray(self.levels, dtype=np.float64)
-            binned_levels = np.asarray(
-                np.ma.filled(self.norm(levels_arr), np.nan), dtype=np.float64
-            )
-            self._bins = np.sort(binned_levels)
+            self._bins = levels_arr
             mids = np.zeros(levels_arr.size + 1, dtype=np.float64)
             mids[1:-1] = 0.5 * (levels_arr[1:] + levels_arr[:-1])
             mids[0], mids[-1] = mids[1], mids[-2]
-            if self.unique in ("min", "both") and mids.size >= 3:
-                mids[0] += self.step * (mids[1] - mids[2])
-            if self.unique in ("max", "both") and mids.size >= 3:
-                mids[-1] += self.step * (mids[-2] - mids[-3])
-            mmin, mmax = float(np.min(mids)), float(np.max(mids))
-            if mmax > mmin:
-                mids = self.vmin + (mids - mmin) / (mmax - mmin) * (
-                    self.vmax - self.vmin
+            dest = np.asarray(np.ma.filled(self.norm(mids), np.nan), dtype=np.float64)
+            if self.unique in ("min", "both") and dest.size >= 3:
+                dest[0] = float(
+                    np.clip(dest[1] + self.step * (dest[1] - dest[2]), 0.0, 1.0)
                 )
-            self._dest = np.asarray(
-                np.ma.filled(self.norm(mids), np.nan), dtype=np.float64
-            )
+            if self.unique in ("max", "both") and dest.size >= 3:
+                dest[-1] = float(
+                    np.clip(dest[-2] + self.step * (dest[-2] - dest[-3]), 0.0, 1.0)
+                )
+            self._dest = dest
         else:
             self.norm = None
             self.kind = "boundary"
@@ -207,17 +202,21 @@ class DiscreteNorm:
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
         if self.norm is not None:
-            xq = np.asarray(np.ma.filled(self.norm(arr), np.nan), dtype=np.float64)
             idx = np.clip(
-                np.searchsorted(self._bins, xq, side="right"), 0, len(self._dest) - 1
+                np.searchsorted(self._bins, arr, side="right"), 0, len(self._dest) - 1
             )
             res = self._dest[idx]
+            if np.any(np.isnan(arr)):
+                res = np.where(np.isnan(arr), np.nan, res)
         else:
             edges_arr = np.asarray(self.levels, dtype=np.float64)
             nbins = len(edges_arr) - 1
             idx = np.searchsorted(edges_arr, arr, side="right") - 1
             idx = np.clip(idx, 0, nbins - 1)
-            res = idx / float(max(1, nbins - 1)) if nbins > 1 else np.zeros_like(arr)
+            # Match Rust ColorNorm::Boundary bin midpoints `(idx + 0.5) / nbins`
+            res = (idx.astype(np.float64) + 0.5) / float(nbins)
+            if np.any(np.isnan(arr)):
+                res = np.where(np.isnan(arr), np.nan, res)
         if self.descending:
             res = 1.0 - res
         if self.clip:
@@ -244,9 +243,24 @@ class DiscreteNorm:
                 "boundaries": list(self.boundaries),
                 "inner": inner_spec,
             }
+            inner_vmin = getattr(self.norm, "vmin", None)
+            inner_vmax = getattr(self.norm, "vmax", None)
+            if inner_vmin is not None:
+                spec["inner_vmin"] = float(inner_vmin)
+            if inner_vmax is not None:
+                spec["inner_vmax"] = float(inner_vmax)
             if self.unique is not None:
                 spec["unique"] = self.unique
+            if self.descending:
+                spec["descending"] = True
             return spec
+        if self.descending:
+            return {
+                "kind": "discrete",
+                "boundaries": list(self.boundaries),
+                "inner": {"kind": "boundary", "boundaries": list(self.boundaries)},
+                "descending": True,
+            }
         return {"kind": "boundary", "boundaries": list(self.boundaries)}
 
     def __repr__(self) -> str:

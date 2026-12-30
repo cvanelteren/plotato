@@ -4499,7 +4499,7 @@
         "group": "Figure & layout",
         "kind": "class",
         "signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels=None, norm=None, extend=None, cbar_label=None, arra, ...)",
-        "full_signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels=None, norm=None, extend=None, cbar_label=None, array=None, edgecolors=None, sizes=None)",
+        "full_signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels=None, norm=None, extend=None, cbar_label=None, array=None, edgecolors=None, sizes=None, discrete=None)",
         "desc": "Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`.",
         "full_desc": "Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`.",
         "params": [
@@ -4568,6 +4568,12 @@
             "type": "array-like or None",
             "default": "None",
             "desc": "Optional marker area array (in points squared) for scatter artists."
+          },
+          {
+            "name": "discrete",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Whether the artist explicitly requested discrete (`True`) or continuous (`False`) color mapping, or `None` for default behavior."
           }
         ],
         "returns": "None",
@@ -39328,7 +39334,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.clabel(cs=None, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, co, ...)",
-        "full_signature": "ax.clabel(cs=None, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, color=None, inline_spacing=5.0, border=True)",
+        "full_signature": "ax.clabel(cs=None, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, color=None, inline=True, inline_spacing=5.0, border=None)",
         "desc": "Place crisp haloed inline contour labels along computed contour isolines.",
         "full_desc": "Place crisp haloed inline contour labels along computed contour isolines.\n\nTraces isolines on a contour mappable or `(X, Y, Z)` tuple and places readable level annotations along interior segments with an optional contrasting halo border.",
         "params": [
@@ -39381,16 +39387,22 @@
             "desc": "Single text color string used when `colors` is `None`."
           },
           {
+            "name": "inline",
+            "type": "bool",
+            "default": "True",
+            "desc": "Whether to draw a clearing background halo mask around each inline contour label (rather than splitting underlying contour geometry); ignored when `border` is set explicitly."
+          },
+          {
             "name": "inline_spacing",
             "type": "float",
             "default": "5.0",
-            "desc": "Clearance padding in points around each inline contour label."
+            "desc": "Clearance padding in points controlling both the inline halo margin around each label and minimum separation between candidate labels."
           },
           {
             "name": "border",
-            "type": "bool",
-            "default": "True",
-            "desc": "Whether to draw a crisp background halo around each contour label for legibility over contour lines and fills."
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Whether to draw a crisp background halo around each contour label for legibility over contour lines and fills. Defaults to `bool(inline)`."
           }
         ],
         "returns": "Axes This axes for chaining.",
@@ -40031,19 +40043,19 @@
           },
           {
             "name": "linewidths",
-            "type": "float",
+            "type": "float | Sequence[float] | np.ndarray",
             "default": "1.3",
-            "desc": "Contour line stroke width in points."
+            "desc": "Contour line stroke width in points, or a per-level sequence cycled across contour levels."
           },
           {
             "name": "linewidth",
-            "type": "float | None",
+            "type": "float | Sequence[float] | np.ndarray | None",
             "default": "None",
             "desc": "Singular alias overriding `linewidths` in points."
           },
           {
             "name": "lw",
-            "type": "float | None",
+            "type": "float | Sequence[float] | np.ndarray | None",
             "default": "None",
             "desc": "Short alias overriding `linewidths` in points."
           },

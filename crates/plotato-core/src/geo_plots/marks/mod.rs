@@ -261,6 +261,15 @@ pub trait GeoSink {
         self.stroke_geo_polylines(segs, style);
     }
     fn line_contour_end(&mut self, _levels: &[(Color, LineStyle)], _linewidth: f64, _alpha: f32) {}
+    fn line_contour_end_with_widths(
+        &mut self,
+        levels: &[(Color, LineStyle, f64)],
+        default_linewidth: f64,
+        alpha: f32,
+    ) {
+        let compat: Vec<(Color, LineStyle)> = levels.iter().map(|&(c, ls, _)| (c, ls)).collect();
+        self.line_contour_end(&compat, default_linewidth, alpha);
+    }
 
     fn tricolor_begin(&mut self, _edgecolor: Option<Color>, _edgewidth: f64, _alpha: f32) {}
     fn tricolor_tri(

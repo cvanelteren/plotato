@@ -8,6 +8,31 @@ fn bracket_delimiters_langle_rangle_floor_ceil_vert() {
     assert_eq!(format_mathtext(r"$\lfloor{x}\rfloor$"), "⌊x⌋");
     assert_eq!(format_mathtext(r"$\lceil{x}\rceil$"), "⌈x⌉");
     assert_eq!(format_mathtext(r"$\lvert{z}\rvert$"), "|z|");
+    assert_eq!(format_mathtext(r"$\vert{z}\vert$"), "|z|");
+    assert_eq!(format_mathtext(r"$\vert z \vert$"), "| z |");
+    assert_eq!(format_mathtext(r"$\Vert{x}\Vert$"), "‖x‖");
+    assert_eq!(format_mathtext(r"$\Vert x \Vert$"), "‖ x ‖");
+    assert_eq!(format_mathtext(r"$\lVert{x}\rVert_2$"), "‖x‖₂");
+    assert_eq!(format_mathtext(r"$\|x\|_2$"), "‖x‖₂");
+    let norm_runs: String = parse_mathtext_runs(r"$\Vert{x}\Vert + \|y\|$")
+        .into_iter()
+        .map(|r| r.text)
+        .collect();
+    assert_eq!(norm_runs, "‖x‖ + ‖y‖");
+    let norm_rich = crate::layout_mathtext(r"$\frac{\Vert x \Vert}{\|y\|}$", 12.0, false, "");
+    let norm_rich_txt: String = norm_rich.lines[0]
+        .spans
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert!(
+        norm_rich_txt.contains('‖'),
+        "missing double bar in {norm_rich_txt:?}"
+    );
+    assert!(
+        !norm_rich_txt.contains("Vert"),
+        "literal Vert leaked in {norm_rich_txt:?}"
+    );
 }
 
 #[test]
@@ -263,7 +288,7 @@ fn tex_command_terminating_space_semantics_flat_runs_and_rich() {
     assert_eq!(format_mathtext(r"$\Delta \hat{x}$"), "Δx\u{0302}");
     assert_eq!(format_mathtext(r"$\Delta \{x\}$"), "Δ{x}");
     assert_eq!(format_mathtext(r"$\Delta\{x\}$"), "Δ{x}");
-    assert_eq!(format_mathtext(r"$\Delta \|x\|$"), "Δ|x|");
+    assert_eq!(format_mathtext(r"$\Delta \|x\|$"), "Δ‖x‖");
     let brace_runs: String = parse_mathtext_runs(r"$\Delta \{x\}$")
         .into_iter()
         .map(|r| r.text)

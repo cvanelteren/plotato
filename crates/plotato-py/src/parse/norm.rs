@@ -7,6 +7,71 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 
+fn extract_norm_explicit_bounds(obj: &Bound<'_, PyAny>) -> PyResult<(Option<f64>, Option<f64>)> {
+    let mut lo: Option<f64> = None;
+    let mut hi: Option<f64> = None;
+    if let Ok(dict) = obj.cast::<PyDict>() {
+        if let Some(v) = dict.get_item("vmin")?
+            && !v.is_none()
+        {
+            lo = Some(v.extract::<f64>()?);
+        }
+        if let Some(v) = dict.get_item("vmax")?
+            && !v.is_none()
+        {
+            hi = Some(v.extract::<f64>()?);
+        }
+        if lo.is_none()
+            && hi.is_none()
+            && let Some(hr_v) = dict.get_item("halfrange")?
+            && !hr_v.is_none()
+        {
+            let hr = hr_v.extract::<f64>()?;
+            if hr.is_finite() && hr > 0.0 {
+                let vc = dict
+                    .get_item("vcenter")?
+                    .filter(|v| !v.is_none())
+                    .map(|v| v.extract::<f64>())
+                    .transpose()?
+                    .unwrap_or(0.0);
+                if vc.is_finite() {
+                    lo = Some(vc - hr);
+                    hi = Some(vc + hr);
+                }
+            }
+        }
+    } else {
+        if let Ok(v) = obj.getattr("vmin")
+            && !v.is_none()
+        {
+            lo = Some(v.extract::<f64>()?);
+        }
+        if let Ok(v) = obj.getattr("vmax")
+            && !v.is_none()
+        {
+            hi = Some(v.extract::<f64>()?);
+        }
+        if lo.is_none()
+            && hi.is_none()
+            && let Ok(hr_v) = obj.getattr("halfrange")
+            && !hr_v.is_none()
+        {
+            let hr = hr_v.extract::<f64>()?;
+            if hr.is_finite() && hr > 0.0 {
+                let vc = match obj.getattr("vcenter") {
+                    Ok(v) if !v.is_none() => v.extract::<f64>()?,
+                    _ => 0.0,
+                };
+                if vc.is_finite() {
+                    lo = Some(vc - hr);
+                    hi = Some(vc + hr);
+                }
+            }
+        }
+    }
+    Ok((lo.filter(|v| v.is_finite()), hi.filter(|v| v.is_finite())))
+}
+
 pub fn parse_color_norm(obj: &Bound<'_, PyAny>) -> PyResult<ColorNorm> {
     parse_color_norm_inner(obj, 0)
 }
@@ -191,14 +256,24 @@ fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<Colo
                         "discrete norm requires at least 2 boundary values",
                     ));
                 }
-                let inner = if tup.len() >= 3 {
-                    parse_color_norm_inner(&tup.get_item(2)?, depth + 1)?
+                let (inner, inner_vmin, inner_vmax) = if tup.len() >= 3 {
+                    let item = tup.get_item(2)?;
+                    let (ivmin, ivmax) = extract_norm_explicit_bounds(&item)?;
+                    (parse_color_norm_inner(&item, depth + 1)?, ivmin, ivmax)
                 } else {
-                    ColorNorm::Linear
+                    (ColorNorm::Linear, None, None)
+                };
+                let descending = if tup.len() >= 4 {
+                    tup.get_item(3)?.is_truthy()?
+                } else {
+                    false
                 };
                 Ok(ColorNorm::Discrete {
                     boundaries,
                     inner: Box::new(inner),
+                    inner_vmin,
+                    inner_vmax,
+                    descending,
                 })
             }
             _ => Err(PyValueError::new_err(format!(
@@ -378,13 +453,31 @@ fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<Colo
                         "discrete norm requires at least 2 boundary values",
                     ));
                 }
-                let inner = match dict.get_item("inner")? {
-                    Some(v) if !v.is_none() => parse_color_norm_inner(&v, depth + 1)?,
-                    _ => ColorNorm::Linear,
+                let (inner, inner_obj_vmin, inner_obj_vmax) = match dict.get_item("inner")? {
+                    Some(v) if !v.is_none() => {
+                        let (ivmin, ivmax) = extract_norm_explicit_bounds(&v)?;
+                        (parse_color_norm_inner(&v, depth + 1)?, ivmin, ivmax)
+                    }
+                    _ => (ColorNorm::Linear, None, None),
+                };
+                let inner_vmin = match dict.get_item("inner_vmin")? {
+                    Some(v) if !v.is_none() => Some(v.extract::<f64>()?).filter(|x| x.is_finite()),
+                    _ => inner_obj_vmin,
+                };
+                let inner_vmax = match dict.get_item("inner_vmax")? {
+                    Some(v) if !v.is_none() => Some(v.extract::<f64>()?).filter(|x| x.is_finite()),
+                    _ => inner_obj_vmax,
+                };
+                let descending = match dict.get_item("descending")? {
+                    Some(v) if !v.is_none() => v.is_truthy()?,
+                    _ => false,
                 };
                 Ok(ColorNorm::Discrete {
                     boundaries,
                     inner: Box::new(inner),
+                    inner_vmin,
+                    inner_vmax,
+                    descending,
                 })
             }
             _ => Err(PyValueError::new_err(format!(
@@ -537,13 +630,37 @@ fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<Colo
                         "discrete norm requires at least 2 boundary values",
                     ));
                 }
-                let inner = match obj.getattr("inner") {
-                    Ok(v) if !v.is_none() => parse_color_norm_inner(&v, depth + 1)?,
-                    _ => ColorNorm::Linear,
+                let (inner, inner_obj_vmin, inner_obj_vmax) = match obj.getattr("inner") {
+                    Ok(v) if !v.is_none() => {
+                        let (ivmin, ivmax) = extract_norm_explicit_bounds(&v)?;
+                        (parse_color_norm_inner(&v, depth + 1)?, ivmin, ivmax)
+                    }
+                    _ => match obj.getattr("norm") {
+                        Ok(v) if !v.is_none() => {
+                            let (ivmin, ivmax) = extract_norm_explicit_bounds(&v)?;
+                            (parse_color_norm_inner(&v, depth + 1)?, ivmin, ivmax)
+                        }
+                        _ => (ColorNorm::Linear, None, None),
+                    },
+                };
+                let inner_vmin = match obj.getattr("inner_vmin") {
+                    Ok(v) if !v.is_none() => Some(v.extract::<f64>()?).filter(|x| x.is_finite()),
+                    _ => inner_obj_vmin,
+                };
+                let inner_vmax = match obj.getattr("inner_vmax") {
+                    Ok(v) if !v.is_none() => Some(v.extract::<f64>()?).filter(|x| x.is_finite()),
+                    _ => inner_obj_vmax,
+                };
+                let descending = match obj.getattr("descending") {
+                    Ok(v) if !v.is_none() => v.is_truthy()?,
+                    _ => false,
                 };
                 Ok(ColorNorm::Discrete {
                     boundaries,
                     inner: Box::new(inner),
+                    inner_vmin,
+                    inner_vmax,
+                    descending,
                 })
             }
             _ => Err(PyValueError::new_err(format!(

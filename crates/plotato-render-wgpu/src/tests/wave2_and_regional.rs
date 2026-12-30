@@ -114,6 +114,9 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
         ax.config.color_norm = ColorNorm::Discrete {
             boundaries: vec![0.0, 2.5, 5.0, 7.5, 10.0],
             inner: Box::new(ColorNorm::Linear),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         };
         ax.add_series(SeriesSpec::QuadMesh {
             x_edges: vec![0.0, 1.0, 2.0, 3.0, 4.0],
@@ -145,6 +148,9 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             norm: Some(ColorNorm::Discrete {
                 boundaries: vec![0.0, 2.5, 5.0, 7.5, 10.0],
                 inner: Box::new(ColorNorm::Power { gamma: 0.8 }),
+                inner_vmin: None,
+                inner_vmax: None,
+                descending: false,
             }),
             length_frac: Some(0.8),
             draw_edges: true,
@@ -309,6 +315,7 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             vmin: Some(-1.0),
             vmax: Some(1.0),
             linewidth: 0.9,
+            linewidths: None,
             linestyles: None,
             alpha: 0.9,
             label: None,
@@ -396,6 +403,7 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             vmin: Some(-1.5),
             vmax: Some(2.0),
             linewidth: 0.8,
+            linewidths: None,
             linestyles: None,
             alpha: 0.7,
             label: None,

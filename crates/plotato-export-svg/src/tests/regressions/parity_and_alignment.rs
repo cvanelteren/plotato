@@ -134,6 +134,7 @@ fn visual_parity_five_fixes_svg() {
             vmin: Some(0.25),
             vmax: Some(0.75),
             linewidth: 0.8,
+            linewidths: None,
             linestyles: None,
             alpha: 1.0,
             label: None,

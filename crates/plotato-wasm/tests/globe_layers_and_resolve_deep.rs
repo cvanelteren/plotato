@@ -59,6 +59,7 @@ fn globe3d_and_scene3d_layers_html_and_multi_projection_hit_resolve() {
             vmin: None,
             vmax: None,
             linewidth: 1.0,
+            linewidths: None,
             linestyles: None,
             alpha: 0.9,
             label: None,

@@ -471,6 +471,9 @@ fn tier1_colorbar_length_frac_discrete_and_legend_order_center() {
         norm: Some(plotato_core::ColorNorm::Discrete {
             boundaries: vec![0.0, 25.0, 50.0, 75.0, 100.0],
             inner: Box::new(plotato_core::ColorNorm::Linear),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         }),
         length_frac: Some(0.5),
         draw_edges: true,

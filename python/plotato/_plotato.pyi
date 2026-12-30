@@ -3300,6 +3300,11 @@ class FigureHandle:
         bounds: Any,
     ) -> bool: ...
     def set_interactive_json(self, interactive_json: str | None = None) -> None: ...
+    def set_last_contour_linewidths(
+        self,
+        axes_id: int,
+        linewidths: Sequence[float],
+    ) -> None: ...
     def set_legend_text_color(
         self,
         color: str,

@@ -367,6 +367,7 @@ fn inbounds_recomputes_y_and_x_bounds_across_all_series_variants() {
             vmax: None,
             extend: ColorbarExtend::Neither,
             linewidth: 1.0,
+            linewidths: None,
             linestyles: None,
             alpha: 1.0,
             label: None,

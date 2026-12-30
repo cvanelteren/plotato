@@ -459,15 +459,24 @@ def _compute_nice_level_edges(lo: float, hi: float, n_lvl: int = 10) -> list[flo
     span = hi - lo
     if np.isfinite(span) and span > 0.0:
         raw_step = span / float(n)
-        exp = 10.0 ** np.floor(np.log10(raw_step))
+        exp_i = int(np.floor(np.log10(raw_step)))
+        exp = 10.0**exp_i
         norm_step = raw_step / exp
         nice_steps = (1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0)
         best_step = min(nice_steps, key=lambda s: abs(s - norm_step)) * exp
         edge_lo = np.floor(lo / best_step + 1e-9) * best_step
         edge_hi = np.ceil(hi / best_step - 1e-9) * best_step
         n_bins = max(2, int(round((edge_hi - edge_lo) / best_step)))
-        edges = [round(float(edge_lo + i * best_step), 10) for i in range(n_bins + 1)]
-        return [0.0 if abs(v) < 1e-12 else v for v in edges]
+        ndigits = max(0, 10 - exp_i)
+        zero_tol = 1e-12 * best_step
+        edges = [
+            0.0 if abs(v) < zero_tol else round(v, ndigits)
+            for v in (float(edge_lo + i * best_step) for i in range(n_bins + 1))
+        ]
+        if len(edges) >= 2 and all(
+            edges[i] < edges[i + 1] for i in range(len(edges) - 1)
+        ):
+            return edges
     return np.linspace(lo, hi, n + 1).tolist()
 
 

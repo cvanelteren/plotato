@@ -108,9 +108,13 @@ impl<'a> MathParser<'a> {
         if !first.is_ascii_alphabetic() {
             self.next_char();
             match first {
-                '$' | '%' | '_' | '{' | '}' | '&' | '#' | '|' => {
+                '$' | '%' | '_' | '{' | '}' | '&' | '#' => {
                     flush_space(out, pending_space);
                     out.push(first);
+                }
+                '|' => {
+                    flush_space(out, pending_space);
+                    out.push('‖');
                 }
                 '\\' | ',' | ';' | ':' | ' ' => {
                     if !out.is_empty() && !out.ends_with(' ') {

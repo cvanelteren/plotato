@@ -241,6 +241,7 @@ fn build_rich_transition_spec(shift: f64, alpha_scale: f32) -> FigureSpec {
             vmin: Some(0.0),
             vmax: Some(2.0),
             linewidth: 0.8,
+            linewidths: None,
             linestyles: None,
             alpha: 0.7 * alpha_scale,
             label: Some("CF".to_string()),

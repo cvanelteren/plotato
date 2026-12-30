@@ -525,6 +525,7 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         vmin: Some(0.0),
         vmax: Some(2.0),
         linewidth: 1.2,
+        linewidths: None,
         linestyles: Some(vec![LineStyle::Solid, LineStyle::Dashed]),
         alpha: 1.0,
         label: None,

@@ -338,6 +338,8 @@ class _AxesGuidesColorbarMixin(_MixinBase):
         cb_norm = _unwrap_plotato_spec(norm) if norm is not None else None
         eff_ticks = ticks
         if cb_norm is None:
+            m_discrete = getattr(m, "_discrete", None) if m is not None else None
+            eff_discrete = discrete if discrete is not None else m_discrete
             if values is not None:
                 val_seq = (
                     values.ravel().tolist()
@@ -396,12 +398,16 @@ class _AxesGuidesColorbarMixin(_MixinBase):
                     else:
                         cb_norm = {"kind": "boundary", "boundaries": edges}
             elif (
-                discrete is not False
+                eff_discrete is not False
                 and m_norm is not None
                 and getattr(m_norm, "kind", None) in ("boundary", "discrete")
             ):
                 cb_norm = _unwrap_plotato_spec(m_norm)
-            elif discrete is not False and m_levels is not None and len(m_levels) >= 2:
+            elif (
+                eff_discrete is not False
+                and m_levels is not None
+                and len(m_levels) >= 2
+            ):
                 if m_norm is not None:
                     cb_norm = {
                         "kind": "discrete",

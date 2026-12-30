@@ -43,9 +43,13 @@ impl<'a> RichParser<'a> {
                     *pending_space = false;
                     nodes.push(MathNode::Space(0.333));
                 }
-                '$' | '%' | '_' | '{' | '}' | '&' | '#' | '|' | '^' => {
+                '$' | '%' | '_' | '{' | '}' | '&' | '#' | '^' => {
                     maybe_push_space(nodes, pending_space, style);
                     push_text_char(nodes, first, style);
+                }
+                '|' => {
+                    maybe_push_space(nodes, pending_space, style);
+                    push_text_char(nodes, '‖', style);
                 }
                 _ => {
                     maybe_push_space(nodes, pending_space, style);

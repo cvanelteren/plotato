@@ -55,6 +55,9 @@ pub(super) fn tessellate_colorbar(
     let cmap = resolve_cmap(spec, &cb.colormap);
     let sample_col =
         |t: f64| -> [f32; 4] { color_to_arr(sample_cmap_clamped(&cmap, t, cb.reverse), 1.0) };
+    let cap_reverse = cb.reverse ^ cb.norm.is_descending();
+    let sample_cap_col =
+        |t: f64| -> [f32; 4] { color_to_arr(sample_cmap_clamped(&cmap, t, cap_reverse), 1.0) };
     let stops = 64usize;
 
     let (lo_v, hi_v) = if cb.vmin <= cb.vmax {
@@ -105,7 +108,7 @@ pub(super) fn tessellate_colorbar(
 
     if cb.extend_rect {
         if has_min {
-            let col = sample_col(0.0);
+            let col = sample_cap_col(0.0);
             if cb.horizontal {
                 b2.push_rect(full.x, r.y, (r.x - full.x).max(0.0), r.height, col);
             } else {
@@ -119,7 +122,7 @@ pub(super) fn tessellate_colorbar(
             }
         }
         if has_max {
-            let col = sample_col(1.0);
+            let col = sample_cap_col(1.0);
             if cb.horizontal {
                 b2.push_rect(
                     r.right(),
@@ -145,12 +148,12 @@ pub(super) fn tessellate_colorbar(
         }
     } else {
         if has_min {
-            let col = sample_col(0.0);
+            let col = sample_cap_col(0.0);
             b2.push_convex_poly(&geom.min_cap_tri(full_arr, cb.horizontal), col);
         }
 
         if has_max {
-            let col = sample_col(1.0);
+            let col = sample_cap_col(1.0);
             b2.push_convex_poly(&geom.max_cap_tri(full_arr, cb.horizontal), col);
         }
 

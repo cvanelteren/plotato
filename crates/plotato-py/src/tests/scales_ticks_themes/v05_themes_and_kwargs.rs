@@ -243,7 +243,27 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             parse_color_norm(&d_disc.into_any()).unwrap(),
             ColorNorm::Discrete {
                 boundaries: vec![0.0, 2.0, 4.0, 6.0],
-                inner: Box::new(ColorNorm::Power { gamma: 2.0 })
+                inner: Box::new(ColorNorm::Power { gamma: 2.0 }),
+                inner_vmin: None,
+                inner_vmax: None,
+                descending: false,
+            }
+        );
+
+        let d_disc_desc = PyDict::new(py);
+        d_disc_desc.set_item("kind", "discrete").unwrap();
+        d_disc_desc
+            .set_item("boundaries", [0.0_f64, 2.0, 4.0, 6.0])
+            .unwrap();
+        d_disc_desc.set_item("descending", true).unwrap();
+        assert_eq!(
+            parse_color_norm(&d_disc_desc.into_any()).unwrap(),
+            ColorNorm::Discrete {
+                boundaries: vec![0.0, 2.0, 4.0, 6.0],
+                inner: Box::new(ColorNorm::Linear),
+                inner_vmin: None,
+                inner_vmax: None,
+                descending: true,
             }
         );
 
