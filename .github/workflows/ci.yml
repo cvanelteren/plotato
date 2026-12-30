@@ -244,13 +244,15 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      - name: Install Linux native dependencies (GPUI windowing, Vulkan software GPU & fonts)
+      - name: Install Linux native dependencies (GPUI windowing, Vulkan software GPU, fonts & mold)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -264,25 +266,57 @@ jobs:
             libwayland-dev \
             libvulkan1 \
             mesa-vulkan-drivers \
-            fonts-dejavu-core
+            fonts-dejavu-core \
+            mold
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "rust-and-visual"
+      - uses: typst-community/setup-typst@v5
+      - uses: taiki-e/install-action@nextest
+      - name: Run Rust workspace test suite (including visual consistency baselines)
+        run: cargo nextest run --workspace --exclude plotato-py
+      - name: Run Rust workspace doctests
+        run: cargo test --doc --workspace --exclude plotato-py
+      - name: Verify multi-backend deterministic hash probe (--self-check)
+        if: runner.os == 'Linux'
+        run: bash scripts/backend_hash_diff.sh --self-check
+
+  # ---------------------------------------------------------------------------
+  # 1a. Rust clippy & optional feature checks (parallel to test matrix)
+  # ---------------------------------------------------------------------------
+  rust-lint-and-features:
+    name: Rust clippy & optional features
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux native dependencies (GPUI windowing, fonts & mold)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb1-dev \
+            libwayland-dev \
+            fonts-dejavu-core \
+            mold
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - uses: typst-community/setup-typst@v5
+        with:
+          shared-key: "rust-lint-and-features"
       - name: Run full-workspace cargo clippy (-D warnings)
-        if: runner.os == 'Linux'
         run: cargo clippy --workspace --exclude plotato-py --all-targets -- -D warnings
       - name: Check optional plotato polars feature compiles (--features polars)
-        if: runner.os == 'Linux'
         run: cargo check -p plotato --features polars
-      - name: Run Rust workspace test suite
-        run: cargo test --workspace --exclude plotato-py
-      - name: Verify internal Rust visual consistency baselines
-        run: cargo test -p plotato --test visual_consistency
-      - name: Verify multi-backend deterministic hash probe (--self-check)
-        if: runner.os == 'Linux'
-        run: bash scripts/backend_hash_diff.sh --self-check
 
   # ---------------------------------------------------------------------------
   # 1b. Slim headless CPU-only build (--no-default-features, zero wgpu)
@@ -292,14 +326,19 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - uses: actions/checkout@v7
-      - name: Install Linux font package (zero Vulkan/GPU libraries)
+      - name: Install Linux font package & mold linker (zero Vulkan/GPU libraries)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core mold
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "rust-cpu-only"
+      - uses: taiki-e/install-action@nextest
       - name: Verify zero wgpu dependency in --no-default-features cargo tree
         run: |
           set -euo pipefail
@@ -311,7 +350,9 @@ jobs:
           done
           echo "Verified zero wgpu dependency across all headless crates."
       - name: Run CPU-only Rust test suite (--no-default-features)
-        run: cargo test --no-default-features -p plotato-render-wgpu -p plotato -p plotato-ffi -p plotato-mcp
+        run: cargo nextest run --no-default-features -p plotato-render-wgpu -p plotato -p plotato-ffi -p plotato-mcp
+      - name: Run CPU-only Rust doctests (--no-default-features)
+        run: cargo test --doc --no-default-features -p plotato-render-wgpu -p plotato -p plotato-ffi -p plotato-mcp
       - name: Verify plotato-py compiles cleanly without wgpu
         run: cargo check -p plotato-py --no-default-features
 
@@ -382,52 +423,79 @@ jobs:
         run: npm --prefix packages/plotato-wasm test
 
   # ---------------------------------------------------------------------------
-  # 2a. Build cp310-abi3 wheel ONCE & run plotato-py Rust unit tests
+  # 2a. Build cp310-abi3 wheel ONCE so pytest legs start as early as possible
   # ---------------------------------------------------------------------------
   python-wheel:
-    name: Build Python cp310-abi3 wheel & plotato-py Rust tests
+    name: Build Python cp310-abi3 wheel
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install Linux system fonts & Vulkan software GPU
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libvulkan1 \
-            mesa-vulkan-drivers \
-            fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "python-wheel"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install maturin & numpy
+      - name: Install maturin
         run: |
           python -m pip install --upgrade pip
-          python -m pip install maturin numpy
-      - name: Run cargo clippy on plotato-py (-D warnings)
-        run: |
-          PY_BIN="$(which python)"
-          PYO3_PYTHON="$PY_BIN" cargo clippy -p plotato-py --lib --no-deps -- -D warnings
+          python -m pip install maturin
       - name: Build single cp310-abi3 release wheel
         run: |
           maturin build --release --interpreter "$(which python)" --out dist
           ls -lh dist/
-      - name: Run plotato-py Rust unit tests
-        run: |
-          PY_BIN="$(which python)"
-          PY_LIB="$(python -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")"
-          PYO3_PYTHON="$PY_BIN" LD_LIBRARY_PATH="$PY_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" cargo test -p plotato-py --lib
       - name: Upload cp310-abi3 wheel artifact
         uses: actions/upload-artifact@v4
         with:
           name: plotato-abi3-wheel
           path: dist/plotato-*.whl
           retention-days: 1
+
+  # ---------------------------------------------------------------------------
+  # 2a-rust. Run plotato-py clippy & Rust unit tests in parallel with wheel build
+  # ---------------------------------------------------------------------------
+  plotato-py-rust-checks:
+    name: plotato-py Rust clippy & unit tests
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux system fonts, Vulkan software GPU & mold
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core \
+            mold
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "plotato-py-rust-checks"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install numpy for PyO3 Rust unit tests
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+      - name: Run cargo clippy on plotato-py (-D warnings)
+        run: |
+          PY_BIN="$(which python)"
+          PYO3_PYTHON="$PY_BIN" cargo clippy -p plotato-py --lib --no-deps -- -D warnings
+      - name: Run plotato-py Rust unit tests
+        run: |
+          PY_BIN="$(which python)"
+          PY_LIB="$(python -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")"
+          PYO3_PYTHON="$PY_BIN" LD_LIBRARY_PATH="$PY_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" cargo test -p plotato-py --lib
 
   # ---------------------------------------------------------------------------
   # 2b. Python PyO3 bindings & UltraPlot compatibility suite (reuses abi3 wheel)
