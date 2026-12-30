@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -10,11 +12,14 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
+  CARGO_PROFILE_TEST_DEBUG: "line-tables-only"
   PLOTATO_NO_RC: "1"
 
 jobs:
@@ -36,8 +41,12 @@ jobs:
       website: ${{ steps.filter.outputs.website }}
     steps:
       - uses: actions/checkout@v7
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
       - uses: dorny/paths-filter@v4
         id: filter
+        if: github.event_name != 'workflow_dispatch'
         with:
           filters: |
             fmt:
@@ -181,7 +190,7 @@ jobs:
           node --check packages/plotato-wasm/src/index.js
 
   # ---------------------------------------------------------------------------
-  # 0a. Engineering scorecard (NO path filter — runs on every PR)
+  # 0a. Engineering scorecard (NO path filter - runs on every PR and push to main)
   # ---------------------------------------------------------------------------
   scorecard:
     name: Engineering scorecard (hard invariants & regression warnings)
@@ -190,12 +199,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2 # HEAD^1 is the base commit of the PR merge ref
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Check scorecard against base commit
-        run: python3 scripts/check_scorecard.py --base-ref HEAD^1
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          BASE_REF=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE_REF="HEAD^1"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              BASE_REF="$PUSH_BEFORE"
+            else
+              echo "::warning title=Scorecard base fallback::Push before SHA ${PUSH_BEFORE} is not reachable in local git history; falling back to HEAD~1."
+              if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                BASE_REF="HEAD~1"
+              fi
+            fi
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            BASE_REF="HEAD~1"
+          fi
+          if [ -n "$BASE_REF" ]; then
+            python3 scripts/check_scorecard.py --base-ref "$BASE_REF"
+          else
+            python3 scripts/check_scorecard.py
+          fi
 
   # ---------------------------------------------------------------------------
   # 0b. Static typing ratchet (pinned pyright + mypy ergonomics suite)
@@ -268,6 +301,102 @@ jobs:
             mesa-vulkan-drivers \
             fonts-dejavu-core \
             mold
+      - name: Configure macOS unpacked split-debuginfo (skip dsymutil)
+        if: runner.os == 'macOS'
+        run: |
+          echo "CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=unpacked" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_TEST_SPLIT_DEBUGINFO=unpacked" >> "$GITHUB_ENV"
+      - name: Configure Windows lld-link linker
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = [System.Collections.Generic.List[string]]::new()
+          $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+          function Add-Candidate([string]$Path) {
+            if ($Path -and $seen.Add($Path)) {
+              $candidates.Add($Path)
+            }
+          }
+
+          $pathCmds = @(Get-Command lld-link.exe -All -ErrorAction SilentlyContinue)
+          foreach ($cmd in $pathCmds) {
+            if ($cmd.Source) {
+              Add-Candidate $cmd.Source
+            }
+          }
+
+          Add-Candidate 'C:\Program Files\LLVM\bin\lld-link.exe'
+
+          if (${env:ProgramFiles(x86)}) {
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+              $vsInstalls = @()
+              try {
+                $global:LASTEXITCODE = 0
+                $vsInstalls = @(& $vswhere -all -products * -property installationPath 2>$null)
+                if ($LASTEXITCODE -ne 0) {
+                  $vsExit = $LASTEXITCODE
+                  $global:LASTEXITCODE = 0
+                  Write-Warning "vswhere.exe exited with code $vsExit; continuing with remaining lld-link search paths."
+                  $vsInstalls = @()
+                }
+              } catch {
+                $global:LASTEXITCODE = 0
+                Write-Warning "vswhere.exe lookup failed: $_"
+                $vsInstalls = @()
+              }
+              foreach ($vsRoot in $vsInstalls) {
+                $trimmed = if ($vsRoot) { ([string]$vsRoot).Trim() } else { '' }
+                if ($trimmed) {
+                  Add-Candidate (Join-Path $trimmed 'VC\Tools\Llvm\x64\bin\lld-link.exe')
+                  Add-Candidate (Join-Path $trimmed 'VC\Tools\Llvm\bin\lld-link.exe')
+                }
+              }
+            }
+          }
+
+          foreach ($year in @('2022', '2025', '2019')) {
+            foreach ($edition in @('Enterprise', 'Professional', 'Community', 'BuildTools')) {
+              Add-Candidate "C:\Program Files\Microsoft Visual Studio\$year\$edition\VC\Tools\Llvm\x64\bin\lld-link.exe"
+              Add-Candidate "C:\Program Files (x86)\Microsoft Visual Studio\$year\$edition\VC\Tools\Llvm\x64\bin\lld-link.exe"
+            }
+          }
+
+          $selectedPath = $null
+          foreach ($candidate in $candidates) {
+            if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+              continue
+            }
+            try {
+              $global:LASTEXITCODE = 0
+              & $candidate --version
+              if ($LASTEXITCODE -eq 0) {
+                $selectedPath = $candidate
+                break
+              }
+              $probeExit = $LASTEXITCODE
+              $global:LASTEXITCODE = 0
+              Write-Warning "lld-link at $candidate failed --version check (exit $probeExit); trying remaining candidates."
+            } catch {
+              $global:LASTEXITCODE = 0
+              Write-Warning "Failed to execute lld-link at $candidate ($_); trying remaining candidates."
+            }
+          }
+
+          if ($selectedPath) {
+            $lldDir = Split-Path -Parent $selectedPath
+            Add-Content -LiteralPath $env:GITHUB_PATH -Value $lldDir -Encoding utf8NoBOM
+            Add-Content -LiteralPath $env:GITHUB_ENV -Value 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS=-C linker=lld-link' -Encoding utf8NoBOM
+            Write-Host "Configured Windows linker: lld-link ($selectedPath)"
+            $global:LASTEXITCODE = 0
+            exit 0
+          }
+
+          Write-Output '::warning title=Windows linker fallback::No working lld-link.exe found in PATH, C:\Program Files\LLVM\bin, or Visual Studio LLVM tools; falling back to MSVC link.exe.'
+          $global:LASTEXITCODE = 0
+          exit 0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -278,8 +407,32 @@ jobs:
         run: cargo nextest run --workspace --exclude plotato-py
       - name: Run Rust workspace doctests
         run: cargo test --doc --workspace --exclude plotato-py
+
+  # ---------------------------------------------------------------------------
+  # 1a-hash. Multi-backend deterministic hash probe (--self-check)
+  # ---------------------------------------------------------------------------
+  backend-hash-self-check:
+    name: Multi-backend hash probe (--self-check)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux system fonts, Vulkan software GPU & mold
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core \
+            mold
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "backend-hash-self-check"
       - name: Verify multi-backend deterministic hash probe (--self-check)
-        if: runner.os == 'Linux'
         run: bash scripts/backend_hash_diff.sh --self-check
 
   # ---------------------------------------------------------------------------
