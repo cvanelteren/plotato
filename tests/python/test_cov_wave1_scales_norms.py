@@ -209,11 +209,12 @@ class TestNormsAndFactory:
 
         # DiscreteNorm with int levels, descending levels, inner norm, unique="both"
         dn_int = DiscreteNorm(5, vmin=0.0, vmax=4.0, clip=True)
-        assert dn_int(2.1) == pytest.approx(2.0 / 3.0)
+        assert dn_int(2.1) == pytest.approx(2.5 / 4.0)
         assert dn_int.to_plotato_spec()["kind"] == "boundary"
 
         dn_desc = DiscreteNorm([10.0, 5.0, 0.0], clip=True)
-        assert dn_desc(1.0) == pytest.approx(1.0)
+        assert dn_desc(1.0) == pytest.approx(0.75)
+        assert dn_desc(8.0) == pytest.approx(0.25)
 
         dn_inner = DiscreteNorm(
             [1.0, 10.0, 100.0, 1000.0], norm="log", unique="both", step=0.5, clip=True

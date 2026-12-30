@@ -211,22 +211,7 @@ fn collect_annotations_with_bounds<'a>(
 }
 
 fn typst_clean_sorted_boundaries(boundaries: &[f64]) -> Option<Vec<f64>> {
-    let mut clean: Vec<f64> = boundaries
-        .iter()
-        .copied()
-        .filter(|b| b.is_finite())
-        .collect();
-    if clean.len() < 2 {
-        return None;
-    }
-    if !clean.windows(2).all(|w| w[0] <= w[1]) {
-        clean.sort_by(|a, b| a.total_cmp(b));
-    }
-    clean.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0));
-    if clean.len() < 2 {
-        return None;
-    }
-    Some(clean)
+    plotato_core::clean_sorted_boundaries(boundaries)
 }
 
 fn typst_colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Option<f64> {
@@ -267,7 +252,9 @@ fn typst_colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) 
                 return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
             }
         }
-        ColorNorm::Discrete { boundaries, inner } => {
+        ColorNorm::Discrete {
+            boundaries, inner, ..
+        } => {
             if let Some(clean) = typst_clean_sorted_boundaries(boundaries) {
                 let n_bins = clean.len() - 1;
                 let lo = clean[0];

@@ -894,6 +894,7 @@ mod tests {
             vmax: Some(0.8),
             extend: ColorbarExtend::Neither,
             linewidth: 0.8,
+            linewidths: None,
             linestyles: None,
             alpha: 0.9,
             label: None,

@@ -4,24 +4,10 @@
 use crate::{ColorNorm, ColorbarExtend, LegendEntry, LegendSwatchKind, Side};
 use plotato_style::{Color, Colormap, TickDirection};
 
-/// Filter non-finite values, sort ascending, and deduplicate colorbar boundary edges.
+/// Filter non-finite values, sort ascending, and deduplicate colorbar boundary edges
+/// using the shared scale-aware relative tolerance from [`crate::norm::clean_sorted_edges`].
 pub fn clean_sorted_boundaries(boundaries: &[f64]) -> Option<Vec<f64>> {
-    let mut clean: Vec<f64> = boundaries
-        .iter()
-        .copied()
-        .filter(|b| b.is_finite())
-        .collect();
-    if clean.len() < 2 {
-        return None;
-    }
-    if !clean.windows(2).all(|w| w[0] <= w[1]) {
-        clean.sort_by(|a, b| a.total_cmp(b));
-    }
-    clean.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0));
-    if clean.len() < 2 {
-        return None;
-    }
-    Some(clean)
+    crate::norm::clean_sorted_edges(boundaries).map(std::borrow::Cow::into_owned)
 }
 
 /// Sample `cmap` at clamped `t` in `[0.0, 1.0]`, reversing when `reverse` is true.
@@ -76,7 +62,9 @@ pub fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) ->
                 return res;
             }
         }
-        ColorNorm::Discrete { boundaries, inner } => {
+        ColorNorm::Discrete {
+            boundaries, inner, ..
+        } => {
             if let Some(res) = boundary_value_to_frac(v, boundaries) {
                 return res;
             }
@@ -198,11 +186,27 @@ pub fn colorbar_discrete_bins(
     lo_v: f64,
     hi_v: f64,
 ) -> Option<Vec<(f64, f64, Color)>> {
-    let (clean, inner_opt) = match norm {
-        ColorNorm::Discrete { boundaries, inner } => {
-            (clean_sorted_boundaries(boundaries)?, Some(inner.as_ref()))
-        }
-        ColorNorm::Boundary(boundaries) => (clean_sorted_boundaries(boundaries)?, None),
+    let (clean, inner_opt, inner_vmin, inner_vmax, descending) = match norm {
+        ColorNorm::Discrete {
+            boundaries,
+            inner,
+            inner_vmin,
+            inner_vmax,
+            descending,
+        } => (
+            clean_sorted_boundaries(boundaries)?,
+            Some(inner.as_ref()),
+            *inner_vmin,
+            *inner_vmax,
+            *descending,
+        ),
+        ColorNorm::Boundary(boundaries) => (
+            clean_sorted_boundaries(boundaries)?,
+            None,
+            None,
+            None,
+            false,
+        ),
         _ => return None,
     };
     let n_bins = clean.len() - 1;
@@ -214,11 +218,14 @@ pub fn colorbar_discrete_bins(
         let hi_u = (i + 1) as f64 / n_bins as f64;
         let col = if let Some(inner) = inner_opt {
             let center = 0.5 * (clean[i] + clean[i + 1]);
-            let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
-                inner.normalize(center, lo_v, hi_v)
-            } else {
-                inner.normalize(center, lo_b, hi_b)
-            };
+            let base_t = ColorNorm::discrete_bin_t(
+                inner,
+                center,
+                (lo_b, hi_b),
+                (lo_v, hi_v),
+                (inner_vmin, inner_vmax),
+            );
+            let raw_t = if descending { 1.0 - base_t } else { base_t };
             sample_cmap_clamped(cmap, raw_t, reverse)
         } else {
             cmap.sample_discrete_bin(i, n_bins, reverse)
@@ -249,7 +256,9 @@ pub fn colorbar_gradient_stops(
                 return stops;
             }
         }
-        ColorNorm::Discrete { inner, .. } => {
+        ColorNorm::Discrete {
+            inner, descending, ..
+        } => {
             if let Some(bins) = colorbar_discrete_bins(norm, cmap, reverse, lo, hi) {
                 let mut stops = Vec::with_capacity(bins.len() * 2);
                 for (lo_t, hi_t, col) in bins {
@@ -258,7 +267,7 @@ pub fn colorbar_gradient_stops(
                 }
                 return stops;
             }
-            return colorbar_gradient_stops(cmap, reverse, inner, lo, hi, n_stops);
+            return colorbar_gradient_stops(cmap, reverse ^ *descending, inner, lo, hi, n_stops);
         }
         _ => {}
     }
@@ -486,8 +495,33 @@ mod tests {
         let dnorm = ColorNorm::Discrete {
             boundaries: vec![1.0],
             inner: Box::new(ColorNorm::Linear),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         };
         assert_eq!(colorbar_value_to_frac(2.5, 0.0, 10.0, &dnorm), Some(0.25));
+
+        let cmap = Colormap::by_name("RdBu_r").unwrap();
+        let asc = ColorNorm::Discrete {
+            boundaries: vec![0.0, 1.0, 2.0, 3.0],
+            inner: Box::new(ColorNorm::Boundary(vec![0.0, 1.0, 2.0, 3.0])),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
+        };
+        let desc = ColorNorm::Discrete {
+            boundaries: vec![0.0, 1.0, 2.0, 3.0],
+            inner: Box::new(ColorNorm::Boundary(vec![0.0, 1.0, 2.0, 3.0])),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: true,
+        };
+        let asc_bins = colorbar_discrete_bins(&asc, &cmap, false, 0.0, 3.0).unwrap();
+        let desc_bins = colorbar_discrete_bins(&desc, &cmap, false, 0.0, 3.0).unwrap();
+        assert_eq!(asc_bins.len(), 3);
+        assert_eq!(desc_bins.len(), 3);
+        assert_eq!(desc_bins[0].2, asc_bins[2].2);
+        assert_eq!(desc_bins[2].2, asc_bins[0].2);
     }
 
     #[test]

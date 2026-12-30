@@ -54,19 +54,66 @@ pub enum ColorNorm {
         base: f64,
     },
     /// Meta-wrapping discrete norm that bins values into `boundaries` and maps bin
-    /// centers through `inner.normalize(...)`.
+    /// centers through `inner.normalize(...)` using optional explicit `inner_vmin`/`inner_vmax`
+    /// bounds (falling back to the outer boundary span when omitted). When `descending` is
+    /// `true`, the normalized coordinate is mirrored via `1.0 - t`.
     Discrete {
         boundaries: Vec<f64>,
         inner: Box<ColorNorm>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        inner_vmin: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        inner_vmax: Option<f64>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        descending: bool,
     },
 }
 
-fn clean_sorted_edges(boundaries: &[f64]) -> Option<Cow<'_, [f64]>> {
-    if boundaries.len() >= 2
-        && boundaries.iter().all(|b| b.is_finite())
-        && boundaries.windows(2).all(|w| w[0] <= w[1])
-    {
-        return Some(Cow::Borrowed(boundaries));
+/// Translation- and scale-invariant tolerance for testing whether two adjacent sorted
+/// boundary or contour edges `(a, b)` across total interval `span = |last - first|` are
+/// genuinely indistinguishable floating-point duplicates.
+///
+/// Combines `1e-12 * span` with `16 * f64::EPSILON * max(|a|, |b|)` so both tiny fields
+/// (`base = 0, span = 2e-11, step = 1e-12`) and largely offset intervals (`base = 1e11,
+/// span = 1.0, step = 0.05`) retain every distinct band while collapsing IEEE-754
+/// duplicate edges.
+#[inline]
+pub fn sorted_edge_pair_tol(a: f64, b: f64, span: f64) -> f64 {
+    let span_tol = if span.is_finite() && span > 0.0 {
+        1e-12 * span
+    } else {
+        0.0
+    };
+    let mag = a.abs().max(b.abs());
+    let ulp_tol = if mag.is_finite() {
+        16.0 * f64::EPSILON * mag
+    } else {
+        0.0
+    };
+    span_tol.max(ulp_tol)
+}
+
+/// Deduplicate an ascending finite slice of boundary or contour edges in place using
+/// [`sorted_edge_pair_tol`].
+pub fn dedup_sorted_edges_in_place(edges: &mut Vec<f64>) {
+    if edges.len() < 2 {
+        return;
+    }
+    let span = (edges[edges.len() - 1] - edges[0]).abs();
+    edges.dedup_by(|a, b| (*a - *b).abs() <= sorted_edge_pair_tol(*a, *b, span));
+}
+
+/// Filter non-finite values, sort ascending, and deduplicate boundary edges with one
+/// shared translation-invariant tolerance across geometry, normalization, and guides.
+pub fn clean_sorted_edges(boundaries: &[f64]) -> Option<Cow<'_, [f64]>> {
+    if boundaries.len() >= 2 && boundaries.iter().all(|b| b.is_finite()) {
+        let span = (boundaries[boundaries.len() - 1] - boundaries[0]).abs();
+        if boundaries
+            .windows(2)
+            .all(|w| w[1] - w[0] > sorted_edge_pair_tol(w[0], w[1], span))
+        {
+            return Some(Cow::Borrowed(boundaries));
+        }
     }
     let mut edges: Vec<f64> = boundaries
         .iter()
@@ -78,6 +125,10 @@ fn clean_sorted_edges(boundaries: &[f64]) -> Option<Cow<'_, [f64]>> {
     }
     if !edges.windows(2).all(|w| w[0] <= w[1]) {
         edges.sort_by(|a, b| a.total_cmp(b));
+    }
+    dedup_sorted_edges_in_place(&mut edges);
+    if edges.len() < 2 {
+        return None;
     }
     Some(Cow::Owned(edges))
 }
@@ -94,6 +145,32 @@ impl ColorNorm {
     /// Split bathymetric/hypsometric normalization anchored at mean sea level (`0.0 m`).
     pub const fn sea_level() -> Self {
         Self::SeaLevel { sea_level: 0.0 }
+    }
+
+    /// Evaluate the normalized `[0.0, 1.0]` coordinate for a discrete bin `center`
+    /// through `inner`, honoring explicit `explicit_bounds` when set and otherwise
+    /// falling back to the outer `boundary_span` (or `fallback_span` if degenerate).
+    pub fn discrete_bin_t(
+        inner: &Self,
+        center: f64,
+        boundary_span: (f64, f64),
+        fallback_span: (f64, f64),
+        explicit_bounds: (Option<f64>, Option<f64>),
+    ) -> f64 {
+        let (lo_b, hi_b) = boundary_span;
+        let (lo_v, hi_v) = fallback_span;
+        let degenerate_bounds = (hi_b - lo_b).abs() < 1e-30;
+        let default_lo = if degenerate_bounds { lo_v } else { lo_b };
+        let default_hi = if degenerate_bounds { hi_v } else { hi_b };
+        let lo = explicit_bounds
+            .0
+            .filter(|x| x.is_finite())
+            .unwrap_or(default_lo);
+        let hi = explicit_bounds
+            .1
+            .filter(|x| x.is_finite())
+            .unwrap_or(default_hi);
+        inner.normalize(center, lo, hi)
     }
 
     /// Normalize a scalar value `v` given bounds `[vmin, vmax]` into `[0.0, 1.0]`.
@@ -328,12 +405,21 @@ impl ColorNorm {
                     ((fv - fmin) / fspan).clamp(0.0, 1.0)
                 }
             }
-            Self::Discrete { boundaries, inner } => {
+            Self::Discrete {
+                boundaries,
+                inner,
+                inner_vmin,
+                inner_vmax,
+                descending,
+            } => {
                 if v.is_nan() {
                     return 0.0;
                 }
                 let Some(edges) = clean_sorted_edges(boundaries) else {
-                    return inner.normalize(v, vmin, vmax);
+                    let lo = inner_vmin.filter(|x| x.is_finite()).unwrap_or(vmin);
+                    let hi = inner_vmax.filter(|x| x.is_finite()).unwrap_or(vmax);
+                    let t = inner.normalize(v, lo, hi);
+                    return if *descending { 1.0 - t } else { t };
                 };
                 let n_bins = edges.len() - 1;
                 let idx = if v == f64::NEG_INFINITY {
@@ -347,15 +433,27 @@ impl ColorNorm {
                         .min(n_bins - 1)
                 };
                 let center = 0.5 * (edges[idx] + edges[idx + 1]);
-                let lo = edges[0];
-                let hi = edges[n_bins];
-                if (hi - lo).abs() < 1e-30 {
-                    inner.normalize(center, vmin, vmax)
-                } else {
-                    inner.normalize(center, lo, hi)
-                }
+                let t = Self::discrete_bin_t(
+                    inner,
+                    center,
+                    (edges[0], edges[n_bins]),
+                    (vmin, vmax),
+                    (*inner_vmin, *inner_vmax),
+                );
+                if *descending { 1.0 - t } else { t }
             }
         }
+    }
+
+    /// Returns `true` when this norm reverses colormap polarity (descending discrete boundaries).
+    pub fn is_descending(&self) -> bool {
+        matches!(
+            self,
+            Self::Discrete {
+                descending: true,
+                ..
+            }
+        )
     }
 }
 
@@ -499,11 +597,50 @@ mod tests {
         let disc = ColorNorm::Discrete {
             boundaries: vec![0.0, 10.0, 20.0, 30.0],
             inner: Box::new(ColorNorm::Linear),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         };
         // Bin centers are 5, 15, 25 -> normalized on [0, 30] are 1/6, 0.5, 5/6
         assert!((disc.normalize(2.0, 0.0, 30.0) - (5.0 / 30.0)).abs() < 1e-12);
         assert!((disc.normalize(12.0, 0.0, 30.0) - 0.5).abs() < 1e-12);
         assert!((disc.normalize(29.0, 0.0, 30.0) - (25.0 / 30.0)).abs() < 1e-12);
+
+        // Descending mirrors bin coordinates via 1 - t
+        let disc_desc = ColorNorm::Discrete {
+            boundaries: vec![0.0, 10.0, 20.0, 30.0],
+            inner: Box::new(ColorNorm::Boundary(vec![0.0, 10.0, 20.0, 30.0])),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: true,
+        };
+        assert!((disc_desc.normalize(2.0, 0.0, 30.0) - (5.0 / 6.0)).abs() < 1e-12);
+        assert!((disc_desc.normalize(29.0, 0.0, 30.0) - (1.0 / 6.0)).abs() < 1e-12);
+
+        // Explicit inner_vmin/inner_vmax override outer boundary span when mapping bin centers
+        let disc_explicit = ColorNorm::Discrete {
+            boundaries: vec![-0.5, 0.0, 0.5, 1.0],
+            inner: Box::new(ColorNorm::Diverging {
+                vcenter: 0.0,
+                fair: true,
+            }),
+            inner_vmin: Some(-10.0),
+            inner_vmax: Some(10.0),
+            descending: false,
+        };
+        // Bin [0.5, 1.0] has center 0.75 -> Diverging(0, -10, 10) gives 0.5 + 0.75/20 = 0.5375
+        assert!((disc_explicit.normalize(0.8, -0.5, 1.0) - 0.5375).abs() < 1e-12);
+
+        // Scale-aware edge cleaning preserves 21 levels spanning [-1e-11, 1e-11]
+        let tiny_edges: Vec<f64> = (0..=20).map(|i| -1e-11 + (i as f64) * 1e-12).collect();
+        let cleaned = clean_sorted_edges(&tiny_edges).expect("tiny edges must survive");
+        assert_eq!(cleaned.len(), 21);
+
+        // Translation-invariant edge cleaning preserves 21 levels at base = 1e11, span = 1.0
+        let base = 1e11_f64;
+        let offset_edges: Vec<f64> = (0..=20).map(|i| base - 0.5 + (i as f64) * 0.05).collect();
+        let cleaned_offset = clean_sorted_edges(&offset_edges).expect("offset edges must survive");
+        assert_eq!(cleaned_offset.len(), 21);
     }
 
     #[test]
@@ -531,6 +668,9 @@ mod tests {
                     vcenter: 0.0,
                     fair: true,
                 }),
+                inner_vmin: Some(-10.0),
+                inner_vmax: Some(10.0),
+                descending: true,
             },
         ] {
             let json = serde_json::to_string(&norm).unwrap();

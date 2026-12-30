@@ -29,9 +29,13 @@ impl<'a> MathParser<'a> {
         if !first.is_ascii_alphabetic() {
             self.next_char();
             match first {
-                '$' | '%' | '_' | '{' | '}' | '&' | '#' | '|' => {
+                '$' | '%' | '_' | '{' | '}' | '&' | '#' => {
                     Self::flush_runs_space(runs, pending_space);
                     push_run_char(runs, MathRunStyle::Normal, false, true, first);
+                }
+                '|' => {
+                    Self::flush_runs_space(runs, pending_space);
+                    push_run_char(runs, MathRunStyle::Normal, false, true, '‖');
                 }
                 '\\' | ',' | ';' | ':' | ' ' => {
                     if !runs.is_empty() && !runs_end_with_space(runs) {

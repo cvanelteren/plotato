@@ -203,7 +203,7 @@ pub(crate) const SERIES_VARIANTS: &[VariantDescriptor] = &[
     vd!("GeoRaster", ["values", "rgba", "nrows", "ncols", "x_bounds", "y_bounds", "colormap", "vmin", "vmax", "interpolation", "alpha", "label", "zorder", "source_crs", "affine"], "Pre-reprojected geospatial scalar or RGBA raster (also used by datashade)"),
     vd!("QuadMesh", ["x_edges", "y_edges", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "alpha", "edgecolor", "linewidth", "label", "zorder"], "Rectilinear or 2D curvilinear quadrilateral mesh (pcolormesh)"),
     vd!("GeoMesh", ["lons", "lats", "cell_offsets", "values", "colormap", "vmin", "vmax", "alpha", "edgecolor", "linewidth", "label", "zorder"], "Unstructured spherical CSR polygon mesh (HEALPix, ICON, MPAS, H3)"),
-    vd!("Contour", ["x", "y", "z", "nrows", "ncols", "levels", "filled", "extend", "colormap", "vmin", "vmax", "linewidth", "linestyles", "alpha", "label", "zorder"], "Line or filled 2D isoline contours on a regular grid"),
+    vd!("Contour", ["x", "y", "z", "nrows", "ncols", "levels", "filled", "extend", "colormap", "vmin", "vmax", "linewidth", "linewidths", "linestyles", "alpha", "label", "zorder"], "Line or filled 2D isoline contours on a regular grid"),
     vd!("Quiver", ["x", "y", "u", "v", "color", "scale", "linewidth", "head_length", "head_width", "alpha", "label", "zorder"], "2D vector arrow field"),
     vd!("Surface3D", ["x", "y", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "wireframe", "alpha", "label", "vertex_colors"], "3D gridded height surface with optional draped vertex colors"),
     vd!("Scatter3D", ["x", "y", "z", "sizes", "color", "c_values", "colormap", "vmin", "vmax", "alpha", "label"], "3D scatter points"),

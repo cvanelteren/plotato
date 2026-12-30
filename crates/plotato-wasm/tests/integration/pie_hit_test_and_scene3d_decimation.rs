@@ -172,6 +172,7 @@ fn hit_test_covers_pie_histogram_boxplot_violin_stem_image_quadmesh_contour() {
         vmin: None,
         vmax: None,
         linewidth: 1.0,
+        linewidths: None,
         linestyles: None,
         alpha: 0.9,
         label: Some("Ct".into()),

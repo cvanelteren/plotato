@@ -360,8 +360,9 @@ def clabel(
     size: float | str | None = None,
     colors: ColorLike | ColorSequence | None = None,
     color: ColorLike | ColorSequence | None = None,
+    inline: bool = True,
     inline_spacing: float = 5.0,
-    border: bool = True,
+    border: bool | None = None,
 ) -> Any:
     r"""Place crisp haloed inline contour labels along computed contour isolines.
 
@@ -392,11 +393,16 @@ def clabel(
         ink.
     color : str or None, optional
         Single text color string used when ``colors`` is ``None``.
+    inline : bool, default True
+        Whether to draw a clearing background halo mask around each inline
+        contour label (rather than splitting underlying contour geometry);
+        ignored when ``border`` is set explicitly.
     inline_spacing : float, default 5.0
-        Clearance padding in points around each inline contour label.
-    border : bool, default True
+        Clearance padding in points controlling both the inline halo margin
+        around each label and minimum separation between candidate labels.
+    border : bool or None, optional
         Whether to draw a crisp background halo around each contour label for
-        legibility over contour lines and fills.
+        legibility over contour lines and fills. Defaults to ``bool(inline)``.
 
     Returns
     -------
@@ -420,6 +426,13 @@ def clabel(
     eff_fontsize = _coerce_fontsize_pt(
         size if size is not None else fontsize, default=7.5
     )
+    eff_spacing = float(inline_spacing)
+    if not math.isfinite(eff_spacing) or eff_spacing < 0.0:
+        raise ValueError(
+            f"inline_spacing must be finite and non-negative, got {inline_spacing!r}"
+        )
+    eff_border = bool(inline) if border is None else bool(border)
+    eff_halo_pt = eff_spacing * 0.48
     if colors is None and color is not None:
         colors = color
     x_1d: np.ndarray | None = None
@@ -472,7 +485,8 @@ def clabel(
                                 color=lbl_col,
                                 ha="center",
                                 va="center",
-                                border=border,
+                                border=eff_border,
+                                borderwidth=eff_halo_pt,
                             )
                 return ax
             raise ValueError(
@@ -549,7 +563,7 @@ def clabel(
     sx, sy = _find_axes_display_scale(ax, x_1d, y_1d)
     x_span = max(1e-12, float(np.max(x_1d) - np.min(x_1d)))
     y_span = max(1e-12, float(np.max(y_1d) - np.min(y_1d)))
-    min_sep = max(0.06, 0.015 * float(inline_spacing)) * math.hypot(x_span, y_span)
+    min_sep = max(0.06, 0.015 * eff_spacing) * math.hypot(x_span, y_span)
 
     placed_pts: list[tuple[float, float]] = []
     color_seq: list[str] | None = None
@@ -639,9 +653,9 @@ def clabel(
             eff_fontsize,
             col,
             ang,
-            bool(border),
+            eff_border,
             "#FFFFFF",
-            2.4,
+            eff_halo_pt,
         )
         placed_pts.append((px, py))
 

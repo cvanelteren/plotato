@@ -110,7 +110,7 @@ fn clip_tri_to_band_pdf_stack(
 fn resolve_contour_levels(levels: &[f64], filled: bool, zmin: f64, zmax: f64) -> Vec<f64> {
     let mut resolved: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
     resolved.sort_by(|a, b| a.total_cmp(b));
-    resolved.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+    crate::norm::dedup_sorted_edges_in_place(&mut resolved);
     if resolved.is_empty() || (filled && resolved.len() < 2) {
         let nice: Vec<f64> = compute_ticks(zmin, zmax, &ScaleKind::Linear, 9)
             .major
@@ -121,7 +121,7 @@ fn resolve_contour_levels(levels: &[f64], filled: bool, zmin: f64, zmax: f64) ->
         if nice.len() >= 2 {
             resolved = nice;
         } else {
-            let span = if (zmax - zmin).abs() < 1e-15 {
+            let span = if (zmax - zmin).abs() <= f64::MIN_POSITIVE {
                 1.0
             } else {
                 zmax - zmin
@@ -151,6 +151,7 @@ pub fn lower_polar_contour<S: PolarSink>(
         vmin,
         vmax,
         linewidth,
+        linewidths,
         linestyles,
         alpha,
         ..
@@ -350,11 +351,12 @@ pub fn lower_polar_contour<S: PolarSink>(
         }
         sink.finish_contour_bands(&bands, eff_alpha);
     } else {
-        if S::PROFILE.contour_line_use_linestyles && *linewidth <= 0.0 {
+        let custom_lw = linewidths.as_deref().filter(|v| !v.is_empty());
+        if custom_lw.is_none() && S::PROFILE.contour_line_use_linestyles && *linewidth <= 0.0 {
             return Ok(());
         }
         let contour_levels = compute_contours(theta, r, z, *nrows, *ncols, &resolved);
-        let lw = if S::PROFILE.contour_line_use_linestyles {
+        let default_lw = if S::PROFILE.contour_line_use_linestyles {
             *linewidth
         } else if linewidth.is_finite() {
             linewidth.max(0.5)
@@ -368,6 +370,22 @@ pub fn lower_polar_contour<S: PolarSink>(
             if cl.polylines.is_empty() {
                 continue;
             }
+            let lw = match custom_lw {
+                Some(lws) => {
+                    let raw = lws[lvl_idx % lws.len()];
+                    if S::PROFILE.contour_line_use_linestyles {
+                        if !raw.is_finite() || raw <= 0.0 {
+                            continue;
+                        }
+                        raw
+                    } else if raw.is_finite() {
+                        raw.max(0.5)
+                    } else {
+                        default_lw
+                    }
+                }
+                None => default_lw,
+            };
             let col = cmap.sample(sink.axes().config.color_norm.normalize(cl.level, lo, hi));
             let ls = if S::PROFILE.contour_line_use_linestyles {
                 linestyles

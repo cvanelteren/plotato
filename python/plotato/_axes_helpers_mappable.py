@@ -42,6 +42,9 @@ class Mappable:
         Optional RGBA edge color array for scatter or mesh artists.
     sizes : array-like or None, optional
         Optional marker area array (in points squared) for scatter artists.
+    discrete : bool or None, optional
+        Whether the artist explicitly requested discrete (``True``) or
+        continuous (``False``) color mapping, or ``None`` for default behavior.
     """
 
     def __init__(
@@ -58,6 +61,7 @@ class Mappable:
         array: object = None,
         edgecolors: object = None,
         sizes: object = None,
+        discrete: bool | None = None,
     ) -> None:
         self.colormap = str(colormap)
         self.vmin = float(vmin)
@@ -67,6 +71,7 @@ class Mappable:
         self.norm: Any = norm
         self.extend: str | None = extend
         self.cbar_label: str | None = cbar_label
+        self._discrete: bool | None = discrete
         self._array = None if array is None else np.asarray(array)
         self._edgecolors = edgecolors
         self._sizes = sizes

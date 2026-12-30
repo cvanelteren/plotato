@@ -397,6 +397,7 @@ fn custom_line_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quad
         vmin: Some(0.0),
         vmax: Some(2.0),
         linewidth: 1.0,
+        linewidths: None,
         linestyles: Some(vec![LineStyle::Solid, LineStyle::Dashed]),
         alpha: 1.0,
         label: None,
@@ -426,5 +427,40 @@ fn custom_line_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quad
     assert!(
         pos_hline > pos_mesh,
         "default HLine must render AFTER QuadMesh (pos_hline={pos_hline}, pos_mesh={pos_mesh})"
+    );
+}
+
+#[test]
+fn contour_per_level_linewidths_cycle_and_render_distinct_svg_strokes() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.axes[0].series.push(SeriesSpec::Contour {
+        x: vec![0.0, 1.0, 2.0, 3.0],
+        y: vec![0.0, 1.0, 2.0, 3.0],
+        z: vec![
+            0.0, 0.3, 0.6, 1.0, 0.2, 0.5, 0.8, 1.2, 0.4, 0.7, 1.0, 1.4, 0.6, 0.9, 1.2, 1.6,
+        ],
+        nrows: 4,
+        ncols: 4,
+        levels: vec![0.3, 0.6, 0.9, 1.2],
+        filled: false,
+        extend: plotato_core::ColorbarExtend::Neither,
+        colormap: "Viridis".into(),
+        vmin: Some(0.0),
+        vmax: Some(1.6),
+        linewidth: 1.0,
+        linewidths: Some(vec![0.75, 2.5]),
+        linestyles: None,
+        alpha: 1.0,
+        label: None,
+        zorder: 1,
+    });
+    let svg = render_svg(&fig).unwrap();
+    assert!(
+        svg.contains("stroke-width=\"0.75\""),
+        "expected first cycled contour linewidth 0.75 in SVG"
+    );
+    assert!(
+        svg.contains("stroke-width=\"2.50\""),
+        "expected second cycled contour linewidth 2.50 in SVG"
     );
 }

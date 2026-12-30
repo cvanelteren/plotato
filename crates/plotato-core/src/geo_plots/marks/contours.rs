@@ -158,14 +158,14 @@ pub(super) fn resolve_contour_levels(
         };
         if filled {
             resolved.sort_by(|a, b| a.total_cmp(b));
-            resolved.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+            crate::norm::dedup_sorted_edges_in_place(&mut resolved);
         }
         return (resolved, lo, hi);
     }
 
     let mut resolved: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
     resolved.sort_by(|a, b| a.total_cmp(b));
-    resolved.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+    crate::norm::dedup_sorted_edges_in_place(&mut resolved);
     if resolved.is_empty() || (filled && resolved.len() < 2) {
         if nice_ticks {
             let nice: Vec<f64> = compute_ticks(zmin, zmax, &ScaleKind::Linear, 9)
@@ -179,7 +179,7 @@ pub(super) fn resolve_contour_levels(
             }
         }
         if resolved.is_empty() || (filled && resolved.len() < 2) {
-            let span = if (zmax - zmin).abs() < 1e-15 {
+            let span = if (zmax - zmin).abs() <= f64::MIN_POSITIVE {
                 1.0
             } else {
                 zmax - zmin
@@ -216,6 +216,7 @@ pub fn lower_geo_contour<S: GeoSink>(
         vmin,
         vmax,
         linewidth,
+        linewidths,
         linestyles,
         alpha,
         ..
@@ -607,15 +608,31 @@ pub fn lower_geo_contour<S: GeoSink>(
         }
         sink.filled_contour_end(&band_colors, eff_alpha);
     } else {
-        if !linewidth.is_finite() && S::PROFILE.contour_wgpu_lod {
-            // WGPU falls back to 0.8
-        } else if *linewidth <= 0.0 && S::PROFILE.contour_line_lw_floor == 0.0 {
-            return Ok(());
+        let custom_lw = linewidths.as_deref().filter(|v| !v.is_empty());
+        if custom_lw.is_none() {
+            if !linewidth.is_finite() && S::PROFILE.contour_wgpu_lod {
+                // WGPU falls back to 0.8
+            } else if *linewidth <= 0.0 && S::PROFILE.contour_line_lw_floor == 0.0 {
+                return Ok(());
+            }
         }
-        let lw = if linewidth.is_finite() {
+        let default_lw = if linewidth.is_finite() {
             linewidth.max(S::PROFILE.contour_line_lw_floor)
         } else {
             0.8
+        };
+        let level_lw = |idx: usize| -> f64 {
+            match custom_lw {
+                Some(lws) => {
+                    let w = lws[idx % lws.len()];
+                    if w.is_finite() {
+                        w.max(S::PROFILE.contour_line_lw_floor)
+                    } else {
+                        default_lw
+                    }
+                }
+                None => default_lw,
+            }
         };
         let custom_ls = if S::PROFILE.contour_use_linestyles {
             linestyles.as_deref().filter(|v| !v.is_empty())
@@ -634,7 +651,10 @@ pub fn lower_geo_contour<S: GeoSink>(
                     let ls = custom_ls
                         .map(|v| v[level_idx % v.len()])
                         .unwrap_or(LineStyle::Solid);
-                    if ls == LineStyle::None {
+                    let lw_i = level_lw(level_idx);
+                    if ls == LineStyle::None
+                        || (lw_i <= 0.0 && S::PROFILE.contour_line_lw_floor == 0.0)
+                    {
                         continue;
                     }
                     let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
@@ -646,7 +666,7 @@ pub fn lower_geo_contour<S: GeoSink>(
                     if !segs.is_empty() {
                         let style = GeoLineStyle {
                             color: col,
-                            linewidth: lw,
+                            linewidth: lw_i,
                             linestyle: ls,
                             dash_pattern: None,
                             dash_offset: None,
@@ -667,7 +687,7 @@ pub fn lower_geo_contour<S: GeoSink>(
             emit_lines(x, y, z, nrows, ncols, sink);
         }
 
-        let level_styles: Vec<(Color, LineStyle)> = resolved_levels
+        let level_styles: Vec<(Color, LineStyle, f64)> = resolved_levels
             .iter()
             .enumerate()
             .map(|(i, &lvl)| {
@@ -675,10 +695,10 @@ pub fn lower_geo_contour<S: GeoSink>(
                 let ls = custom_ls
                     .map(|v| v[i % v.len()])
                     .unwrap_or(LineStyle::Solid);
-                (col, ls)
+                (col, ls, level_lw(i))
             })
             .collect();
-        sink.line_contour_end(&level_styles, lw, eff_alpha);
+        sink.line_contour_end_with_widths(&level_styles, default_lw, eff_alpha);
     }
 
     Ok(())

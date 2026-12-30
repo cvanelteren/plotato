@@ -70,14 +70,14 @@ pub fn resolve_contour_levels_and_bounds(
         };
         if filled {
             resolved.sort_by(|a, b| a.total_cmp(b));
-            resolved.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+            crate::norm::dedup_sorted_edges_in_place(&mut resolved);
         }
         return (resolved, lo, hi, zmin, zmax);
     }
 
     let mut resolved: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
     resolved.sort_by(|a, b| a.total_cmp(b));
-    resolved.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+    crate::norm::dedup_sorted_edges_in_place(&mut resolved);
     if resolved.is_empty() || (filled && resolved.len() < 2) {
         let nice: Vec<f64> = compute_ticks(zmin, zmax, &ScaleKind::Linear, 9)
             .major
@@ -89,7 +89,7 @@ pub fn resolve_contour_levels_and_bounds(
             resolved = nice;
         } else {
             let n_auto = 8usize;
-            let span = if (zmax - zmin).abs() < 1e-15 {
+            let span = if (zmax - zmin).abs() <= f64::MIN_POSITIVE {
                 1.0
             } else {
                 zmax - zmin

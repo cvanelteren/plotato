@@ -20,6 +20,7 @@ pub struct ContourMark<'a> {
     pub vmin: Option<f64>,
     pub vmax: Option<f64>,
     pub linewidth: f64,
+    pub linewidths: Option<&'a [f64]>,
     pub linestyles: Option<&'a [LineStyle]>,
     pub alpha: f32,
 }
@@ -87,7 +88,8 @@ fn lower_contour_lines<K: MarkSink>(
     color_norm: &ColorNorm,
     k: &mut K,
 ) {
-    if K::PROFILE.contour_skip_nonpositive_lw && m.linewidth <= 0.0 {
+    let custom_lw = m.linewidths.filter(|v| !v.is_empty());
+    if custom_lw.is_none() && K::PROFILE.contour_skip_nonpositive_lw && m.linewidth <= 0.0 {
         return;
     }
     let (row_idx, col_idx) = contour_stride_indices(m.nrows, m.ncols, k.contour_max_grid_dim());
@@ -122,7 +124,7 @@ fn lower_contour_lines<K: MarkSink>(
         compute_contours(&sx, &sy, &sz, sr, sc, resolved_levels)
     };
 
-    let lw = if K::PROFILE.contour_lw_floor > 0.0 {
+    let default_lw = if K::PROFILE.contour_lw_floor > 0.0 {
         m.linewidth.max(K::PROFILE.contour_lw_floor)
     } else {
         m.linewidth
@@ -143,6 +145,20 @@ fn lower_contour_lines<K: MarkSink>(
         if cl.polylines.is_empty() {
             continue;
         }
+        let lw = if let Some(lws) = custom_lw {
+            let raw = lws[level_idx % lws.len()];
+            if !raw.is_finite() {
+                default_lw
+            } else if K::PROFILE.contour_skip_nonpositive_lw && raw <= 0.0 {
+                continue;
+            } else if K::PROFILE.contour_lw_floor > 0.0 {
+                raw.max(K::PROFILE.contour_lw_floor)
+            } else {
+                raw
+            }
+        } else {
+            default_lw
+        };
         let style = if let Some(lss) = custom_ls {
             let ls = lss[level_idx % lss.len()];
             if ls == LineStyle::None {

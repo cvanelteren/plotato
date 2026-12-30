@@ -344,12 +344,23 @@ impl GeoSink for CpuGeoSink<'_> {
     }
 
     fn line_contour_end(&mut self, levels: &[(Color, LineStyle)], linewidth: f64, alpha: f32) {
-        let lw_px = (linewidth as f32) * self.scale;
-        for ((pb, has_any), &(col, ls)) in self.level_builders.drain(..).zip(levels) {
-            if !has_any || ls == LineStyle::None || col.a * alpha <= 0.0 {
+        let with_widths: Vec<(Color, LineStyle, f64)> =
+            levels.iter().map(|&(c, ls)| (c, ls, linewidth)).collect();
+        self.line_contour_end_with_widths(&with_widths, linewidth, alpha);
+    }
+
+    fn line_contour_end_with_widths(
+        &mut self,
+        levels: &[(Color, LineStyle, f64)],
+        _default_linewidth: f64,
+        alpha: f32,
+    ) {
+        for ((pb, has_any), &(col, ls, linewidth)) in self.level_builders.drain(..).zip(levels) {
+            if !has_any || ls == LineStyle::None || linewidth <= 0.0 || col.a * alpha <= 0.0 {
                 continue;
             }
             if let Some(path) = pb.finish() {
+                let lw_px = (linewidth as f32) * self.scale;
                 let paint = solid_paint(col, alpha, true);
                 let stroke = make_stroke(
                     lw_px,

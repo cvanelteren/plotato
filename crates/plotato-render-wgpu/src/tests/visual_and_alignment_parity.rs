@@ -205,6 +205,7 @@ fn visual_parity_fixes_inset_spines_abc_geo_polar_contourf() {
         vmin: Some(0.0),
         vmax: Some(3.0),
         linewidth: 0.8,
+        linewidths: None,
         linestyles: None,
         alpha: 1.0,
         label: None,

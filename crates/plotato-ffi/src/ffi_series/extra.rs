@@ -149,6 +149,7 @@ pub unsafe extern "C" fn plotato_add_contour(
             vmin: None,
             vmax: None,
             linewidth: 1.0,
+            linewidths: None,
             linestyles: None,
             alpha: resolved_alpha,
             label: None,

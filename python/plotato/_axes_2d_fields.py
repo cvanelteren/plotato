@@ -352,7 +352,7 @@ class _Axes2DFieldsMixin(_MixinBase):
         **kwargs : Any
             Labeling options forwarded to :func:`plotato.extra_plots.clabel`,
             including ``levels``, ``fmt``, ``fontsize``, ``colors``, ``color``,
-            ``inline_spacing``, and ``border``.
+            ``inline``, ``inline_spacing``, and ``border``.
 
         Returns
         -------

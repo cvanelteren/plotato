@@ -289,6 +289,7 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             z,
             nrows,
             ncols,
+            linewidths,
             ..
         } => {
             let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
@@ -307,6 +308,18 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                     nrows,
                     ncols
                 )));
+            }
+            if let Some(lws) = linewidths {
+                if lws.is_empty() {
+                    return Err(CoreError::InvalidSpec(
+                        "Contour: linewidths sequence must not be empty".to_string(),
+                    ));
+                }
+                if lws.iter().any(|&w| !w.is_finite() || w <= 0.0) {
+                    return Err(CoreError::InvalidSpec(
+                        "Contour: linewidths must be finite and positive".to_string(),
+                    ));
+                }
             }
         }
         SeriesSpec::Surface3D {

@@ -125,6 +125,7 @@ pub fn try_lower_cartesian_series<K: MarkSink>(
             vmin,
             vmax,
             linewidth,
+            linewidths,
             linestyles,
             alpha,
             ..
@@ -143,6 +144,7 @@ pub fn try_lower_cartesian_series<K: MarkSink>(
                     vmin: *vmin,
                     vmax: *vmax,
                     linewidth: *linewidth,
+                    linewidths: linewidths.as_deref(),
                     linestyles: linestyles.as_deref(),
                     alpha: *alpha,
                 },

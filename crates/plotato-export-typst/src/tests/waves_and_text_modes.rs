@@ -250,6 +250,9 @@ fn wave_2_custom_cmap_theme_override_scales_and_per_axis_ticks_typst() {
         norm: Some(ColorNorm::Discrete {
             boundaries: vec![0.0, 2.0, 5.0],
             inner: Box::new(ColorNorm::Linear),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         }),
         length_frac: None,
         draw_edges: true,

@@ -216,12 +216,12 @@ impl FigureHandle {
             )));
         }
         let levels_vec = match levels {
-            None => auto_contour_levels(&zv, 8),
+            None => auto_contour_levels(&zv, 8, vmin, vmax),
             Some(lobj) => {
                 if !lobj.is_instance_of::<PyBool>()
                     && let Ok(count) = lobj.extract::<usize>()
                 {
-                    auto_contour_levels(&zv, count)
+                    auto_contour_levels(&zv, count, vmin, vmax)
                 } else {
                     extract_1d_f64(lobj)?
                 }
@@ -255,12 +255,42 @@ impl FigureHandle {
             vmin,
             vmax,
             linewidth,
+            linewidths: None,
             linestyles: parsed_linestyles,
             alpha,
             label,
             zorder: zo,
         });
         Ok(())
+    }
+
+    pub fn set_last_contour_linewidths(
+        &mut self,
+        axes_id: usize,
+        linewidths: Vec<f64>,
+    ) -> PyResult<()> {
+        if linewidths.is_empty() {
+            return Err(PyValueError::new_err(
+                "Contour: linewidths sequence must not be empty",
+            ));
+        }
+        if linewidths.iter().any(|&w| !w.is_finite() || w <= 0.0) {
+            return Err(PyValueError::new_err(
+                "Contour: linewidths entries must be finite and positive",
+            ));
+        }
+        let ax = self.axes_mut(axes_id)?;
+        if let Some(SeriesSpec::Contour {
+            linewidths: slot, ..
+        }) = ax.series.last_mut()
+        {
+            *slot = Some(linewidths);
+            Ok(())
+        } else {
+            Err(PyValueError::new_err(
+                "Contour: last series on axes is not a Contour",
+            ))
+        }
     }
 
     #[pyo3(signature = (

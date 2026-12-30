@@ -187,6 +187,7 @@ fn hit_test_and_engine_cover_all_series_types_projections_brushing_and_transitio
             vmin: None,
             vmax: None,
             linewidth: 0.9,
+            linewidths: None,
             linestyles: None,
             alpha: 0.9,
             label: Some("C".to_string()),

@@ -224,6 +224,7 @@ fn lint_backdrop_samples_all_patch_and_series_fills_under_annotations() {
             vmin: Some(0.0),
             vmax: Some(1.0),
             linewidth: 0.8,
+            linewidths: None,
             linestyles: None,
             alpha: 1.0,
             label: None,

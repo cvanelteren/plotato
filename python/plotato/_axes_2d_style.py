@@ -40,6 +40,17 @@ else:
     _MixinBase = object
 
 
+def _straddles_zero(lo_val: float, hi_val: float) -> bool:
+    """Return True when ``[lo_val, hi_val]`` genuinely spans zero beyond numerical roundoff."""
+    if not (lo_val < 0.0 < hi_val):
+        return False
+    span = hi_val - lo_val
+    if not (np.isfinite(span) and span > 0.0):
+        return False
+    tol = 1e-9 * span
+    return (-lo_val) > tol and hi_val > tol
+
+
 class _Axes2DStyleMixin(_MixinBase):
     """Shared 2D colormap/norm style resolution and cell annotation helpers for Plotato Axes."""
 
@@ -122,14 +133,22 @@ class _Axes2DStyleMixin(_MixinBase):
 
         lo: float | None = float(vmin) if vmin is not None else None
         hi: float | None = float(vmax) if vmax is not None else None
+        norm_has_vmin = False
+        norm_has_vmax = False
         if eff_norm is not None:
             norm_vmin = getattr(eff_norm, "vmin", None)
-            if lo is None and norm_vmin is not None:
-                lo = float(norm_vmin)
+            if norm_vmin is not None:
+                norm_has_vmin = True
+                if lo is None:
+                    lo = float(norm_vmin)
             norm_vmax = getattr(eff_norm, "vmax", None)
-            if hi is None and norm_vmax is not None:
-                hi = float(norm_vmax)
+            if norm_vmax is not None:
+                norm_has_vmax = True
+                if hi is None:
+                    hi = float(norm_vmax)
 
+        lo_inferred = lo is None
+        hi_inferred = hi is None
         arr = np.asarray(values, dtype=np.float64)
         finite = arr[np.isfinite(arr)]
         if lo is None or hi is None:
@@ -157,18 +176,17 @@ class _Axes2DStyleMixin(_MixinBase):
             if hi is None:
                 hi = auto_hi
 
-        if raw_cmap is None:
-            if cyclic:
-                raw_cmap = "twilight"
-            elif diverging is True:
-                raw_cmap = rc.get("cmap.diverging", "BuRd")
-            elif qualitative:
-                raw_cmap = "tab10"
-            elif sequential or diverging is False:
-                raw_cmap = self._default_cmap()
-            elif not positive and not negative and lo < 0.0 < hi:
-                raw_cmap = rc.get("cmap.diverging", "BuRd")
-        resolved_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
+        # Clamp inferred near-zero numerical roundoff before automatic level generation
+        # so tiny excursions like -5e-10 on [0, 1] or +5e-10 on [-1, 0] do not snap
+        # outward into an extra negative/positive step and trigger diverging auto-detection.
+        if lo < 0.0 < hi:
+            inferred_span = hi - lo
+            if np.isfinite(inferred_span) and inferred_span > 0.0:
+                inferred_tol = 1e-9 * inferred_span
+                if lo_inferred and (-lo) <= inferred_tol:
+                    lo = 0.0
+                if hi_inferred and hi <= inferred_tol:
+                    hi = 0.0
 
         if positive and vmin is None:
             lo = 0.0
@@ -177,21 +195,6 @@ class _Axes2DStyleMixin(_MixinBase):
         if symmetric:
             m = max(abs(lo), abs(hi))
             lo, hi = -m, m
-
-        if vcenter is not None and eff_norm is None:
-            eff_norm = DivergingNorm(
-                vcenter=float(vcenter), vmin=lo, vmax=hi, fair=True
-            )
-        elif (
-            eff_norm is None
-            and vcenter is None
-            and not symmetric
-            and not positive
-            and not negative
-            and lo < 0.0 < hi
-            and _is_diverging_cmap(raw_cmap, resolved_cmap)
-        ):
-            eff_norm = DivergingNorm(vcenter=0.0, vmin=lo, vmax=hi, fair=True)
 
         resolved_levels: list[float] | None = None
         if values_centers is not None:
@@ -206,6 +209,8 @@ class _Axes2DStyleMixin(_MixinBase):
                 lvl_arr = np.asarray(levels, dtype=np.float64).ravel()
                 lvl_arr = lvl_arr[np.isfinite(lvl_arr)]
                 if lvl_arr.size >= 2:
+                    if np.any(np.diff(lvl_arr) <= 0.0):
+                        raise ValueError("levels must be strictly increasing")
                     resolved_levels = lvl_arr.tolist()
         elif norm_explicit_boundaries is not None:
             resolved_levels = list(norm_explicit_boundaries)
@@ -223,19 +228,78 @@ class _Axes2DStyleMixin(_MixinBase):
             resolved_levels = _compute_nice_level_edges(lo, hi, n_target)
 
         if nozero and resolved_levels is not None:
-            filtered = [v for v in resolved_levels if abs(v) > 1e-12]
+            scale_ref = max(abs(resolved_levels[0]), abs(resolved_levels[-1]), 1e-300)
+            filtered = [v for v in resolved_levels if abs(v) > 1e-12 * scale_ref]
             if len(filtered) >= 2:
                 resolved_levels = filtered
 
+        will_wrap_discrete = (
+            resolved_levels is not None
+            and len(resolved_levels) >= 2
+            and discrete is not False
+            and (
+                discrete is True
+                or default_discrete
+                or levels is not None
+                or values_centers is not None
+            )
+        )
         if resolved_levels is not None and len(resolved_levels) >= 2:
-            if vmin is None and not symmetric:
+            if (
+                vmin is None
+                and not symmetric
+                and (will_wrap_discrete or not norm_has_vmin)
+            ):
                 lo = resolved_levels[0]
-            if vmax is None and not symmetric:
+            if (
+                vmax is None
+                and not symmetric
+                and (will_wrap_discrete or not norm_has_vmax)
+            ):
                 hi = resolved_levels[-1]
+
+        auto_div_enabled = bool(rc.get("cmap.autodiverging", True))
+        if raw_cmap is None:
+            if cyclic:
+                raw_cmap = "twilight"
+            elif diverging is True:
+                raw_cmap = rc.get("cmap.diverging", "BuRd")
+            elif qualitative:
+                raw_cmap = "tab10"
+            elif sequential or diverging is False:
+                raw_cmap = self._default_cmap()
+            elif (
+                not positive
+                and not negative
+                and auto_div_enabled
+                and _straddles_zero(lo, hi)
+            ):
+                raw_cmap = rc.get("cmap.diverging", "BuRd")
+        resolved_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
+
+        if vcenter is not None and eff_norm is None:
+            eff_norm = DivergingNorm(
+                vcenter=float(vcenter), vmin=lo, vmax=hi, fair=True
+            )
+        elif (
+            eff_norm is None
+            and vcenter is None
+            and not symmetric
+            and not positive
+            and not negative
+            and diverging is not False
+            and not sequential
+            and (diverging is True or auto_div_enabled)
+            and _straddles_zero(lo, hi)
+            and _is_diverging_cmap(raw_cmap, resolved_cmap)
+        ):
+            eff_norm = DivergingNorm(vcenter=0.0, vmin=lo, vmax=hi, fair=True)
+
+        if resolved_levels is not None and len(resolved_levels) >= 2:
             if isinstance(eff_norm, DivergingNorm):
-                if vmin is None and not symmetric:
+                if vmin is None and not symmetric and eff_norm.vmin is None:
                     eff_norm.vmin = lo
-                if vmax is None and not symmetric:
+                if vmax is None and not symmetric and eff_norm.vmax is None:
                     eff_norm.vmax = hi
             if (
                 isinstance(raw_cmap, Colormap)
@@ -253,12 +317,7 @@ class _Axes2DStyleMixin(_MixinBase):
                     ]
                 )
                 resolved_cmap = unique_disc
-            if discrete is not False and (
-                discrete is True
-                or default_discrete
-                or levels is not None
-                or values_centers is not None
-            ):
+            if will_wrap_discrete:
                 if getattr(eff_norm, "kind", None) not in ("boundary", "discrete"):
                     eff_norm = DiscreteNorm(resolved_levels, norm=eff_norm)
 
@@ -281,6 +340,7 @@ class _Axes2DStyleMixin(_MixinBase):
             levels=resolved_levels,
             norm=eff_norm,
             extend=extend,
+            discrete=discrete,
         )
         self._last_mappable = mappable
         return mappable

@@ -110,6 +110,7 @@ fn main() {
             vmin: None,
             vmax: None,
             linewidth: 1.0,
+            linewidths: None,
             linestyles: None,
             alpha: 1.0,
             label: None,

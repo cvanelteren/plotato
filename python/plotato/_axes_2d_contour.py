@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import math
+import numbers
 from typing import TYPE_CHECKING, Any
 import numpy as np
 from ._axes_helpers import (
@@ -39,6 +41,68 @@ else:
     _MixinBase = object
 
 
+def _coerce_contour_linewidths(
+    raw_lw: object,
+) -> tuple[float, list[float] | None]:
+    """Validate scalar or per-level sequence contour linewidths.
+
+    Returns ``(default_linewidth, per_level_linewidths)`` where
+    ``per_level_linewidths`` is ``None`` for scalar inputs.
+    """
+    if isinstance(raw_lw, bool):
+        raise TypeError(
+            "linewidths must be a finite positive real number or sequence, not bool"
+        )
+    if isinstance(raw_lw, (str, bytes)):
+        raise TypeError(
+            "linewidths must be a finite positive real number or sequence, not str/bytes"
+        )
+    if isinstance(raw_lw, (complex, np.complexfloating)):
+        raise TypeError(
+            "linewidths must be a finite positive real number or sequence, not complex"
+        )
+    if isinstance(raw_lw, np.ndarray) and raw_lw.ndim == 0:
+        raw_lw = raw_lw.item()
+        if isinstance(raw_lw, (bool, complex, np.complexfloating)):
+            raise TypeError(
+                "linewidths must be a finite positive real number or sequence"
+            )
+    if isinstance(raw_lw, (numbers.Real, np.integer, np.floating)):
+        w = float(raw_lw)
+        if not math.isfinite(w) or w <= 0.0:
+            raise ValueError(f"linewidths must be finite and positive, got {raw_lw!r}")
+        return w, None
+    if isinstance(raw_lw, np.ndarray):
+        if raw_lw.ndim > 1:
+            raise ValueError(
+                f"linewidths sequence must be 1D, got {raw_lw.ndim}D array"
+            )
+        items: Sequence[object] = raw_lw.tolist()
+    elif isinstance(raw_lw, Sequence):
+        items = raw_lw
+    else:
+        raise TypeError(
+            f"linewidths must be a finite positive real number or sequence, got {type(raw_lw).__name__}"
+        )
+    if len(items) == 0:
+        raise ValueError("linewidths sequence must not be empty")
+    parsed: list[float] = []
+    for item in items:
+        if isinstance(item, (bool, complex, np.complexfloating)) or not isinstance(
+            item, (numbers.Real, np.integer, np.floating)
+        ):
+            raise TypeError(
+                f"linewidths entries must be real numbers, got {type(item).__name__}"
+            )
+        w = float(item)
+        if not math.isfinite(w) or w <= 0.0:
+            raise ValueError(
+                f"linewidths entries must be finite and positive, got {item!r}"
+            )
+        parsed.append(w)
+    return parsed[0], parsed
+
+
 class _Axes2DContourMixin(_MixinBase):
     """Contour line implementation and `contour` method for Plotato Axes."""
 
@@ -50,27 +114,32 @@ class _Axes2DContourMixin(_MixinBase):
         cmap: ColormapLike | None,
         colormap: ColormapLike | None,
         cmap_kw: dict[str, Any] | None,
-        vmin: float | None,
-        vmax: float | None,
-        vcenter: float | None,
-        norm: NormLike | None,
-        norm_kw: dict[str, Any] | None,
-        values: LevelsLike | None,
-        discrete: bool | None,
-        robust: bool | float | tuple[float, float] | None,
-        symmetric: bool,
-        positive: bool,
-        negative: bool,
-        nozero: bool,
-        extend: str | None,
-        linewidth: float,
-        alpha: float,
-        label: str | None,
-        zorder: float | None,
-        colorbar: GuidePlacement | None,
-        colorbar_kw: dict[str, object] | None,
-        legend: GuidePlacement | None,
-        legend_kw: dict[str, object] | None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool | None = None,
+        qualitative: bool = False,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        vcenter: float | None = None,
+        norm: NormLike | None = None,
+        norm_kw: dict[str, Any] | None = None,
+        values: LevelsLike | None = None,
+        discrete: bool | None = None,
+        robust: bool | float | tuple[float, float] | None = None,
+        symmetric: bool = False,
+        positive: bool = False,
+        negative: bool = False,
+        nozero: bool = False,
+        extend: str | None = None,
+        linewidth: float = 1.0,
+        linewidths: list[float] | None = None,
+        alpha: float = 1.0,
+        label: str | None = None,
+        zorder: float | None = None,
+        colorbar: GuidePlacement | None = None,
+        colorbar_kw: dict[str, object] | None = None,
+        legend: GuidePlacement | None = None,
+        legend_kw: dict[str, object] | None = None,
         slices: Sequence[str | int] | None = None,
         transform: TransformLike | None = None,
         cbar_label: str | None = None,
@@ -147,6 +216,10 @@ class _Axes2DContourMixin(_MixinBase):
             cmap=cmap,
             colormap=colormap,
             cmap_kw=cmap_kw,
+            sequential=sequential,
+            cyclic=cyclic,
+            diverging=diverging,
+            qualitative=qualitative,
             norm=norm,
             norm_kw=norm_kw,
             levels=levels,
@@ -190,6 +263,8 @@ class _Axes2DContourMixin(_MixinBase):
             extend=mappable.extend,
             linestyles=linestyles,
         )
+        if linewidths is not None:
+            self._handle.set_last_contour_linewidths(self._id, linewidths)
         self.collections.append(mappable)
         self._maybe_add_guides(
             mappable,
@@ -258,9 +333,9 @@ class _Axes2DContourMixin(_MixinBase):
         negative: bool = False,
         nozero: bool = False,
         extend: ExtendKind | str | None = None,
-        linewidths: float = 1.3,
-        linewidth: float | None = None,
-        lw: float | None = None,
+        linewidths: float | Sequence[float] | np.ndarray = 1.3,
+        linewidth: float | Sequence[float] | np.ndarray | None = None,
+        lw: float | Sequence[float] | np.ndarray | None = None,
         labels: bool = False,
         labels_kw: dict[str, object] | None = None,
         inbounds: bool | None = None,
@@ -341,11 +416,12 @@ class _Axes2DContourMixin(_MixinBase):
             Omit the zero contour level when auto-generating levels.
         extend : {'neither', 'min', 'max', 'both'} or None, optional
             Colorbar extension arrow specification.
-        linewidths : float, default 1.3
-            Contour line stroke width in points.
-        linewidth : float or None, optional
+        linewidths : float or sequence of float, default 1.3
+            Contour line stroke width in points, or a per-level sequence
+            cycled across contour levels.
+        linewidth : float, sequence of float, or None, optional
             Singular alias overriding ``linewidths`` in points.
-        lw : float or None, optional
+        lw : float, sequence of float, or None, optional
             Short alias overriding ``linewidths`` in points.
         labels : bool, default False
             If ``True``, automatically draw inline numeric contour labels via
@@ -452,11 +528,12 @@ class _Axes2DContourMixin(_MixinBase):
         if autoformat and (auto_xlabel is not None or auto_ylabel is not None):
             self._apply_autoformat_labels(auto_xlabel, auto_ylabel)
 
-        eff_lw = (
+        raw_lw = (
             linewidth
             if linewidth is not None
             else (lw if lw is not None else linewidths)
         )
+        eff_lw, eff_linewidths = _coerce_contour_linewidths(raw_lw)
         eff_cmap = cmap if cmap is not None else colormap
         if eff_cmap is None and (color is not None or colors is not None):
             eff_cmap = self._resolve_monochrome_contour_cmap(color, colors, linestyles)
@@ -508,6 +585,10 @@ class _Axes2DContourMixin(_MixinBase):
             cmap=eff_cmap,
             colormap=None,
             cmap_kw=cmap_kw,
+            sequential=sequential,
+            cyclic=cyclic,
+            diverging=diverging,
+            qualitative=qualitative,
             vmin=vmin,
             vmax=vmax,
             vcenter=vcenter,
@@ -522,6 +603,7 @@ class _Axes2DContourMixin(_MixinBase):
             nozero=nozero,
             extend=extend,
             linewidth=eff_lw,
+            linewidths=eff_linewidths,
             alpha=alpha,
             label=label,
             zorder=zorder,

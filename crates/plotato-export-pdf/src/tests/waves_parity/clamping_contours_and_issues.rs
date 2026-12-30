@@ -165,6 +165,7 @@ fn contourf_extend_modes_cartesian_and_geo_pdf() {
             vmin: Some(0.25),
             vmax: Some(0.75),
             linewidth: 0.8,
+            linewidths: None,
             linestyles: None,
             alpha: 1.0,
             label: None,

@@ -62,12 +62,12 @@ impl FigureHandle {
             }
         }
         let levels_vec = match levels {
-            None => auto_contour_levels(&zv, 8),
+            None => auto_contour_levels(&zv, 8, vmin, vmax),
             Some(lobj) => {
                 if !lobj.is_instance_of::<PyBool>()
                     && let Ok(count) = lobj.extract::<usize>()
                 {
-                    auto_contour_levels(&zv, count)
+                    auto_contour_levels(&zv, count, vmin, vmax)
                 } else {
                     extract_1d_f64(lobj)?
                 }

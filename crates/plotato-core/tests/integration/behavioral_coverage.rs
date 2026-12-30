@@ -303,6 +303,7 @@ fn spec_validation_catches_length_overflow_and_bounds_errors_across_all_series_t
             vmin: None,
             vmax: None,
             linewidth: 1.0,
+            linewidths: None,
             linestyles: None,
             alpha: 1.0,
             label: None,

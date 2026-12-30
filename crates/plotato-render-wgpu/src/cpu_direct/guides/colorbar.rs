@@ -172,8 +172,9 @@ fn render_colorbar_body_and_caps(
             pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
         }
     } else if has_min || has_max {
-        let min_col = sample_cmap_clamped(draw.cmap, 0.0, cb.reverse);
-        let max_col = sample_cmap_clamped(draw.cmap, 1.0, cb.reverse);
+        let cap_reverse = cb.reverse ^ cb.norm.is_descending();
+        let min_col = sample_cmap_clamped(draw.cmap, 0.0, cap_reverse);
+        let max_col = sample_cmap_clamped(draw.cmap, 1.0, cap_reverse);
         if cb.extend_rect {
             if cb.horizontal {
                 if has_min {

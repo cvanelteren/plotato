@@ -298,6 +298,9 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
         ax2.config.color_norm = ColorNorm::Discrete {
             boundaries: vec![0.0, 2.0, 5.0, 10.0, 20.0],
             inner: Box::new(ColorNorm::Linear),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         };
         ax2.add_series(SeriesSpec::Image {
             data: (0..16).map(|i| i as f64 * 1.25).collect(),
@@ -329,6 +332,9 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
         norm: Some(ColorNorm::Discrete {
             boundaries: vec![0.0, 2.0, 5.0, 10.0, 20.0],
             inner: Box::new(ColorNorm::Linear),
+            inner_vmin: None,
+            inner_vmax: None,
+            descending: false,
         }),
         length_frac: Some(0.85),
         draw_edges: true,
@@ -541,6 +547,7 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
             vmin: Some(0.0),
             vmax: Some(1.0),
             linewidth: 0.8,
+            linewidths: None,
             linestyles: None,
             alpha: 0.65,
             label: None,
@@ -559,6 +566,7 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
             vmin: Some(0.0),
             vmax: Some(1.0),
             linewidth: 0.9,
+            linewidths: None,
             linestyles: None,
             alpha: 1.0,
             label: None,

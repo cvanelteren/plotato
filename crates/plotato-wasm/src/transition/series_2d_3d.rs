@@ -373,6 +373,7 @@ pub(super) fn interpolate_contour(
                 vmin: vmin0,
                 vmax: vmax0,
                 linewidth: lw0,
+                linewidths: lws0,
                 linestyles: ls0,
                 alpha: a0,
                 label: lbl0,
@@ -391,6 +392,7 @@ pub(super) fn interpolate_contour(
                 vmin: vmin1,
                 vmax: vmax1,
                 linewidth: lw1,
+                linewidths: lws1,
                 linestyles: ls1,
                 alpha: a1,
                 label: lbl1,
@@ -419,6 +421,11 @@ pub(super) fn interpolate_contour(
             vmin: lerp_opt_f64(*vmin0, *vmin1, raw_t, eased),
             vmax: lerp_opt_f64(*vmax0, *vmax1, raw_t, eased),
             linewidth: lerp_pos_f64(*lw0, *lw1, unit_t, 0.0),
+            linewidths: if raw_t < 0.5 {
+                lws0.clone()
+            } else {
+                lws1.clone()
+            },
             linestyles: if raw_t < 0.5 {
                 ls0.clone()
             } else {
