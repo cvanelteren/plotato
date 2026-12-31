@@ -10,7 +10,7 @@ plotato_ffi_jll = "6eab8174-1bfa-5242-8c86-19f223f192bc"
 
 [compat]
 julia = "1.10"
-plotato_ffi_jll = "0.5"
+plotato_ffi_jll = "0.9"
 
 [extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
