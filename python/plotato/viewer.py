@@ -470,6 +470,89 @@ class LiveViewerSession:
                 )
 
 
+def has_native_editor_display() -> bool:
+    """Return ``True`` when the native GPUI viewer binary and a graphical display are available.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``plotato-view`` is present on disk and the host environment
+        exposes a graphical display session; ``False`` in headless environments.
+    """
+    if _find_native_viewer_binary() is None:
+        return False
+    if sys.platform.startswith("linux"):
+        return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return True
+
+
+def launch_editor_window(
+    spec_json: str,
+    *,
+    edit_port: int,
+    edit_token: str,
+    title: str | None = None,
+    detached: bool = True,
+) -> subprocess.Popen[bytes] | None:
+    """Spawn the native GPUI ``plotato-view`` window wired to the loopback edit server.
+
+    Passes the session token through the child environment (``PLOTATO_EDIT_TOKEN``)
+    rather than command-line arguments so it is not exposed in process listings.
+
+    Parameters
+    ----------
+    spec_json : str
+        Serialized UTF-8 ``FigureSpec`` JSON payload for the initial figure frame.
+    edit_port : int
+        Loopback TCP port of the running local editor HTTP server on ``127.0.0.1``.
+    edit_token : str
+        Per-session cryptographic authentication token for the loopback API.
+    title : str or None, optional
+        Optional native window title passed via ``--title``.
+    detached : bool, default True
+        When ``True``, launch the window in its own OS session.
+
+    Returns
+    -------
+    subprocess.Popen[bytes] or None
+        Running subprocess handle, or ``None`` if the native GPUI binary or
+        graphical display is unavailable.
+    """
+    if not has_native_editor_display():
+        return None
+    native_bin = _find_native_viewer_binary()
+    if native_bin is None:
+        return None
+
+    fd, tmp_path = tempfile.mkstemp(prefix="plotato_edit_fig_", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(spec_json)
+
+    cmd = [native_bin, tmp_path, "--delete", "--edit-port", str(int(edit_port))]
+    if title:
+        cmd.extend(["--title", title])
+    env = dict(os.environ)
+    env["PLOTATO_EDIT_TOKEN"] = str(edit_token)
+
+    try:
+        return subprocess.Popen(
+            cmd,
+            env=env,
+            start_new_session=detached,
+            close_fds=True,
+        )
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError as unlink_exc:
+            _LOGGER.debug(
+                "Failed removing temp spec %s after spawn error: %s",
+                tmp_path,
+                unlink_exc,
+            )
+        raise
+
+
 def launch_detached_window(
     spec_json: str,
     title: str | None = None,

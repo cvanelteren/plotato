@@ -244,7 +244,13 @@ class _AxesFormatTitlesMixin(_MixinBase):
                 detach_fn()
         self.texts.clear()
         self._ann_count_next = 0
+        self._editor_arrow_seq_next = 0
         self._clear_generation = int(getattr(self, "_clear_generation", 0)) + 1
+        fig_meta_ref = getattr(self, "_figure", None)
+        if fig_meta_ref is not None:
+            from ._editor_capture import clear_axes_tracking
+
+            clear_axes_tracking(fig_meta_ref, int(self._id))
         self.containers.clear()
         self._labeled_handles.clear()
         self._last_legend_entries = None

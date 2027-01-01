@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, TYPE_CHECKING, cast
 from ._typing import ColorLike, ColorSequence, SizeLike
 from . import axes as _axes_mod
+from ._editor_capture import (
+    is_edit_mode_active as _is_edit_mode_active,
+    record_tracked_artist as _record_tracked_artist,
+)
 
 
 from ._figure_helpers import (
@@ -58,13 +64,17 @@ class _FigureCoreShowMixin(_MixinBase):
         title: str | None = None,
         window: bool | None = None,
         block: bool | None = None,
-    ) -> Figure | None:
-        """Display the figure either inline (Zed REPL / Jupyter ZMQ kernel) or in a native `gpui` window.
+        *,
+        edit: bool | None = None,
+        open_browser: bool = True,
+        backend: str = "auto",
+    ) -> Any:
+        """Display the figure inline, in a native `gpui` window, or in the local interactive editor.
 
         Parameters
         ----------
         title : str, optional
-            Window title when opening a native `gpui 0.3` desktop window.
+            Window or browser tab title.
         window : bool, optional
             - ``True``: always open an interactive native `gpui 0.3` desktop window.
             - ``False``: display inline via ``IPython.display.display(self)``.
@@ -72,17 +82,26 @@ class _FigureCoreShowMixin(_MixinBase):
               ``%plotato inline``); in ``"auto"`` mode, displays inline inside a Jupyter /
               Zed REPL ZMQ kernel and opens a native `gpui` window in regular scripts.
         block : bool, optional
-            When opening a `gpui` window, ``False`` spawns a live-updating detached viewer
-            subprocess so interactive terminals, ``plt.ion()`` sessions, and Zed REPL /
-            Jupyter kernels remain non-blocking and automatically reflect subsequent
-            mutations (default ``False`` inside ZMQ kernels, interactive terminals, or when
-            ``plt.ion()`` is enabled; ``True`` in non-interactive standalone scripts).
+            When opening a `gpui` window or interactive editor, ``False`` returns
+            immediately while ``True`` blocks until closed (default ``False`` inside
+            ZMQ kernels, interactive terminals, or when ``plt.ion()`` is enabled;
+            ``True`` in non-interactive standalone scripts).
+        edit : bool, optional
+            When ``True`` (or when ``None`` and ``PLOTATO_EDIT=1`` is set), launch
+            Plotato's loopback-only interactive figure editor instead of the static
+            viewer.
+        open_browser : bool, default True
+            When ``edit=True``, automatically open the interactive editor frontend
+            (native GPUI window when available, or web browser fallback).
+        backend : {'auto', 'gpui', 'web'}, default 'auto'
+            Frontend used when ``edit=True``: ``"auto"`` prefers native GPUI and
+            falls back to the local browser studio when headless.
 
         Returns
         -------
-        Figure or None
-            Inline display returns None so the notebook displays the figure once.
-            Native window display returns the figure for chaining.
+        Figure, EditorSession, or None
+            Inline display returns None; native window display returns the figure;
+            interactive editor display returns the active :class:`plotato.editor.EditorSession`.
 
         Examples
         --------
@@ -94,6 +113,32 @@ class _FigureCoreShowMixin(_MixinBase):
         >>> ax.format(xlabel="Phase ($\\theta$, rad)", ylabel="Signal ($y$)")
         >>> fig.show(window=False)
         """
+        env_edit = os.environ.get("PLOTATO_EDIT", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        want_edit = bool(edit) if edit is not None else env_edit
+        if want_edit:
+            in_zmq = _is_zmq_notebook_kernel()
+            should_block = (
+                (not (in_zmq or _is_interactive_terminal() or _isinteractive()))
+                if block is None
+                else bool(block)
+            )
+            from .editor import edit as _launch_editor
+
+            session = _launch_editor(
+                self,
+                block=should_block,
+                open_browser=bool(open_browser),
+                backend=backend,
+                title=title,
+            )
+            self._editor_session = session
+            return session
+
         in_zmq = _is_zmq_notebook_kernel()
         mode = _get_show_mode()
         want_window = (
@@ -258,6 +303,44 @@ class _FigureCoreShowMixin(_MixinBase):
                 ha=None if eff_ha is None else str(eff_ha),
                 va=None if eff_va is None else str(eff_va),
             )
+        if _is_edit_mode_active(self):
+            sup_props: dict[str, Any] = {
+                "text": str(title),
+                "x": float(x) if x is not None else 0.5,
+                "y": float(y) if y is not None else 0.96,
+                "ha": str(eff_ha).lower() if eff_ha is not None else "center",
+                "va": str(eff_va).lower() if eff_va is not None else "top",
+                "color": str(eff_color) if eff_color is not None else "#000000",
+            }
+            if "suptitle_size" in st_ov:
+                sup_props["fontsize"] = float(st_ov["suptitle_size"])
+            _record_tracked_artist(
+                self,
+                kind="suptitle",
+                axes_id=None,
+                call_method="suptitle",
+                props=sup_props,
+                binding={"slot_kind": "suptitle"},
+                gid=kwargs.get("gid"),
+            )
+        return cast("Figure", self)
+
+    def apply_tweaks(self, path: str | Path) -> Figure:
+        """Apply saved interactive editor tweaks from a ``*.tweaks.json`` sidecar file.
+
+        Parameters
+        ----------
+        path : str or Path
+            Filesystem path to a JSON sidecar file saved by Plotato's interactive editor.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
+        from ._editor_apply import apply_tweaks as _apply_tweaks
+
+        _apply_tweaks(self, path)
         return cast("Figure", self)
 
     def _get_border_axes(

@@ -114,12 +114,16 @@ impl FigureView {
             self.state.current_spec.interactive.as_ref(),
             self.widget_dock_collapsed,
         );
-        let avail_w = (vp_w - dock_left - dock_right - 2.0 * VIEWPORT_PAD_PX - 2.0).max(1.0) as f64;
+        let ed_right = self.editor.panel_right_inset();
+        let ed_bottom = self.editor.diff_bottom_inset();
+        let avail_w = (vp_w - dock_left - dock_right - ed_right - 2.0 * VIEWPORT_PAD_PX - 2.0)
+            .max(1.0) as f64;
         let avail_h = (vp_h
             - TOP_HUD_HEIGHT_PX
             - BOTTOM_HUD_HEIGHT_PX
             - dock_top
             - dock_bottom
+            - ed_bottom
             - 2.0 * VIEWPORT_PAD_PX
             - 2.0)
             .max(1.0) as f64;
@@ -289,9 +293,12 @@ impl FigureView {
     pub(super) fn handle_key_down(
         &mut self,
         event: &KeyDownEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.handle_editor_key_down(event, window, cx) {
+            return;
+        }
         let mods = &event.keystroke.modifiers;
         let key = event.keystroke.key.to_ascii_lowercase();
         let primary_mod = mods.platform || mods.control;
@@ -325,6 +332,7 @@ impl FigureView {
             "b" => self.toggle_tool(InteractionTool::BoxSelect, cx),
             "l" => self.toggle_tool(InteractionTool::LassoSelect, cx),
             "w" => self.toggle_widget_dock_collapsed(cx),
+            "i" => self.toggle_edit_mode(cx),
             "s" => self.export_format(ExportFormat::Svg, cx),
             "d" | "e" => self.export_format(ExportFormat::Pdf, cx),
             "p" => self.export_format(ExportFormat::Png, cx),

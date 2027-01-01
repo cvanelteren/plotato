@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use plotato_core::FigureSpec;
+use plotato_window::EditorConnectionConfig;
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -13,6 +14,7 @@ fn main() -> ExitCode {
     let mut watch = false;
     let mut cleanup_on_exit = false;
     let mut stdio_ipc = false;
+    let mut edit_port: Option<u16> = None;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -31,6 +33,9 @@ fn main() -> ExitCode {
             "--stdio-ipc" => {
                 stdio_ipc = true;
             }
+            "--edit-port" => {
+                edit_port = args.next().and_then(|s| s.parse::<u16>().ok());
+            }
             other if path.is_none() => {
                 path = Some(other.to_string());
             }
@@ -40,7 +45,7 @@ fn main() -> ExitCode {
 
     let Some(path) = path else {
         eprintln!(
-            "Usage: plotato-view <figure_spec.json> [--title <title>] [--delete] [--watch] [--cleanup-on-exit] [--stdio-ipc]"
+            "Usage: plotato-view <figure_spec.json> [--title <title>] [--delete] [--watch] [--cleanup-on-exit] [--stdio-ipc] [--edit-port <port>]"
         );
         return ExitCode::FAILURE;
     };
@@ -65,15 +70,24 @@ fn main() -> ExitCode {
         }
     };
 
+    let effective_token = std::env::var("PLOTATO_EDIT_TOKEN").ok();
+    let editor_cfg = match (edit_port, effective_token) {
+        (Some(port), Some(token)) if port > 0 && !token.is_empty() => {
+            Some(EditorConnectionConfig { port, token })
+        }
+        _ => None,
+    };
+
     let window_title = title.as_deref().unwrap_or("Plotato Viewer");
     let watch_path = watch.then(|| PathBuf::from(&path));
     let effective_cleanup = cleanup_on_exit || (watch && delete_after_read);
-    let result = plotato_window::show_figure_with_ipc(
+    let result = plotato_window::show_figure_with_editor(
         spec,
         Some(window_title),
         watch_path,
         effective_cleanup,
         stdio_ipc,
+        editor_cfg,
     );
 
     if !watch && cleanup_on_exit {

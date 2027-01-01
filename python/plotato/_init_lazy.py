@@ -14,6 +14,11 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "save_gif": (".animation", "save_gif"),
     # Interactive Jupyter widget
     "PlotatoWidget": (".widget", "PlotatoWidget"),
+    # Bidirectional interactive figure editor
+    "EditorSession": (".editor", "EditorSession"),
+    "apply_tweaks": (".editor", "apply_tweaks"),
+    "edit": (".editor", "edit"),
+    "edit_mode": (".editor", "edit_mode"),
     # Ring-buffer streaming telemetry
     "StreamPlot": (".streaming", "StreamPlot"),
     "StreamSyncInfo": (".streaming", "StreamSyncInfo"),
@@ -356,6 +361,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "colors",
         "data",
         "demos",
+        "editor",
         "errors",
         "external",
         "extra_plots",

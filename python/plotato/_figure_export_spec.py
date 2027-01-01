@@ -180,7 +180,12 @@ class _FigureExportSpecMixin(_MixinBase):
         self._sync_from_native_spec()
         return cast("Figure", self)
 
-    def _sync_from_native_spec(self, parsed: dict[str, Any] | None = None) -> None:
+    def _sync_from_native_spec(
+        self,
+        parsed: dict[str, Any] | None = None,
+        *,
+        axes_state_override: dict[int, dict[str, bool]] | None = None,
+    ) -> None:
         """Reconcile Python Axes wrapper state from the authoritative native JSON spec."""
         if parsed is None:
             try:
@@ -257,6 +262,62 @@ class _FigureExportSpecMixin(_MixinBase):
                 ax_obj._format_meta["title_align"] = str(cfg["title_align"]).lower()
             else:
                 ax_obj._format_meta.pop("title_align", None)
+
+            for lbl_key in ("xlabel", "ylabel"):
+                lbl_val = cfg.get(lbl_key)
+                if lbl_val is not None:
+                    ax_obj._format_meta[lbl_key] = str(lbl_val)
+                else:
+                    ax_obj._format_meta.pop(lbl_key, None)
+
+            raw_xlim = cfg.get("xlim")
+            if isinstance(raw_xlim, (list, tuple)) and len(raw_xlim) == 2:
+                ax_obj._format_meta["xlim"] = (float(raw_xlim[0]), float(raw_xlim[1]))
+                ax_obj._user_xlim = True
+            else:
+                ax_obj._format_meta.pop("xlim", None)
+                ax_obj._user_xlim = False
+
+            raw_ylim = cfg.get("ylim")
+            if isinstance(raw_ylim, (list, tuple)) and len(raw_ylim) == 2:
+                ax_obj._format_meta["ylim"] = (float(raw_ylim[0]), float(raw_ylim[1]))
+                ax_obj._user_ylim = True
+            else:
+                ax_obj._format_meta.pop("ylim", None)
+                ax_obj._user_ylim = False
+
+            inv_x = bool(cfg.get("invert_x", False))
+            inv_y = bool(cfg.get("invert_y", False))
+            ov = (
+                axes_state_override.get(int(ax_obj._id))
+                if axes_state_override is not None
+                else None
+            )
+            if ov is not None:
+                ax_obj._invert_x = bool(ov.get("_invert_x", inv_x))
+                ax_obj._invert_y = bool(ov.get("_invert_y", inv_y))
+                ax_obj._auto_inverted_x = bool(ov.get("_auto_inverted_x", False))
+                ax_obj._auto_inverted_y = bool(ov.get("_auto_inverted_y", False))
+                ax_obj._user_invert_x = bool(ov.get("_user_invert_x", False))
+                ax_obj._user_invert_y = bool(ov.get("_user_invert_y", False))
+                ax_obj._user_xlim = bool(ov.get("_user_xlim", raw_xlim is not None))
+                ax_obj._user_ylim = bool(ov.get("_user_ylim", raw_ylim is not None))
+                ax_obj._seen_non_decreasing_x = bool(
+                    ov.get("_seen_non_decreasing_x", False)
+                )
+                ax_obj._seen_non_decreasing_y = bool(
+                    ov.get("_seen_non_decreasing_y", False)
+                )
+            else:
+                if ax_obj._invert_x != inv_x:
+                    ax_obj._invert_x = inv_x
+                    ax_obj._auto_inverted_x = False
+                    ax_obj._user_invert_x = inv_x
+
+                if ax_obj._invert_y != inv_y:
+                    ax_obj._invert_y = inv_y
+                    ax_obj._auto_inverted_y = False
+                    ax_obj._user_invert_y = inv_y
 
             if "facecolor" in cfg:
                 ax_obj._facecolor = cfg["facecolor"]
@@ -349,6 +410,16 @@ class _FigureExportSpecMixin(_MixinBase):
             z=z,
         )
         return cast("Figure", self)
+
+    def _restore_spec_json(
+        self,
+        spec_json: str,
+        *,
+        axes_state_override: dict[int, dict[str, bool]] | None = None,
+    ) -> None:
+        """Restore the native figure specification from ``spec_json`` and sync Python wrappers."""
+        self._handle.restore_from_json(spec_json)
+        self._sync_from_native_spec(axes_state_override=axes_state_override)
 
     def layout_json(self) -> str:
         """Solve and serialize the figure layout geometry to JSON.

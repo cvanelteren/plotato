@@ -28,6 +28,10 @@ from ._axes_helpers import (
     _normalize_hatch,
     _unwrap_plotato_spec,
 )
+from ._editor_capture import (
+    is_edit_mode_active as _is_edit_mode_active,
+    record_format_artists as _record_format_artists,
+)
 from .colors import resolve_cycle_spec
 
 if TYPE_CHECKING:
@@ -63,6 +67,7 @@ class _AxesFormatExecuteMixin(_MixinBase):
         eff_ylim: tuple[float, float] | None,
         has_scale_update: bool,
         extra_titles: Mapping[str, str | None],
+        edit_record: dict[str, Any] | None = None,
     ) -> None:
         """Apply post-format state hooks (color norm, spine offsets, insets, datashade, extra titles)."""
         if resolved_norm is not None:
@@ -89,6 +94,8 @@ class _AxesFormatExecuteMixin(_MixinBase):
                 lctitle=extra_titles["lctitle"],
                 lrtitle=extra_titles["lrtitle"],
             )
+        if edit_record is not None and _is_edit_mode_active(self._figure):
+            _record_format_artists(self._figure, int(self._id), **edit_record)
 
     def _format_execute(
         self,
@@ -715,5 +722,17 @@ class _AxesFormatExecuteMixin(_MixinBase):
                 or fmt_call_kw.get("yscale") is not None
             ),
             extra_titles=extra_titles,
+            edit_record=(
+                {
+                    "title": eff_title,
+                    "xlabel": xlabel,
+                    "ylabel": ylabel,
+                    "xlim": eff_xlim,
+                    "ylim": eff_ylim,
+                    "title_color": extra_styles["eff_title_color"],
+                }
+                if _is_edit_mode_active(self._figure)
+                else None
+            ),
         )
         return cast("Axes", self)

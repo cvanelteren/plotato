@@ -2,6 +2,8 @@
 
 mod app;
 mod camera;
+mod editor_client;
+mod editor_state;
 mod export;
 mod ipc;
 mod selection;
@@ -12,7 +14,10 @@ mod worker;
 use plotato_core::FigureSpec;
 use thiserror::Error;
 
-pub use app::{show_figure_watching, show_figure_with_callbacks, show_figure_with_ipc};
+pub use app::{
+    show_figure_watching, show_figure_with_callbacks, show_figure_with_editor, show_figure_with_ipc,
+};
+pub use editor_client::EditorConnectionConfig;
 pub use export::ExportFormat;
 pub use ipc::{HostCommand, InteractiveEvent, InteractiveEventSink};
 
