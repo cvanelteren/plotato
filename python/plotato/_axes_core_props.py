@@ -277,14 +277,15 @@ def _axes_add_patch(self: Axes | _AxesMixinHost, patch: object) -> object:
 
     if is_edit_mode_active(self._figure):
         get_gid = getattr(patch, "get_gid", None)
-        gid_val = get_gid() if callable(get_gid) else getattr(patch, "_gid", None)
+        raw_gid = get_gid() if callable(get_gid) else getattr(patch, "_gid", None)
+        gid_val = str(raw_gid) if raw_gid is not None else None
         record_tracked_artist(
             self._figure,
             kind="patch",
             axes_id=int(self._id),
             call_method="add_patch",
             props={"patch_kind": type(patch).__name__},
-            binding={"axes_id": int(self._id)},
+            binding={"slot_kind": "patch", "axes_id": int(self._id)},
             gid=gid_val,
         )
     return patch

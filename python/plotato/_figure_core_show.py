@@ -320,7 +320,7 @@ class _FigureCoreShowMixin(_MixinBase):
                 axes_id=None,
                 call_method="suptitle",
                 props=sup_props,
-                binding={},
+                binding={"slot_kind": "suptitle"},
                 gid=kwargs.get("gid"),
             )
         return cast("Figure", self)

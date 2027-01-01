@@ -19,8 +19,7 @@ pub(crate) use hud::HudPalette;
 pub(crate) use hud::hud_palette_for_spec;
 pub(crate) use runner::show_figure;
 pub use runner::{
-    show_figure_watching, show_figure_with_callbacks, show_figure_with_editor,
-    show_figure_with_ipc,
+    show_figure_watching, show_figure_with_callbacks, show_figure_with_editor, show_figure_with_ipc,
 };
 
 use std::collections::HashMap;
@@ -202,6 +201,12 @@ impl FigureView {
             editor,
         };
         if view.editor.is_available() {
+            cx.observe_window_activation(window, |this, window, cx| {
+                if !window.is_window_active() {
+                    this.cancel_editor_drag(cx);
+                }
+            })
+            .detach();
             view.fetch_initial_editor_state(window, cx);
         }
         view

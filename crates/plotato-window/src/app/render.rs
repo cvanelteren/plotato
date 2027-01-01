@@ -357,6 +357,9 @@ impl Render for FigureView {
                 }
             }))
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                if this.editor.active && this.editor.is_available() {
+                    return;
+                }
                 let dy = match event.delta {
                     ScrollDelta::Lines(delta) => delta.y as f64,
                     ScrollDelta::Pixels(delta) => {
@@ -534,6 +537,11 @@ impl Render for FigureView {
         let toast_color = if status_toast.starts_with("Export error")
             || status_toast.starts_with("Render error")
             || status_toast.starts_with("IPC")
+            || status_toast.starts_with("Edit error")
+            || status_toast.starts_with("Save error")
+            || status_toast.starts_with("Undo error")
+            || status_toast.starts_with("Reset error")
+            || status_toast.starts_with("Editor sync error")
         {
             palette.toast_err
         } else {
@@ -584,7 +592,12 @@ impl Render for FigureView {
             .relative()
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
-            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _window, cx| {
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                if this.editor.drag.is_some() {
+                    let pt = this.window_pos_to_canvas_pt(event.position, window);
+                    let _ = this.handle_editor_mouse_move(pt, event.dragging(), cx);
+                    return;
+                }
                 if this.active_slider_drag.is_some() && event.dragging() {
                     let mx: f32 = event.position.x.into();
                     this.update_slider_drag(mx, false, cx);
@@ -592,7 +605,11 @@ impl Render for FigureView {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, event: &MouseUpEvent, _window, cx| {
+                cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                    if this.editor.drag.is_some() {
+                        let _ = this.handle_editor_mouse_up(window, cx);
+                        return;
+                    }
                     if this.active_slider_drag.is_some() {
                         let mx: f32 = event.position.x.into();
                         this.update_slider_drag(mx, true, cx);

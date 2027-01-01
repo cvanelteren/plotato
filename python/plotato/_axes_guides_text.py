@@ -446,12 +446,17 @@ class _AxesGuidesTextMixin(_MixinBase):
                     "fontsize": float(eff_fs) if eff_fs is not None else 9.0,
                     "color": str(eff_color) if eff_color is not None else "#000000",
                     "ha": str(eff_align).lower() if eff_align is not None else "left",
-                    "va": str(eff_valign).lower() if eff_valign is not None else "center",
+                    "va": str(eff_valign).lower()
+                    if eff_valign is not None
+                    else "center",
                     "coord_space": (
                         "figure" if is_figure_tf else ("axes" if frac else "data")
                     ),
                 },
                 binding={
+                    "slot_kind": (
+                        "figure_annotation" if is_figure_tf else "axes_annotation"
+                    ),
                     "axes_id": None if is_figure_tf else int(target_ax_obj._id),
                     "ann_idx": ann_idx_before,
                     "is_figure_ann": is_figure_tf,

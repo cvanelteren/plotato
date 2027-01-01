@@ -367,8 +367,16 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                     if ax_sp_pre is not None:
                         patch_idx_before = len(ax_sp_pre.get("patches") or ())
                         ann_idx_arrow_before = len(ax_sp_pre.get("annotations") or ())
-                except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
-                    _LOGGER.debug("Failed to inspect axes patch count before annotate: %s", exc)
+                except (
+                    AttributeError,
+                    KeyError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
+                    _LOGGER.debug(
+                        "Failed to inspect axes patch count before annotate: %s", exc
+                    )
             arrow_lw = (
                 linewidth
                 if linewidth is not None
@@ -392,7 +400,10 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 bbox_kw=style_kw if style_kw else None,
             )
             if edit_active:
-                bind_info: dict[str, Any] = {"axes_id": int(self._id)}
+                bind_info: dict[str, Any] = {
+                    "slot_kind": "arrow_patch",
+                    "axes_id": int(self._id),
+                }
                 if patch_idx_before is not None:
                     bind_info["patch_idx"] = patch_idx_before
                 if ann_idx_arrow_before is not None:
@@ -401,10 +412,48 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                         from .annotate_helpers import _find_axes_spec_entry
 
                         ax_sp_post = _find_axes_spec_entry(post_doc, int(self._id))
-                        if ax_sp_post is not None and len(ax_sp_post.get("annotations") or ()) > ann_idx_arrow_before:
+                        if (
+                            ax_sp_post is not None
+                            and len(ax_sp_post.get("annotations") or ())
+                            > ann_idx_arrow_before
+                        ):
                             bind_info["ann_idx"] = ann_idx_arrow_before
-                    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
-                        _LOGGER.debug("Failed to inspect axes annotation count after annotate: %s", exc)
+                    except (
+                        AttributeError,
+                        KeyError,
+                        RuntimeError,
+                        TypeError,
+                        ValueError,
+                    ) as exc:
+                        _LOGGER.debug(
+                            "Failed to inspect axes annotation count after annotate: %s",
+                            exc,
+                        )
+                tc_str = (
+                    str(eff_textcoords).strip().lower()
+                    if isinstance(eff_textcoords, str)
+                    else "custom"
+                )
+                raw_xyt = (
+                    [float(xytext[0]), float(xytext[1])]
+                    if xytext is not None
+                    and isinstance(xytext, (tuple, list))
+                    and len(xytext) >= 2
+                    else [float(tx), float(ty)]
+                )
+                cs_name = (
+                    "offset_points"
+                    if tc_str == "offset points"
+                    else (
+                        "axes"
+                        if tc_str in ("axes fraction", "axes")
+                        else (
+                            "figure"
+                            if tc_str in ("figure fraction", "figure")
+                            else ("data" if tc_str == "data" else "custom")
+                        )
+                    )
+                )
                 _record_tracked_artist(
                     self._figure,
                     kind="annotate",
@@ -413,15 +462,20 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                     props={
                         "text": str(text),
                         "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
-                        "xytext": [float(tx), float(ty)],
+                        "xytext": raw_xyt
+                        if cs_name in ("offset_points", "axes", "figure")
+                        else [float(tx), float(ty)],
                         "fontsize": float(fs) if fs is not None else 9.0,
                         "color": str(color) if color is not None else "#000000",
                         "ha": str(eff_ha).lower() if eff_ha is not None else "left",
                         "va": str(eff_va).lower() if eff_va is not None else "center",
-                        "coord_space": "data",
+                        "coord_space": cs_name,
+                        "textcoords": tc_str,
                     },
                     binding=bind_info,
-                    gid=str(extra_kwargs["gid"]) if extra_kwargs.get("gid") is not None else None,
+                    gid=str(extra_kwargs["gid"])
+                    if extra_kwargs.get("gid") is not None
+                    else None,
                 )
             return cast("Axes", self)
 
@@ -498,6 +552,27 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             blended_record["ann_idx"] = ann_idx_before
             _register_blended_annotation_record(direct_target_ax, blended_record)
         if _is_edit_mode_active(self._figure):
+            tc_str = (
+                str(eff_textcoords).strip().lower()
+                if isinstance(eff_textcoords, str)
+                else ("axes fraction" if eff_in_axes_frac else "custom")
+            )
+            cs_name = (
+                "offset_points"
+                if tc_str == "offset points"
+                else (
+                    "axes"
+                    if eff_in_axes_frac or tc_str in ("axes fraction", "axes")
+                    else ("data" if tc_str == "data" else "custom")
+                )
+            )
+            raw_xyt = (
+                [float(xytext[0]), float(xytext[1])]
+                if xytext is not None
+                and isinstance(xytext, (tuple, list))
+                and len(xytext) >= 2
+                else [float(tx), float(ty)]
+            )
             _record_tracked_artist(
                 self._figure,
                 kind="annotate",
@@ -506,18 +581,25 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 props={
                     "text": str(text),
                     "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
-                    "xytext": [float(tx), float(ty)],
+                    "xytext": raw_xyt
+                    if cs_name in ("offset_points", "axes")
+                    else [float(tx), float(ty)],
                     "fontsize": float(fs) if fs is not None else 9.0,
                     "color": str(color) if color is not None else "#000000",
                     "ha": str(eff_ha).lower() if eff_ha is not None else "left",
                     "va": str(eff_va).lower() if eff_va is not None else "center",
-                    "coord_space": "axes" if eff_in_axes_frac else "data",
+                    "coord_space": cs_name,
+                    "textcoords": tc_str,
                 },
                 binding={
+                    "slot_kind": "axes_annotation",
                     "axes_id": int(direct_target_ax._id),
                     "ann_idx": ann_idx_before,
+                    "is_figure_ann": False,
                 },
-                gid=str(extra_kwargs["gid"]) if extra_kwargs.get("gid") is not None else None,
+                gid=str(extra_kwargs["gid"])
+                if extra_kwargs.get("gid") is not None
+                else None,
             )
         return cast("Axes", self)
 

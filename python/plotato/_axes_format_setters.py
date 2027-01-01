@@ -125,21 +125,24 @@ class _AxesFormatSettersMixin(_MixinBase):
                 f"title loc must be 'left', 'center', or 'right', got {eff_loc_raw!r}"
             )
         if _is_edit_mode_active(self._figure) and loc_key in ("c", "center"):
+            t_fs_pt = _coerce_fontsize_pt(eff_fs) if eff_fs is not None else None
+            t_props: dict[str, Any] = {
+                "text": str(label),
+                "color": style_kw.get("title_color", "#000000"),
+            }
+            if t_fs_pt is not None:
+                t_props["fontsize"] = float(t_fs_pt)
             _record_tracked_artist(
                 self._figure,
                 kind="title",
                 axes_id=int(self._id),
                 call_method="set_title",
-                props={
-                    "text": str(label),
-                    "color": style_kw.get("title_color", "#000000"),
-                    **(
-                        {"fontsize": float(_coerce_fontsize_pt(eff_fs))}
-                        if eff_fs is not None and _coerce_fontsize_pt(eff_fs) is not None
-                        else {}
-                    ),
+                props=t_props,
+                binding={
+                    "slot_kind": "axes_config",
+                    "axes_id": int(self._id),
+                    "kind": "title",
                 },
-                binding={"axes_id": int(self._id)},
                 gid=str(kwargs["gid"]) if kwargs.get("gid") is not None else None,
             )
         return cast("Axes", self)
@@ -225,22 +228,25 @@ class _AxesFormatSettersMixin(_MixinBase):
             fmt_kw["label_pad_x"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
         if _is_edit_mode_active(self._figure):
+            xl_size = fmt_kw.get("xlabel_size")
+            xl_props: dict[str, Any] = {
+                "text": str(xlabel),
+                "x": float(x) if x is not None else 0.5,
+                "color": fmt_kw.get("xlabel_color", "#000000"),
+            }
+            if isinstance(xl_size, (int, float)):
+                xl_props["fontsize"] = float(xl_size)
             _record_tracked_artist(
                 self._figure,
                 kind="xlabel",
                 axes_id=int(self._id),
                 call_method="set_xlabel",
-                props={
-                    "text": str(xlabel),
-                    "x": float(x) if x is not None else 0.5,
-                    "color": fmt_kw.get("xlabel_color", "#000000"),
-                    **(
-                        {"fontsize": float(fmt_kw["xlabel_size"])}
-                        if fmt_kw.get("xlabel_size") is not None
-                        else {}
-                    ),
+                props=xl_props,
+                binding={
+                    "slot_kind": "axes_config",
+                    "axes_id": int(self._id),
+                    "kind": "xlabel",
                 },
-                binding={"axes_id": int(self._id)},
                 gid=str(kwargs["gid"]) if kwargs.get("gid") is not None else None,
             )
         return cast("Axes", self)
@@ -310,22 +316,25 @@ class _AxesFormatSettersMixin(_MixinBase):
             fmt_kw["label_pad_y"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
         if _is_edit_mode_active(self._figure):
+            yl_size = fmt_kw.get("ylabel_size")
+            yl_props: dict[str, Any] = {
+                "text": str(ylabel),
+                "y": float(y) if y is not None else 0.5,
+                "color": fmt_kw.get("ylabel_color", "#000000"),
+            }
+            if isinstance(yl_size, (int, float)):
+                yl_props["fontsize"] = float(yl_size)
             _record_tracked_artist(
                 self._figure,
                 kind="ylabel",
                 axes_id=int(self._id),
                 call_method="set_ylabel",
-                props={
-                    "text": str(ylabel),
-                    "y": float(y) if y is not None else 0.5,
-                    "color": fmt_kw.get("ylabel_color", "#000000"),
-                    **(
-                        {"fontsize": float(fmt_kw["ylabel_size"])}
-                        if fmt_kw.get("ylabel_size") is not None
-                        else {}
-                    ),
+                props=yl_props,
+                binding={
+                    "slot_kind": "axes_config",
+                    "axes_id": int(self._id),
+                    "kind": "ylabel",
                 },
-                binding={"axes_id": int(self._id)},
                 gid=str(kwargs["gid"]) if kwargs.get("gid") is not None else None,
             )
         return cast("Axes", self)
@@ -538,7 +547,11 @@ class _AxesFormatSettersMixin(_MixinBase):
                 axes_id=int(self._id),
                 call_method="set_xlim",
                 props={"xlim": [float(lo), float(hi)]},
-                binding={"axes_id": int(self._id)},
+                binding={
+                    "slot_kind": "axes_config",
+                    "axes_id": int(self._id),
+                    "kind": "xlim",
+                },
             )
         return cast("Axes", self)
 
@@ -662,7 +675,11 @@ class _AxesFormatSettersMixin(_MixinBase):
                 axes_id=int(self._id),
                 call_method="set_ylim",
                 props={"ylim": [float(lo), float(hi)]},
-                binding={"axes_id": int(self._id)},
+                binding={
+                    "slot_kind": "axes_config",
+                    "axes_id": int(self._id),
+                    "kind": "ylim",
+                },
             )
         return cast("Axes", self)
 

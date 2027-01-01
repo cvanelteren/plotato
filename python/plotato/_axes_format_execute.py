@@ -722,6 +722,17 @@ class _AxesFormatExecuteMixin(_MixinBase):
                 or fmt_call_kw.get("yscale") is not None
             ),
             extra_titles=extra_titles,
-            edit_record={"title": eff_title, "xlabel": xlabel, "ylabel": ylabel, "xlim": eff_xlim, "ylim": eff_ylim, "title_color": extra_styles["eff_title_color"]},
+            edit_record=(
+                {
+                    "title": eff_title,
+                    "xlabel": xlabel,
+                    "ylabel": ylabel,
+                    "xlim": eff_xlim,
+                    "ylim": eff_ylim,
+                    "title_color": extra_styles["eff_title_color"],
+                }
+                if _is_edit_mode_active(self._figure)
+                else None
+            ),
         )
         return cast("Axes", self)

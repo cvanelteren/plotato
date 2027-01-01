@@ -7,16 +7,18 @@ import contextvars
 import inspect
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 _LOGGER = logging.getLogger("plotato")
-
 _PLOTATO_PKG_DIR = Path(__file__).resolve().parent
 _EDIT_MODE_DEPTH: contextvars.ContextVar[int] = contextvars.ContextVar(
     "_plotato_edit_mode_depth", default=0
+)
+_EDIT_MODE_DISABLED: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "_plotato_edit_mode_disabled", default=False
 )
 _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
 _SINGLETON_KINDS = frozenset({"title", "xlabel", "ylabel", "xlim", "ylim", "suptitle"})
@@ -35,8 +37,11 @@ def is_edit_mode_active(fig: object | None = None) -> bool:
     -------
     bool
         ``True`` if ``with plotato.edit_mode():``, ``PLOTATO_EDIT=1``, or
-        per-figure capture is enabled; ``False`` otherwise.
+        per-figure capture is enabled (and not suspended via ``edit_mode(False)``);
+        ``False`` otherwise.
     """
+    if _EDIT_MODE_DISABLED.get():
+        return False
     if _EDIT_MODE_DEPTH.get() > 0:
         return True
     env_val = os.environ.get("PLOTATO_EDIT")
@@ -51,13 +56,16 @@ def is_edit_mode_active(fig: object | None = None) -> bool:
 def edit_mode(enabled: bool = True) -> Iterator[None]:
     """Context manager enabling or suspending opt-in callsite capture for interactive editing.
 
+    Thread-safe and async-safe via ``contextvars``; suspending capture with
+    ``edit_mode(False)`` never mutates process-wide environment variables.
+
     Parameters
     ----------
     enabled : bool, default True
         When ``True``, record deterministic artist IDs and user-script callsite
         provenance for editable figure/axes calls inside the ``with`` block.
-        When ``False``, temporarily suspend capture even if nested or if
-        ``PLOTATO_EDIT=1`` is set in the environment.
+        When ``False``, temporarily suspend capture in the current execution
+        context even if nested or if ``PLOTATO_EDIT=1`` is set.
 
     Yields
     ------
@@ -75,24 +83,20 @@ def edit_mode(enabled: bool = True) -> Iterator[None]:
     ...     ax.set_title("Waveforms")
     >>> assert "ax0_title" in fig._tracked_artists
     """
-    prev = _EDIT_MODE_DEPTH.get()
     if enabled:
-        token = _EDIT_MODE_DEPTH.set(prev + 1)
+        prev_disabled = _EDIT_MODE_DISABLED.set(False)
+        prev_depth = _EDIT_MODE_DEPTH.set(_EDIT_MODE_DEPTH.get() + 1)
         try:
             yield
         finally:
-            _EDIT_MODE_DEPTH.reset(token)
+            _EDIT_MODE_DEPTH.reset(prev_depth)
+            _EDIT_MODE_DISABLED.reset(prev_disabled)
     else:
-        old_env = os.environ.get("PLOTATO_EDIT")
-        token = _EDIT_MODE_DEPTH.set(0)
-        if old_env is not None:
-            os.environ["PLOTATO_EDIT"] = "0"
+        prev_disabled = _EDIT_MODE_DISABLED.set(True)
         try:
             yield
         finally:
-            _EDIT_MODE_DEPTH.reset(token)
-            if old_env is not None:
-                os.environ["PLOTATO_EDIT"] = old_env
+            _EDIT_MODE_DISABLED.reset(prev_disabled)
 
 
 @dataclass(frozen=True)
@@ -102,11 +106,13 @@ class CallsiteProvenance:
     Attributes
     ----------
     file_path : str
-        Resolved path to the user source file containing the call.
+        Normalized path to the user source file containing the call.
     lineno : int
         1-indexed starting line number of the call expression.
-    col_offset : int
-        0-indexed UTF-8 byte column offset on ``lineno`` matching Python's AST.
+    col_offset : int or None
+        0-indexed UTF-8 byte column offset on ``lineno`` matching Python's AST,
+        or ``None`` when bytecode column tables are unavailable (e.g. Python 3.10
+        or ``-X no_debug_ranges``).
     func_name : str
         Enclosing function or module name (``"<module>"`` at top level).
     end_lineno : int or None
@@ -117,24 +123,24 @@ class CallsiteProvenance:
 
     file_path: str
     lineno: int
-    col_offset: int
+    col_offset: int | None
     func_name: str
     end_lineno: int | None = None
     end_col_offset: int | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize callsite provenance to a JSON-compatible dictionary.
 
         Returns
         -------
-        dict of str to Any
+        dict of str to object
             Dictionary containing file path, line/column offsets, and function name.
         """
         return {
             "file_path": self.file_path,
             "file_name": Path(self.file_path).name if self.file_path else "",
             "lineno": int(self.lineno),
-            "col_offset": int(self.col_offset),
+            "col_offset": None if self.col_offset is None else int(self.col_offset),
             "end_lineno": self.end_lineno,
             "end_col_offset": self.end_col_offset,
             "func_name": self.func_name,
@@ -161,7 +167,9 @@ class TrackedArtist:
     props : dict of str to Any
         Current editable property values (text, coordinates, fontsize, color, limits, loc).
     binding : dict of str to Any
-        Internal live figure binding metadata used for in-place re-rendering.
+        Native figure slot binding metadata used for live updates and safe sidecar replay.
+    initial_props : dict of str to Any
+        Snapshot of initial property values captured at creation time for call disambiguation.
     """
 
     artist_id: str
@@ -171,6 +179,11 @@ class TrackedArtist:
     provenance: CallsiteProvenance | None
     props: dict[str, Any] = field(default_factory=dict)
     binding: dict[str, Any] = field(default_factory=dict)
+    initial_props: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.initial_props and self.props:
+            self.initial_props = dict(self.props)
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialize public metadata for the interactive editor UI.
@@ -193,7 +206,7 @@ class TrackedArtist:
 
 
 def _is_internal_frame(filename: str) -> bool:
-    """Return ``True`` if ``filename`` belongs to Plotato internals or Python frozen/stdlib machinery."""
+    """Return ``True`` if ``filename`` belongs to Plotato internals or frozen import machinery."""
     if not filename:
         return True
     if filename.startswith("<frozen ") or filename in (
@@ -209,17 +222,23 @@ def _is_internal_frame(filename: str) -> bool:
     return resolved == _PLOTATO_PKG_DIR or _PLOTATO_PKG_DIR in resolved.parents
 
 
-def _frame_call_position(frame: Any) -> tuple[int, int, int | None, int | None]:
+def _frame_call_position(
+    frame: Any,
+) -> tuple[int, int | None, int | None, int | None]:
     """Extract ``(lineno, col_offset, end_lineno, end_col_offset)`` from a Python frame."""
     lineno = int(frame.f_lineno)
-    col_offset = 0
+    col_offset: int | None = None
     end_lineno: int | None = None
     end_col_offset: int | None = None
     co_positions = getattr(frame.f_code, "co_positions", None)
     if callable(co_positions):
         try:
             instr_idx = int(frame.f_lasti) // 2
-            positions = list(co_positions())
+            pos_iter = cast(
+                Iterable[tuple[int | None, int | None, int | None, int | None]],
+                co_positions(),
+            )
+            positions = list(pos_iter)
             if 0 <= instr_idx < len(positions):
                 p_line, p_end_line, p_col, p_end_col = positions[instr_idx]
                 if p_line is not None:
@@ -235,7 +254,19 @@ def _frame_call_position(frame: Any) -> tuple[int, int, int | None, int | None]:
     return (lineno, col_offset, end_lineno, end_col_offset)
 
 
-def capture_callsite(*, skip_extra_files: frozenset[Path] = frozenset()) -> CallsiteProvenance | None:
+def _normalize_unlinked_path(raw_path: str) -> str:
+    """Normalize a user file path without silently following a leaf symlink."""
+    p = Path(raw_path)
+    try:
+        parent = p.parent.resolve()
+        return str(parent / p.name)
+    except OSError:
+        return raw_path
+
+
+def capture_callsite(
+    *, skip_extra_files: frozenset[Path] = frozenset()
+) -> CallsiteProvenance | None:
     """Capture the first user-code callsite outside internal ``plotato`` frames.
 
     Parameters
@@ -246,7 +277,7 @@ def capture_callsite(*, skip_extra_files: frozenset[Path] = frozenset()) -> Call
     Returns
     -------
     CallsiteProvenance or None
-        Resolved callsite provenance for the outermost user call, or ``None`` if
+        Normalized callsite provenance for the outermost user call, or ``None`` if
         no user source frame is present on the stack.
     """
     frame = inspect.currentframe()
@@ -256,19 +287,22 @@ def capture_callsite(*, skip_extra_files: frozenset[Path] = frozenset()) -> Call
             raw_file = str(cur.f_code.co_filename or "")
             if not _is_internal_frame(raw_file):
                 is_pseudo = raw_file.startswith("<") and raw_file.endswith(">")
-                resolved_str = raw_file
+                norm_str = raw_file
                 if not is_pseudo:
+                    norm_str = _normalize_unlinked_path(raw_file)
                     try:
-                        resolved_path = Path(raw_file).resolve()
-                        if resolved_path in skip_extra_files:
+                        if Path(raw_file).resolve() in skip_extra_files:
                             cur = cur.f_back
                             continue
-                        resolved_str = str(resolved_path)
-                    except OSError:
-                        resolved_str = raw_file
-                lineno, col_offset, end_lineno, end_col_offset = _frame_call_position(cur)
+                    except OSError as exc:
+                        _LOGGER.debug(
+                            "Failed to resolve frame path %s: %s", raw_file, exc
+                        )
+                lineno, col_offset, end_lineno, end_col_offset = _frame_call_position(
+                    cur
+                )
                 return CallsiteProvenance(
-                    file_path=resolved_str,
+                    file_path=norm_str,
                     lineno=lineno,
                     col_offset=col_offset,
                     end_lineno=end_lineno,
@@ -284,15 +318,33 @@ def capture_callsite(*, skip_extra_files: frozenset[Path] = frozenset()) -> Call
 def _ensure_tracking_containers(
     fig: Any,
 ) -> tuple[dict[str, TrackedArtist], dict[tuple[int | None, str], int]]:
-    tracked = getattr(fig, "_tracked_artists", None)
+    tracked = getattr(fig, "_tracked_artists_store", None)
     if not isinstance(tracked, dict):
         tracked = {}
-        setattr(fig, "_tracked_artists", tracked)
+        setattr(fig, "_tracked_artists_store", tracked)
     seqs = getattr(fig, "_tracked_artist_seq", None)
     if not isinstance(seqs, dict):
         seqs = {}
         setattr(fig, "_tracked_artist_seq", seqs)
     return tracked, seqs
+
+
+def _snapshot_source_file_on_capture(fig: Any, file_path: str) -> None:
+    """Capture original file bytes once per script so external IDE edits are detected before save."""
+    if not file_path or (file_path.startswith("<") and file_path.endswith(">")):
+        return
+    snaps = getattr(fig, "_captured_file_snapshots", None)
+    if not isinstance(snaps, dict):
+        snaps = {}
+        setattr(fig, "_captured_file_snapshots", snaps)
+    p = Path(file_path)
+    if p in snaps:
+        return
+    try:
+        if p.is_file() and not p.is_symlink():
+            snaps[p] = p.read_bytes()
+    except OSError as exc:
+        _LOGGER.debug("Failed to snapshot source file %s on capture: %s", p, exc)
 
 
 def record_tracked_artist(
@@ -321,7 +373,7 @@ def record_tracked_artist(
     props : dict of str to Any
         Editable property values captured at creation time.
     binding : dict of str to Any, optional
-        Live figure binding metadata for in-place updates.
+        Live figure slot binding metadata for in-place updates and sidecar replay.
     gid : str, optional
         Explicit stable artist identifier overriding the deterministic default.
     force : bool, default False
@@ -350,6 +402,11 @@ def record_tracked_artist(
         artist_id = f"{prefix}_{kind}_{seq}"
 
     prov = None if force else capture_callsite()
+    if prov is not None:
+        _snapshot_source_file_on_capture(fig, prov.file_path)
+    bind_dict = dict(binding) if binding is not None else {}
+    if clean_gid is not None:
+        bind_dict["custom_gid"] = clean_gid
     record = TrackedArtist(
         artist_id=artist_id,
         kind=kind,
@@ -357,7 +414,8 @@ def record_tracked_artist(
         call_method=call_method,
         provenance=prov,
         props=dict(props),
-        binding=dict(binding) if binding is not None else {},
+        binding=bind_dict,
+        initial_props=dict(props),
     )
     tracked[artist_id] = record
     return record
@@ -392,6 +450,8 @@ def record_format_artists(
     if fig is None or not is_edit_mode_active(fig):
         return
     prov = capture_callsite()
+    if prov is not None:
+        _snapshot_source_file_on_capture(fig, prov.file_path)
     tracked, _ = _ensure_tracking_containers(fig)
 
     def _put(kind: str, props: dict[str, Any]) -> None:
@@ -403,7 +463,8 @@ def record_format_artists(
             call_method="format",
             provenance=prov,
             props=props,
-            binding={"axes_id": int(axes_id)},
+            binding={"slot_kind": "axes_config", "axes_id": int(axes_id), "kind": kind},
+            initial_props=dict(props),
         )
 
     if title is not None:
@@ -434,5 +495,5 @@ def get_tracked_artists(fig: Any) -> dict[str, TrackedArtist]:
     dict of str to TrackedArtist
         Ordered mapping from ``artist_id`` to :class:`TrackedArtist`.
     """
-    tracked = getattr(fig, "_tracked_artists", None)
+    tracked = getattr(fig, "_tracked_artists_store", None)
     return dict(tracked) if isinstance(tracked, dict) else {}

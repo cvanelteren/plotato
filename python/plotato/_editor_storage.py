@@ -1,0 +1,263 @@
+"""Symlink-safe, atomic, conflict-checked file storage and undo transactions for the live editor."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import secrets
+import stat
+from dataclasses import dataclass
+from pathlib import Path
+
+_LOGGER = logging.getLogger("plotato")
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_O_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+
+
+class FileConflictError(RuntimeError):
+    """Raised when a target file was modified externally since capture or last save."""
+
+
+@dataclass(frozen=True)
+class FileBaseline:
+    """Immutable on-disk snapshot of a file used for conflict detection and mode preservation."""
+
+    path: Path
+    existed: bool
+    sha256: str
+    raw_bytes: bytes
+    dev_ino: tuple[int, int] | None
+    mode: int | None
+
+
+@dataclass(frozen=True)
+class UndoFileEntry:
+    """Per-file before/after snapshot stored inside an atomic undo transaction."""
+
+    path: Path
+    existed_before: bool
+    before_bytes: bytes
+    before_mode: int | None
+    after_bytes: bytes
+    after_sha256: str
+    after_dev_ino: tuple[int, int] | None
+
+
+def normalize_destination_path(raw_path: str | Path) -> Path:
+    """Normalize parent directory without following a leaf symlink."""
+    p = Path(raw_path)
+    parent = p.parent.resolve(strict=False)
+    return parent / p.name
+
+
+def assert_not_symlink(path: Path) -> None:
+    """Reject any path whose leaf or ancestor check indicates a symlink destination."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(st.st_mode):
+        raise PermissionError(f"Refusing to access symlink destination: {path.name}")
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def snapshot_file(path: Path, *, captured_bytes: bytes | None = None) -> FileBaseline:
+    """Capture an on-disk baseline for ``path``, rejecting leaf symlinks."""
+    assert_not_symlink(path)
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return FileBaseline(
+            path=path,
+            existed=False,
+            sha256="",
+            raw_bytes=b"",
+            dev_ino=None,
+            mode=None,
+        )
+    if stat.S_ISLNK(st.st_mode):
+        raise PermissionError(f"Refusing to access symlink destination: {path.name}")
+    if not stat.S_ISREG(st.st_mode):
+        raise PermissionError(f"Destination is not a regular file: {path.name}")
+    raw = captured_bytes if captured_bytes is not None else path.read_bytes()
+    return FileBaseline(
+        path=path,
+        existed=True,
+        sha256=_sha256_bytes(raw),
+        raw_bytes=raw,
+        dev_ino=(int(st.st_dev), int(st.st_ino)),
+        mode=stat.S_IMODE(st.st_mode),
+    )
+
+
+def verify_matches_baseline(path: Path, baseline: FileBaseline) -> FileBaseline:
+    """Verify current on-disk contents and file identity match ``baseline`` before writing."""
+    current = snapshot_file(path)
+    if baseline.existed != current.existed:
+        raise FileConflictError(
+            f"External file change detected for {path.name}; reload before saving."
+        )
+    if baseline.existed and current.sha256 != baseline.sha256:
+        raise FileConflictError(
+            f"External modification detected in {path.name}; reload before saving to avoid overwriting edits."
+        )
+    if (
+        baseline.existed
+        and baseline.dev_ino is not None
+        and current.dev_ino is not None
+        and baseline.dev_ino != current.dev_ino
+        and current.sha256 != baseline.sha256
+    ):
+        raise FileConflictError(
+            f"File identity changed externally for {path.name}; reload before saving."
+        )
+    return current
+
+
+def atomic_write_bytes(
+    path: Path,
+    content: bytes,
+    *,
+    mode: int | None = None,
+) -> FileBaseline:
+    """Atomically write ``content`` to ``path`` via a directory-relative temp file, preserving mode."""
+    assert_not_symlink(path)
+    parent = path.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    tmp_name = f".plotato_edit_{secrets.token_hex(8)}.tmp"
+    tmp_path = parent / tmp_name
+
+    dir_fd: int | None = None
+    fd: int | None = None
+    try:
+        if hasattr(os, "O_DIRECTORY"):
+            dir_fd = os.open(str(parent), os.O_RDONLY | _O_DIRECTORY)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW
+            fd = os.open(
+                tmp_name, flags, mode if mode is not None else 0o644, dir_fd=dir_fd
+            )
+        else:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW
+            fd = os.open(str(tmp_path), flags, mode if mode is not None else 0o644)
+        with os.fdopen(fd, "wb") as fh:
+            fd = None
+            fh.write(content)
+            fh.flush()
+            if mode is not None and hasattr(os, "fchmod"):
+                os.fchmod(fh.fileno(), mode)
+        assert_not_symlink(path)
+        if dir_fd is not None:
+            os.replace(tmp_name, path.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        else:
+            os.replace(tmp_path, path)
+    except Exception:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError as exc:
+                _LOGGER.debug("Failed closing temp fd for %s: %s", tmp_path, exc)
+        try:
+            if dir_fd is not None:
+                os.unlink(tmp_name, dir_fd=dir_fd)
+            elif tmp_path.exists():
+                tmp_path.unlink()
+        except OSError as exc:
+            _LOGGER.debug("Failed cleaning temp file %s: %s", tmp_path, exc)
+        raise
+    finally:
+        if dir_fd is not None:
+            try:
+                os.close(dir_fd)
+            except OSError as exc:
+                _LOGGER.debug("Failed closing dir_fd for %s: %s", parent, exc)
+
+    return snapshot_file(path)
+
+
+def commit_transactional_writes(
+    targets: list[tuple[Path, bytes, FileBaseline]],
+) -> tuple[list[UndoFileEntry], dict[Path, FileBaseline]]:
+    """Verify conflicts, write all targets atomically, and roll back completely if any write fails."""
+    verified_before: list[tuple[Path, bytes, FileBaseline]] = []
+    for path, new_bytes, expected in targets:
+        cur = verify_matches_baseline(path, expected)
+        verified_before.append((path, new_bytes, cur))
+
+    committed: list[UndoFileEntry] = []
+    new_baselines: dict[Path, FileBaseline] = {}
+    try:
+        for path, new_bytes, before in verified_before:
+            after = atomic_write_bytes(path, new_bytes, mode=before.mode)
+            committed.append(
+                UndoFileEntry(
+                    path=path,
+                    existed_before=before.existed,
+                    before_bytes=before.raw_bytes,
+                    before_mode=before.mode,
+                    after_bytes=new_bytes,
+                    after_sha256=after.sha256,
+                    after_dev_ino=after.dev_ino,
+                )
+            )
+            new_baselines[path] = after
+    except Exception:
+        for entry in reversed(committed):
+            try:
+                if entry.existed_before:
+                    atomic_write_bytes(
+                        entry.path, entry.before_bytes, mode=entry.before_mode
+                    )
+                else:
+                    assert_not_symlink(entry.path)
+                    entry.path.unlink(missing_ok=True)
+            except OSError as rb_exc:
+                _LOGGER.error(
+                    "Rollback failed for %s after partial save error: %s",
+                    entry.path,
+                    rb_exc,
+                )
+        raise
+    return (committed, new_baselines)
+
+
+def restore_transactional_undo(
+    entries: list[UndoFileEntry],
+) -> tuple[list[str], dict[Path, FileBaseline]]:
+    """Verify no external post-save edits occurred, then atomically restore all files in ``entries``."""
+    for entry in entries:
+        cur = snapshot_file(entry.path)
+        if not cur.existed or cur.sha256 != entry.after_sha256:
+            raise FileConflictError(
+                f"Cannot undo: {entry.path.name} was modified externally after the last save."
+            )
+
+    restored_entries: list[UndoFileEntry] = []
+    new_baselines: dict[Path, FileBaseline] = {}
+    restored_names: list[str] = []
+    try:
+        for entry in reversed(entries):
+            if entry.existed_before:
+                bl = atomic_write_bytes(
+                    entry.path, entry.before_bytes, mode=entry.before_mode
+                )
+            else:
+                assert_not_symlink(entry.path)
+                entry.path.unlink(missing_ok=True)
+                bl = snapshot_file(entry.path)
+            restored_entries.append(entry)
+            new_baselines[entry.path] = bl
+            restored_names.append(entry.path.name)
+    except Exception:
+        for entry in reversed(restored_entries):
+            try:
+                atomic_write_bytes(
+                    entry.path, entry.after_bytes, mode=entry.before_mode
+                )
+            except OSError as rb_exc:
+                _LOGGER.error("Undo rollback failed for %s: %s", entry.path, rb_exc)
+        raise
+    return (restored_names, new_baselines)

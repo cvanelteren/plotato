@@ -15,7 +15,6 @@ fn main() -> ExitCode {
     let mut cleanup_on_exit = false;
     let mut stdio_ipc = false;
     let mut edit_port: Option<u16> = None;
-    let mut edit_token: Option<String> = None;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -36,9 +35,6 @@ fn main() -> ExitCode {
             }
             "--edit-port" => {
                 edit_port = args.next().and_then(|s| s.parse::<u16>().ok());
-            }
-            "--edit-token" => {
-                edit_token = args.next();
             }
             other if path.is_none() => {
                 path = Some(other.to_string());
@@ -74,7 +70,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let effective_token = edit_token.or_else(|| std::env::var("PLOTATO_EDIT_TOKEN").ok());
+    let effective_token = std::env::var("PLOTATO_EDIT_TOKEN").ok();
     let editor_cfg = match (edit_port, effective_token) {
         (Some(port), Some(token)) if port > 0 && !token.is_empty() => {
             Some(EditorConnectionConfig { port, token })

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import json
+from ._editor_ui_js import EDITOR_UI_JS_PART1
+from ._editor_ui_js_api import EDITOR_UI_JS_PART2
 
-from ._editor_ui_js import EDITOR_UI_JS
+EDITOR_UI_JS: str = EDITOR_UI_JS_PART1 + EDITOR_UI_JS_PART2
 
 _EDITOR_CSS: str = """
 :root {
@@ -579,16 +580,42 @@ html, body {
 .toast.show { opacity: 1; transform: translateY(0); }
 .toast.ok { border-color: var(--ok-ink); color: var(--ok-ink); }
 .toast.error { border-color: var(--err-ink); color: var(--err-ink); }
+.pair-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.pair-card {
+  width: min(380px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 18px;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pair-card h2 { margin: 0; font-size: 15px; }
+.pair-card p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.pair-err { color: var(--err-ink); font-size: 11.5px; min-height: 16px; }
 """
 
 
-def render_editor_html(*, token: str, title: str = "Plotato Studio Editor") -> str:
+def render_editor_html(*, title: str = "Plotato Studio Editor") -> str:
     """Render the self-contained interactive editor HTML page with zero external CDN dependencies.
+
+    No reusable bearer token is embedded in the document or launch URL; the
+    browser pairs once via ``POST /api/pair`` and stores the session token
+    strictly in page memory.
 
     Parameters
     ----------
-    token : str
-        Per-session cryptographic token injected into the page API client.
     title : str, default "Plotato Studio Editor"
         HTML document title displayed in the browser tab.
 
@@ -597,12 +624,8 @@ def render_editor_html(*, token: str, title: str = "Plotato Studio Editor") -> s
     str
         Complete UTF-8 HTML5 document string.
     """
-    safe_cfg = json.dumps({"token": token}).replace("</", "<\\/")
     safe_title = (
-        str(title)
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
+        str(title).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     )
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -613,6 +636,15 @@ def render_editor_html(*, token: str, title: str = "Plotato Studio Editor") -> s
 <style>{_EDITOR_CSS}</style>
 </head>
 <body>
+<div id="pair-overlay" class="pair-overlay">
+  <form id="pair-form" class="pair-card">
+    <h2>Pair Plotato Studio Session</h2>
+    <p>Enter the one-time pairing code printed by your local Python session to authorize this browser tab.</p>
+    <input id="pair-code-input" type="password" autocomplete="off" placeholder="One-time pairing code">
+    <div id="pair-err" class="pair-err"></div>
+    <button id="btn-pair" class="btn btn-primary" type="submit">Connect Session</button>
+  </form>
+</div>
 <div class="app">
   <header class="topbar">
     <div class="brand-group">
@@ -621,6 +653,7 @@ def render_editor_html(*, token: str, title: str = "Plotato Studio Editor") -> s
       <span id="status-badge" class="pill pill-ok">Clean</span>
     </div>
     <div class="actions">
+      <button id="btn-resync" class="btn" type="button" style="display:none">Resync</button>
       <button id="btn-diff" class="btn" type="button">Diff Preview <span id="diff-badge" class="badge-count" style="display:none">0</span></button>
       <button id="btn-reset" class="btn" type="button" disabled>Reset</button>
       <button id="btn-undo" class="btn" type="button" disabled>Undo Last Save</button>
@@ -666,7 +699,6 @@ def render_editor_html(*, token: str, title: str = "Plotato Studio Editor") -> s
 </div>
 <div id="drag-hud" class="drag-hud"></div>
 <div id="toast" class="toast"></div>
-<script>window.__PLOTATO_EDITOR_CONFIG__ = {safe_cfg};</script>
 <script>{EDITOR_UI_JS}</script>
 </body>
 </html>

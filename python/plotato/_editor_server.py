@@ -6,28 +6,39 @@ import copy
 import hmac
 import json
 import logging
-import os
 import secrets
 import subprocess
-import tempfile
 import threading
-import urllib.parse
+import time
 import webbrowser
+from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-_LOGGER = logging.getLogger("plotato")
-
 from ._editor_apply import (
     apply_artist_changes_to_figure,
     ensure_tracked_artists_for_editor,
     serialize_editor_artists,
+    sync_live_text_proxies,
 )
-from ._editor_capture import TrackedArtist, edit_mode
+from ._editor_capture import CallsiteProvenance, TrackedArtist, edit_mode
+from ._editor_http import make_editor_request_handler
 from ._editor_rewrite import plan_rewrites
-from ._editor_ui import render_editor_html
+from ._editor_storage import (
+    FileBaseline,
+    FileConflictError,
+    UndoFileEntry,
+    assert_not_symlink,
+    commit_transactional_writes,
+    normalize_destination_path,
+    restore_transactional_undo,
+    snapshot_file,
+)
+
+_LOGGER = logging.getLogger("plotato")
+_PAIR_TTL_SEC = 120.0
 
 
 class _LoopbackThreadingServer(ThreadingHTTPServer):
@@ -35,24 +46,19 @@ class _LoopbackThreadingServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def _atomic_write_text(path: Path, content: str) -> None:
-    """Atomically write UTF-8 text to ``path`` using a same-directory temp file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".plotato_edit_", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(content)
-        os.replace(tmp_name, path)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError as exc:
-            _LOGGER.debug("Failed to remove temporary editor file %s: %s", tmp_name, exc)
-        raise
+@dataclass
+class _UndoTransaction:
+    file_entries: list[UndoFileEntry]
+    spec_before: str
+    props_before: dict[str, dict[str, Any]]
+    initial_props_before: dict[str, dict[str, Any]]
+    provenance_before: dict[str, CallsiteProvenance | None]
+    reset_spec_before: str
+    reset_props_before: dict[str, dict[str, Any]]
 
 
 class EditorSession:
-    """Loopback-only local web editor session bound to a live :class:`plotato.Figure`.
+    """Loopback-only local web/GPUI editor session bound to a live :class:`plotato.Figure`.
 
     Parameters
     ----------
@@ -66,7 +72,15 @@ class EditorSession:
     port : int, default 0
         TCP port to bind (``0`` picks an ephemeral free port automatically).
     title : str, default "Plotato Studio Editor"
-        Browser tab title displayed in the studio shell.
+        Window or browser tab title displayed in the studio shell.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot([0.0, 1.0], [0.0, 1.0])
+    >>> with plt.EditorSession(fig) as session:
+    ...     assert session.url.startswith("http://127.0.0.1:")
     """
 
     def __init__(
@@ -87,96 +101,139 @@ class EditorSession:
         self._requested_port = int(port)
         self._title = str(title)
         self._token = secrets.token_urlsafe(24)
+        self._pair_code: str | None = secrets.token_urlsafe(12)
+        self._pair_expires_at: float = time.monotonic() + _PAIR_TTL_SEC
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
         self._server: _LoopbackThreadingServer | None = None
         self._thread: threading.Thread | None = None
         self._gpui_proc: subprocess.Popen[bytes] | None = None
+        self._child_monitor: threading.Thread | None = None
         self._backend: str = "headless"
         self._revision: int = 0
 
         ensure_tracked_artists_for_editor(self._fig)
         self._initial_spec_json: str = self._fig.to_json()
-        self._initial_props: dict[str, dict[str, Any]] = {
-            aid: copy.deepcopy(rec.props)
-            for aid, rec in getattr(self._fig, "_tracked_artists", {}).items()
-        }
+        self._initial_props: dict[str, dict[str, Any]] = self._capture_all_props()
         self._pending_changes: dict[str, dict[str, Any]] = {}
-        self._undo_stack: list[list[tuple[Path, bool, bytes]]] = []
+        self._undo_stack: list[_UndoTransaction] = []
 
         self._allowed_source_files: set[Path] = set()
         self._allowed_sidecar_files: set[Path] = set()
         self._primary_script: Path | None = None
         self._default_sidecar: Path | None = None
-        self._tracked_mtimes: dict[Path, int] = {}
+        self._file_baselines: dict[Path, FileBaseline] = {}
 
         self._init_allowlist(script_path)
 
+    def _tracked_map(self) -> dict[str, TrackedArtist]:
+        store = getattr(self._fig, "_tracked_artists_store", None)
+        return store if isinstance(store, dict) else {}
+
+    def _capture_all_props(self) -> dict[str, dict[str, Any]]:
+        return {
+            aid: copy.deepcopy(rec.props) for aid, rec in self._tracked_map().items()
+        }
+
+    def _capture_all_initial_props(self) -> dict[str, dict[str, Any]]:
+        return {
+            aid: copy.deepcopy(rec.initial_props)
+            for aid, rec in self._tracked_map().items()
+        }
+
+    def _capture_all_provenance(self) -> dict[str, CallsiteProvenance | None]:
+        return {aid: rec.provenance for aid, rec in self._tracked_map().items()}
+
     def _init_allowlist(self, script_path: str | Path | None) -> None:
-        """Build the strict file-path allowlist from captured provenance and optional script path."""
-        tracked: dict[str, TrackedArtist] = getattr(self._fig, "_tracked_artists", {})
+        """Build symlink-independent allowlist and capture content baselines."""
+        captured_snaps = getattr(self._fig, "_captured_file_snapshots", None)
+        cap_map: dict[Path, bytes] = (
+            dict(captured_snaps) if isinstance(captured_snaps, dict) else {}
+        )
         candidates: list[Path] = []
-        for rec in tracked.values():
+        for rec in self._tracked_map().values():
             if rec.provenance is not None and rec.provenance.file_path:
                 raw = rec.provenance.file_path
                 if not (raw.startswith("<") and raw.endswith(">")):
-                    p = Path(raw).resolve()
-                    if p.is_file():
+                    p = normalize_destination_path(raw)
+                    if p.exists() and not p.is_symlink() and p.is_file():
                         candidates.append(p)
         if script_path is not None:
-            sp = Path(script_path).resolve()
-            if sp.is_file():
+            sp = normalize_destination_path(script_path)
+            if not sp.is_symlink() and sp.is_file():
                 candidates.append(sp)
 
         for p in candidates:
             self._allowed_source_files.add(p)
-            self._allowed_sidecar_files.add(p.with_suffix(".tweaks.json").resolve())
+            sc = p.parent / f"{p.stem}.tweaks.json"
+            self._allowed_sidecar_files.add(sc)
             if self._primary_script is None:
                 self._primary_script = p
 
         if self._primary_script is not None:
-            self._default_sidecar = self._primary_script.with_suffix(".tweaks.json").resolve()
+            self._default_sidecar = (
+                self._primary_script.parent / f"{self._primary_script.stem}.tweaks.json"
+            )
             self._allowed_sidecar_files.add(self._default_sidecar)
         elif script_path is not None:
-            sp = Path(script_path).resolve()
-            self._default_sidecar = sp.with_suffix(".tweaks.json").resolve()
+            sp = normalize_destination_path(script_path)
+            self._default_sidecar = sp.parent / f"{sp.stem}.tweaks.json"
             self._allowed_sidecar_files.add(self._default_sidecar)
 
-        self._refresh_mtimes()
-
-    def _refresh_mtimes(self) -> None:
-        self._tracked_mtimes.clear()
         for p in self._allowed_source_files:
             try:
-                self._tracked_mtimes[p] = p.stat().st_mtime_ns
-            except OSError as exc:
-                _LOGGER.debug("Failed to stat source file %s: %s", p, exc)
+                self._file_baselines[p] = snapshot_file(
+                    p, captured_bytes=cap_map.get(p)
+                )
+            except (OSError, PermissionError) as exc:
+                _LOGGER.debug("Skipping baseline snapshot for %s: %s", p, exc)
+        for sc in self._allowed_sidecar_files:
+            try:
+                self._file_baselines[sc] = snapshot_file(sc)
+            except (OSError, PermissionError) as exc:
+                _LOGGER.debug("Skipping sidecar baseline snapshot for %s: %s", sc, exc)
 
     def _has_external_change(self) -> bool:
-        for p, prev_mtime in self._tracked_mtimes.items():
+        for p in self._allowed_source_files:
+            bl = self._file_baselines.get(p)
+            if bl is None:
+                continue
             try:
-                if p.stat().st_mtime_ns != prev_mtime:
+                cur = snapshot_file(p)
+                if cur.existed != bl.existed or cur.sha256 != bl.sha256:
                     return True
-            except OSError as exc:
-                _LOGGER.debug("Failed to check mtime for %s: %s", p, exc)
+            except (OSError, PermissionError):
+                return True
         return False
 
-    def _is_path_allowed(self, raw_path: str | Path, *, allow_source: bool = True, allow_sidecar: bool = True) -> Path | None:
-        """Resolve ``raw_path`` and return it only if it is in the strict allowlist."""
+    def _is_path_allowed(
+        self,
+        raw_path: str | Path,
+        *,
+        allow_source: bool = True,
+        allow_sidecar: bool = True,
+    ) -> Path | None:
+        """Normalize ``raw_path`` without following leaf symlinks and verify strict allowlist."""
         try:
-            resolved = Path(raw_path).resolve(strict=False)
-        except (OSError, RuntimeError, ValueError):
+            norm = normalize_destination_path(raw_path)
+            assert_not_symlink(norm)
+        except (OSError, PermissionError, RuntimeError, ValueError):
             return None
-        if allow_source and resolved in self._allowed_source_files:
-            return resolved
-        if allow_sidecar and resolved in self._allowed_sidecar_files:
-            return resolved
+        if allow_source and norm in self._allowed_source_files:
+            return norm
+        if allow_sidecar and norm in self._allowed_sidecar_files:
+            return norm
         return None
 
     @property
     def token(self) -> str:
         """Return the per-session cryptographic authentication token."""
         return self._token
+
+    @property
+    def pair_code(self) -> str | None:
+        """Return the active one-time browser pairing code, or ``None`` once consumed."""
+        return self._pair_code
 
     @property
     def port(self) -> int:
@@ -192,8 +249,8 @@ class EditorSession:
 
     @property
     def url(self) -> str:
-        """Return the authenticated loopback studio URL including session token."""
-        return f"{self.base_url}/?token={urllib.parse.quote(self._token, safe='')}"
+        """Return the token-free loopback studio launch URL."""
+        return f"{self.base_url}/"
 
     @property
     def is_running(self) -> bool:
@@ -206,19 +263,53 @@ class EditorSession:
         return self._backend
 
     def attach_gpui_process(self, proc: subprocess.Popen[bytes]) -> None:
-        """Attach a native GPUI viewer subprocess to this editor session lifecycle."""
+        """Attach a native GPUI viewer subprocess and monitor it for clean teardown on exit."""
         self._gpui_proc = proc
         self._backend = "gpui"
 
-    def _current_preview(self, *, force_sidecar: bool = False) -> dict[str, Any]:
-        tracked = getattr(self._fig, "_tracked_artists", {})
-        plan = plan_rewrites(
-            tracked,
-            self._pending_changes,
-            default_sidecar_path=self._default_sidecar,
-            force_sidecar=force_sidecar,
+        def _watch_child() -> None:
+            while not self._stop_event.wait(timeout=0.25):
+                if proc.poll() is not None:
+                    self.stop()
+                    break
+
+        self._child_monitor = threading.Thread(
+            target=_watch_child,
+            name="plotato-editor-child-monitor",
+            daemon=True,
         )
-        return plan.to_preview_dict()
+        self._child_monitor.start()
+
+    def _consume_pair_code(self, provided: str) -> str | None:
+        if (
+            not provided
+            or self._pair_code is None
+            or time.monotonic() > self._pair_expires_at
+        ):
+            return None
+        if not hmac.compare_digest(provided, self._pair_code):
+            return None
+        self._pair_code = None
+        return self._token
+
+    def _current_preview(self, *, force_sidecar: bool = False) -> dict[str, Any]:
+        try:
+            plan = plan_rewrites(
+                self._tracked_map(),
+                self._pending_changes,
+                default_sidecar_path=self._default_sidecar,
+                force_sidecar=force_sidecar,
+            )
+            return plan.to_preview_dict()
+        except (ValueError, PermissionError) as exc:
+            return {
+                "source_diffs": [],
+                "sidecar": None,
+                "diagnostics": [],
+                "has_source_changes": False,
+                "has_sidecar_changes": False,
+                "error": str(exc),
+            }
 
     def _build_state_payload(self, *, include_spec: bool = False) -> dict[str, Any]:
         layout_doc = json.loads(self._fig.layout_json())
@@ -235,7 +326,9 @@ class EditorSession:
             "script_name": self._primary_script.name if self._primary_script else "",
             "sidecar_name": self._default_sidecar.name if self._default_sidecar else "",
             "source_files": [str(p) for p in sorted(self._allowed_source_files)],
-            "sidecar_path": str(self._default_sidecar) if self._default_sidecar else None,
+            "sidecar_path": (
+                str(self._default_sidecar) if self._default_sidecar else None
+            ),
             "external_change": self._has_external_change(),
             "revision": self._revision,
         }
@@ -243,28 +336,44 @@ class EditorSession:
             payload["spec_json"] = self._fig.to_json()
         return payload
 
-    def _apply_update(
+    def _apply_updates_transactional(
         self,
-        artist_id: str,
-        changes: dict[str, Any],
+        items: list[tuple[str, dict[str, Any]]],
         *,
         include_spec: bool = False,
     ) -> dict[str, Any]:
-        if not isinstance(artist_id, str) or not artist_id:
-            raise ValueError("artist_id must be a non-empty string")
-        if not isinstance(changes, dict) or not changes:
-            raise ValueError("changes must be a non-empty dict")
-        ok = apply_artist_changes_to_figure(self._fig, artist_id, changes)
-        if not ok:
-            raise ValueError(f"Unable to apply changes to artist {artist_id!r}")
-        bucket = self._pending_changes.setdefault(artist_id, {})
-        bucket.update(changes)
+        if not items:
+            raise ValueError("No updates provided")
+        snap_spec = self._fig.to_json()
+        snap_props = self._capture_all_props()
+        snap_pending = copy.deepcopy(self._pending_changes)
+        try:
+            for artist_id, changes in items:
+                if not isinstance(artist_id, str) or not artist_id:
+                    raise ValueError("artist_id must be a non-empty string")
+                if not isinstance(changes, dict) or not changes:
+                    raise ValueError("changes must be a non-empty dict")
+                ok = apply_artist_changes_to_figure(self._fig, artist_id, changes)
+                if not ok:
+                    raise ValueError(f"Unable to apply changes to artist {artist_id!r}")
+                bucket = self._pending_changes.setdefault(artist_id, {})
+                bucket.update(changes)
+        except Exception:
+            self._fig._restore_spec_json(snap_spec)
+            sync_live_text_proxies(self._fig)
+            tracked = self._tracked_map()
+            for aid, props in snap_props.items():
+                if aid in tracked:
+                    tracked[aid].props = props
+            self._pending_changes = snap_pending
+            raise
         self._revision += 1
         return self._build_state_payload(include_spec=include_spec)
 
     def _reset_edits(self, *, include_spec: bool = False) -> dict[str, Any]:
         self._fig._restore_spec_json(self._initial_spec_json)
-        tracked = getattr(self._fig, "_tracked_artists", {})
+        sync_live_text_proxies(self._fig)
+        tracked = self._tracked_map()
         for aid, props in self._initial_props.items():
             if aid in tracked:
                 tracked[aid].props = copy.deepcopy(props)
@@ -295,59 +404,110 @@ class EditorSession:
             if resolved in self._allowed_sidecar_files:
                 sidecar_override = resolved
 
-        tracked = getattr(self._fig, "_tracked_artists", {})
-        plan = plan_rewrites(
-            tracked,
-            self._pending_changes,
-            default_sidecar_path=sidecar_override,
-            force_sidecar=force_sidecar,
-        )
+        try:
+            for cand in self._allowed_source_files | self._allowed_sidecar_files:
+                assert_not_symlink(cand)
+            if sidecar_override is not None:
+                assert_not_symlink(sidecar_override)
+            plan = plan_rewrites(
+                self._tracked_map(),
+                self._pending_changes,
+                default_sidecar_path=sidecar_override,
+                force_sidecar=force_sidecar,
+            )
+        except PermissionError as exc:
+            return (HTTPStatus.FORBIDDEN, {"error": str(exc)})
+        except ValueError as exc:
+            return (HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
-        # Verify every destination path against the strict allowlist before writing a single byte
-        for sp in plan.source_rewrites:
-            if self._is_path_allowed(sp, allow_source=True, allow_sidecar=False) is None:
-                return (
-                    HTTPStatus.FORBIDDEN,
-                    {"error": f"Source file is not in allowlist: {sp.name}"},
-                )
-        if plan.sidecar_path is not None and plan.sidecar_updated:
-            if self._is_path_allowed(plan.sidecar_path, allow_source=False, allow_sidecar=True) is None:
-                return (
-                    HTTPStatus.FORBIDDEN,
-                    {"error": f"Sidecar file is not in allowlist: {plan.sidecar_path.name}"},
-                )
-
-        undo_frame: list[tuple[Path, bool, bytes]] = []
+        writes: list[tuple[Path, bytes, FileBaseline]] = []
         saved_files: list[str] = []
         sidecar_files: list[str] = []
 
         for sp, rw in plan.source_rewrites.items():
             if not rw.unified_diff:
                 continue
-            existed = sp.is_file()
-            prior = sp.read_bytes() if existed else b""
-            undo_frame.append((sp, existed, prior))
-            _atomic_write_text(sp, rw.updated_text)
-            saved_files.append(sp.name)
+            allowed = self._is_path_allowed(sp, allow_source=True, allow_sidecar=False)
+            if allowed is None:
+                return (
+                    HTTPStatus.FORBIDDEN,
+                    {"error": f"Source file is not in allowlist: {sp.name}"},
+                )
+            bl = self._file_baselines.get(allowed) or snapshot_file(allowed)
+            writes.append((allowed, rw.updated_text.encode("utf-8"), bl))
+            saved_files.append(allowed.name)
 
         if plan.sidecar_path is not None and plan.sidecar_diff:
-            sc_p = plan.sidecar_path
-            existed = sc_p.is_file()
-            prior = sc_p.read_bytes() if existed else b""
-            undo_frame.append((sc_p, existed, prior))
-            _atomic_write_text(sc_p, plan.sidecar_updated)
+            sc_p = self._is_path_allowed(
+                plan.sidecar_path, allow_source=False, allow_sidecar=True
+            )
+            if sc_p is None:
+                return (
+                    HTTPStatus.FORBIDDEN,
+                    {
+                        "error": f"Sidecar file is not in allowlist: {plan.sidecar_path.name}"
+                    },
+                )
+            bl = self._file_baselines.get(sc_p) or snapshot_file(sc_p)
+            writes.append((sc_p, plan.sidecar_updated.encode("utf-8"), bl))
             sidecar_files.append(sc_p.name)
 
-        if undo_frame:
-            self._undo_stack.append(undo_frame)
-            self._initial_spec_json = self._fig.to_json()
-            self._initial_props = {
-                aid: copy.deepcopy(rec.props)
-                for aid, rec in getattr(self._fig, "_tracked_artists", {}).items()
-            }
-            self._pending_changes.clear()
-            self._refresh_mtimes()
-            self._revision += 1
+        if not writes:
+            return (
+                HTTPStatus.BAD_REQUEST,
+                {"error": "No destination file or pending changes available to save"},
+            )
+
+        prev_prov = self._capture_all_provenance()
+        prev_init_props = self._capture_all_initial_props()
+        prev_reset_spec = self._initial_spec_json
+        prev_reset_props = copy.deepcopy(self._initial_props)
+        spec_before = self._fig.to_json()
+        props_before = self._capture_all_props()
+
+        try:
+            undo_entries, new_baselines = commit_transactional_writes(writes)
+        except FileConflictError as exc:
+            return (HTTPStatus.CONFLICT, {"error": str(exc), "conflict": True})
+        except PermissionError as exc:
+            return (HTTPStatus.FORBIDDEN, {"error": str(exc)})
+        except OSError as exc:
+            return (
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Save failed (all changes rolled back): {exc}"},
+            )
+
+        self._file_baselines.update(new_baselines)
+        tracked = self._tracked_map()
+        for rw in plan.source_rewrites.values():
+            for aid, (nl, nc, nel, nec) in rw.updated_provenance.items():
+                rec = tracked.get(aid)
+                if rec is not None and rec.provenance is not None:
+                    rec.provenance = CallsiteProvenance(
+                        file_path=rec.provenance.file_path,
+                        lineno=nl,
+                        col_offset=nc,
+                        func_name=rec.provenance.func_name,
+                        end_lineno=nel,
+                        end_col_offset=nec,
+                    )
+                    rec.initial_props = copy.deepcopy(rec.props)
+
+        self._undo_stack.append(
+            _UndoTransaction(
+                file_entries=undo_entries,
+                spec_before=prev_reset_spec,
+                props_before=prev_reset_props,
+                initial_props_before=prev_init_props,
+                provenance_before=prev_prov,
+                reset_spec_before=prev_reset_spec,
+                reset_props_before=prev_reset_props,
+            )
+        )
+        self._initial_spec_json = spec_before
+        self._initial_props = props_before
+        self._pending_changes.clear()
+        self._revision += 1
 
         payload = self._build_state_payload(include_spec=include_spec)
         payload.update(
@@ -360,34 +520,67 @@ class EditorSession:
         )
         return (HTTPStatus.OK, payload)
 
-    def _undo_last_save(self, *, include_spec: bool = False) -> tuple[int, dict[str, Any]]:
+    def _undo_last_save(
+        self, *, include_spec: bool = False
+    ) -> tuple[int, dict[str, Any]]:
         if not self._undo_stack:
             return (HTTPStatus.BAD_REQUEST, {"error": "No saved changes to undo"})
-        frame = self._undo_stack.pop()
-        restored_files: list[str] = []
-        for path, existed, prior in reversed(frame):
-            if self._is_path_allowed(path, allow_source=True, allow_sidecar=True) is None:
-                continue
-            if existed:
-                _atomic_write_text(path, prior.decode("utf-8"))
-            else:
-                try:
-                    path.unlink(missing_ok=True)
-                except OSError as exc:
-                    _LOGGER.debug("Failed to unlink newly created sidecar %s: %s", path, exc)
-            restored_files.append(path.name)
-        self._refresh_mtimes()
+        tx = self._undo_stack[-1]
+        for entry in tx.file_entries:
+            if (
+                self._is_path_allowed(entry.path, allow_source=True, allow_sidecar=True)
+                is None
+            ):
+                return (
+                    HTTPStatus.FORBIDDEN,
+                    {"error": f"Undo path is outside allowlist: {entry.path.name}"},
+                )
+
+        try:
+            restored_files, new_baselines = restore_transactional_undo(tx.file_entries)
+        except FileConflictError as exc:
+            return (HTTPStatus.CONFLICT, {"error": str(exc), "conflict": True})
+        except PermissionError as exc:
+            return (HTTPStatus.FORBIDDEN, {"error": str(exc)})
+        except OSError as exc:
+            return (
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Undo failed: {exc}"},
+            )
+
+        self._file_baselines.update(new_baselines)
+        self._fig._restore_spec_json(tx.spec_before)
+        sync_live_text_proxies(self._fig)
+        tracked = self._tracked_map()
+        for aid, prov in tx.provenance_before.items():
+            if aid in tracked:
+                tracked[aid].provenance = prov
+        for aid, init_p in tx.initial_props_before.items():
+            if aid in tracked:
+                tracked[aid].initial_props = copy.deepcopy(init_p)
+        for aid, props in tx.props_before.items():
+            if aid in tracked:
+                tracked[aid].props = copy.deepcopy(props)
+        self._initial_spec_json = tx.reset_spec_before
+        self._initial_props = copy.deepcopy(tx.reset_props_before)
+        self._pending_changes.clear()
+        # Pop ONLY after complete disk + figure + Reset baseline restoration succeeds.
+        self._undo_stack.pop()
         self._revision += 1
         payload = self._build_state_payload(include_spec=include_spec)
         payload["restored_files"] = restored_files
         return (HTTPStatus.OK, payload)
 
-    def _reload_from_script(self, *, include_spec: bool = False) -> tuple[int, dict[str, Any]]:
-        """Re-execute the primary allowlisted script in capture mode to pick up external IDE edits."""
+    def _reload_from_script(
+        self, *, include_spec: bool = False
+    ) -> tuple[int, dict[str, Any]]:
+        """Re-execute the primary allowlisted script in capture mode to pick up external edits."""
         if self._primary_script is None or not self._primary_script.is_file():
-            self._refresh_mtimes()
-            return (HTTPStatus.OK, self._build_state_payload(include_spec=include_spec))
-
+            return (
+                HTTPStatus.OK,
+                self._build_state_payload(include_spec=include_spec),
+            )
+        assert_not_symlink(self._primary_script)
         from .figure import Figure
 
         captured_figs: list[Any] = []
@@ -399,7 +592,7 @@ class EditorSession:
 
         Figure.show = _capture_show  # type: ignore[method-assign]
         try:
-            source = self._primary_script.read_text(encoding="utf-8")
+            source = self._primary_script.read_bytes().decode("utf-8")
             code_obj = compile(source, str(self._primary_script), "exec")
             ns: dict[str, Any] = {
                 "__name__": "__main__",
@@ -418,232 +611,18 @@ class EditorSession:
             self._fig = captured_figs[-1]
             ensure_tracked_artists_for_editor(self._fig)
             self._initial_spec_json = self._fig.to_json()
-            self._initial_props = {
-                aid: copy.deepcopy(rec.props)
-                for aid, rec in getattr(self._fig, "_tracked_artists", {}).items()
-            }
+            self._initial_props = self._capture_all_props()
             self._pending_changes.clear()
-        self._refresh_mtimes()
+        for p in self._allowed_source_files | self._allowed_sidecar_files:
+            try:
+                self._file_baselines[p] = snapshot_file(p)
+            except (OSError, PermissionError) as exc:
+                _LOGGER.debug("Reload baseline snapshot skipped for %s: %s", p, exc)
         self._revision += 1
         return (HTTPStatus.OK, self._build_state_payload(include_spec=include_spec))
 
     def _make_handler(self) -> type[BaseHTTPRequestHandler]:
-        session = self
-
-        class _EditorRequestHandler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, format: str, *args: Any) -> None:
-                return
-
-            def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
-                self.send_response(int(status))
-                self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("X-Frame-Options", "DENY")
-                self.send_header(
-                    "Content-Security-Policy",
-                    "default-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'",
-                )
-                self.end_headers()
-                self.wfile.write(body)
-
-            def _send_json(self, status: int, data: dict[str, Any]) -> None:
-                raw = json.dumps(data).encode("utf-8")
-                self._send_bytes(status, raw, "application/json; charset=utf-8")
-
-            def _validate_origin_headers(self) -> bool:
-                allowed_origins = {
-                    f"http://127.0.0.1:{session.port}",
-                    f"http://localhost:{session.port}",
-                }
-                origin = self.headers.get("Origin")
-                if origin is not None and origin.strip():
-                    if origin.strip().rstrip("/") not in allowed_origins:
-                        return False
-                referer = self.headers.get("Referer")
-                if referer is not None and referer.strip():
-                    parsed_ref = urllib.parse.urlsplit(referer.strip())
-                    ref_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
-                    if ref_origin not in allowed_origins:
-                        return False
-                return True
-
-            def _check_api_auth(self) -> bool:
-                if not self._validate_origin_headers():
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid Origin or Referer"})
-                    return False
-                provided = self.headers.get("X-Plotato-Token", "")
-                if not provided or not hmac.compare_digest(provided, session.token):
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Missing or invalid session token"})
-                    return False
-                return True
-
-            def _read_json_body(self) -> dict[str, Any] | None:
-                raw_len = self.headers.get("Content-Length", "0")
-                try:
-                    length = int(raw_len)
-                except ValueError:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
-                    return None
-                if length < 0 or length > 4 * 1024 * 1024:
-                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Payload too large"})
-                    return None
-                raw = self.rfile.read(length) if length > 0 else b"{}"
-                try:
-                    parsed = json.loads(raw.decode("utf-8"))
-                except (UnicodeDecodeError, json.JSONDecodeError):
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Malformed JSON body"})
-                    return None
-                if not isinstance(parsed, dict):
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "JSON body must be an object"})
-                    return None
-                return parsed
-
-            def do_GET(self) -> None:
-                parsed = urllib.parse.urlsplit(self.path)
-                route = parsed.path
-                if route in ("/", "/index.html"):
-                    qs = urllib.parse.parse_qs(parsed.query)
-                    tok = (qs.get("token") or [""])[0]
-                    if not tok or not hmac.compare_digest(tok, session.token):
-                        self._send_json(HTTPStatus.FORBIDDEN, {"error": "Missing or invalid session token"})
-                        return
-                    html = render_editor_html(token=session.token, title=session._title)
-                    self._send_bytes(HTTPStatus.OK, html.encode("utf-8"), "text/html; charset=utf-8")
-                    return
-
-                if route == "/api/state":
-                    if not self._check_api_auth():
-                        return
-                    qs = urllib.parse.parse_qs(parsed.query)
-                    inc_spec = (qs.get("include_spec") or [""])[0] in ("1", "true", "yes")
-                    with session._lock:
-                        self._send_json(
-                            HTTPStatus.OK,
-                            session._build_state_payload(include_spec=inc_spec),
-                        )
-                    return
-
-                if route == "/api/status":
-                    if not self._check_api_auth():
-                        return
-                    with session._lock:
-                        primary_mtime = (
-                            session._tracked_mtimes.get(session._primary_script, 0)
-                            if session._primary_script is not None
-                            else 0
-                        )
-                        self._send_json(
-                            HTTPStatus.OK,
-                            {
-                                "alive": True,
-                                "revision": session._revision,
-                                "script_mtime": primary_mtime,
-                                "external_change": session._has_external_change(),
-                            },
-                        )
-                    return
-
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {route}"})
-
-            def do_POST(self) -> None:
-                parsed = urllib.parse.urlsplit(self.path)
-                route = parsed.path
-                if not self._check_api_auth():
-                    return
-                body = self._read_json_body()
-                if body is None:
-                    return
-
-                inc_spec = bool(body.get("include_spec", False))
-
-                if route == "/api/update":
-                    with session._lock:
-                        try:
-                            if "updates" in body and isinstance(body["updates"], list):
-                                data = session._build_state_payload(include_spec=inc_spec)
-                                for item in body["updates"]:
-                                    data = session._apply_update(
-                                        str(item.get("artist_id", "")),
-                                        dict(item.get("changes") or {}),
-                                        include_spec=inc_spec,
-                                    )
-                            else:
-                                data = session._apply_update(
-                                    str(body.get("artist_id", "")),
-                                    dict(body.get("changes") or {}),
-                                    include_spec=inc_spec,
-                                )
-                        except (KeyError, TypeError, ValueError) as exc:
-                            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                            return
-                        self._send_json(HTTPStatus.OK, data)
-                    return
-
-                if route == "/api/diff":
-                    with session._lock:
-                        force_sc = bool(body.get("force_sidecar", False))
-                        self._send_json(HTTPStatus.OK, session._current_preview(force_sidecar=force_sc))
-                    return
-
-                if route == "/api/save":
-                    with session._lock:
-                        mode = str(body.get("mode", "code"))
-                        target_path = body.get("target_path")
-                        status, payload = session._save(
-                            mode=mode,
-                            target_path=str(target_path) if target_path is not None else None,
-                            include_spec=inc_spec,
-                        )
-                        self._send_json(status, payload)
-                    return
-
-                if route == "/api/undo":
-                    with session._lock:
-                        status, payload = session._undo_last_save(include_spec=inc_spec)
-                        self._send_json(status, payload)
-                    return
-
-                if route == "/api/reset":
-                    with session._lock:
-                        self._send_json(
-                            HTTPStatus.OK,
-                            session._reset_edits(include_spec=inc_spec),
-                        )
-                    return
-
-                if route == "/api/reload":
-                    with session._lock:
-                        try:
-                            status, payload = session._reload_from_script(include_spec=inc_spec)
-                        except (
-                            AttributeError,
-                            ImportError,
-                            KeyError,
-                            NameError,
-                            OSError,
-                            RuntimeError,
-                            SyntaxError,
-                            TypeError,
-                            ValueError,
-                        ) as exc:
-                            _LOGGER.debug("Script reload failed: %s", exc)
-                            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
-                            return
-                        self._send_json(status, payload)
-                    return
-
-                if route == "/api/shutdown":
-                    self._send_json(HTTPStatus.OK, {"shutdown": True})
-                    threading.Thread(target=session.stop, daemon=True).start()
-                    return
-
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {route}"})
-
-        return _EditorRequestHandler
+        return make_editor_request_handler(self)
 
     def start(self, *, open_browser: bool = False) -> EditorSession:
         """Start the loopback HTTP server in a daemon thread.
@@ -651,7 +630,7 @@ class EditorSession:
         Parameters
         ----------
         open_browser : bool, default False
-            When ``True``, open the authenticated editor URL in the user's default browser.
+            When ``True``, open the token-free launch URL in the default browser.
 
         Returns
         -------
@@ -674,11 +653,15 @@ class EditorSession:
         self._thread.start()
         if open_browser:
             self._backend = "web"
-            webbrowser.open(self.url)
+            try:
+                webbrowser.open(self.url)
+            except Exception:
+                self.stop()
+                raise
         return self
 
     def stop(self) -> None:
-        """Shut down the loopback server and release its listening socket."""
+        """Shut down the loopback server, stop any attached GPUI child, and release the socket."""
         self._stop_event.set()
         proc = self._gpui_proc
         self._gpui_proc = None

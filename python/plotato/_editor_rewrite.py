@@ -11,6 +11,8 @@ from typing import Any
 
 from ._editor_ast import (
     _build_line_offsets,
+    _call_has_star_kwargs,
+    _char_to_ast_pos,
     _compute_kwarg_insertion_edit,
     _find_call_with_loop_flag,
     _format_number,
@@ -21,6 +23,8 @@ from ._editor_ast import (
     _resolve_field_binding,
 )
 from ._editor_capture import TrackedArtist
+from ._editor_storage import assert_not_symlink
+
 
 @dataclass(frozen=True)
 class EditDiagnostic:
@@ -50,6 +54,9 @@ class FileRewrite:
     updated_text: str
     unified_diff: str
     applied_count: int
+    updated_provenance: dict[str, tuple[int, int | None, int | None, int | None]] = (
+        field(default_factory=dict)
+    )
 
 
 @dataclass
@@ -94,6 +101,60 @@ class RewritePlan:
         }
 
 
+def _clean_binding_for_sidecar(rec: TrackedArtist | None) -> dict[str, Any] | None:
+    """Extract a JSON-safe native slot binding dict for deterministic uncaptured replay."""
+    if rec is None or not rec.binding:
+        return None
+    allowed = (
+        "slot_kind",
+        "axes_id",
+        "ann_idx",
+        "patch_idx",
+        "legend_id",
+        "guide_idx",
+        "is_figure_ann",
+        "kind",
+    )
+    out = {
+        k: rec.binding[k]
+        for k in allowed
+        if k in rec.binding and rec.binding[k] is not None
+    }
+    return out or None
+
+
+def _shift_char_offset(pos: int, edits_asc: list[tuple[int, int, str]]) -> int:
+    """Shift a character index through a sorted list of non-overlapping span edits."""
+    delta = 0
+    for s, e, repl in edits_asc:
+        if e <= pos:
+            delta += len(repl) - (e - s)
+        elif s < pos:
+            return s + delta + len(repl)
+        else:
+            break
+    return pos + delta
+
+
+def _read_exact_utf8(path: Path) -> str:
+    """Read UTF-8 text preserving exact original CRLF/LF line endings."""
+    return path.read_bytes().decode("utf-8")
+
+
+def _make_sidecar_entry(
+    rec: TrackedArtist | None, changes: dict[str, Any]
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "kind": rec.kind if rec is not None else None,
+        "axes_id": rec.axes_id if rec is not None else None,
+        "changes": dict(changes),
+    }
+    binding = _clean_binding_for_sidecar(rec)
+    if binding is not None:
+        entry["binding"] = binding
+    return entry
+
+
 def plan_rewrites(
     tracked_artists: dict[str, TrackedArtist],
     pending_changes: dict[str, dict[str, Any]],
@@ -118,10 +179,16 @@ def plan_rewrites(
     -------
     RewritePlan
         Planned file rewrites, sidecar payload, unified diffs, and per-field diagnostics.
+
+    Raises
+    ------
+    ValueError
+        If an existing ``*.tweaks.json`` sidecar contains malformed JSON or an invalid schema.
     """
     plan = RewritePlan()
     file_changes: dict[Path, list[tuple[TrackedArtist, dict[str, Any]]]] = {}
     sidecar_entries: dict[str, dict[str, Any]] = {}
+    source_written_fields: dict[str, set[str]] = {}
     first_source_file: Path | None = None
 
     for artist_id, changes in pending_changes.items():
@@ -129,7 +196,7 @@ def plan_rewrites(
             continue
         rec = tracked_artists.get(artist_id)
         if rec is None:
-            sidecar_entries[artist_id] = {"kind": None, "axes_id": None, "changes": dict(changes)}
+            sidecar_entries[artist_id] = _make_sidecar_entry(None, changes)
             for fk in changes:
                 plan.diagnostics.append(
                     EditDiagnostic(
@@ -142,7 +209,9 @@ def plan_rewrites(
             continue
 
         prov = rec.provenance
-        src_path = Path(prov.file_path).resolve() if (prov is not None and prov.file_path) else None
+        src_path = (
+            Path(prov.file_path) if (prov is not None and prov.file_path) else None
+        )
         if src_path is not None and src_path.is_file() and first_source_file is None:
             first_source_file = src_path
 
@@ -152,32 +221,28 @@ def plan_rewrites(
                 if force_sidecar
                 else "No readable source file callsite was captured; routed to tweaks sidecar."
             )
-            sidecar_entries[artist_id] = {
-                "kind": rec.kind,
-                "axes_id": rec.axes_id,
-                "changes": dict(changes),
-            }
+            sidecar_entries[artist_id] = _make_sidecar_entry(rec, changes)
             for fk in changes:
                 plan.diagnostics.append(
-                    EditDiagnostic(artist_id=artist_id, field=fk, mode="sidecar", reason=reason)
+                    EditDiagnostic(
+                        artist_id=artist_id,
+                        field=fk,
+                        mode="sidecar",
+                        reason=reason,
+                    )
                 )
             continue
 
         file_changes.setdefault(src_path, []).append((rec, dict(changes)))
 
-    # Process each Python source file with AST + tokenize span replacement
     for src_path, items in file_changes.items():
-        original_text = src_path.read_text(encoding="utf-8")
+        original_text = _read_exact_utf8(src_path)
         lines, starts = _build_line_offsets(original_text)
         try:
             tree = ast.parse(original_text, filename=str(src_path))
         except SyntaxError as exc:
             for rec, ch in items:
-                sidecar_entries[rec.artist_id] = {
-                    "kind": rec.kind,
-                    "axes_id": rec.axes_id,
-                    "changes": dict(ch),
-                }
+                sidecar_entries[rec.artist_id] = _make_sidecar_entry(rec, ch)
                 for fk in ch:
                     plan.diagnostics.append(
                         EditDiagnostic(
@@ -189,41 +254,70 @@ def plan_rewrites(
                     )
             continue
 
+        # Map EVERY tracked artist from this file to its AST call span so shared calls
+        # (e.g., a helper function called twice) are detected BEFORE mutating anything.
+        all_call_owners: dict[tuple[int, int], list[str]] = {}
+        all_artist_spans: dict[str, tuple[int, int]] = {}
+        for any_rec in tracked_artists.values():
+            if (
+                any_rec.provenance is None
+                or Path(any_rec.provenance.file_path) != src_path
+            ):
+                continue
+            c_node, _, _ = _find_call_with_loop_flag(
+                tree,
+                any_rec.provenance.lineno,
+                any_rec.provenance.col_offset,
+                any_rec.call_method,
+                end_lineno=any_rec.provenance.end_lineno,
+                end_col_offset=any_rec.provenance.end_col_offset,
+                kind=any_rec.kind,
+                initial_props=any_rec.initial_props,
+                custom_gid=any_rec.binding.get("custom_gid"),
+            )
+            if c_node is not None:
+                c_sp = _node_char_span(lines, starts, c_node)
+                all_artist_spans[any_rec.artist_id] = c_sp
+                # Multiple format() fields from the same single ax.format() call share one
+                # call intentionally; only flag shared calls when multiple artists have the
+                # same kind or non-format calls share one AST call node.
+                if any_rec.call_method != "format":
+                    all_call_owners.setdefault(c_sp, []).append(any_rec.artist_id)
+
         span_edits: list[tuple[int, int, str]] = []
         call_insertions: dict[tuple[int, int], list[tuple[str, str]]] = {}
         applied_count = 0
 
         for rec, ch in items:
             assert rec.provenance is not None
-            call, in_loop = _find_call_with_loop_flag(
+            call, in_loop, fail_reason = _find_call_with_loop_flag(
                 tree,
                 rec.provenance.lineno,
                 rec.provenance.col_offset,
                 rec.call_method,
+                end_lineno=rec.provenance.end_lineno,
+                end_col_offset=rec.provenance.end_col_offset,
+                kind=rec.kind,
+                initial_props=rec.initial_props,
+                custom_gid=rec.binding.get("custom_gid"),
             )
             if call is None:
-                sidecar_entries[rec.artist_id] = {
-                    "kind": rec.kind,
-                    "axes_id": rec.axes_id,
-                    "changes": dict(ch),
-                }
+                sidecar_entries[rec.artist_id] = _make_sidecar_entry(rec, ch)
                 for fk in ch:
                     plan.diagnostics.append(
                         EditDiagnostic(
                             artist_id=rec.artist_id,
                             field=fk,
                             mode="sidecar",
-                            reason="Matching AST call not found at captured line; routed to tweaks sidecar.",
+                            reason=fail_reason
+                            or "Matching AST call not found; routed to tweaks sidecar.",
                         )
                     )
                 continue
 
+            call_span = _node_char_span(lines, starts, call)
             if in_loop:
-                sidecar_entries[rec.artist_id] = {
-                    "kind": rec.kind,
-                    "axes_id": rec.axes_id,
-                    "changes": dict(ch),
-                }
+                sidecar_entries[rec.artist_id] = _make_sidecar_entry(rec, ch)
                 for fk in ch:
                     plan.diagnostics.append(
                         EditDiagnostic(
@@ -235,18 +329,53 @@ def plan_rewrites(
                     )
                 continue
 
-            call_span = _node_char_span(lines, starts, call)
+            if len(all_call_owners.get(call_span, ())) > 1:
+                sidecar_entries[rec.artist_id] = _make_sidecar_entry(rec, ch)
+                for fk in ch:
+                    plan.diagnostics.append(
+                        EditDiagnostic(
+                            artist_id=rec.artist_id,
+                            field=fk,
+                            mode="sidecar",
+                            reason="Multiple artists share this callsite (helper called more than once); routed to tweaks sidecar.",
+                        )
+                    )
+                continue
+
+            has_star_kw = _call_has_star_kwargs(call)
             sidecar_bucket: dict[str, Any] = {}
 
             for fk, new_val in ch.items():
-                # Special handling for 2-arg set_xlim(lo, hi) / set_ylim(lo, hi)
-                if rec.kind in ("xlim", "ylim") and fk == rec.kind and rec.call_method != "format":
-                    if len(call.args) == 2 and all(_is_numeric_literal(a) for a in call.args):
+                if (
+                    rec.kind == "annotate"
+                    and fk == "xytext"
+                    and rec.props.get("coord_space") == "custom"
+                ):
+                    sidecar_bucket[fk] = new_val
+                    plan.diagnostics.append(
+                        EditDiagnostic(
+                            artist_id=rec.artist_id,
+                            field=fk,
+                            mode="sidecar",
+                            reason="Annotation uses a non-invertible custom textcoords transform; routed to tweaks sidecar.",
+                        )
+                    )
+                    continue
+
+                if (
+                    rec.kind in ("xlim", "ylim")
+                    and fk == rec.kind
+                    and rec.call_method != "format"
+                ):
+                    if len(call.args) == 2 and all(
+                        _is_numeric_literal(a) for a in call.args
+                    ):
                         s0, e0 = _node_char_span(lines, starts, call.args[0])
                         s1, e1 = _node_char_span(lines, starts, call.args[1])
                         span_edits.append((s0, e0, _format_number(float(new_val[0]))))
                         span_edits.append((s1, e1, _format_number(float(new_val[1]))))
                         applied_count += 1
+                        source_written_fields.setdefault(rec.artist_id, set()).add(fk)
                         plan.diagnostics.append(
                             EditDiagnostic(
                                 artist_id=rec.artist_id,
@@ -285,11 +414,25 @@ def plan_rewrites(
 
                 if val_node is not None:
                     if _is_valid_literal_for_type(val_node, expected_type):
-                        ns, ne = _node_char_span(lines, starts, val_node)
-                        orig_frag = original_text[ns:ne]
-                        repl = _format_value_for_field(fk, new_val, orig_frag)
-                        span_edits.append((ns, ne, repl))
+                        if expected_type == "pair" and isinstance(
+                            val_node, (ast.Tuple, ast.List)
+                        ):
+                            # Replace pair elements individually so inline comments and multiline formatting survive!
+                            s0, e0 = _node_char_span(lines, starts, val_node.elts[0])
+                            s1, e1 = _node_char_span(lines, starts, val_node.elts[1])
+                            span_edits.append(
+                                (s0, e0, _format_number(float(new_val[0])))
+                            )
+                            span_edits.append(
+                                (s1, e1, _format_number(float(new_val[1])))
+                            )
+                        else:
+                            ns, ne = _node_char_span(lines, starts, val_node)
+                            orig_frag = original_text[ns:ne]
+                            repl = _format_value_for_field(fk, new_val, orig_frag)
+                            span_edits.append((ns, ne, repl))
                         applied_count += 1
+                        source_written_fields.setdefault(rec.artist_id, set()).add(fk)
                         plan.diagnostics.append(
                             EditDiagnostic(
                                 artist_id=rec.artist_id,
@@ -309,17 +452,31 @@ def plan_rewrites(
                             )
                         )
                 elif ins_kw is not None:
-                    formatted_val = _format_value_for_field(fk, new_val)
-                    call_insertions.setdefault(call_span, []).append((ins_kw, formatted_val))
-                    applied_count += 1
-                    plan.diagnostics.append(
-                        EditDiagnostic(
-                            artist_id=rec.artist_id,
-                            field=fk,
-                            mode="source",
-                            reason=f"Inserted keyword '{ins_kw}' in {src_path.name}:{call.lineno}.",
+                    if has_star_kw:
+                        sidecar_bucket[fk] = new_val
+                        plan.diagnostics.append(
+                            EditDiagnostic(
+                                artist_id=rec.artist_id,
+                                field=fk,
+                                mode="sidecar",
+                                reason=f"Call uses **kwargs unpacking; inserting '{ins_kw}' could collide at runtime, routed to tweaks sidecar.",
+                            )
                         )
-                    )
+                    else:
+                        formatted_val = _format_value_for_field(fk, new_val)
+                        call_insertions.setdefault(call_span, []).append(
+                            (ins_kw, formatted_val)
+                        )
+                        applied_count += 1
+                        source_written_fields.setdefault(rec.artist_id, set()).add(fk)
+                        plan.diagnostics.append(
+                            EditDiagnostic(
+                                artist_id=rec.artist_id,
+                                field=fk,
+                                mode="source",
+                                reason=f"Inserted keyword '{ins_kw}' in {src_path.name}:{call.lineno}.",
+                            )
+                        )
                 else:
                     sidecar_bucket[fk] = new_val
                     plan.diagnostics.append(
@@ -332,14 +489,11 @@ def plan_rewrites(
                     )
 
             if sidecar_bucket:
-                sidecar_entries[rec.artist_id] = {
-                    "kind": rec.kind,
-                    "axes_id": rec.axes_id,
-                    "changes": sidecar_bucket,
-                }
+                sidecar_entries[rec.artist_id] = _make_sidecar_entry(
+                    rec, sidecar_bucket
+                )
 
         for (c_start, c_end), kw_list in call_insertions.items():
-            # Deduplicate repeated insertions of the same kwarg on the same call (last wins)
             dedup: dict[str, str] = {}
             for k, v in kw_list:
                 dedup[k] = v
@@ -350,17 +504,35 @@ def plan_rewrites(
             )
 
         if span_edits:
-            # Sort descending by (start, end) and verify no overlapping spans
-            span_edits.sort(key=lambda s: (s[0], s[1]), reverse=True)
+            edits_asc = sorted(span_edits, key=lambda s: (s[0], s[1]))
+            for idx_e in range(1, len(edits_asc)):
+                if edits_asc[idx_e][0] < edits_asc[idx_e - 1][1]:
+                    raise ValueError(
+                        f"Overlapping source span edits detected in {src_path.name}"
+                    )
             updated_text = original_text
-            last_start = len(original_text) + 1
-            for s_pos, e_pos, repl in span_edits:
-                if e_pos > last_start:
-                    continue
+            for s_pos, e_pos, repl in reversed(edits_asc):
                 updated_text = updated_text[:s_pos] + repl + updated_text[e_pos:]
-                last_start = s_pos
-            # Syntax verification gate before accepting rewrite
             ast.parse(updated_text, filename=str(src_path))
+            new_lines, new_starts = _build_line_offsets(updated_text)
+            updated_prov: dict[str, tuple[int, int | None, int | None, int | None]] = {}
+            for aid, (cs, ce) in all_artist_spans.items():
+                ns = _shift_char_offset(cs, edits_asc)
+                ne = _shift_char_offset(ce, edits_asc)
+                nl, nc = _char_to_ast_pos(new_lines, new_starts, ns)
+                nel, nec = _char_to_ast_pos(new_lines, new_starts, ne)
+                orig_rec = tracked_artists.get(aid)
+                had_col = (
+                    orig_rec is not None
+                    and orig_rec.provenance is not None
+                    and orig_rec.provenance.col_offset is not None
+                )
+                updated_prov[aid] = (
+                    nl,
+                    nc if had_col else None,
+                    nel if had_col else None,
+                    nec if had_col else None,
+                )
             diff_text = "".join(
                 difflib.unified_diff(
                     original_text.splitlines(keepends=True),
@@ -376,59 +548,104 @@ def plan_rewrites(
                 updated_text=updated_text,
                 unified_diff=diff_text,
                 applied_count=applied_count,
+                updated_provenance=updated_prov,
             )
 
-    # Build sidecar diff if any edits routed to sidecar
+    # Reconcile sidecar: load existing tweaks strictly (reject malformed JSON), prune
+    # fields superseded by source rewrites, and merge any newly routed sidecar tweaks.
     sidecar_target = default_sidecar_path
     if sidecar_target is None and first_source_file is not None:
         sidecar_target = first_source_file.with_suffix(".tweaks.json")
-    if sidecar_entries and sidecar_target is not None:
-        sidecar_target = sidecar_target.resolve()
-        plan.sidecar_path = sidecar_target
-        existing_text = (
-            sidecar_target.read_text(encoding="utf-8") if sidecar_target.is_file() else ""
-        )
+
+    if sidecar_target is not None:
+        assert_not_symlink(sidecar_target)
+        existing_text = ""
         merged_tweaks: dict[str, dict[str, Any]] = {}
-        if existing_text:
+        sidecar_existed = sidecar_target.is_file()
+        if sidecar_existed:
+            existing_text = _read_exact_utf8(sidecar_target)
             try:
                 parsed = json.loads(existing_text)
-                if isinstance(parsed, dict) and isinstance(parsed.get("tweaks"), dict):
-                    merged_tweaks = dict(parsed["tweaks"])
-            except (json.JSONDecodeError, TypeError, ValueError):
-                merged_tweaks = {}
-        for aid, entry in sidecar_entries.items():
-            prev = merged_tweaks.get(aid)
-            if isinstance(prev, dict) and isinstance(prev.get("changes"), dict):
-                merged_ch = dict(prev["changes"])
-                merged_ch.update(entry["changes"])
-                merged_tweaks[aid] = {
-                    "kind": entry.get("kind") or prev.get("kind"),
-                    "axes_id": (
-                        entry["axes_id"]
-                        if entry.get("axes_id") is not None
-                        else prev.get("axes_id")
-                    ),
-                    "changes": merged_ch,
-                }
-            else:
-                merged_tweaks[aid] = entry
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Existing tweaks sidecar {sidecar_target.name} contains malformed JSON: {exc}"
+                ) from exc
+            if not isinstance(parsed, dict) or not isinstance(
+                parsed.get("tweaks"), dict
+            ):
+                raise ValueError(
+                    f"Existing tweaks sidecar {sidecar_target.name} has invalid schema (expected top-level 'tweaks' object)."
+                )
+            merged_tweaks = {
+                str(k): dict(v)
+                for k, v in parsed["tweaks"].items()
+                if isinstance(v, dict)
+            }
 
-        sidecar_payload = {
-            "schema_version": 1,
-            "tweaks": dict(sorted(merged_tweaks.items())),
-        }
-        updated_sidecar = json.dumps(sidecar_payload, indent=2, sort_keys=True) + "\n"
-        plan.sidecar_original = existing_text
-        plan.sidecar_updated = updated_sidecar
-        plan.sidecar_tweaks = sidecar_entries
-        plan.sidecar_diff = "".join(
-            difflib.unified_diff(
-                existing_text.splitlines(keepends=True),
-                updated_sidecar.splitlines(keepends=True),
-                fromfile=f"a/{sidecar_target.name}",
-                tofile=f"b/{sidecar_target.name}",
-                n=2,
+        reconciled_existing = False
+        if merged_tweaks and source_written_fields:
+            for aid, written_keys in source_written_fields.items():
+                prev = merged_tweaks.get(aid)
+                if isinstance(prev, dict) and isinstance(prev.get("changes"), dict):
+                    rem = {
+                        k: v
+                        for k, v in prev["changes"].items()
+                        if k not in written_keys
+                    }
+                    if len(rem) != len(prev["changes"]):
+                        reconciled_existing = True
+                        if rem:
+                            merged_tweaks[aid] = {**prev, "changes": rem}
+                        else:
+                            merged_tweaks.pop(aid, None)
+
+        if sidecar_entries or reconciled_existing:
+            plan.sidecar_path = sidecar_target
+            for aid, entry in sidecar_entries.items():
+                prev = merged_tweaks.get(aid)
+                if isinstance(prev, dict) and isinstance(prev.get("changes"), dict):
+                    merged_ch = dict(prev["changes"])
+                    merged_ch.update(entry["changes"])
+                    next_ent = {
+                        "kind": entry.get("kind") or prev.get("kind"),
+                        "axes_id": (
+                            entry["axes_id"]
+                            if entry.get("axes_id") is not None
+                            else prev.get("axes_id")
+                        ),
+                        "changes": merged_ch,
+                    }
+                    if (
+                        entry.get("binding") is not None
+                        or prev.get("binding") is not None
+                    ):
+                        next_ent["binding"] = entry.get("binding") or prev.get(
+                            "binding"
+                        )
+                    merged_tweaks[aid] = next_ent
+                else:
+                    merged_tweaks[aid] = entry
+
+            eol = "\r\n" if "\r\n" in existing_text else "\n"
+            sidecar_payload = {
+                "schema_version": 1,
+                "tweaks": dict(sorted(merged_tweaks.items())),
+            }
+            updated_sidecar = (
+                json.dumps(sidecar_payload, indent=2, sort_keys=True).replace("\n", eol)
+                + eol
             )
-        )
+            plan.sidecar_original = existing_text
+            plan.sidecar_updated = updated_sidecar
+            plan.sidecar_tweaks = sidecar_entries
+            plan.sidecar_diff = "".join(
+                difflib.unified_diff(
+                    existing_text.splitlines(keepends=True),
+                    updated_sidecar.splitlines(keepends=True),
+                    fromfile=f"a/{sidecar_target.name}",
+                    tofile=f"b/{sidecar_target.name}",
+                    n=2,
+                )
+            )
 
     return plan

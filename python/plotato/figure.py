@@ -433,11 +433,18 @@ class Figure(
         self._subplots_adjust_params: dict[str, float] = {}
         self._control_callbacks: dict[str, list[object]] = {}
         self._selection_callbacks: dict[str, list[object]] = {}
-        self._tracked_artists: dict[str, Any] = {}
-        self._tracked_artist_seq: dict[tuple[int | None, str], int] = {}
+        self._tracked_artists_store: dict[str, Any] | None = None
+        self._tracked_artist_seq: dict[tuple[int | None, str], int] | None = None
+        self._captured_file_snapshots: dict[object, bytes] | None = None
         self._edit_capture_enabled: bool = False
         self._editor_session: Any = None
         _CURRENT_FIGURE = self
+
+    @property
+    def _tracked_artists(self) -> dict[str, Any]:
+        """Return tracked editable artists without allocating a dict when edit mode is inactive."""
+        store = self._tracked_artists_store
+        return store if store is not None else {}
 
     def set_facecolor(self, color: ColorLike | None) -> Figure:
         """Set or reset the figure background color.

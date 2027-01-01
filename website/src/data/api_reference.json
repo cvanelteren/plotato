@@ -1,16 +1,16 @@
 {
   "counts": {
-    "python_top": 454,
-    "python_figure": 84,
+    "python_top": 459,
+    "python_figure": 85,
     "python_axes": 331,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1050,
+    "python_total": 1056,
     "rust": 454,
     "julia": 189,
     "r": 177,
     "c_abi": 159,
-    "all": 2029
+    "all": 2035
   },
   "python": {
     "top_level": [
@@ -2405,6 +2405,54 @@
         "returns": "Proj",
         "example": "import plotato as plt\n\nproj = plt.EckertIV(lon_0=0)\nfig, ax = plt.subplots(proj=proj, figsize=(6, 3.5))\nax.format(coast=True, land=True, title=\"Eckert IV Projection\")\nfig.savefig(\"eckert4.png\")",
         "icon": "/generated/plot_types/proj_robin.svg"
+      },
+      {
+        "slug": "plt-editorsession",
+        "symbol": "plt.EditorSession",
+        "name": "EditorSession",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.EditorSession(fig, script_path=None, host='127.0.0.1', port=0, title='Plotato Studio Editor')",
+        "full_signature": "plt.EditorSession(fig, script_path=None, host='127.0.0.1', port=0, title='Plotato Studio Editor')",
+        "desc": "Loopback-only local web/GPUI editor session bound to a live `plotato.Figure`.",
+        "full_desc": "Loopback-only local web/GPUI editor session bound to a live `plotato.Figure`.",
+        "params": [
+          {
+            "name": "fig",
+            "type": "Figure",
+            "default": "",
+            "desc": "Live figure instance to inspect and mutate interactively."
+          },
+          {
+            "name": "script_path",
+            "type": "str | Path | None",
+            "default": "None",
+            "desc": "Optional fallback user script path used when no provenance was captured during figure creation."
+          },
+          {
+            "name": "host",
+            "type": "str",
+            "default": "'127.0.0.1'",
+            "desc": "Bind address; strictly restricted to `\"127.0.0.1\"` for loopback safety."
+          },
+          {
+            "name": "port",
+            "type": "int",
+            "default": "0",
+            "desc": "TCP port to bind (`0` picks an ephemeral free port automatically)."
+          },
+          {
+            "name": "title",
+            "type": "str",
+            "default": "'Plotato Studio Editor'",
+            "desc": "Window or browser tab title displayed in the studio shell."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\nfig, ax = plt.subplots()\nax.plot([0.0, 1.0], [0.0, 1.0])\nwith plt.EditorSession(fig) as session:\n    assert session.url.startswith(\"http://127.0.0.1:\")",
+        "icon": ""
       },
       {
         "slug": "plt-ellipse",
@@ -7564,6 +7612,36 @@
         "icon": ""
       },
       {
+        "slug": "plt-apply_tweaks",
+        "symbol": "plt.apply_tweaks",
+        "name": "apply_tweaks",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.apply_tweaks(fig, path)",
+        "full_signature": "plt.apply_tweaks(fig, path)",
+        "desc": "Load a `*.tweaks.json` sidecar file and apply all validated tweaks to `fig`.",
+        "full_desc": "Load a `*.tweaks.json` sidecar file and apply all validated tweaks to `fig`.\n\nUses persisted native slot bindings when present so custom `gid` artists, arrowless annotations, and mixed text/annotation lists replay unambiguously even when edit capture is inactive. Skipped or ambiguous entries are recorded on `fig._last_tweaks_skipped`.",
+        "params": [
+          {
+            "name": "fig",
+            "type": "Figure",
+            "default": "",
+            "desc": "Target figure instance to update in place."
+          },
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": "",
+            "desc": "Filesystem path to a `*.tweaks.json` sidecar file created by the interactive editor."
+          }
+        ],
+        "returns": "int Number of artist tweak records successfully applied to `fig`.",
+        "example": "import tempfile, json\nfrom pathlib import Path\nimport plotato as plt\nfig, ax = plt.subplots()\nax.plot([0.0, 1.0], [0.0, 1.0])\nax.text(0.5, 0.5, \"Old\")\nwith tempfile.TemporaryDirectory() as td:\n    p = Path(td) / \"demo.tweaks.json\"\n    _ = p.write_text(json.dumps({\"version\": 1, \"tweaks\": {\"ax0_text_0\": {\"kind\": \"text\", \"axes_id\": 0, \"changes\": {\"text\": \"New\"}}}}), encoding=\"utf-8\")\n    count = plt.apply_tweaks(fig, p)\nassert count == 1",
+        "icon": ""
+      },
+      {
         "slug": "plt-arange",
         "symbol": "plt.arange",
         "name": "arange",
@@ -9394,6 +9472,108 @@
             "desc": "If `z` is not 2D or has fewer than 2 elements along either dimension."
           }
         ]
+      },
+      {
+        "slug": "plt-edit",
+        "symbol": "plt.edit",
+        "name": "edit",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.edit(fig, block=None, open_browser=True, backend='auto', script_path=None, title=None, port=0)",
+        "full_signature": "plt.edit(fig, block=None, open_browser=True, backend='auto', script_path=None, title=None, port=0)",
+        "desc": "Launch Plotato's local interactive figure editor for `fig`.",
+        "full_desc": "Launch Plotato's local interactive figure editor for `fig`.\n\nDefaults to **native in-window GPUI editing** (`plotato-view`) when the native GPUI binary and graphical display are available, falling back automatically to the zero-CDN local browser studio UI when headless or when `backend=\"web\"` is requested. Both frontends communicate with the same loopback-only (`127.0.0.1`) token-authenticated server.",
+        "params": [
+          {
+            "name": "fig",
+            "type": "Figure",
+            "default": "",
+            "desc": "Live `plotato.Figure` instance to edit interactively."
+          },
+          {
+            "name": "block",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "When `True`, block until the user closes the editor window or sends `KeyboardInterrupt`. When `False`, return the running `EditorSession` immediately."
+          },
+          {
+            "name": "open_browser",
+            "type": "bool",
+            "default": "True",
+            "desc": "When `True`, launch the interactive frontend (native GPUI window in `\"auto\"`/`\"gpui\"` mode, or default web browser in `\"web\"` mode). When `False` and `backend=\"auto\"`, start only the loopback HTTP server headlessly without spawning a window or browser tab."
+          },
+          {
+            "name": "backend",
+            "type": "str",
+            "default": "'auto'",
+            "desc": "Preferred interactive frontend. `\"auto\"` prefers native GPUI when available and falls back to the local browser studio; `\"gpui\"` requires the native GPUI viewer; `\"web\"` forces the browser UI."
+          },
+          {
+            "name": "script_path",
+            "type": "str | Path | None",
+            "default": "None",
+            "desc": "Explicit user script path for sidecar output and reload monitoring when `fig` was created outside `edit_mode()`. Inferred automatically from the caller stack when omitted."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Window or browser tab title for the editor shell."
+          },
+          {
+            "name": "port",
+            "type": "int",
+            "default": "0",
+            "desc": "TCP port on `127.0.0.1` (`0` allocates an ephemeral free port)."
+          }
+        ],
+        "returns": "EditorSession Running (or cleanly stopped, if `block=True`) local editor session.",
+        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 6.0, 80)\nwith plt.edit_mode():\n    fig, ax = plt.subplots()\n    ax.plot(x, np.sin(x))\n    ax.set_title(\"Interactive Preview\")\nsession = plt.edit(fig, block=False, open_browser=False)\nassert session.url.startswith(\"http://127.0.0.1:\")\nsession.stop()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-edit_mode",
+        "symbol": "plt.edit_mode",
+        "name": "edit_mode",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.edit_mode(enabled=True)",
+        "full_signature": "plt.edit_mode(enabled=True)",
+        "desc": "Context manager enabling or suspending opt-in callsite capture for interactive editing.",
+        "full_desc": "Context manager enabling or suspending opt-in callsite capture for interactive editing.\n\nThread-safe and async-safe via `contextvars`; suspending capture with `edit_mode(False)` never mutates process-wide environment variables.",
+        "params": [
+          {
+            "name": "enabled",
+            "type": "bool",
+            "default": "True",
+            "desc": "When `True`, record deterministic artist IDs and user-script callsite provenance for editable figure/axes calls inside the `with` block. When `False`, temporarily suspend capture in the current execution context even if nested or if `PLOTATO_EDIT=1` is set."
+          }
+        ],
+        "returns": "Iterator[None]",
+        "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 6.0, 80)\nwith plt.edit_mode():\n    fig, ax = plt.subplots()\n    ax.plot(x, np.sin(x))\n    ax.set_title(\"Waveforms\")\nassert \"ax0_title\" in fig._tracked_artists",
+        "icon": "",
+        "yields": "None Control returns to the caller with the updated capture state active."
+      },
+      {
+        "slug": "plt-editor",
+        "symbol": "plt.editor",
+        "name": "editor",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.editor",
+        "full_signature": "plt.editor",
+        "desc": "Public API for Plotato's bidirectional interactive figure editor.",
+        "full_desc": "Public API for Plotato's bidirectional interactive figure editor.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nwith plt.edit_mode():\n    fig, ax = plt.subplots()\n    ax.plot([0.0, 1.0, 2.0], [0.0, 1.5, 0.8])\n    ax.text(1.0, 1.5, \"Peak\")\nsession = plt.edit(fig, block=False, open_browser=False)\nassert session.is_running\nsession.stop()",
+        "icon": ""
       },
       {
         "slug": "plt-embed_html_runtime_js",
@@ -29049,6 +29229,30 @@
         "notes": "Atomically applies an RFC 6902 JSON Patch (add, remove, replace, move, copy, test) to the figure in place. Validates schema_version and all FigureSpec invariants before committing, rolling back completely on any error while keeping live Axes handles attached."
       },
       {
+        "slug": "fig-apply_tweaks",
+        "symbol": "fig.apply_tweaks",
+        "name": "apply_tweaks",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.apply_tweaks(path)",
+        "full_signature": "fig.apply_tweaks(path)",
+        "desc": "Apply saved interactive editor tweaks from a `*.tweaks.json` sidecar file.",
+        "full_desc": "Apply saved interactive editor tweaks from a `*.tweaks.json` sidecar file.",
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": "",
+            "desc": "Filesystem path to a JSON sidecar file saved by Plotato's interactive editor."
+          }
+        ],
+        "returns": "Figure `self` for method chaining.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.apply_tweaks(path)",
+        "icon": ""
+      },
+      {
         "slug": "fig-auto_layout",
         "symbol": "fig.auto_layout",
         "name": "auto_layout",
@@ -31186,16 +31390,16 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.show(title=None, window=None, block=None)",
-        "full_signature": "fig.show(title=None, window=None, block=None)",
-        "desc": "Display the figure either inline (Zed REPL / Jupyter ZMQ kernel) or in a native `gpui` window.",
-        "full_desc": "Display the figure either inline (Zed REPL / Jupyter ZMQ kernel) or in a native `gpui` window.",
+        "signature": "fig.show(title=None, window=None, block=None, edit=None, open_browser=True, backend='auto')",
+        "full_signature": "fig.show(title=None, window=None, block=None, edit=None, open_browser=True, backend='auto')",
+        "desc": "Display the figure inline, in a native `gpui` window, or in the local interactive editor.",
+        "full_desc": "Display the figure inline, in a native `gpui` window, or in the local interactive editor.",
         "params": [
           {
             "name": "title",
             "type": "str | None",
             "default": "None",
-            "desc": "Window title when opening a native `gpui 0.3` desktop window."
+            "desc": "Window or browser tab title."
           },
           {
             "name": "window",
@@ -31207,10 +31411,28 @@
             "name": "block",
             "type": "bool | None",
             "default": "None",
-            "desc": "When opening a `gpui` window, `False` spawns a live-updating detached viewer subprocess so interactive terminals, `plt.ion()` sessions, and Zed REPL / Jupyter kernels remain non-blocking and automatically reflect subsequent mutations (default `False` inside ZMQ kernels, interactive terminals, or when `plt.ion()` is enabled; `True` in non-interactive standalone scripts)."
+            "desc": "When opening a `gpui` window or interactive editor, `False` returns immediately while `True` blocks until closed (default `False` inside ZMQ kernels, interactive terminals, or when `plt.ion()` is enabled; `True` in non-interactive standalone scripts)."
+          },
+          {
+            "name": "edit",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "When `True` (or when `None` and `PLOTATO_EDIT=1` is set), launch Plotato's loopback-only interactive figure editor instead of the static viewer."
+          },
+          {
+            "name": "open_browser",
+            "type": "bool",
+            "default": "True",
+            "desc": "When `edit=True`, automatically open the interactive editor frontend (native GPUI window when available, or web browser fallback)."
+          },
+          {
+            "name": "backend",
+            "type": "str",
+            "default": "'auto'",
+            "desc": "Frontend used when `edit=True`: `\"auto\"` prefers native GPUI and falls back to the local browser studio when headless."
           }
         ],
-        "returns": "Figure or None Inline display returns None so the notebook displays the figure once. Native window display returns the figure for chaining.",
+        "returns": "Figure, EditorSession, or None Inline display returns None; native window display returns the figure; interactive editor display returns the active `plotato.editor.EditorSession`.",
         "example": "import numpy as np\nimport plotato as plt\nx = np.linspace(0.0, 2.0 * np.pi, 100)\nfig, ax = plt.subplots()\nax.plot(x, np.sin(x), color=\"#2563eb\")\nax.format(xlabel=\"Phase ($\\theta$, rad)\", ylabel=\"Signal ($y$)\")\nfig.show(window=False)",
         "icon": ""
       },

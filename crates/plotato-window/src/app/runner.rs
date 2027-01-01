@@ -134,13 +134,12 @@ fn run_viewer_window(
     } else {
         0.0
     };
-    let win_w = (display_w
-        + dock_left
-        + dock_right
-        + editor_extra_w
-        + 2.0 * VIEWPORT_PAD_PX
-        + 2.0)
-        .max(if editor_config.is_some() { 1040.0 } else { 760.0 });
+    let win_w = (display_w + dock_left + dock_right + editor_extra_w + 2.0 * VIEWPORT_PAD_PX + 2.0)
+        .max(if editor_config.is_some() {
+            1040.0
+        } else {
+            760.0
+        });
     let win_h = (display_h
         + TOP_HUD_HEIGHT_PX
         + BOTTOM_HUD_HEIGHT_PX
@@ -148,7 +147,11 @@ fn run_viewer_window(
         + dock_bottom
         + 2.0 * VIEWPORT_PAD_PX
         + 2.0)
-        .max(if editor_config.is_some() { 640.0 } else { 320.0 });
+        .max(if editor_config.is_some() {
+            640.0
+        } else {
+            320.0
+        });
     let window_title = title.unwrap_or("Plotato Viewer").to_string();
 
     let cleanup_path = if cleanup_on_exit {
@@ -189,7 +192,12 @@ fn run_viewer_window(
                     let _ = std::fs::remove_file(path);
                 }
                 if let Some(ref ed_cfg) = on_close_editor {
-                    EditorClient::new(ed_cfg.clone()).shutdown();
+                    let cfg = ed_cfg.clone();
+                    let _ = std::thread::Builder::new()
+                        .name("plotato-editor-shutdown".to_string())
+                        .spawn(move || {
+                            EditorClient::new(cfg).shutdown();
+                        });
                 }
                 cx.quit();
             }

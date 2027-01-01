@@ -1,4 +1,16 @@
-"""Public API for Plotato's bidirectional interactive figure editor."""
+"""Public API for Plotato's bidirectional interactive figure editor.
+
+Examples
+--------
+>>> import plotato as plt
+>>> with plt.edit_mode():
+...     fig, ax = plt.subplots()
+...     ax.plot([0.0, 1.0, 2.0], [0.0, 1.5, 0.8])
+...     ax.text(1.0, 1.5, "Peak")
+>>> session = plt.edit(fig, block=False, open_browser=False)
+>>> assert session.is_running
+>>> session.stop()
+"""
 
 from __future__ import annotations
 
@@ -21,6 +33,7 @@ from ._editor_rewrite import (
     plan_rewrites as plan_rewrites,
 )
 from ._editor_server import EditorSession as EditorSession
+from ._editor_storage import normalize_destination_path as _normalize_destination_path
 
 __all__ = [
     "CallsiteProvenance",
@@ -102,17 +115,27 @@ def edit(
     """
     mode_key = str(backend).strip().lower()
     if mode_key not in ("auto", "gpui", "web"):
-        raise ValueError(f"Unknown editor backend {backend!r}; expected 'auto', 'gpui', or 'web'")
+        raise ValueError(
+            f"Unknown editor backend {backend!r}; expected 'auto', 'gpui', or 'web'"
+        )
 
     inferred_script: Path | None = None
     if script_path is not None:
-        inferred_script = Path(script_path).resolve()
+        inferred_script = _normalize_destination_path(script_path)
     else:
         caller = _capture_callsite()
-        if caller is not None and caller.file_path and not caller.file_path.startswith("<"):
-            cand = Path(caller.file_path).resolve()
-            if cand.is_file():
+        if (
+            caller is not None
+            and caller.file_path
+            and not caller.file_path.startswith("<")
+        ):
+            cand = _normalize_destination_path(caller.file_path)
+            if cand.is_file() and not cand.is_symlink():
                 inferred_script = cand
+
+    prev_session = getattr(fig, "_editor_session", None)
+    if prev_session is not None and getattr(prev_session, "is_running", False):
+        prev_session.stop()
 
     win_title = title or "Plotato Studio Editor"
     session = EditorSession(
@@ -122,36 +145,55 @@ def edit(
         title=win_title,
     )
 
-    if mode_key == "web":
-        session.start(open_browser=bool(open_browser))
-    else:
-        session.start(open_browser=False)
-        want_gpui = mode_key == "gpui" or bool(open_browser)
-        launched_gpui = False
-        if want_gpui:
-            from . import viewer as _viewer_mod
+    try:
+        if mode_key == "web":
+            session.start(open_browser=False)
+            if open_browser:
+                import sys
+                import webbrowser
 
-            proc = _viewer_mod.launch_editor_window(
-                fig.to_json(),
-                edit_port=session.port,
-                edit_token=session.token,
-                title=win_title,
-                detached=(not bool(block)),
-            )
-            if proc is not None:
-                session.attach_gpui_process(proc)
-                launched_gpui = True
-            elif mode_key == "gpui":
-                session.stop()
-                raise RuntimeError(
-                    "Native GPUI editor requested (backend='gpui'), but plotato-view or a graphical display is unavailable."
+                session._backend = "web"
+                if session.pair_code:
+                    sys.stderr.write(
+                        f"Plotato Editor URL: {session.url} (one-time pair code: {session.pair_code})\n"
+                    )
+                webbrowser.open(session.url)
+        else:
+            session.start(open_browser=False)
+            want_gpui = mode_key == "gpui" or bool(open_browser)
+            launched_gpui = False
+            if want_gpui:
+                from . import viewer as _viewer_mod
+
+                proc = _viewer_mod.launch_editor_window(
+                    fig.to_json(),
+                    edit_port=session.port,
+                    edit_token=session.token,
+                    title=win_title,
+                    detached=(not bool(block)),
                 )
-        if not launched_gpui and open_browser:
-            import webbrowser
+                if proc is not None:
+                    session.attach_gpui_process(proc)
+                    launched_gpui = True
+                elif mode_key == "gpui":
+                    raise RuntimeError(
+                        "Native GPUI editor requested (backend='gpui'), but plotato-view or a graphical display is unavailable."
+                    )
+            if not launched_gpui and open_browser:
+                import sys
+                import webbrowser
 
-            session._backend = "web"
-            webbrowser.open(session.url)
+                session._backend = "web"
+                if session.pair_code:
+                    sys.stderr.write(
+                        f"Plotato Editor URL: {session.url} (one-time pair code: {session.pair_code})\n"
+                    )
+                webbrowser.open(session.url)
+    except Exception:
+        session.stop()
+        raise
 
+    setattr(fig, "_editor_session", session)
     if block:
         try:
             session.wait()

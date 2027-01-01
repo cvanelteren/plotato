@@ -1,11 +1,15 @@
 //! Pure, headless-testable state, hit-testing, and coordinate delta math for the GPUI editor.
 
+use std::collections::VecDeque;
+
+use plotato_core::FigureSpec;
 use plotato_layout::LayoutResult;
 use serde_json::{Value, json};
 
 use crate::editor_client::{
     EditorClient, EditorConnectionConfig, EditorSnapshot, TrackedArtistInfo,
 };
+use crate::selection::{canvas_to_data_2d, data_to_canvas_2d};
 
 pub(crate) const EDITOR_PANEL_WIDTH_PX: f32 = 282.0;
 pub(crate) const EDITOR_DIFF_HEIGHT_PX: f32 = 196.0;
@@ -56,8 +60,18 @@ pub enum LimitNudge {
     ShiftPos,
 }
 
+/// Serialized loopback HTTP operation queued by the GPUI editor panel.
+#[derive(Clone, Debug, PartialEq)]
+pub enum QueuedEditorOp {
+    FetchState { force: bool },
+    Update { artist_id: String, changes: Value },
+    Save { mode: &'static str },
+    Undo,
+    Reset,
+}
+
 /// Full in-window GPUI editing state backed by an optional loopback `EditorClient`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct EditorPanelState {
     pub client: Option<EditorClient>,
     pub active: bool,
@@ -68,7 +82,32 @@ pub struct EditorPanelState {
     pub text_editing: bool,
     pub text_buffer: String,
     pub snapshot: EditorSnapshot,
+    pub revision: i64,
+    pub in_flight: usize,
+    pub needs_resync: bool,
+    pub pending_ops: VecDeque<QueuedEditorOp>,
     pub busy: bool,
+}
+
+impl Default for EditorPanelState {
+    fn default() -> Self {
+        Self {
+            client: None,
+            active: false,
+            diff_open: false,
+            selected_id: None,
+            hovered_id: None,
+            drag: None,
+            text_editing: false,
+            text_buffer: String::new(),
+            snapshot: EditorSnapshot::default(),
+            revision: -1,
+            in_flight: 0,
+            needs_resync: false,
+            pending_ops: VecDeque::new(),
+            busy: false,
+        }
+    }
 }
 
 impl EditorPanelState {
@@ -83,6 +122,22 @@ impl EditorPanelState {
 
     pub fn is_available(&self) -> bool {
         self.client.is_some()
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.in_flight == 0 && self.pending_ops.is_empty()
+    }
+
+    pub fn can_save(&self) -> bool {
+        self.snapshot.pending_count > 0 && self.is_idle() && !self.needs_resync
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.snapshot.can_undo && self.is_idle() && !self.needs_resync
+    }
+
+    pub fn can_reset(&self) -> bool {
+        self.snapshot.pending_count > 0 && self.is_idle()
     }
 
     pub fn panel_right_inset(&self) -> f32 {
@@ -101,7 +156,73 @@ impl EditorPanelState {
         }
     }
 
-    pub fn apply_snapshot(&mut self, snap: EditorSnapshot) {
+    /// Enqueue an artist mutation, coalescing consecutive queued updates for the same artist.
+    pub fn enqueue_update(&mut self, artist_id: String, changes: Value) {
+        if let Some(QueuedEditorOp::Update {
+            artist_id: last_id,
+            changes: last_changes,
+        }) = self.pending_ops.back_mut()
+            && *last_id == artist_id
+            && let (Some(dst), Some(src)) = (last_changes.as_object_mut(), changes.as_object())
+        {
+            for (k, v) in src {
+                dst.insert(k.clone(), v.clone());
+            }
+            return;
+        }
+        self.pending_ops
+            .push_back(QueuedEditorOp::Update { artist_id, changes });
+    }
+
+    /// Return the most recent queued or committed fontsize for `artist_id` so rapid clicks step cleanly.
+    pub fn effective_fontsize(&self, artist_id: &str) -> f64 {
+        for op in self.pending_ops.iter().rev() {
+            if let QueuedEditorOp::Update {
+                artist_id: aid,
+                changes,
+            } = op
+                && aid == artist_id
+                && let Some(fs) = changes.get("fontsize").and_then(Value::as_f64)
+            {
+                return fs;
+            }
+        }
+        self.artist_by_id(artist_id)
+            .and_then(|a| a.fontsize)
+            .unwrap_or(9.5)
+    }
+
+    /// Return the most recent queued or committed `(lo, hi)` axis limits for `artist_id`.
+    pub fn effective_limits(&self, artist_id: &str, kind: &str) -> Option<(f64, f64)> {
+        for op in self.pending_ops.iter().rev() {
+            if let QueuedEditorOp::Update {
+                artist_id: aid,
+                changes,
+            } = op
+                && aid == artist_id
+                && let Some(arr) = changes.get(kind).and_then(Value::as_array)
+                && arr.len() >= 2
+                && let (Some(a), Some(b)) = (arr[0].as_f64(), arr[1].as_f64())
+            {
+                return Some((a, b));
+            }
+        }
+        let artist = self.artist_by_id(artist_id)?;
+        if kind == "xlim" {
+            artist.xlim
+        } else {
+            artist.ylim
+        }
+    }
+
+    /// Apply a snapshot only if its monotonic `revision` is not stale (unless `force` is set).
+    pub fn apply_snapshot(&mut self, snap: EditorSnapshot, force: bool) -> bool {
+        let rev = snap.revision as i64;
+        if !force && rev < self.revision {
+            return false;
+        }
+        self.revision = rev;
+        self.needs_resync = false;
         self.snapshot = snap;
         let still_exists = self
             .selected_id
@@ -122,6 +243,7 @@ impl EditorPanelState {
         {
             self.text_buffer = sel.text.clone().unwrap_or_default();
         }
+        true
     }
 
     pub fn selected_artist(&self) -> Option<&TrackedArtistInfo> {
@@ -162,8 +284,13 @@ impl EditorPanelState {
     }
 }
 
-fn round4(v: f64) -> f64 {
-    (v * 10_000.0).round() / 10_000.0
+fn fmt_hud_num(v: f64) -> String {
+    let abs = v.abs();
+    if abs > 0.0 && !(1e-3..1e5).contains(&abs) {
+        format!("{v:.3e}")
+    } else {
+        format!("{v:.4}")
+    }
 }
 
 /// Convert a canvas-space drag delta `(dx_pt, dy_pt)` into an API changes JSON object and HUD text.
@@ -171,13 +298,20 @@ pub fn compute_drag_patch(
     artist: &TrackedArtistInfo,
     dx_pt: f64,
     dy_pt: f64,
+    spec: &FigureSpec,
     layout: &LayoutResult,
 ) -> Option<(Value, String)> {
+    if !dx_pt.is_finite() || !dy_pt.is_finite() {
+        return None;
+    }
     let fig_w = layout.figure_width_pt.max(1.0);
     let fig_h = layout.figure_height_pt.max(1.0);
     let ax_l = artist
         .axes_id
         .and_then(|aid| layout.axes.iter().find(|a| a.axes_id == aid));
+    let ax_spec = artist
+        .axes_id
+        .and_then(|aid| spec.axes.iter().find(|a| a.id == aid));
 
     if artist.kind == "legend" {
         let al = ax_l?;
@@ -213,85 +347,128 @@ pub fn compute_drag_patch(
     if artist.kind == "xlabel" {
         let pb = ax_l?.plot_box;
         let cur_x = artist.x.unwrap_or(0.5);
-        let nx = round4((cur_x + dx_pt / pb.width.max(1.0)).clamp(0.0, 1.0));
-        return Some((json!({ "x": nx }), format!("x = {nx:.4} [axes]")));
+        let nx = (cur_x + dx_pt / pb.width.max(1.0)).clamp(0.0, 1.0);
+        return Some((
+            json!({ "x": nx }),
+            format!("x = {} [axes]", fmt_hud_num(nx)),
+        ));
     }
 
     if artist.kind == "ylabel" {
         let pb = ax_l?.plot_box;
         let cur_y = artist.y.unwrap_or(0.5);
-        let ny = round4((cur_y - dy_pt / pb.height.max(1.0)).clamp(0.0, 1.0));
-        return Some((json!({ "y": ny }), format!("y = {ny:.4} [axes]")));
+        let ny = (cur_y - dy_pt / pb.height.max(1.0)).clamp(0.0, 1.0);
+        return Some((
+            json!({ "y": ny }),
+            format!("y = {} [axes]", fmt_hud_num(ny)),
+        ));
     }
 
     if artist.kind == "suptitle" {
         let cur_x = artist.x.unwrap_or(0.5);
         let cur_y = artist.y.unwrap_or(0.96);
-        let nx = round4((cur_x + dx_pt / fig_w).clamp(0.02, 0.98));
-        let ny = round4((cur_y - dy_pt / fig_h).clamp(0.02, 0.99));
+        let nx = (cur_x + dx_pt / fig_w).clamp(0.02, 0.98);
+        let ny = (cur_y - dy_pt / fig_h).clamp(0.02, 0.99);
         return Some((
             json!({ "x": nx, "y": ny }),
-            format!("x = {nx:.4}, y = {ny:.4} [figure]"),
+            format!("x = {}, y = {} [figure]", fmt_hud_num(nx), fmt_hud_num(ny)),
         ));
     }
 
     let (base_x, base_y) = if artist.kind == "annotate" {
-        artist.xytext.unwrap_or((artist.x.unwrap_or(0.0), artist.y.unwrap_or(0.0)))
+        artist
+            .xytext
+            .unwrap_or((artist.x.unwrap_or(0.0), artist.y.unwrap_or(0.0)))
     } else {
         (artist.x.unwrap_or(0.0), artist.y.unwrap_or(0.0))
     };
 
     let (nx, ny) = match artist.coord_space.as_str() {
-        "figure" => (
-            round4(base_x + dx_pt / fig_w),
-            round4(base_y - dy_pt / fig_h),
-        ),
+        "figure" => (base_x + dx_pt / fig_w, base_y - dy_pt / fig_h),
         "axes" => {
             let pb = ax_l?.plot_box;
             (
-                round4(base_x + dx_pt / pb.width.max(1.0)),
-                round4(base_y - dy_pt / pb.height.max(1.0)),
+                base_x + dx_pt / pb.width.max(1.0),
+                base_y - dy_pt / pb.height.max(1.0),
             )
         }
-        _ => {
+        "offset_points" => (base_x + dx_pt, base_y - dy_pt),
+        "data" => {
             let al = ax_l?;
-            let pb = al.plot_box;
-            let dx_data = (dx_pt / pb.width.max(1.0)) * (al.x_bounds.1 - al.x_bounds.0);
-            let dy_data = -(dy_pt / pb.height.max(1.0)) * (al.y_bounds.1 - al.y_bounds.0);
-            (round4(base_x + dx_data), round4(base_y + dy_data))
+            if let Some(ax) = ax_spec {
+                let (sx, sy) =
+                    data_to_canvas_2d(al, ax, base_x, base_y).unwrap_or((artist.x_pt, artist.y_pt));
+                canvas_to_data_2d(al, ax, sx + dx_pt, sy + dy_pt)?
+            } else {
+                let pb = al.plot_box;
+                let dx_data = (dx_pt / pb.width.max(1.0)) * (al.x_bounds.1 - al.x_bounds.0);
+                let dy_data = -(dy_pt / pb.height.max(1.0)) * (al.y_bounds.1 - al.y_bounds.0);
+                (base_x + dx_data, base_y + dy_data)
+            }
         }
+        _ => return None,
     };
+
+    if !nx.is_finite() || !ny.is_finite() {
+        return None;
+    }
 
     if artist.kind == "annotate" {
         Some((
             json!({ "xytext": [nx, ny] }),
-            format!("xytext = ({nx:.4}, {ny:.4}) [{}]", artist.coord_space),
+            format!(
+                "xytext = ({}, {}) [{}]",
+                fmt_hud_num(nx),
+                fmt_hud_num(ny),
+                artist.coord_space
+            ),
         ))
     } else {
         Some((
             json!({ "x": nx, "y": ny }),
-            format!("x = {nx:.4}, y = {ny:.4} [{}]", artist.coord_space),
+            format!(
+                "x = {}, y = {} [{}]",
+                fmt_hud_num(nx),
+                fmt_hud_num(ny),
+                artist.coord_space
+            ),
         ))
     }
 }
 
-/// Compute nudged axis limits for compact inspector controls.
-pub fn nudge_limits((lo, hi): (f64, f64), nudge: LimitNudge) -> (f64, f64) {
-    let span = (hi - lo).abs().max(1e-6);
+/// Compute nudged axis limits for compact inspector controls, preserving inverted order and full precision.
+pub fn nudge_limits((lo, hi): (f64, f64), nudge: LimitNudge) -> Option<(f64, f64)> {
+    if !lo.is_finite() || !hi.is_finite() {
+        return None;
+    }
+    let span = (hi - lo).abs();
+    if span <= 0.0 || !span.is_finite() {
+        return None;
+    }
+    let inverted = lo > hi;
+    let (a, b) = if inverted { (hi, lo) } else { (lo, hi) };
     let step = span * 0.10;
-    match nudge {
+    let (na, nb) = match nudge {
         LimitNudge::ZoomIn => {
-            let mid = 0.5 * (lo + hi);
-            let half = (0.5 * span * 0.85).max(1e-6);
-            (round4(mid - half), round4(mid + half))
+            let mid = 0.5 * (a + b);
+            let half = 0.5 * span * 0.85;
+            (mid - half, mid + half)
         }
         LimitNudge::ZoomOut => {
-            let mid = 0.5 * (lo + hi);
+            let mid = 0.5 * (a + b);
             let half = 0.5 * span * 1.18;
-            (round4(mid - half), round4(mid + half))
+            (mid - half, mid + half)
         }
-        LimitNudge::ShiftNeg => (round4(lo - step), round4(hi - step)),
-        LimitNudge::ShiftPos => (round4(lo + step), round4(hi + step)),
+        LimitNudge::ShiftNeg => (a - step, b - step),
+        LimitNudge::ShiftPos => (a + step, b + step),
+    };
+    if !na.is_finite() || !nb.is_finite() || (nb - na).abs() <= 0.0 {
+        return None;
+    }
+    if inverted {
+        Some((nb, na))
+    } else {
+        Some((na, nb))
     }
 }
 
@@ -299,7 +476,7 @@ pub fn nudge_limits((lo, hi): (f64, f64), nudge: LimitNudge) -> (f64, f64) {
 mod tests {
     use super::*;
     use crate::editor_client::{EditRect, parse_http_json_response, parse_snapshot};
-    use plotato_core::FigureSpec;
+    use plotato_core::{FigureSpec, ScaleKind};
     use plotato_layout::solve_layout;
 
     fn sample_artist(kind: &str, coord_space: &str) -> TrackedArtistInfo {
@@ -351,7 +528,10 @@ mod tests {
         let small = sample_artist("text", "data");
         st.snapshot.artists = vec![big, small];
 
-        assert_eq!(st.hit_test_artist(100.0, 100.0).as_deref(), Some("ax0_text_0"));
+        assert_eq!(
+            st.hit_test_artist(100.0, 100.0).as_deref(),
+            Some("ax0_text_0")
+        );
         assert_eq!(st.hit_test_artist(145.0, 100.0).as_deref(), Some("big"));
         assert_eq!(st.hit_test_artist(10.0, 10.0), None);
         assert_eq!(st.hit_test_artist(f64::NAN, 100.0), None);
@@ -370,7 +550,7 @@ mod tests {
         // Data-space drag: +20% width -> +2.0 x; -10% height -> +1.0 y
         let a_data = sample_artist("text", "data");
         let (patch, hud) =
-            compute_drag_patch(&a_data, pb.width * 0.2, -pb.height * 0.1, &layout)
+            compute_drag_patch(&a_data, pb.width * 0.2, -pb.height * 0.1, &fig, &layout)
                 .expect("data patch");
         assert!((patch["x"].as_f64().unwrap_or(0.0) - 7.0).abs() < 1e-3);
         assert!((patch["y"].as_f64().unwrap_or(0.0) - 6.0).abs() < 1e-3);
@@ -381,14 +561,77 @@ mod tests {
         a_leg.x_pt = pb.x + pb.width * 0.5;
         a_leg.y_pt = pb.y + pb.height * 0.5;
         let (leg_patch, _) =
-            compute_drag_patch(&a_leg, -pb.width * 0.4, pb.height * 0.4, &layout)
+            compute_drag_patch(&a_leg, -pb.width * 0.4, pb.height * 0.4, &fig, &layout)
                 .expect("legend patch");
         assert_eq!(leg_patch["loc"].as_str(), Some("ll"));
     }
 
     #[test]
+    fn drag_patch_respects_log_scale_inverted_axes_offset_points_and_small_precision() {
+        // Log scale: x in [1, 100], starting at x=10 (50% across), dragging +25% width -> 10^1.5 (~31.6228)
+        let mut log_fig = FigureSpec::subplots(1, 1);
+        let _ = log_fig.add_line(0, vec![1.0, 100.0], vec![1.0, 100.0], None);
+        if let Some(ax) = log_fig.axes_mut(0) {
+            ax.config.xscale = ScaleKind::Log { base: 10.0 };
+            ax.set_xlim(1.0, 100.0).set_ylim(1.0, 100.0);
+        }
+        let log_layout = solve_layout(&log_fig).expect("log layout");
+        let pb = log_layout.axes[0].plot_box;
+        let mut a_log = sample_artist("text", "data");
+        a_log.x = Some(10.0);
+        a_log.y = Some(50.0);
+        let (patch, _) = compute_drag_patch(&a_log, pb.width * 0.25, 0.0, &log_fig, &log_layout)
+            .expect("log patch");
+        let nx = patch["x"].as_f64().expect("nx");
+        assert!((nx - 10.0_f64.powf(1.5)).abs() < 1e-2, "got {nx}");
+
+        // Inverted X axis: moving right (+20% width) should DECREASE x from 5.0 to 3.0
+        let mut inv_fig = FigureSpec::subplots(1, 1);
+        let _ = inv_fig.add_line(0, vec![0.0, 10.0], vec![0.0, 10.0], None);
+        if let Some(ax) = inv_fig.axes_mut(0) {
+            ax.set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+            ax.config.invert_x = true;
+        }
+        let inv_layout = solve_layout(&inv_fig).expect("inv layout");
+        let ipb = inv_layout.axes[0].plot_box;
+        let a_inv = sample_artist("text", "data");
+        let (inv_patch, _) =
+            compute_drag_patch(&a_inv, ipb.width * 0.2, 0.0, &inv_fig, &inv_layout)
+                .expect("inv patch");
+        let inv_nx = inv_patch["x"].as_f64().expect("inv_nx");
+        assert!((inv_nx - 3.0).abs() < 1e-3, "expected ~3.0, got {inv_nx}");
+
+        // Offset points preserve point deltas directly (x right, y up)
+        let mut a_off = sample_artist("annotate", "offset_points");
+        a_off.xytext = Some((12.0, -8.0));
+        let (off_patch, hud) =
+            compute_drag_patch(&a_off, 5.5, -3.5, &inv_fig, &inv_layout).expect("offset patch");
+        assert_eq!(off_patch["xytext"][0].as_f64(), Some(17.5));
+        assert_eq!(off_patch["xytext"][1].as_f64(), Some(-4.5));
+        assert!(hud.contains("[offset_points]"));
+
+        // Tiny scale preserves full float precision (never collapses 2e-6 to 0.0)
+        let mut tiny_fig = FigureSpec::subplots(1, 1);
+        let _ = tiny_fig.add_line(0, vec![0.0, 1e-5], vec![0.0, 1e-5], None);
+        if let Some(ax) = tiny_fig.axes_mut(0) {
+            ax.set_xlim(0.0, 1e-5).set_ylim(0.0, 1e-5);
+        }
+        let tiny_layout = solve_layout(&tiny_fig).expect("tiny layout");
+        let tpb = tiny_layout.axes[0].plot_box;
+        let mut a_tiny = sample_artist("text", "data");
+        a_tiny.x = Some(2e-6);
+        a_tiny.y = Some(2e-6);
+        let (tiny_patch, _) =
+            compute_drag_patch(&a_tiny, tpb.width * 0.1, 0.0, &tiny_fig, &tiny_layout)
+                .expect("tiny patch");
+        let tiny_nx = tiny_patch["x"].as_f64().expect("tiny_nx");
+        assert!((tiny_nx - 3e-6).abs() < 1e-9, "got {tiny_nx}");
+    }
+
+    #[test]
     fn http_response_parser_and_snapshot_roundtrip() {
         let body = json!({
+            "revision": 7,
             "script_name": "demo.py",
             "sidecar_name": "demo.tweaks.json",
             "can_undo": true,
@@ -413,6 +656,7 @@ mod tests {
         );
         let parsed = parse_http_json_response(raw.as_bytes()).expect("valid HTTP 200");
         let snap = parse_snapshot(&parsed);
+        assert_eq!(snap.revision, 7);
         assert_eq!(snap.script_name, "demo.py");
         assert_eq!(snap.pending_count, 1);
         assert!(snap.can_undo);
@@ -426,10 +670,48 @@ mod tests {
     }
 
     #[test]
-    fn limit_nudge_zoom_and_shift() {
-        let (lo, hi) = nudge_limits((0.0, 10.0), LimitNudge::ShiftPos);
-        assert!((lo - 1.0).abs() < 1e-6 && (hi - 11.0).abs() < 1e-6);
-        let (zlo, zhi) = nudge_limits((0.0, 10.0), LimitNudge::ZoomIn);
+    fn limit_nudge_preserves_inverted_order_precision_and_rejects_collapsed() {
+        let (lo, hi) = nudge_limits((0.0, 10.0), LimitNudge::ShiftPos).expect("shift");
+        assert!((lo - 1.0).abs() < 1e-12 && (hi - 11.0).abs() < 1e-12);
+        let (zlo, zhi) = nudge_limits((0.0, 10.0), LimitNudge::ZoomIn).expect("zoom");
         assert!(zlo > 0.0 && zhi < 10.0);
+
+        // Inverted bounds stay inverted
+        let (ilo, ihi) = nudge_limits((10.0, 0.0), LimitNudge::ZoomIn).expect("inv zoom");
+        assert!(ilo > ihi && ilo < 10.0 && ihi > 0.0);
+
+        // Tiny bounds keep full precision
+        let (tlo, thi) = nudge_limits((1e-6, 3e-6), LimitNudge::ShiftPos).expect("tiny");
+        assert!((tlo - 1.2e-6).abs() < 1e-12 && (thi - 3.2e-6).abs() < 1e-12);
+
+        // Collapsed / nonfinite rejected
+        assert_eq!(nudge_limits((5.0, 5.0), LimitNudge::ZoomIn), None);
+        assert_eq!(nudge_limits((f64::NAN, 1.0), LimitNudge::ZoomIn), None);
+    }
+
+    #[test]
+    fn queue_coalescing_and_stale_revision_rejection() {
+        let mut st = EditorPanelState::default();
+        st.enqueue_update("ax0_text_0".to_string(), json!({ "fontsize": 10.5 }));
+        st.enqueue_update(
+            "ax0_text_0".to_string(),
+            json!({ "fontsize": 11.0, "color": "#dc2626" }),
+        );
+        assert_eq!(st.pending_ops.len(), 1);
+        assert_eq!(st.effective_fontsize("ax0_text_0"), 11.0);
+
+        let snap5 = EditorSnapshot {
+            revision: 5,
+            ..EditorSnapshot::default()
+        };
+        let snap3 = EditorSnapshot {
+            revision: 3,
+            ..EditorSnapshot::default()
+        };
+        assert!(st.apply_snapshot(snap5, false));
+        assert!(!st.apply_snapshot(snap3.clone(), false));
+        assert_eq!(st.revision, 5);
+        assert!(st.apply_snapshot(snap3, true));
+        assert_eq!(st.revision, 3);
     }
 }

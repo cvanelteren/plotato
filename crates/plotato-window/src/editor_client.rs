@@ -1,19 +1,30 @@
 //! Minimal stdlib HTTP/1.1 loopback client for Plotato's live Python editor server.
 
-use std::io::{Read, Write};
+use std::fmt;
+use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
-const IO_TIMEOUT: Duration = Duration::from_millis(5000);
+const TOTAL_REQUEST_TIMEOUT: Duration = Duration::from_millis(6000);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(600);
 
 /// Connection settings for Plotato's loopback-only interactive editor server.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct EditorConnectionConfig {
     pub port: u16,
     pub token: String,
+}
+
+impl fmt::Debug for EditorConnectionConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EditorConnectionConfig")
+            .field("port", &self.port)
+            .field("token", &"[REDACTED]")
+            .finish()
+    }
 }
 
 /// Bounding box in figure point coordinates (`0..figure_width_pt`, `0..figure_height_pt`).
@@ -133,6 +144,7 @@ pub struct EditDiagnosticInfo {
 /// Snapshot of live editor state fetched from the loopback Python server.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EditorSnapshot {
+    pub revision: u64,
     pub artists: Vec<TrackedArtistInfo>,
     pub script_name: String,
     pub sidecar_name: String,
@@ -145,9 +157,17 @@ pub struct EditorSnapshot {
 }
 
 /// Synchronous loopback-only HTTP/1.1 client for `_editor_server.py`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EditorClient {
     config: EditorConnectionConfig,
+}
+
+impl fmt::Debug for EditorClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EditorClient")
+            .field("config", &self.config)
+            .finish()
+    }
 }
 
 impl EditorClient {
@@ -160,11 +180,7 @@ impl EditorClient {
         Ok(parse_snapshot(&val))
     }
 
-    pub fn update_artist(
-        &self,
-        artist_id: &str,
-        changes: Value,
-    ) -> Result<EditorSnapshot, String> {
+    pub fn update_artist(&self, artist_id: &str, changes: Value) -> Result<EditorSnapshot, String> {
         let body = serde_json::json!({
             "artist_id": artist_id,
             "changes": changes,
@@ -229,15 +245,41 @@ impl EditorClient {
 
     pub fn shutdown(&self) {
         let body = serde_json::json!({});
-        let _ = self.request("POST", "/api/shutdown", Some(&body));
+        let _ = self.request_with_timeout("POST", "/api/shutdown", Some(&body), SHUTDOWN_TIMEOUT);
     }
 
     fn request(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, String> {
+        self.request_with_timeout(method, path, body, TOTAL_REQUEST_TIMEOUT)
+    }
+
+    fn request_with_timeout(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        total_timeout: Duration,
+    ) -> Result<Value, String> {
+        let deadline = Instant::now() + total_timeout;
+        let rem_connect = deadline
+            .saturating_duration_since(Instant::now())
+            .min(CONNECT_TIMEOUT);
+        if rem_connect.is_zero() {
+            return Err("Editor server request timed out before connect".to_string());
+        }
         let addr: SocketAddr = ([127, 0, 0, 1], self.config.port).into();
-        let mut stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT)
+        let mut stream = TcpStream::connect_timeout(&addr, rem_connect)
             .map_err(|e| format!("Editor server connect failed: {e}"))?;
-        let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
-        let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+
+        let rem_write = deadline.saturating_duration_since(Instant::now());
+        if rem_write.is_zero() {
+            return Err("Editor server request timed out before write".to_string());
+        }
+        stream
+            .set_write_timeout(Some(rem_write))
+            .map_err(|e| format!("Failed to set socket write timeout: {e}"))?;
+        stream
+            .set_read_timeout(Some(rem_write))
+            .map_err(|e| format!("Failed to set socket read timeout: {e}"))?;
 
         let body_bytes = match body {
             Some(v) => serde_json::to_vec(v).map_err(|e| format!("JSON encode error: {e}"))?,
@@ -258,9 +300,22 @@ impl EditorClient {
             .map_err(|e| format!("Editor server write failed: {e}"))?;
 
         let mut raw = Vec::new();
-        stream
-            .read_to_end(&mut raw)
-            .map_err(|e| format!("Editor server read failed: {e}"))?;
+        let mut chunk = [0u8; 4096];
+        loop {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                return Err("Editor server read timed out".to_string());
+            }
+            stream
+                .set_read_timeout(Some(rem))
+                .map_err(|e| format!("Failed to update socket read timeout: {e}"))?;
+            match stream.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => raw.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(format!("Editor server read failed: {e}")),
+            }
+        }
         parse_http_json_response(&raw)
     }
 }
@@ -377,7 +432,9 @@ pub(crate) fn parse_snapshot(val: &Value) -> EditorSnapshot {
                 xytext: parse_pair(props.and_then(|p| p.get("xytext"))),
                 xlim: parse_pair(props.and_then(|p| p.get("xlim"))),
                 ylim: parse_pair(props.and_then(|p| p.get("ylim"))),
-                fontsize: props.and_then(|p| p.get("fontsize")).and_then(Value::as_f64),
+                fontsize: props
+                    .and_then(|p| p.get("fontsize"))
+                    .and_then(Value::as_f64),
                 color: props
                     .and_then(|p| p.get("color"))
                     .and_then(Value::as_str)
@@ -441,10 +498,8 @@ pub(crate) fn parse_snapshot(val: &Value) -> EditorSnapshot {
                         file_name: name.to_string(),
                         diff: diff.to_string(),
                         is_sidecar: false,
-                        count: sf
-                            .get("applied_count")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(1) as usize,
+                        count: sf.get("applied_count").and_then(Value::as_u64).unwrap_or(1)
+                            as usize,
                     });
                 }
             }
@@ -483,6 +538,7 @@ pub(crate) fn parse_snapshot(val: &Value) -> EditorSnapshot {
     }
 
     EditorSnapshot {
+        revision: val.get("revision").and_then(Value::as_u64).unwrap_or(0),
         artists,
         script_name: val
             .get("script_name")
@@ -551,7 +607,10 @@ mod tests {
                 let req = String::from_utf8_lossy(&raw).to_string();
                 let tok_ok = req.contains("X-Plotato-Token: secret-tok");
                 let (status, body) = if !tok_ok {
-                    ("403 Forbidden", serde_json::json!({"error": "Invalid token"}))
+                    (
+                        "403 Forbidden",
+                        serde_json::json!({"error": "Invalid token"}),
+                    )
                 } else if expected_idx == 0 {
                     (
                         "200 OK",
@@ -605,5 +664,21 @@ mod tests {
         assert!(err.contains("403"));
 
         server.join().expect("server thread");
+    }
+
+    #[test]
+    fn debug_impls_redact_editor_token() {
+        let cfg = EditorConnectionConfig {
+            port: 43210,
+            token: "super-secret-bearer-token".to_string(),
+        };
+        let cfg_dbg = format!("{cfg:?}");
+        assert!(!cfg_dbg.contains("super-secret-bearer-token"));
+        assert!(cfg_dbg.contains("[REDACTED]"));
+
+        let client = EditorClient::new(cfg);
+        let cli_dbg = format!("{client:?}");
+        assert!(!cli_dbg.contains("super-secret-bearer-token"));
+        assert!(cli_dbg.contains("[REDACTED]"));
     }
 }

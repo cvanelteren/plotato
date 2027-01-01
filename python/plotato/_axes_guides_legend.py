@@ -502,8 +502,16 @@ class _AxesGuidesLegendMixin(_MixinBase):
                 kind="legend",
                 axes_id=int(self._id),
                 call_method="legend",
-                props={"loc": norm_loc, "title": title or "", "fontsize": float(eff_leg_fs)},
-                binding={"axes_id": int(self._id), "legend_id": leg_id_now},
+                props={
+                    "loc": norm_loc,
+                    "title": title or "",
+                    "fontsize": float(eff_leg_fs),
+                },
+                binding={
+                    "slot_kind": "legend",
+                    "axes_id": int(self._id),
+                    "legend_id": leg_id_now,
+                },
                 gid=extra_kwargs.get("gid"),
             )
         return cast("Axes", self)

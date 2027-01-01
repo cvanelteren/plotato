@@ -77,9 +77,7 @@ impl FigureView {
                 );
             }
 
-            if is_selected
-                && let Some((tx, ty)) = artist.target_pt
-            {
+            if is_selected && let Some((tx, ty)) = artist.target_pt {
                 let tsx = (tx * scale) as f32;
                 let tsy = (ty * scale) as f32;
                 out.push(
@@ -257,6 +255,9 @@ impl FigureView {
         };
 
         // 3. Action footer (Diff / Save Code / Tweaks / Undo / Reset)
+        let can_save = self.editor.can_save();
+        let can_undo = self.editor.can_undo();
+        let can_reset = self.editor.can_reset();
         let actions_footer = div()
             .pt_2()
             .border_t_1()
@@ -273,7 +274,7 @@ impl FigureView {
                     .child(self.hud_button(
                         "ed-btn-save-code",
                         "Save Code",
-                        (pending > 0, pending == 0 || self.editor.busy),
+                        (can_save, !can_save),
                         palette,
                         |this, _, window, cx| this.editor_save("code", window, cx),
                         cx,
@@ -281,7 +282,7 @@ impl FigureView {
                     .child(self.hud_button(
                         "ed-btn-save-tweaks",
                         "Tweaks",
-                        (false, pending == 0 || self.editor.busy),
+                        (false, !can_save),
                         palette,
                         |this, _, window, cx| this.editor_save("sidecar", window, cx),
                         cx,
@@ -311,7 +312,7 @@ impl FigureView {
                     .child(self.hud_button(
                         "ed-btn-undo",
                         "Undo Save",
-                        (false, !snap.can_undo || self.editor.busy),
+                        (false, !can_undo),
                         palette,
                         |this, _, window, cx| this.editor_undo_save(window, cx),
                         cx,
@@ -319,12 +320,35 @@ impl FigureView {
                     .child(self.hud_button(
                         "ed-btn-reset",
                         "Reset Edits",
-                        (false, pending == 0 || self.editor.busy),
+                        (false, !can_reset),
                         palette,
                         |this, _, window, cx| this.editor_reset_edits(window, cx),
                         cx,
                     )),
             );
+
+        let show_resync = self.editor.needs_resync || snap.external_change;
+        let mut header_right = div().flex().flex_row().items_center().gap(px(4.0));
+        if show_resync {
+            header_right = header_right.child(self.hud_button(
+                "ed-btn-resync",
+                "Resync",
+                (true, self.editor.busy),
+                palette,
+                |this, _, window, cx| this.resync_editor_state(window, cx),
+                cx,
+            ));
+        }
+        header_right = header_right.child(
+            div()
+                .px(px(6.0))
+                .py(px(1.0))
+                .rounded_sm()
+                .bg(rgb(badge_bg))
+                .text_xs()
+                .text_color(rgb(badge_fg))
+                .child(status_label),
+        );
 
         div()
             .w(px(EDITOR_PANEL_WIDTH_PX))
@@ -351,16 +375,7 @@ impl FigureView {
                             .text_color(rgb(palette.text_primary))
                             .child(header_title),
                     )
-                    .child(
-                        div()
-                            .px(px(6.0))
-                            .py(px(1.0))
-                            .rounded_sm()
-                            .bg(rgb(badge_bg))
-                            .text_xs()
-                            .text_color(rgb(badge_fg))
-                            .child(status_label),
-                    ),
+                    .child(header_right),
             )
             .child(
                 div()
@@ -400,7 +415,7 @@ impl FigureView {
             .overflow_y_scroll()
             .p_2()
             .flex()
-            .flex_row()
+            .flex_col()
             .gap_2();
 
         if self.editor.snapshot.diffs.is_empty() {
@@ -413,12 +428,20 @@ impl FigureView {
         } else {
             for block in &self.editor.snapshot.diffs {
                 let (tag_lbl, tag_bg, tag_fg) = if block.is_sidecar {
-                    ("Tweaks Sidecar", palette.badge_fast_bg, palette.badge_fast_text)
+                    (
+                        "Tweaks Sidecar",
+                        palette.badge_fast_bg,
+                        palette.badge_fast_text,
+                    )
                 } else {
-                    ("Python Source", palette.badge_quality_bg, palette.badge_quality_text)
+                    (
+                        "Python Source",
+                        palette.badge_quality_bg,
+                        palette.badge_quality_text,
+                    )
                 };
                 let mut lines_col = div().flex().flex_col().gap(px(1.0));
-                for line in block.diff.lines().take(24) {
+                for line in block.diff.lines() {
                     let fg = if line.starts_with('+') && !line.starts_with("+++") {
                         palette.badge_quality_text
                     } else if line.starts_with('-') && !line.starts_with("---") {
@@ -428,12 +451,8 @@ impl FigureView {
                     } else {
                         palette.text_muted
                     };
-                    lines_col = lines_col.child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(fg))
-                            .child(line.to_string()),
-                    );
+                    lines_col = lines_col
+                        .child(div().text_xs().text_color(rgb(fg)).child(line.to_string()));
                 }
                 body = body.child(
                     div()

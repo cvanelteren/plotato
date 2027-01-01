@@ -15,8 +15,7 @@ use plotato_core::FigureSpec;
 use thiserror::Error;
 
 pub use app::{
-    show_figure_watching, show_figure_with_callbacks, show_figure_with_editor,
-    show_figure_with_ipc,
+    show_figure_watching, show_figure_with_callbacks, show_figure_with_editor, show_figure_with_ipc,
 };
 pub use editor_client::EditorConnectionConfig;
 pub use export::ExportFormat;

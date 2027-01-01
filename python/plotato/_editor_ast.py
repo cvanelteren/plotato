@@ -1,10 +1,11 @@
-"""AST span helpers, literal validators, and tokenize-based kwarg insertion."""
+"""AST span helpers, literal validators, call disambiguation, and tokenize kwarg insertion."""
 
 from __future__ import annotations
 
 import ast
 import io
 import logging
+import math
 import tokenize
 from typing import Any
 
@@ -20,6 +21,7 @@ _LOOP_NODES = (
     ast.GeneratorExp,
 )
 
+
 def _build_line_offsets(source: str) -> tuple[list[str], list[int]]:
     """Return ``(lines_with_ends, line_start_char_offsets)`` for ``source``."""
     lines = source.splitlines(keepends=True)
@@ -31,7 +33,9 @@ def _build_line_offsets(source: str) -> tuple[list[str], list[int]]:
     return (lines, starts)
 
 
-def _ast_pos_to_char(lines: list[str], starts: list[int], lineno: int, col_bytes: int) -> int:
+def _ast_pos_to_char(
+    lines: list[str], starts: list[int], lineno: int, col_bytes: int
+) -> int:
     """Convert 1-indexed AST ``(lineno, utf8_byte_col)`` to Python string char index."""
     idx = max(0, min(len(lines) - 1, int(lineno) - 1))
     line_bytes = lines[idx].encode("utf-8")
@@ -39,10 +43,35 @@ def _ast_pos_to_char(lines: list[str], starts: list[int], lineno: int, col_bytes
     return starts[idx] + char_col
 
 
-def _node_char_span(lines: list[str], starts: list[int], node: ast.AST) -> tuple[int, int]:
+def _char_to_ast_pos(
+    lines: list[str], starts: list[int], char_pos: int
+) -> tuple[int, int]:
+    """Convert a Python string char index back to 1-indexed AST ``(lineno, utf8_byte_col)``."""
+    if not lines:
+        return (1, 0)
+    clamped = max(0, char_pos)
+    lo, hi = 0, len(starts) - 1
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if starts[mid] <= clamped:
+            lo = mid
+        else:
+            hi = mid - 1
+    col_chars = clamped - starts[lo]
+    col_bytes = len(lines[lo][:col_chars].encode("utf-8"))
+    return (lo + 1, col_bytes)
+
+
+def _node_char_span(
+    lines: list[str], starts: list[int], node: ast.AST
+) -> tuple[int, int]:
     """Return ``(start_char, end_char)`` for an AST node."""
-    start = _ast_pos_to_char(lines, starts, getattr(node, "lineno"), getattr(node, "col_offset"))
-    end = _ast_pos_to_char(lines, starts, getattr(node, "end_lineno"), getattr(node, "end_col_offset"))
+    start = _ast_pos_to_char(
+        lines, starts, getattr(node, "lineno"), getattr(node, "col_offset")
+    )
+    end = _ast_pos_to_char(
+        lines, starts, getattr(node, "end_lineno"), getattr(node, "end_col_offset")
+    )
     return (start, end)
 
 
@@ -52,6 +81,15 @@ def _is_numeric_literal(node: ast.AST) -> bool:
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
         return _is_numeric_literal(node.operand)
     return False
+
+
+def _eval_numeric_literal(node: ast.AST) -> float | None:
+    if not _is_numeric_literal(node):
+        return None
+    try:
+        return float(ast.literal_eval(node))
+    except (ValueError, TypeError):
+        return None
 
 
 def _is_string_literal(node: ast.AST) -> bool:
@@ -66,15 +104,18 @@ def _is_numeric_pair_literal(node: ast.AST) -> bool:
     )
 
 
+def _call_has_star_kwargs(call: ast.Call) -> bool:
+    return any(kw.arg is None for kw in call.keywords)
+
+
 def _format_number(val: float) -> str:
+    """Format a finite float as an exact round-trip Python numeric literal."""
     fval = float(val)
-    if abs(fval) < 1e-12:
-        fval = 0.0
-    rounded = round(fval, 4)
-    if rounded == int(rounded) and abs(rounded) < 1e9:
-        return f"{rounded:.1f}"
-    text = f"{rounded:.4f}".rstrip("0").rstrip(".")
-    return text if "." in text else f"{text}.0"
+    if not math.isfinite(fval):
+        raise ValueError(f"Cannot format non-finite number: {val!r}")
+    if fval == 0.0:
+        return "0.0"
+    return repr(fval)
 
 
 def _format_string_like(new_text: str, original_span: str | None = None) -> str:
@@ -98,7 +139,9 @@ def _format_string_like(new_text: str, original_span: str | None = None) -> str:
             if ast.literal_eval(cand) == new_text:
                 return cand
         except (SyntaxError, ValueError) as exc:
-            _LOGGER.debug("Raw string literal fallback failed for %r: %s", new_text, exc)
+            _LOGGER.debug(
+                "Raw string literal fallback failed for %r: %s", new_text, exc
+            )
     escaped = (
         new_text.replace("\\", "\\\\")
         .replace("\n", "\\n")
@@ -119,7 +162,9 @@ def _format_pair_like(vals: list[float], original_span: str | None = None) -> st
     return f"({a}, {b})"
 
 
-def _format_value_for_field(field_name: str, val: Any, original_span: str | None = None) -> str:
+def _format_value_for_field(
+    field_name: str, val: Any, original_span: str | None = None
+) -> str:
     if field_name in ("x", "y", "fontsize"):
         return _format_number(float(val))
     if field_name in ("xy", "xytext", "xlim", "ylim"):
@@ -135,38 +180,170 @@ def _call_method_name(call: ast.Call) -> str | None:
     return None
 
 
+def _call_matches_initial_literals(
+    call: ast.Call,
+    kind: str,
+    call_method: str,
+    initial_props: dict[str, Any] | None,
+    custom_gid: str | None,
+) -> bool:
+    """Return ``True`` if ``call``'s literal arguments are consistent with ``initial_props``."""
+    if custom_gid is not None:
+        gid_kw = _find_kwarg(call, ("gid",))
+        if gid_kw is not None and _is_string_literal(gid_kw.value):
+            if str(getattr(gid_kw.value, "value")) != custom_gid:
+                return False
+    if not initial_props:
+        return True
+    checks = 0
+    if "text" in initial_props and isinstance(initial_props["text"], str):
+        node, _, etype = _resolve_field_binding(call, kind, call_method, "text")
+        if node is not None and etype == "string" and _is_string_literal(node):
+            checks += 1
+            if str(getattr(node, "value")) != initial_props["text"]:
+                return False
+    for num_field in ("x", "y"):
+        if num_field in initial_props and isinstance(
+            initial_props[num_field], (int, float)
+        ):
+            node, _, etype = _resolve_field_binding(call, kind, call_method, num_field)
+            if node is not None and etype == "number":
+                lit = _eval_numeric_literal(node)
+                if lit is not None:
+                    checks += 1
+                    if abs(lit - float(initial_props[num_field])) > 1e-6:
+                        return False
+    if "loc" in initial_props and isinstance(initial_props["loc"], str):
+        node, _, etype = _resolve_field_binding(call, kind, call_method, "loc")
+        if node is not None and etype == "string" and _is_string_literal(node):
+            checks += 1
+            if (
+                str(getattr(node, "value")).strip().lower()
+                != initial_props["loc"].strip().lower()
+            ):
+                return False
+    return checks > 0 or custom_gid is not None
+
+
 def _find_call_with_loop_flag(
     tree: ast.AST,
     lineno: int,
-    col_offset: int,
+    col_offset: int | None,
     expected_method: str,
-) -> tuple[ast.Call | None, bool]:
-    """Locate the AST ``Call`` at ``(lineno, col_offset)`` and detect enclosing loops."""
-    matches: list[tuple[int, int, ast.Call, bool]] = []
+    *,
+    end_lineno: int | None = None,
+    end_col_offset: int | None = None,
+    kind: str = "",
+    initial_props: dict[str, Any] | None = None,
+    custom_gid: str | None = None,
+) -> tuple[ast.Call | None, bool, str | None]:
+    """Locate the unique AST ``Call`` at provenance without guessing across shared-line calls.
+
+    Returns ``(call_or_none, in_loop, failure_reason)``.
+    """
+    candidates: list[tuple[ast.Call, bool]] = []
 
     def _visit(node: ast.AST, in_loop: bool) -> None:
         now_in_loop = in_loop or isinstance(node, _LOOP_NODES)
         if isinstance(node, ast.Call):
             n_start = getattr(node, "lineno", -1)
             n_end = getattr(node, "end_lineno", n_start)
-            n_col = getattr(node, "col_offset", 0)
             m_name = _call_method_name(node)
             name_ok = (m_name == expected_method) or (
                 expected_method == "set_title" and m_name == "format"
             )
             if n_start <= lineno <= n_end and name_ok:
-                exact_rank = 0 if (n_start == lineno and n_col == col_offset) else 1
-                col_dist = abs(n_col - col_offset)
-                matches.append((exact_rank, col_dist, node, now_in_loop))
+                candidates.append((node, now_in_loop))
         for child in ast.iter_child_nodes(node):
             _visit(child, now_in_loop)
 
     _visit(tree, False)
-    if not matches:
-        return (None, False)
-    matches.sort(key=lambda item: (item[0], item[1]))
-    _, _, best_call, in_loop = matches[0]
-    return (best_call, in_loop)
+    if not candidates:
+        return (
+            None,
+            False,
+            "Matching AST call not found at captured line; routed to tweaks sidecar.",
+        )
+
+    if col_offset is not None:
+        # 1. Exact start-position match (or exact func attribute col match)
+        exact = [
+            (c, lp)
+            for c, lp in candidates
+            if getattr(c, "lineno", -1) == lineno
+            and (
+                getattr(c, "col_offset", -1) == col_offset
+                or getattr(c.func, "col_offset", -1) == col_offset
+            )
+        ]
+        if len(exact) == 1:
+            return (exact[0][0], exact[0][1], None)
+        if len(exact) > 1 and end_col_offset is not None:
+            narrowed = [
+                (c, lp)
+                for c, lp in exact
+                if getattr(c, "end_col_offset", -1) == end_col_offset
+                and (end_lineno is None or getattr(c, "end_lineno", -1) == end_lineno)
+            ]
+            if len(narrowed) == 1:
+                return (narrowed[0][0], narrowed[0][1], None)
+        # 2. Enclosing span match strictly containing (lineno, col_offset)
+        enclosing = []
+        for c, lp in candidates:
+            cs = (getattr(c, "lineno", 0), getattr(c, "col_offset", 0))
+            ce = (getattr(c, "end_lineno", cs[0]), getattr(c, "end_col_offset", cs[1]))
+            pt = (lineno, col_offset)
+            if cs <= pt <= ce:
+                enclosing.append((c, lp))
+        if len(enclosing) == 1:
+            return (enclosing[0][0], enclosing[0][1], None)
+        if len(enclosing) > 1:
+            # Prefer innermost enclosing call only if unique
+            enclosing.sort(
+                key=lambda item: (
+                    getattr(item[0], "end_lineno", 0) - getattr(item[0], "lineno", 0),
+                    getattr(item[0], "end_col_offset", 0)
+                    - getattr(item[0], "col_offset", 0),
+                )
+            )
+            c0 = enclosing[0][0]
+            c1 = enclosing[1][0]
+            if (
+                getattr(c0, "lineno", 0),
+                getattr(c0, "col_offset", 0),
+                getattr(c0, "end_lineno", 0),
+                getattr(c0, "end_col_offset", 0),
+            ) != (
+                getattr(c1, "lineno", 0),
+                getattr(c1, "col_offset", 0),
+                getattr(c1, "end_lineno", 0),
+                getattr(c1, "end_col_offset", 0),
+            ):
+                return (enclosing[0][0], enclosing[0][1], None)
+        return (
+            None,
+            False,
+            "Captured call span did not uniquely match a single call (source may have shifted); routed to tweaks sidecar.",
+        )
+
+    # Missing column info (Python 3.10 or debug ranges disabled):
+    if len(candidates) == 1:
+        return (candidates[0][0], candidates[0][1], None)
+
+    lit_matches = [
+        (c, lp)
+        for c, lp in candidates
+        if _call_matches_initial_literals(
+            c, kind, expected_method, initial_props, custom_gid
+        )
+    ]
+    if len(lit_matches) == 1:
+        return (lit_matches[0][0], lit_matches[0][1], None)
+    return (
+        None,
+        False,
+        "Multiple calls share this line without column provenance (Python 3.10 / no debug ranges); routed to tweaks sidecar to avoid editing the wrong call.",
+    )
 
 
 def _find_kwarg(call: ast.Call, names: tuple[str, ...]) -> ast.keyword | None:
@@ -182,10 +359,7 @@ def _resolve_field_binding(
     call_method: str,
     field_name: str,
 ) -> tuple[ast.AST | None, str | None, str]:
-    """Return ``(existing_value_node, insert_kwarg_name, expected_type)`` for ``field_name``.
-
-    ``expected_type`` is one of ``"number"``, ``"string"``, ``"pair"``, or ``"unsupported"``.
-    """
+    """Return ``(existing_value_node, insert_kwarg_name, expected_type)`` for ``field_name``."""
     if call_method == "format":
         if field_name == "text" and kind in ("title", "xlabel", "ylabel"):
             kw = _find_kwarg(call, (kind,))
@@ -320,7 +494,11 @@ def _resolve_field_binding(
             names = (
                 ("color", "c")
                 if field_name == "color"
-                else (("ha", "horizontalalignment") if field_name == "ha" else ("va", "verticalalignment"))
+                else (
+                    ("ha", "horizontalalignment")
+                    if field_name == "ha"
+                    else ("va", "verticalalignment")
+                )
             )
             kw = _find_kwarg(call, names)
             return (kw.value if kw else None, field_name, "string")
@@ -356,6 +534,7 @@ def _compute_kwarg_insertion_edit(
 ) -> tuple[int, int, str]:
     """Use ``tokenize`` on the call span to insert kwargs cleanly before the closing ``)``."""
     call_text = source[call_start:call_end]
+    eol = "\r\n" if "\r\n" in source else "\n"
     c_lines, c_starts = _build_line_offsets(call_text)
     tokens = list(tokenize.generate_tokens(io.StringIO(call_text).readline))
 
@@ -394,23 +573,21 @@ def _compute_kwarg_insertion_edit(
     kw_strs = [f"{k}={v}" for k, v in new_kwargs]
 
     if last_meaningful is None:
-        # Empty argument list: e.g. `ax.legend()`
         ins_pos = call_start + close_offset
         return (ins_pos, ins_pos, ", ".join(kw_strs))
 
     lm_end = c_starts[last_meaningful.end[0] - 1] + last_meaningful.end[1]
     is_multiline = close_tok.start[0] > last_meaningful.end[0]
-    has_trailing_comma = last_meaningful.type == tokenize.OP and last_meaningful.string == ","
+    has_trailing_comma = (
+        last_meaningful.type == tokenize.OP and last_meaningful.string == ","
+    )
 
     if is_multiline:
         arg_line = c_lines[last_meaningful.start[0] - 1]
         indent = arg_line[: len(arg_line) - len(arg_line.lstrip(" \t"))]
         if not indent:
             indent = "    "
-        joined = "".join(f"\n{indent}{s}," for s in kw_strs)
-        # Preserve any inline comment on the last argument's line by inserting
-        # after the line's content (right before its trailing newline) when a
-        # trailing comma is already present.
+        joined = "".join(f"{eol}{indent}{s}," for s in kw_strs)
         end_line_idx = last_meaningful.end[0] - 1
         end_line_text = c_lines[end_line_idx]
         line_no_nl = end_line_text.rstrip("\r\n")
@@ -435,5 +612,3 @@ def _is_valid_literal_for_type(node: ast.AST, expected_type: str) -> bool:
     if expected_type == "pair":
         return _is_numeric_pair_literal(node)
     return False
-
-

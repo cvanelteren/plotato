@@ -266,7 +266,10 @@ impl FigureView {
                         div()
                             .text_xs()
                             .text_color(rgb(palette.text_muted))
-                            .child(format!("Color ({})", sel.color.as_deref().unwrap_or("auto"))),
+                            .child(format!(
+                                "Color ({})",
+                                sel.color.as_deref().unwrap_or("auto")
+                            )),
                     )
                     .child(swatch_row),
             );
@@ -401,7 +404,11 @@ impl FigureView {
                                 (false, false),
                                 palette,
                                 |this, _, window, cx| {
-                                    this.editor_nudge_selected_limits(LimitNudge::ZoomIn, window, cx)
+                                    this.editor_nudge_selected_limits(
+                                        LimitNudge::ZoomIn,
+                                        window,
+                                        cx,
+                                    )
                                 },
                                 cx,
                             ))
@@ -411,7 +418,11 @@ impl FigureView {
                                 (false, false),
                                 palette,
                                 |this, _, window, cx| {
-                                    this.editor_nudge_selected_limits(LimitNudge::ZoomOut, window, cx)
+                                    this.editor_nudge_selected_limits(
+                                        LimitNudge::ZoomOut,
+                                        window,
+                                        cx,
+                                    )
                                 },
                                 cx,
                             ))
@@ -421,7 +432,11 @@ impl FigureView {
                                 (false, false),
                                 palette,
                                 |this, _, window, cx| {
-                                    this.editor_nudge_selected_limits(LimitNudge::ShiftNeg, window, cx)
+                                    this.editor_nudge_selected_limits(
+                                        LimitNudge::ShiftNeg,
+                                        window,
+                                        cx,
+                                    )
                                 },
                                 cx,
                             ))
@@ -431,7 +446,11 @@ impl FigureView {
                                 (false, false),
                                 palette,
                                 |this, _, window, cx| {
-                                    this.editor_nudge_selected_limits(LimitNudge::ShiftPos, window, cx)
+                                    this.editor_nudge_selected_limits(
+                                        LimitNudge::ShiftPos,
+                                        window,
+                                        cx,
+                                    )
                                 },
                                 cx,
                             )),

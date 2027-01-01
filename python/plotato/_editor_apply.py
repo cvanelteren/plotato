@@ -1,19 +1,26 @@
-"""Live in-place Figure mutation, geometry synthesis, and tweaks-sidecar application."""
+"""Live in-place Figure mutation, validation, proxy sync, and tweaks-sidecar application."""
 
 from __future__ import annotations
 
 import json
+import logging
+import math
 import re
 from pathlib import Path
 from typing import Any
 
 from ._editor_capture import TrackedArtist, edit_mode
 from ._editor_geometry import (
+    _data_to_svg_pt,
+    _find_axes_layout,
+    _svg_pt_to_data,
     ensure_tracked_artists_for_editor as ensure_tracked_artists_for_editor,
     serialize_editor_artists as serialize_editor_artists,
 )
 from ._spec_tree import find_axes_spec as _find_axes_spec
 from .colors import parse_color_rgba
+
+_LOGGER = logging.getLogger("plotato")
 
 _LEGEND_LOC_TO_SPEC: dict[str, str] = {
     "ur": "UpperRight",
@@ -57,22 +64,6 @@ _LEGEND_LOC_TO_SPEC: dict[str, str] = {
     "outer right": "OuterRight",
 }
 
-_SPEC_TO_LEGEND_LOC: dict[str, str] = {
-    "UpperRight": "ur",
-    "UpperLeft": "ul",
-    "LowerLeft": "ll",
-    "LowerRight": "lr",
-    "UpperCenter": "uc",
-    "LowerCenter": "lc",
-    "CenterLeft": "cl",
-    "CenterRight": "cr",
-    "Center": "c",
-    "OuterTop": "t",
-    "OuterBottom": "b",
-    "OuterLeft": "l",
-    "OuterRight": "r",
-}
-
 _HA_TO_SPEC: dict[str, str] = {
     "left": "Left",
     "l": "Left",
@@ -92,7 +83,9 @@ _VA_TO_SPEC: dict[str, str] = {
     "baseline": "Baseline",
 }
 
-_ARTIST_ID_RE = re.compile(r"^(?:ax(?P<ax>\d+)|(?P<fig>fig))_(?P<kind>[a-z]+)(?:_(?P<idx>\d+))?$")
+_ARTIST_ID_RE = re.compile(
+    r"^(?:ax(?P<ax>\d+)|(?P<fig>fig))_(?P<kind>[a-z]+)(?:_(?P<idx>\d+))?$"
+)
 
 
 def _hex_to_rgba_dict(color: str) -> dict[str, float]:
@@ -118,8 +111,123 @@ def _find_axes_wrapper(fig: Any, axes_id: int | None) -> Any | None:
     return None
 
 
+def _require_finite_float(val: object, field_name: str) -> float:
+    if val is None or isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise ValueError(f"Field {field_name!r} must be a finite number, got {val!r}")
+    fval = float(val)
+    if not math.isfinite(fval):
+        raise ValueError(f"Field {field_name!r} must be finite, got {val!r}")
+    return fval
 
-def _resolve_target_from_id(artist_id: str) -> tuple[str | None, int | None, int | None]:
+
+def _require_finite_pair(val: object, field_name: str) -> list[float]:
+    if not isinstance(val, (list, tuple)) or len(val) != 2:
+        raise ValueError(f"Field {field_name!r} must be a 2-element numeric pair")
+    a = _require_finite_float(val[0], f"{field_name}[0]")
+    b = _require_finite_float(val[1], f"{field_name}[1]")
+    return [a, b]
+
+
+def validate_changes(kind: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize an incoming change mapping before mutating any live figure state.
+
+    Raises
+    ------
+    ValueError
+        If any field value is ``None``, non-finite, collapsed, or unrecognized.
+    """
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError("changes must be a non-empty dictionary")
+    clean: dict[str, Any] = {}
+    for k, v in changes.items():
+        if k in ("x", "y"):
+            clean[k] = _require_finite_float(v, k)
+        elif k == "fontsize":
+            fs = _require_finite_float(v, "fontsize")
+            if fs <= 0.0:
+                raise ValueError(f"fontsize must be positive, got {fs}")
+            clean[k] = fs
+        elif k in ("xy", "xytext"):
+            clean[k] = _require_finite_pair(v, k)
+        elif k in ("xlim", "ylim"):
+            lo, hi = _require_finite_pair(v, k)
+            if abs(hi - lo) <= 1e-12:
+                raise ValueError(f"{k} bounds must not be collapsed: ({lo}, {hi})")
+            clean[k] = [lo, hi]
+        elif k == "color":
+            if not isinstance(v, str) or not v.strip():
+                raise ValueError(f"color must be a non-empty string, got {v!r}")
+            parse_color_rgba(v.strip())
+            clean[k] = v.strip()
+        elif k == "ha":
+            if not isinstance(v, str) or v.strip().lower() not in _HA_TO_SPEC:
+                raise ValueError(f"Unsupported horizontal alignment {v!r}")
+            clean[k] = v.strip().lower()
+        elif k == "va":
+            if not isinstance(v, str) or v.strip().lower() not in _VA_TO_SPEC:
+                raise ValueError(f"Unsupported vertical alignment {v!r}")
+            clean[k] = v.strip().lower()
+        elif k == "loc":
+            if not isinstance(v, str) or v.strip().lower() not in _LEGEND_LOC_TO_SPEC:
+                raise ValueError(f"Unsupported legend location {v!r}")
+            clean[k] = v.strip().lower()
+        elif k in ("text", "title"):
+            if v is None:
+                raise ValueError(f"Field {k!r} cannot be None")
+            clean[k] = str(v)
+        else:
+            raise ValueError(f"Unsupported editable field {k!r} for {kind!r}")
+    return clean
+
+
+def sync_live_text_proxies(fig: Any) -> None:
+    """Synchronize live Python ``ax.texts`` proxies from the authoritative native figure spec."""
+    spec_doc: dict[str, Any] = json.loads(fig.to_json())
+    fig_anns = spec_doc.get("annotations") or []
+    for ax in getattr(fig, "_axes", ()):
+        ax_spec = _find_axes_spec(spec_doc, int(ax._id))
+        ax_anns = (
+            (ax_spec.get("annotations") or []) if isinstance(ax_spec, dict) else []
+        )
+        for proxy in getattr(ax, "texts", ()):
+            ann_idx = getattr(proxy, "_bind_ann_idx", None)
+            bind_kind = getattr(proxy, "_bind_kind", None)
+            if not isinstance(ann_idx, int):
+                continue
+            src_list = fig_anns if bind_kind == "figure" else ax_anns
+            if not (0 <= ann_idx < len(src_list)):
+                continue
+            ann = src_list[ann_idx]
+            if not isinstance(ann, dict):
+                continue
+            if "text" in ann:
+                proxy._text = str(ann["text"])
+            if "x" in ann and "y" in ann:
+                proxy._position = (float(ann["x"]), float(ann["y"]))
+            if ann.get("font_size") is not None:
+                proxy._fontsize = float(ann["font_size"])
+            if ann.get("align") is not None:
+                proxy._ha = str(ann["align"]).lower()
+            if ann.get("valign") is not None:
+                proxy._va = str(ann["valign"]).lower()
+            if isinstance(ann.get("color"), dict):
+                c = ann["color"]
+                from .colors import rgba_to_hex
+
+                proxy._color = rgba_to_hex(
+                    (
+                        float(c.get("r", 0.0)),
+                        float(c.get("g", 0.0)),
+                        float(c.get("b", 0.0)),
+                        float(c.get("a", 1.0)),
+                    ),
+                    include_alpha=(float(c.get("a", 1.0)) < 0.999),
+                )
+
+
+def _resolve_target_from_id(
+    artist_id: str,
+) -> tuple[str | None, int | None, int | None]:
     """Parse a deterministic artist ID such as ``ax0_text_1`` into ``(kind, axes_id, idx)``."""
     m = _ARTIST_ID_RE.match(artist_id)
     if not m:
@@ -133,6 +241,54 @@ def _resolve_target_from_id(artist_id: str) -> tuple[str | None, int | None, int
     )
 
 
+def _offset_points_to_data_xytext(
+    fig: Any, axes_id: int, xy_data: list[float], offset_pt: list[float]
+) -> list[float] | None:
+    """Convert ``textcoords='offset points'`` coordinates into axes data space for live arrow sync."""
+    layout_doc: dict[str, Any] = json.loads(fig.layout_json())
+    spec_doc: dict[str, Any] = json.loads(fig.to_json())
+    ax_l = _find_axes_layout(layout_doc, axes_id)
+    ax_spec = _find_axes_spec(spec_doc, axes_id)
+    if not isinstance(ax_l, dict) or not isinstance(ax_spec, dict):
+        return None
+    pb = ax_l.get("plot_box")
+    xb = ax_l.get("x_bounds")
+    yb = ax_l.get("y_bounds")
+    if not (isinstance(pb, dict) and isinstance(xb, list) and isinstance(yb, list)):
+        return None
+    cfg = ax_spec.get("config") or {}
+    xs = cfg.get("xscale", "Linear")
+    ys = cfg.get("yscale", "Linear")
+    inv_x = bool(cfg.get("invert_x", False))
+    inv_y = bool(cfg.get("invert_y", False))
+    tx, ty = _data_to_svg_pt(
+        float(xy_data[0]),
+        float(xy_data[1]),
+        coord_space="data",
+        plot_box=pb,
+        x_bounds=xb,
+        y_bounds=yb,
+        fig_w=float(layout_doc.get("figure_width_pt", 400.0)),
+        fig_h=float(layout_doc.get("figure_height_pt", 300.0)),
+        xscale=xs,
+        yscale=ys,
+        invert_x=inv_x,
+        invert_y=inv_y,
+    )
+    res = _svg_pt_to_data(
+        tx + float(offset_pt[0]),
+        ty - float(offset_pt[1]),
+        plot_box=pb,
+        x_bounds=xb,
+        y_bounds=yb,
+        xscale=xs,
+        yscale=ys,
+        invert_x=inv_x,
+        invert_y=inv_y,
+    )
+    return [res[0], res[1]] if res is not None else None
+
+
 def apply_artist_changes_to_figure(
     fig: Any,
     artist_id: str,
@@ -140,8 +296,9 @@ def apply_artist_changes_to_figure(
     *,
     kind: str | None = None,
     axes_id: int | None = None,
+    binding_override: dict[str, Any] | None = None,
 ) -> bool:
-    """Apply a dictionary of edited properties to ``fig`` in place.
+    """Validate and apply a dictionary of edited properties to ``fig`` in place.
 
     Parameters
     ----------
@@ -156,6 +313,8 @@ def apply_artist_changes_to_figure(
         Fallback artist kind when ``artist_id`` is not in ``fig._tracked_artists``.
     axes_id : int, optional
         Fallback axes ID when ``artist_id`` is not in ``fig._tracked_artists``.
+    binding_override : dict, optional
+        Persisted native slot binding from a ``*.tweaks.json`` sidecar entry.
 
     Returns
     -------
@@ -164,18 +323,35 @@ def apply_artist_changes_to_figure(
     """
     if not changes:
         return False
-    tracked = getattr(fig, "_tracked_artists", None)
+    tracked = getattr(fig, "_tracked_artists_store", None)
     rec: TrackedArtist | None = (
         tracked.get(artist_id) if isinstance(tracked, dict) else None
     )
     parsed_kind, parsed_ax, parsed_idx = _resolve_target_from_id(artist_id)
     eff_kind = rec.kind if rec is not None else (kind or parsed_kind)
-    eff_ax_id = rec.axes_id if rec is not None else (axes_id if axes_id is not None else parsed_ax)
-    binding = rec.binding if rec is not None else {}
+    if eff_kind is None:
+        return False
+    validated = validate_changes(eff_kind, changes)
+
+    binding: dict[str, Any] = (
+        dict(rec.binding)
+        if rec is not None
+        else (dict(binding_override) if isinstance(binding_override, dict) else {})
+    )
+    eff_ax_id = (
+        rec.axes_id
+        if rec is not None
+        else (
+            binding.get("axes_id")
+            if binding.get("axes_id") is not None
+            else (axes_id if axes_id is not None else parsed_ax)
+        )
+    )
+    slot_kind = binding.get("slot_kind")
 
     with edit_mode(False):
-        if eff_kind == "xlim" and eff_ax_id is not None and "xlim" in changes:
-            lo, hi = float(changes["xlim"][0]), float(changes["xlim"][1])
+        if eff_kind == "xlim" and eff_ax_id is not None and "xlim" in validated:
+            lo, hi = float(validated["xlim"][0]), float(validated["xlim"][1])
             ax = _find_axes_wrapper(fig, eff_ax_id)
             if ax is not None:
                 ax.set_xlim(lo, hi)
@@ -184,8 +360,8 @@ def apply_artist_changes_to_figure(
                 return True
             return False
 
-        if eff_kind == "ylim" and eff_ax_id is not None and "ylim" in changes:
-            lo, hi = float(changes["ylim"][0]), float(changes["ylim"][1])
+        if eff_kind == "ylim" and eff_ax_id is not None and "ylim" in validated:
+            lo, hi = float(validated["ylim"][0]), float(validated["ylim"][1])
             ax = _find_axes_wrapper(fig, eff_ax_id)
             if ax is not None:
                 ax.set_ylim(lo, hi)
@@ -198,155 +374,201 @@ def apply_artist_changes_to_figure(
             ax = _find_axes_wrapper(fig, eff_ax_id)
             if ax is None:
                 return False
-            cur_text = changes.get("text", (rec.props.get("text") if rec else None) or ax.get_title())
+            cur_text = validated.get(
+                "text", (rec.props.get("text") if rec else None) or ax.get_title()
+            )
             kw: dict[str, Any] = {}
-            if "fontsize" in changes and changes["fontsize"] is not None:
-                kw["fontsize"] = float(changes["fontsize"])
-            if "color" in changes and changes["color"] is not None:
-                kw["color"] = str(changes["color"])
+            if "fontsize" in validated:
+                kw["fontsize"] = float(validated["fontsize"])
+            if "color" in validated:
+                kw["color"] = str(validated["color"])
             ax.set_title(str(cur_text), **kw)
             if rec is not None:
-                rec.props.update(changes)
+                rec.props.update(validated)
             return True
 
         if eff_kind == "xlabel" and eff_ax_id is not None:
             ax = _find_axes_wrapper(fig, eff_ax_id)
             if ax is None:
                 return False
-            cur_text = changes.get("text", (rec.props.get("text") if rec else None) or ax.get_xlabel())
+            cur_text = validated.get(
+                "text", (rec.props.get("text") if rec else None) or ax.get_xlabel()
+            )
             kw = {}
-            if "fontsize" in changes and changes["fontsize"] is not None:
-                kw["fontsize"] = float(changes["fontsize"])
-            if "color" in changes and changes["color"] is not None:
-                kw["color"] = str(changes["color"])
-            if "x" in changes and changes["x"] is not None:
-                kw["x"] = float(changes["x"])
+            if "fontsize" in validated:
+                kw["fontsize"] = float(validated["fontsize"])
+            if "color" in validated:
+                kw["color"] = str(validated["color"])
+            if "x" in validated:
+                kw["x"] = float(validated["x"])
             ax.set_xlabel(str(cur_text), **kw)
             if rec is not None:
-                rec.props.update(changes)
+                rec.props.update(validated)
             return True
 
         if eff_kind == "ylabel" and eff_ax_id is not None:
             ax = _find_axes_wrapper(fig, eff_ax_id)
             if ax is None:
                 return False
-            cur_text = changes.get("text", (rec.props.get("text") if rec else None) or ax.get_ylabel())
+            cur_text = validated.get(
+                "text", (rec.props.get("text") if rec else None) or ax.get_ylabel()
+            )
             kw = {}
-            if "fontsize" in changes and changes["fontsize"] is not None:
-                kw["fontsize"] = float(changes["fontsize"])
-            if "color" in changes and changes["color"] is not None:
-                kw["color"] = str(changes["color"])
-            if "y" in changes and changes["y"] is not None:
-                kw["y"] = float(changes["y"])
+            if "fontsize" in validated:
+                kw["fontsize"] = float(validated["fontsize"])
+            if "color" in validated:
+                kw["color"] = str(validated["color"])
+            if "y" in validated:
+                kw["y"] = float(validated["y"])
             ax.set_ylabel(str(cur_text), **kw)
             if rec is not None:
-                rec.props.update(changes)
+                rec.props.update(validated)
             return True
 
         if eff_kind == "suptitle":
             spec_doc = json.loads(fig.to_json())
-            cur_text = changes.get(
+            cur_text = validated.get(
                 "text",
-                (rec.props.get("text") if rec else None) or spec_doc.get("suptitle") or "",
+                (rec.props.get("text") if rec else None)
+                or spec_doc.get("suptitle")
+                or "",
             )
             kw = {}
-            if "fontsize" in changes and changes["fontsize"] is not None:
-                kw["fontsize"] = float(changes["fontsize"])
-            if "color" in changes and changes["color"] is not None:
-                kw["color"] = str(changes["color"])
-            if "x" in changes and changes["x"] is not None:
-                kw["x"] = float(changes["x"])
-            if "y" in changes and changes["y"] is not None:
-                kw["y"] = float(changes["y"])
-            if "ha" in changes and changes["ha"] is not None:
-                kw["ha"] = str(changes["ha"])
-            if "va" in changes and changes["va"] is not None:
-                kw["va"] = str(changes["va"])
+            for fk in ("fontsize", "color", "x", "y", "ha", "va"):
+                if fk in validated:
+                    kw[fk] = validated[fk]
             fig.suptitle(str(cur_text), **kw)
             if rec is not None:
-                rec.props.update(changes)
+                rec.props.update(validated)
             return True
 
-        # Spec-level mutations (text, annotate, legend, patch)
         spec_doc = json.loads(fig.to_json())
         mutated = False
 
         if eff_kind == "text":
-            is_fig_ann = bool(binding.get("is_figure_ann", eff_ax_id is None))
-            ann_idx = binding.get("ann_idx", parsed_idx)
+            is_fig_ann = bool(
+                binding.get(
+                    "is_figure_ann",
+                    slot_kind == "figure_annotation" or eff_ax_id is None,
+                )
+            )
+            ann_idx = binding.get("ann_idx")
+            if ann_idx is None and binding_override is None and rec is None:
+                ann_idx = parsed_idx
             ann_list = (
                 spec_doc.get("annotations")
                 if is_fig_ann
-                else ((_find_axes_spec(spec_doc, int(eff_ax_id)) or {}).get("annotations") if eff_ax_id is not None else None)
+                else (
+                    (_find_axes_spec(spec_doc, int(eff_ax_id)) or {}).get("annotations")
+                    if eff_ax_id is not None
+                    else None
+                )
             )
-            if isinstance(ann_list, list) and isinstance(ann_idx, int) and 0 <= ann_idx < len(ann_list):
+            if (
+                isinstance(ann_list, list)
+                and isinstance(ann_idx, int)
+                and 0 <= ann_idx < len(ann_list)
+            ):
                 ann = ann_list[ann_idx]
-                if "text" in changes and changes["text"] is not None:
-                    ann["text"] = str(changes["text"])
-                if "x" in changes and changes["x"] is not None:
-                    ann["x"] = float(changes["x"])
-                if "y" in changes and changes["y"] is not None:
-                    ann["y"] = float(changes["y"])
-                if "fontsize" in changes and changes["fontsize"] is not None:
-                    ann["font_size"] = float(changes["fontsize"])
-                if "color" in changes and changes["color"] is not None:
-                    ann["color"] = _hex_to_rgba_dict(str(changes["color"]))
-                if "ha" in changes and changes["ha"] is not None:
-                    ann["align"] = _HA_TO_SPEC.get(str(changes["ha"]).strip().lower(), "Left")
-                if "va" in changes and changes["va"] is not None:
-                    ann["valign"] = _VA_TO_SPEC.get(str(changes["va"]).strip().lower(), "Center")
+                if "text" in validated:
+                    ann["text"] = str(validated["text"])
+                if "x" in validated:
+                    ann["x"] = float(validated["x"])
+                if "y" in validated:
+                    ann["y"] = float(validated["y"])
+                if "fontsize" in validated:
+                    ann["font_size"] = float(validated["fontsize"])
+                if "color" in validated:
+                    ann["color"] = _hex_to_rgba_dict(str(validated["color"]))
+                if "ha" in validated:
+                    ann["align"] = _HA_TO_SPEC[validated["ha"]]
+                if "va" in validated:
+                    ann["valign"] = _VA_TO_SPEC[validated["va"]]
                 mutated = True
 
         elif eff_kind == "annotate" and eff_ax_id is not None:
             ax_spec = _find_axes_spec(spec_doc, int(eff_ax_id))
             if ax_spec is not None:
+                eff_xytext_data: list[float] | None = None
+                if "xytext" in validated:
+                    cs = str(rec.props.get("coord_space", "data")) if rec else "data"
+                    if (
+                        cs == "offset_points"
+                        and rec is not None
+                        and rec.props.get("xy")
+                    ):
+                        eff_xytext_data = _offset_points_to_data_xytext(
+                            fig,
+                            int(eff_ax_id),
+                            list(rec.props["xy"]),
+                            validated["xytext"],
+                        )
+                    else:
+                        eff_xytext_data = list(validated["xytext"])
+
                 patch_idx = binding.get("patch_idx")
                 patches = ax_spec.get("patches") or []
-                if patch_idx is None and parsed_idx is not None:
-                    arrow_indices = [i for i, p in enumerate(patches) if isinstance(p, dict) and "Arrow" in p]
+                if (
+                    patch_idx is None
+                    and slot_kind != "axes_annotation"
+                    and binding_override is None
+                    and rec is None
+                    and parsed_idx is not None
+                ):
+                    arrow_indices = [
+                        i
+                        for i, p in enumerate(patches)
+                        if isinstance(p, dict) and "Arrow" in p
+                    ]
                     if 0 <= parsed_idx < len(arrow_indices):
                         patch_idx = arrow_indices[parsed_idx]
                 if isinstance(patch_idx, int) and 0 <= patch_idx < len(patches):
                     p_item = patches[patch_idx]
                     if isinstance(p_item, dict) and "Arrow" in p_item:
                         arr = p_item["Arrow"]
-                        if "text" in changes and changes["text"] is not None:
-                            if arr.get("text") is not None or arr.get("clip_text") is None:
-                                arr["text"] = str(changes["text"])
+                        if "text" in validated:
+                            if (
+                                arr.get("text") is not None
+                                or arr.get("clip_text") is None
+                            ):
+                                arr["text"] = str(validated["text"])
                             else:
-                                arr["clip_text"] = str(changes["text"])
-                        if "xytext" in changes and changes["xytext"] is not None:
-                            arr["xytext"] = [float(changes["xytext"][0]), float(changes["xytext"][1])]
-                        if "xy" in changes and changes["xy"] is not None:
-                            arr["x"] = float(changes["xy"][0])
-                            arr["y"] = float(changes["xy"][1])
-                        if "fontsize" in changes and changes["fontsize"] is not None:
-                            arr["font_size"] = float(changes["fontsize"])
-                        if "color" in changes and changes["color"] is not None:
-                            arr["color"] = _hex_to_rgba_dict(str(changes["color"]))
-                        if "ha" in changes and changes["ha"] is not None:
-                            arr["clip_ha"] = str(changes["ha"]).strip().lower()
-                        if "va" in changes and changes["va"] is not None:
-                            arr["clip_va"] = str(changes["va"]).strip().lower()
+                                arr["clip_text"] = str(validated["text"])
+                        if eff_xytext_data is not None:
+                            arr["xytext"] = [
+                                float(eff_xytext_data[0]),
+                                float(eff_xytext_data[1]),
+                            ]
+                        if "xy" in validated:
+                            arr["x"] = float(validated["xy"][0])
+                            arr["y"] = float(validated["xy"][1])
+                        if "fontsize" in validated:
+                            arr["font_size"] = float(validated["fontsize"])
+                        if "color" in validated:
+                            arr["color"] = _hex_to_rgba_dict(str(validated["color"]))
+                        if "ha" in validated:
+                            arr["clip_ha"] = _HA_TO_SPEC[validated["ha"]]
+                        if "va" in validated:
+                            arr["clip_va"] = _VA_TO_SPEC[validated["va"]]
                         mutated = True
 
                 ann_idx = binding.get("ann_idx")
                 anns = ax_spec.get("annotations") or []
                 if isinstance(ann_idx, int) and 0 <= ann_idx < len(anns):
                     ann = anns[ann_idx]
-                    if "text" in changes and changes["text"] is not None:
-                        ann["text"] = str(changes["text"])
-                    if "xytext" in changes and changes["xytext"] is not None:
-                        ann["x"] = float(changes["xytext"][0])
-                        ann["y"] = float(changes["xytext"][1])
-                    if "fontsize" in changes and changes["fontsize"] is not None:
-                        ann["font_size"] = float(changes["fontsize"])
-                    if "color" in changes and changes["color"] is not None:
-                        ann["color"] = _hex_to_rgba_dict(str(changes["color"]))
-                    if "ha" in changes and changes["ha"] is not None:
-                        ann["align"] = _HA_TO_SPEC.get(str(changes["ha"]).strip().lower(), "Left")
-                    if "va" in changes and changes["va"] is not None:
-                        ann["valign"] = _VA_TO_SPEC.get(str(changes["va"]).strip().lower(), "Center")
+                    if "text" in validated:
+                        ann["text"] = str(validated["text"])
+                    if eff_xytext_data is not None:
+                        ann["x"] = float(eff_xytext_data[0])
+                        ann["y"] = float(eff_xytext_data[1])
+                    if "fontsize" in validated:
+                        ann["font_size"] = float(validated["fontsize"])
+                    if "color" in validated:
+                        ann["color"] = _hex_to_rgba_dict(str(validated["color"]))
+                    if "ha" in validated:
+                        ann["align"] = _HA_TO_SPEC[validated["ha"]]
+                    if "va" in validated:
+                        ann["valign"] = _VA_TO_SPEC[validated["va"]]
                     mutated = True
 
         elif eff_kind == "legend":
@@ -370,28 +592,32 @@ def apply_artist_changes_to_figure(
                         chosen = leg
                         break
             if chosen is not None:
-                if "loc" in changes and changes["loc"] is not None:
-                    loc_key = str(changes["loc"]).strip().lower()
-                    if loc_key in _LEGEND_LOC_TO_SPEC:
-                        chosen["loc"] = _LEGEND_LOC_TO_SPEC[loc_key]
-                        chosen["bbox_to_anchor"] = None
-                if "title" in changes:
-                    raw_t = changes["title"]
+                if "loc" in validated:
+                    chosen["loc"] = _LEGEND_LOC_TO_SPEC[validated["loc"]]
+                    chosen["bbox_to_anchor"] = None
+                if "title" in validated:
+                    raw_t = validated["title"]
                     chosen["title"] = str(raw_t) if raw_t else None
-                if "fontsize" in changes and changes["fontsize"] is not None:
-                    chosen["fontsize"] = float(changes["fontsize"])
+                if "fontsize" in validated:
+                    chosen["fontsize"] = float(validated["fontsize"])
                 mutated = True
 
         if mutated:
             fig._restore_spec_json(json.dumps(spec_doc))
+            sync_live_text_proxies(fig)
             if rec is not None:
-                rec.props.update(changes)
+                rec.props.update(validated)
             return True
     return False
 
 
 def apply_tweaks(fig: Any, path: str | Path) -> int:
-    """Load a ``*.tweaks.json`` sidecar file and apply all recorded tweaks to ``fig``.
+    """Load a ``*.tweaks.json`` sidecar file and apply all validated tweaks to ``fig``.
+
+    Uses persisted native slot bindings when present so custom ``gid`` artists,
+    arrowless annotations, and mixed text/annotation lists replay unambiguously
+    even when edit capture is inactive. Skipped or ambiguous entries are
+    recorded on ``fig._last_tweaks_skipped``.
 
     Parameters
     ----------
@@ -405,6 +631,20 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
     -------
     int
         Number of artist tweak records successfully applied to ``fig``.
+
+    Examples
+    --------
+    >>> import tempfile, json
+    >>> from pathlib import Path
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot([0.0, 1.0], [0.0, 1.0])
+    >>> ax.text(0.5, 0.5, "Old")
+    >>> with tempfile.TemporaryDirectory() as td:
+    ...     p = Path(td) / "demo.tweaks.json"
+    ...     _ = p.write_text(json.dumps({"version": 1, "tweaks": {"ax0_text_0": {"kind": "text", "axes_id": 0, "changes": {"text": "New"}}}}), encoding="utf-8")
+    ...     count = plt.apply_tweaks(fig, p)
+    >>> assert count == 1
     """
     sidecar_path = Path(path)
     if not sidecar_path.is_file():
@@ -413,20 +653,51 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
     tweaks_map = payload.get("tweaks") if isinstance(payload, dict) else None
     if not isinstance(tweaks_map, dict):
         raise ValueError(f"Invalid tweaks sidecar format in {sidecar_path}")
+
+    tracked = getattr(fig, "_tracked_artists_store", None)
     applied = 0
+    skipped: list[dict[str, str]] = []
     for artist_id, entry in tweaks_map.items():
         if not isinstance(entry, dict):
+            skipped.append(
+                {"artist_id": str(artist_id), "reason": "Malformed tweak entry"}
+            )
             continue
         changes = entry.get("changes")
         if not isinstance(changes, dict) or not changes:
             continue
-        ok = apply_artist_changes_to_figure(
-            fig,
-            str(artist_id),
-            changes,
-            kind=entry.get("kind"),
-            axes_id=entry.get("axes_id"),
+        binding = (
+            entry.get("binding") if isinstance(entry.get("binding"), dict) else None
         )
+        # Reject ambiguous uncaptured replay when artist_id is a custom gid with no binding
+        has_tracked = isinstance(tracked, dict) and str(artist_id) in tracked
+        parsed_kind, _, _ = _resolve_target_from_id(str(artist_id))
+        if not has_tracked and binding is None and parsed_kind is None:
+            reason = f"Ambiguous custom artist_id {artist_id!r} without persisted native binding; skipped."
+            _LOGGER.warning("%s", reason)
+            skipped.append({"artist_id": str(artist_id), "reason": reason})
+            continue
+        try:
+            ok = apply_artist_changes_to_figure(
+                fig,
+                str(artist_id),
+                changes,
+                kind=entry.get("kind"),
+                axes_id=entry.get("axes_id"),
+                binding_override=binding,
+            )
+        except ValueError as exc:
+            _LOGGER.warning("Skipping tweak for %s: %s", artist_id, exc)
+            skipped.append({"artist_id": str(artist_id), "reason": str(exc)})
+            continue
         if ok:
             applied += 1
+        else:
+            skipped.append(
+                {
+                    "artist_id": str(artist_id),
+                    "reason": "Target artist binding not found on figure.",
+                }
+            )
+    setattr(fig, "_last_tweaks_skipped", skipped)
     return applied
