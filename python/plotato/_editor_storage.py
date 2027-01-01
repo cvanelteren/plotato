@@ -610,3 +610,64 @@ def sync_live_text_proxies(fig: Any) -> None:
             (ax_spec.get("annotations") or []) if isinstance(ax_spec, dict) else []
         )
         _sync_list(getattr(ax, "texts", ()), ax_anns)
+
+
+def sync_applied_tweak_to_tracked(
+    tracked: Any,
+    aid_s: str,
+    eff_kind: str | None,
+    eff_ax_id: int | None,
+    binding: dict[str, Any],
+    changes: dict[str, Any],
+) -> None:
+    """Bind ``aid_s`` onto the unique matching live ``TrackedArtist`` after tweak replay."""
+    if not isinstance(tracked, dict):
+        return
+    matched_recs: list[Any] = []
+    for rec in tracked.values():
+        if rec.kind != eff_kind or rec.axes_id != eff_ax_id:
+            continue
+        rb = rec.binding
+        same_slot = (
+            (
+                eff_kind == "text"
+                and rb.get("ann_idx") == binding.get("ann_idx")
+                and bool(rb.get("is_figure_ann")) == bool(binding.get("is_figure_ann"))
+            )
+            or (
+                eff_kind == "annotate"
+                and binding.get("slot_kind") == "axes_annotation"
+                and rb.get("slot_kind") == "axes_annotation"
+                and rb.get("ann_idx") == binding.get("ann_idx")
+            )
+            or (
+                eff_kind == "annotate"
+                and binding.get("slot_kind") != "axes_annotation"
+                and (
+                    (
+                        rb.get("arrow_seq") is not None
+                        and rb.get("arrow_seq") == binding.get("arrow_seq")
+                    )
+                    or (
+                        rb.get("patch_idx") is not None
+                        and rb.get("patch_idx") == binding.get("patch_idx")
+                    )
+                )
+            )
+            or (eff_kind in ("title", "xlabel", "ylabel", "xlim", "ylim", "suptitle"))
+            or (
+                eff_kind == "legend"
+                and (
+                    (
+                        rb.get("legend_id") is not None
+                        and rb.get("legend_id") == binding.get("legend_id")
+                    )
+                    or rb.get("guide_idx") == binding.get("guide_idx")
+                )
+            )
+        )
+        if same_slot:
+            matched_recs.append(rec)
+    if len(matched_recs) == 1:
+        matched_recs[0].binding["sidecar_key"] = aid_s
+        matched_recs[0].props.update(changes)

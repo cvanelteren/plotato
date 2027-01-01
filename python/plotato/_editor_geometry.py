@@ -259,14 +259,15 @@ def ensure_tracked_artists_for_editor(fig: Any) -> dict[str, TrackedArtist]:
             if rec.axes_id != aid:
                 continue
             pidx_b = rec.binding.get("patch_idx")
-            if isinstance(pidx_b, int):
+            if isinstance(pidx_b, int) and 0 <= pidx_b < len(patches_list):
                 bound_patch_indices.add(pidx_b)
             else:
                 aseq_b = rec.binding.get("arrow_seq")
                 if isinstance(aseq_b, int) and 0 <= aseq_b < len(arrow_patch_indices):
                     resolved_pidx = arrow_patch_indices[aseq_b]
-                    rec.binding["patch_idx"] = resolved_pidx
-                    bound_patch_indices.add(resolved_pidx)
+                    if resolved_pidx not in bound_patch_indices:
+                        rec.binding["patch_idx"] = resolved_pidx
+                        bound_patch_indices.add(resolved_pidx)
         for pidx, p_obj in enumerate(patches_list):
             if pidx in bound_patch_indices or not isinstance(p_obj, dict):
                 continue

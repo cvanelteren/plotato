@@ -589,6 +589,89 @@ def record_format_artists(
         _put("ylim", {"ylim": [float(ylim[0]), float(ylim[1])]})
 
 
+def _unregister_cleared_owners(fig: Any, cleared: list[TrackedArtist]) -> None:
+    """Remove cleared artist ownership entries from active callsite registries."""
+    if not cleared:
+        return
+    fig_uid = getattr(fig, "_editor_fig_uid", None)
+    if not isinstance(fig_uid, int):
+        return
+    tracked = getattr(fig, "_tracked_artists_store", None)
+    remaining_keys = {
+        rec.ownership_key
+        for rec in (tracked.values() if isinstance(tracked, dict) else ())
+        if rec.ownership_key is not None
+    }
+    for rec in cleared:
+        reg_key = rec.ownership_key
+        if reg_key is None:
+            continue
+        ctx_reg = rec.callsite_registry
+        if isinstance(ctx_reg, dict):
+            bucket = ctx_reg.get(reg_key)
+            if isinstance(bucket, set):
+                bucket.discard((fig_uid, rec.artist_id))
+                if not bucket:
+                    ctx_reg.pop(reg_key, None)
+        if reg_key not in remaining_keys:
+            env_bucket = _ENV_CALLSITE_REGISTRY.get(reg_key)
+            if isinstance(env_bucket, dict):
+                env_bucket.pop(fig_uid, None)
+                if not env_bucket:
+                    _ENV_CALLSITE_REGISTRY.pop(reg_key, None)
+
+
+def clear_axes_tracking(fig: Any, axes_id: int) -> None:
+    """Purge editor tracking records, ordinals, and metadata for one cleared axes."""
+    if fig is None:
+        return
+    aid_int = int(axes_id)
+    for meta_attr in ("_editor_ann_meta", "_editor_arrow_meta"):
+        m_dict = getattr(fig, meta_attr, None)
+        if isinstance(m_dict, dict):
+            m_dict.pop(aid_int, None)
+    tracked = getattr(fig, "_tracked_artists_store", None)
+    cleared: list[TrackedArtist] = []
+    if isinstance(tracked, dict) and tracked:
+        drop_ids = [
+            key
+            for key, rec in tracked.items()
+            if rec.axes_id == aid_int or rec.binding.get("axes_id") == aid_int
+        ]
+        for key in drop_ids:
+            removed = tracked.pop(key, None)
+            if removed is not None:
+                cleared.append(removed)
+    seqs = getattr(fig, "_tracked_artist_seq", None)
+    if isinstance(seqs, dict) and seqs:
+        for seq_k in [
+            k for k in seqs if isinstance(k, tuple) and k and k[0] == aid_int
+        ]:
+            seqs.pop(seq_k, None)
+    if cleared:
+        _unregister_cleared_owners(fig, cleared)
+
+
+def clear_figure_tracking(fig: Any) -> None:
+    """Purge all editor tracking records, ordinals, and metadata for a cleared figure."""
+    if fig is None:
+        return
+    for meta_attr in ("_editor_ann_meta", "_editor_arrow_meta"):
+        m_dict = getattr(fig, meta_attr, None)
+        if isinstance(m_dict, dict):
+            m_dict.clear()
+    tracked = getattr(fig, "_tracked_artists_store", None)
+    cleared: list[TrackedArtist] = []
+    if isinstance(tracked, dict) and tracked:
+        cleared = list(tracked.values())
+        tracked.clear()
+    seqs = getattr(fig, "_tracked_artist_seq", None)
+    if isinstance(seqs, dict):
+        seqs.clear()
+    if cleared:
+        _unregister_cleared_owners(fig, cleared)
+
+
 def get_tracked_artists(fig: Any) -> dict[str, TrackedArtist]:
     """Return the dictionary of tracked artists currently recorded on ``fig``.
 

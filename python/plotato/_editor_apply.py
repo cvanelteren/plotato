@@ -26,6 +26,7 @@ from ._editor_scales import (
     sync_live_text_proxies as sync_live_text_proxies,
     validate_limits_for_scale,
 )
+from ._editor_storage import sync_applied_tweak_to_tracked
 from ._spec_tree import find_axes_spec as _find_axes_spec
 from .colors import parse_color_rgba
 
@@ -253,6 +254,17 @@ def _offset_points_to_data_xytext(
     return [res[0], res[1]] if res is not None else None
 
 
+def _effective_match_info(
+    rec: TrackedArtist | None,
+    match_override: dict[str, Any] | None,
+    ignore_tracked_lookup: bool,
+) -> dict[str, Any] | None:
+    if rec is None or ignore_tracked_lookup:
+        return match_override
+    cgid = rec.binding.get("custom_gid")
+    return {"custom_gid": cgid} if isinstance(cgid, str) and cgid else None
+
+
 def apply_artist_changes_to_figure(
     fig: Any,
     artist_id: str,
@@ -436,8 +448,8 @@ def apply_artist_changes_to_figure(
                 gid_map, ax_ann_meta, txt_idxs = collect_annotation_slot_metadata(
                     fig, is_fig_ann, eff_ax_id, _find_axes_wrapper
                 )
-                eff_match = (
-                    match_override if (rec is None or ignore_tracked_lookup) else None
+                eff_match = _effective_match_info(
+                    rec, match_override, ignore_tracked_lookup
                 )
                 res_idx, skip_msg = resolve_validated_slot(
                     ann_list,
@@ -473,8 +485,8 @@ def apply_artist_changes_to_figure(
         elif eff_kind == "annotate" and eff_ax_id is not None:
             ax_spec = _find_axes_spec(spec_doc, int(eff_ax_id))
             if ax_spec is not None:
-                eff_match = (
-                    match_override if (rec is None or ignore_tracked_lookup) else None
+                eff_match = _effective_match_info(
+                    rec, match_override, ignore_tracked_lookup
                 )
                 patches = ax_spec.get("patches") or []
                 arrow_indices, arr_gid_map, ax_arr_meta = collect_arrow_patch_metadata(
@@ -728,57 +740,9 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
             continue
         if ok:
             applied += 1
-            if isinstance(tracked, dict):
-                for rec in tracked.values():
-                    if rec.kind != eff_kind or rec.axes_id != eff_ax_id:
-                        continue
-                    rb = rec.binding
-                    same_slot = (
-                        (
-                            eff_kind == "text"
-                            and rb.get("ann_idx") == binding.get("ann_idx")
-                            and bool(rb.get("is_figure_ann"))
-                            == bool(binding.get("is_figure_ann"))
-                        )
-                        or (
-                            eff_kind == "annotate"
-                            and binding.get("slot_kind") == "axes_annotation"
-                            and rb.get("slot_kind") == "axes_annotation"
-                            and rb.get("ann_idx") == binding.get("ann_idx")
-                        )
-                        or (
-                            eff_kind == "annotate"
-                            and binding.get("slot_kind") != "axes_annotation"
-                            and (
-                                (
-                                    rb.get("arrow_seq") is not None
-                                    and rb.get("arrow_seq") == binding.get("arrow_seq")
-                                )
-                                or (
-                                    rb.get("patch_idx") is not None
-                                    and rb.get("patch_idx") == binding.get("patch_idx")
-                                )
-                            )
-                        )
-                        or (
-                            eff_kind
-                            in ("title", "xlabel", "ylabel", "xlim", "ylim", "suptitle")
-                        )
-                        or (
-                            eff_kind == "legend"
-                            and (
-                                (
-                                    rb.get("legend_id") is not None
-                                    and rb.get("legend_id") == binding.get("legend_id")
-                                )
-                                or rb.get("guide_idx") == binding.get("guide_idx")
-                            )
-                        )
-                    )
-                    if same_slot:
-                        rb["sidecar_key"] = aid_s
-                        rec.props.update(changes)
-                        break
+            sync_applied_tweak_to_tracked(
+                tracked, aid_s, eff_kind, eff_ax_id, binding, changes
+            )
         else:
             skipped.append(
                 {

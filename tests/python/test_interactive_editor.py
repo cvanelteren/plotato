@@ -3520,3 +3520,150 @@ def test_r7_interleaved_patches_arrow_replay_and_deleted_gid(
         patches = json.loads(ns_del["fig"].to_json())["axes"][0]["patches"]
         arr_texts = [p["Arrow"].get("text") for p in patches if "Arrow" in p]
         assert arr_texts == [None, "same", "plain_edited"]
+
+
+# ---------------------------------------------------------------------------
+# 12. Round 8 Regression Suite (Purge Cleared Tracking on cla() & fig.clear())
+# ---------------------------------------------------------------------------
+
+
+def test_r8_clear_purges_tracked_arrows_texts_and_arrowless_annotations(
+    tmp_path: Path,
+) -> None:
+    artist_cases = [
+        (
+            "arrow",
+            "ax.annotate('gone', xy=(0.1, 0.2), xytext=(0.4, 0.4), arrowprops={}, gid='original')\n",
+            "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), arrowprops={}, gid='keep')\n",
+            True,
+        ),
+        (
+            "text",
+            "ax.text(0.4, 0.4, 'gone', gid='original')\n",
+            "ax.text(0.4, 0.4, 'same', gid='keep')\n",
+            False,
+        ),
+        (
+            "arrowless",
+            "ax.annotate('gone', xy=(0.1, 0.2), xytext=(0.4, 0.4), gid='original')\n",
+            "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), gid='keep')\n",
+            False,
+        ),
+    ]
+    for kind_lbl, pre_line, post_line, is_arrow in artist_cases:
+        for clear_mode in ("cla", "fig_clear"):
+            script = tmp_path / f"clear_{kind_lbl}_{clear_mode}.py"
+            sidecar = script.with_suffix(".tweaks.json")
+            clear_stmt = "ax.cla()\n" if clear_mode == "cla" else "fig.clear()\n"
+            src = (
+                "import plotato as plt\n"
+                "fig, ax = plt.subplots()\n"
+                "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+                "ax.add_patch(plt.Rectangle((0.02, 0.02), 0.1, 0.1, facecolor='#e2e8f0'))\n"
+                + pre_line
+                + clear_stmt
+                + "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+                + "ax.add_patch(plt.Circle((0.8, 0.8), 0.05, facecolor='#bfdbfe'))\n"
+                + post_line
+            )
+            script.write_text(src, encoding="utf-8")
+
+            ns = _exec_script(script, with_edit_mode=True)
+            tracked = ns["fig"]._tracked_artists
+            assert "original" not in tracked
+            assert "keep" in tracked
+
+            sess = edit(ns["fig"], block=False, open_browser=False)
+            auth = {"X-Plotato-Token": sess.token}
+            try:
+                st, state_doc = _http_req(f"{sess.base_url}/api/state", headers=auth)
+                assert st == 200
+                ids = [a["artist_id"] for a in state_doc["artists"]]
+                assert "original" not in ids
+                assert "keep" in ids
+
+                # Updating cleared 'original' MUST be rejected cleanly
+                st_bad, _ = _http_req(
+                    f"{sess.base_url}/api/update",
+                    method="POST",
+                    headers=auth,
+                    payload={"artist_id": "original", "changes": {"text": "bad"}},
+                )
+                assert st_bad == 400
+
+                # Save sidecar rename for 'keep', then verify replay updates BOTH native & tracked state
+                st, _ = _http_req(
+                    f"{sess.base_url}/api/update",
+                    method="POST",
+                    headers=auth,
+                    payload={"artist_id": "keep", "changes": {"text": "edited"}},
+                )
+                assert st == 200
+                st, _ = _http_req(
+                    f"{sess.base_url}/api/save",
+                    method="POST",
+                    headers=auth,
+                    payload={"mode": "sidecar"},
+                )
+                assert st == 200
+            finally:
+                sess.stop()
+
+            # Replay sidecar under edit_mode(True): native & captured state MUST match, no 'original'
+            ns_sc = _exec_script(script, with_edit_mode=True)
+            assert apply_tweaks(ns_sc["fig"], sidecar) == 1
+            assert getattr(ns_sc["fig"], "_last_tweaks_skipped", []) == []
+            assert "original" not in ns_sc["fig"]._tracked_artists
+            assert ns_sc["fig"]._tracked_artists["keep"].props["text"] == "edited"
+            ax_doc = json.loads(ns_sc["fig"].to_json())["axes"][0]
+            if is_arrow:
+                txts = [p["Arrow"]["text"] for p in ax_doc["patches"] if "Arrow" in p]
+            else:
+                txts = [a["text"] for a in ax_doc["annotations"]]
+            assert txts == ["edited"]
+
+            # Save to code MUST rewrite ONLY the post-clear call ('keep'), leaving pre-clear 'gone' untouched
+            sidecar.unlink()
+            ns_code = _exec_script(script, with_edit_mode=True)
+            sess_c = edit(ns_code["fig"], block=False, open_browser=False)
+            auth_c = {"X-Plotato-Token": sess_c.token}
+            try:
+                st, _ = _http_req(
+                    f"{sess_c.base_url}/api/update",
+                    method="POST",
+                    headers=auth_c,
+                    payload={"artist_id": "keep", "changes": {"text": "saved_post"}},
+                )
+                assert st == 200
+                st, _ = _http_req(
+                    f"{sess_c.base_url}/api/save",
+                    method="POST",
+                    headers=auth_c,
+                    payload={"mode": "code"},
+                )
+                assert st == 200
+            finally:
+                sess_c.stop()
+
+            rewritten = script.read_text(encoding="utf-8")
+            assert "'gone'" in rewritten
+            assert "'saved_post'" in rewritten
+            ns_re = _exec_script(script, with_edit_mode=False)
+            ax_re = json.loads(ns_re["fig"].to_json())["axes"][0]
+            if is_arrow:
+                txts_re = [p["Arrow"]["text"] for p in ax_re["patches"] if "Arrow" in p]
+            else:
+                txts_re = [a["text"] for a in ax_re["annotations"]]
+            assert txts_re == ["saved_post"]
+
+    # Also verify cla() on axes 0 preserves tracked artists on axes 1
+    with edit_mode(True):
+        fig2, (ax0, ax1) = plt.subplots(1, 2)
+        ax0.text(0.2, 0.2, "zero", gid="g0")
+        ax1.text(0.2, 0.2, "one", gid="g1")
+        ax0.cla()
+        ax0.text(0.5, 0.5, "zero_new", gid="g0_new")
+    t2 = fig2._tracked_artists
+    assert "g0" not in t2
+    assert "g0_new" in t2
+    assert "g1" in t2
