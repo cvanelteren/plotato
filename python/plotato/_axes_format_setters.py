@@ -17,6 +17,10 @@ from ._axes_helpers import (
     _coerce_unit_pt,
     _find_axes_layout_entry,
 )
+from ._editor_capture import (
+    is_edit_mode_active as _is_edit_mode_active,
+    record_tracked_artist as _record_tracked_artist,
+)
 
 if TYPE_CHECKING:
     from .axes import Axes
@@ -120,6 +124,24 @@ class _AxesFormatSettersMixin(_MixinBase):
             raise ValueError(
                 f"title loc must be 'left', 'center', or 'right', got {eff_loc_raw!r}"
             )
+        if _is_edit_mode_active(self._figure) and loc_key in ("c", "center"):
+            _record_tracked_artist(
+                self._figure,
+                kind="title",
+                axes_id=int(self._id),
+                call_method="set_title",
+                props={
+                    "text": str(label),
+                    "color": style_kw.get("title_color", "#000000"),
+                    **(
+                        {"fontsize": float(_coerce_fontsize_pt(eff_fs))}
+                        if eff_fs is not None and _coerce_fontsize_pt(eff_fs) is not None
+                        else {}
+                    ),
+                },
+                binding={"axes_id": int(self._id)},
+                gid=str(kwargs["gid"]) if kwargs.get("gid") is not None else None,
+            )
         return cast("Axes", self)
 
     def get_title(self, loc: str | None = None) -> str:
@@ -202,6 +224,25 @@ class _AxesFormatSettersMixin(_MixinBase):
         if kwargs.get("labelpad") is not None:
             fmt_kw["label_pad_x"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
+        if _is_edit_mode_active(self._figure):
+            _record_tracked_artist(
+                self._figure,
+                kind="xlabel",
+                axes_id=int(self._id),
+                call_method="set_xlabel",
+                props={
+                    "text": str(xlabel),
+                    "x": float(x) if x is not None else 0.5,
+                    "color": fmt_kw.get("xlabel_color", "#000000"),
+                    **(
+                        {"fontsize": float(fmt_kw["xlabel_size"])}
+                        if fmt_kw.get("xlabel_size") is not None
+                        else {}
+                    ),
+                },
+                binding={"axes_id": int(self._id)},
+                gid=str(kwargs["gid"]) if kwargs.get("gid") is not None else None,
+            )
         return cast("Axes", self)
 
     def get_xlabel(self) -> str:
@@ -268,6 +309,25 @@ class _AxesFormatSettersMixin(_MixinBase):
         if kwargs.get("labelpad") is not None:
             fmt_kw["label_pad_y"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
+        if _is_edit_mode_active(self._figure):
+            _record_tracked_artist(
+                self._figure,
+                kind="ylabel",
+                axes_id=int(self._id),
+                call_method="set_ylabel",
+                props={
+                    "text": str(ylabel),
+                    "y": float(y) if y is not None else 0.5,
+                    "color": fmt_kw.get("ylabel_color", "#000000"),
+                    **(
+                        {"fontsize": float(fmt_kw["ylabel_size"])}
+                        if fmt_kw.get("ylabel_size") is not None
+                        else {}
+                    ),
+                },
+                binding={"axes_id": int(self._id)},
+                gid=str(kwargs["gid"]) if kwargs.get("gid") is not None else None,
+            )
         return cast("Axes", self)
 
     def get_ylabel(self) -> str:
@@ -471,6 +531,15 @@ class _AxesFormatSettersMixin(_MixinBase):
             self._update_data_insets()
         if self._datashade_layers:
             self._refresh_datashade_layers()
+        if _is_edit_mode_active(self._figure):
+            _record_tracked_artist(
+                self._figure,
+                kind="xlim",
+                axes_id=int(self._id),
+                call_method="set_xlim",
+                props={"xlim": [float(lo), float(hi)]},
+                binding={"axes_id": int(self._id)},
+            )
         return cast("Axes", self)
 
     def get_xlim(self) -> tuple[float, float]:
@@ -586,6 +655,15 @@ class _AxesFormatSettersMixin(_MixinBase):
             self._update_data_insets()
         if self._datashade_layers:
             self._refresh_datashade_layers()
+        if _is_edit_mode_active(self._figure):
+            _record_tracked_artist(
+                self._figure,
+                kind="ylim",
+                axes_id=int(self._id),
+                call_method="set_ylim",
+                props={"ylim": [float(lo), float(hi)]},
+                binding={"axes_id": int(self._id)},
+            )
         return cast("Axes", self)
 
     def get_ylim(self) -> tuple[float, float]:

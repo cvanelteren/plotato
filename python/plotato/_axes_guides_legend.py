@@ -18,6 +18,10 @@ from ._axes_helpers import (
     _normalize_guide_loc,
 )
 from ._typing import LegendLoc
+from ._editor_capture import (
+    is_edit_mode_active as _is_edit_mode_active,
+    record_tracked_artist as _record_tracked_artist,
+)
 from .rc import rc
 from .units import units as _units
 
@@ -489,6 +493,19 @@ class _AxesGuidesLegendMixin(_MixinBase):
             if lc_spec is not None and (lc_spec[0] != "single" or queued_slot):
                 ref.apply_labelcolor(lc_spec)
             self._last_legend_ref = ref
+        if _is_edit_mode_active(self._figure):
+            leg_id_now = None
+            if hasattr(self._handle, "last_legend_id"):
+                leg_id_now = self._handle.last_legend_id()
+            _record_tracked_artist(
+                self._figure,
+                kind="legend",
+                axes_id=int(self._id),
+                call_method="legend",
+                props={"loc": norm_loc, "title": title or "", "fontsize": float(eff_leg_fs)},
+                binding={"axes_id": int(self._id), "legend_id": leg_id_now},
+                gid=extra_kwargs.get("gid"),
+            )
         return cast("Axes", self)
 
     add_legend = legend

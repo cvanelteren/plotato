@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from . import cvd as cvd
     from . import data as data
     from . import demos as demos
+    from . import editor as editor
     from . import errors as errors
     from . import external as external
     from . import extra_plots as extra_plots
@@ -149,6 +150,10 @@ if TYPE_CHECKING:
     from .demos import show_cycles as show_cycles
     from .demos import show_fonts as show_fonts
     from .deprecations import PlotatoDeprecationWarning as PlotatoDeprecationWarning
+    from .editor import EditorSession as EditorSession
+    from .editor import apply_tweaks as apply_tweaks
+    from .editor import edit as edit
+    from .editor import edit_mode as edit_mode
     from .errors import PlotatoBackendError as PlotatoBackendError
     from .errors import PlotatoDataError as PlotatoDataError
     from .errors import PlotatoDependencyError as PlotatoDependencyError

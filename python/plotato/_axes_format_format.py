@@ -681,6 +681,19 @@ if not TYPE_CHECKING:
         if not kwargs:
             return self
         if kwargs.keys() <= _FAST_FORMAT_KEYS and self._format_fast_apply(kwargs):  # type: ignore[attr-defined]
+            from ._editor_capture import is_edit_mode_active, record_format_artists
+
+            fig_obj = getattr(self, "_figure", None)
+            if is_edit_mode_active(fig_obj):
+                record_format_artists(
+                    fig_obj,
+                    int(getattr(self, "_id", 0)),
+                    title=kwargs.get("title"),  # type: ignore[arg-type]
+                    xlabel=kwargs.get("xlabel"),  # type: ignore[arg-type]
+                    ylabel=kwargs.get("ylabel"),  # type: ignore[arg-type]
+                    xlim=kwargs.get("xlim"),  # type: ignore[arg-type]
+                    ylim=kwargs.get("ylim"),  # type: ignore[arg-type]
+                )
             return self
         named: dict[str, object] = {}
         extra: dict[str, object] = {}

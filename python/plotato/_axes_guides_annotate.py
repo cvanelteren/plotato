@@ -16,6 +16,10 @@ from ._axes_helpers import (
     _validate_transform_object,
     _validate_transform_owner,
 )
+from ._editor_capture import (
+    is_edit_mode_active as _is_edit_mode_active,
+    record_tracked_artist as _record_tracked_artist,
+)
 from .wcs import _is_skycoord, _is_wcs_transform, transform_xy_for_wcs
 
 if TYPE_CHECKING:
@@ -351,6 +355,20 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
         if arrowprops is not None:
             props = dict(arrowprops)
             tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
+            edit_active = _is_edit_mode_active(self._figure)
+            patch_idx_before: int | None = None
+            ann_idx_arrow_before: int | None = None
+            if edit_active:
+                try:
+                    pre_doc = json.loads(self._handle.spec_meta_json())
+                    from .annotate_helpers import _find_axes_spec_entry
+
+                    ax_sp_pre = _find_axes_spec_entry(pre_doc, int(self._id))
+                    if ax_sp_pre is not None:
+                        patch_idx_before = len(ax_sp_pre.get("patches") or ())
+                        ann_idx_arrow_before = len(ax_sp_pre.get("annotations") or ())
+                except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+                    _LOGGER.debug("Failed to inspect axes patch count before annotate: %s", exc)
             arrow_lw = (
                 linewidth
                 if linewidth is not None
@@ -373,6 +391,38 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 linespacing=float(linespacing) if linespacing is not None else None,
                 bbox_kw=style_kw if style_kw else None,
             )
+            if edit_active:
+                bind_info: dict[str, Any] = {"axes_id": int(self._id)}
+                if patch_idx_before is not None:
+                    bind_info["patch_idx"] = patch_idx_before
+                if ann_idx_arrow_before is not None:
+                    try:
+                        post_doc = json.loads(self._handle.spec_meta_json())
+                        from .annotate_helpers import _find_axes_spec_entry
+
+                        ax_sp_post = _find_axes_spec_entry(post_doc, int(self._id))
+                        if ax_sp_post is not None and len(ax_sp_post.get("annotations") or ()) > ann_idx_arrow_before:
+                            bind_info["ann_idx"] = ann_idx_arrow_before
+                    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+                        _LOGGER.debug("Failed to inspect axes annotation count after annotate: %s", exc)
+                _record_tracked_artist(
+                    self._figure,
+                    kind="annotate",
+                    axes_id=int(self._id),
+                    call_method="annotate",
+                    props={
+                        "text": str(text),
+                        "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
+                        "xytext": [float(tx), float(ty)],
+                        "fontsize": float(fs) if fs is not None else 9.0,
+                        "color": str(color) if color is not None else "#000000",
+                        "ha": str(eff_ha).lower() if eff_ha is not None else "left",
+                        "va": str(eff_va).lower() if eff_va is not None else "center",
+                        "coord_space": "data",
+                    },
+                    binding=bind_info,
+                    gid=str(extra_kwargs["gid"]) if extra_kwargs.get("gid") is not None else None,
+                )
             return cast("Axes", self)
 
         tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
@@ -399,7 +449,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             return cast("Axes", self)
 
         ann_idx_before: int | None = None
-        if blended_record is not None and (
+        if (blended_record is not None or _is_edit_mode_active(self._figure)) and (
             hasattr(self._handle, "spec_meta_json") or hasattr(self._handle, "to_json")
         ):
             try:
@@ -447,6 +497,28 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
 
             blended_record["ann_idx"] = ann_idx_before
             _register_blended_annotation_record(direct_target_ax, blended_record)
+        if _is_edit_mode_active(self._figure):
+            _record_tracked_artist(
+                self._figure,
+                kind="annotate",
+                axes_id=int(direct_target_ax._id),
+                call_method="annotate",
+                props={
+                    "text": str(text),
+                    "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
+                    "xytext": [float(tx), float(ty)],
+                    "fontsize": float(fs) if fs is not None else 9.0,
+                    "color": str(color) if color is not None else "#000000",
+                    "ha": str(eff_ha).lower() if eff_ha is not None else "left",
+                    "va": str(eff_va).lower() if eff_va is not None else "center",
+                    "coord_space": "axes" if eff_in_axes_frac else "data",
+                },
+                binding={
+                    "axes_id": int(direct_target_ax._id),
+                    "ann_idx": ann_idx_before,
+                },
+                gid=str(extra_kwargs["gid"]) if extra_kwargs.get("gid") is not None else None,
+            )
         return cast("Axes", self)
 
     def twinx(self, **kwargs: object) -> Axes:

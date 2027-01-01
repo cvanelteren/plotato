@@ -433,6 +433,10 @@ class Figure(
         self._subplots_adjust_params: dict[str, float] = {}
         self._control_callbacks: dict[str, list[object]] = {}
         self._selection_callbacks: dict[str, list[object]] = {}
+        self._tracked_artists: dict[str, Any] = {}
+        self._tracked_artist_seq: dict[tuple[int | None, str], int] = {}
+        self._edit_capture_enabled: bool = False
+        self._editor_session: Any = None
         _CURRENT_FIGURE = self
 
     def set_facecolor(self, color: ColorLike | None) -> Figure:
@@ -564,6 +568,10 @@ class Figure(
         self._detach_live_sync()
         if viewer is not None:
             viewer.close()
+        ed_sess = getattr(self, "_editor_session", None)
+        if ed_sess is not None:
+            self._editor_session = None
+            ed_sess.stop()
         if _CURRENT_FIGURE is self:
             _CURRENT_FIGURE = None
 

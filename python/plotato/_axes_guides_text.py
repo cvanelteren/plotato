@@ -22,6 +22,10 @@ from ._axes_helpers_text_sync import (
     _commit_annotation_index,
     _peek_annotation_index,
 )
+from ._editor_capture import (
+    is_edit_mode_active as _is_edit_mode_active,
+    record_tracked_artist as _record_tracked_artist,
+)
 from .wcs import _is_wcs_transform, transform_xy_for_wcs
 
 if TYPE_CHECKING:
@@ -429,6 +433,31 @@ class _AxesGuidesTextMixin(_MixinBase):
             init_fingerprint=(emit_text, float(tx), float(ty)),
         )
         self.texts.append(txt_proxy)
+        if _is_edit_mode_active(self._figure):
+            _record_tracked_artist(
+                self._figure,
+                kind="text",
+                axes_id=None if is_figure_tf else int(target_ax_obj._id),
+                call_method="text",
+                props={
+                    "text": str(s),
+                    "x": float(proxy_pos[0]),
+                    "y": float(proxy_pos[1]),
+                    "fontsize": float(eff_fs) if eff_fs is not None else 9.0,
+                    "color": str(eff_color) if eff_color is not None else "#000000",
+                    "ha": str(eff_align).lower() if eff_align is not None else "left",
+                    "va": str(eff_valign).lower() if eff_valign is not None else "center",
+                    "coord_space": (
+                        "figure" if is_figure_tf else ("axes" if frac else "data")
+                    ),
+                },
+                binding={
+                    "axes_id": None if is_figure_tf else int(target_ax_obj._id),
+                    "ann_idx": ann_idx_before,
+                    "is_figure_ann": is_figure_tf,
+                },
+                gid=extra_kwargs.get("gid"),
+            )
         return txt_proxy
 
     def card(

@@ -350,6 +350,11 @@ class _FigureExportSpecMixin(_MixinBase):
         )
         return cast("Figure", self)
 
+    def _restore_spec_json(self, spec_json: str) -> None:
+        """Restore the native figure specification from ``spec_json`` and sync Python wrappers."""
+        self._handle.restore_from_json(spec_json)
+        self._sync_from_native_spec()
+
     def layout_json(self) -> str:
         """Solve and serialize the figure layout geometry to JSON.
 
