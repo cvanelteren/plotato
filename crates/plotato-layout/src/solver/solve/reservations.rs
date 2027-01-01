@@ -261,6 +261,10 @@ fn measure_and_pack_guides(
                 shadow,
                 columnspacing_pt,
                 pad_pt,
+                borderpad_pt,
+                handlelength_pt,
+                handletextpad_pt,
+                labelspacing_pt,
                 bbox_to_anchor,
                 bbox_to_anchor_size,
                 label_color,
@@ -270,6 +274,15 @@ fn measure_and_pack_guides(
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
                 };
+                let target_axes_id = match target {
+                    GuideTarget::Axes(id) => Some(*id),
+                    _ => None,
+                };
+                let is_subaxes = matches!(
+                    rt,
+                    ResolvedTarget::Axes(idx)
+                        if target_axes_id.is_some_and(|id| id != spec.axes[idx].id)
+                );
                 let ml = measure_legend(
                     *loc,
                     *align,
@@ -287,15 +300,24 @@ fn measure_and_pack_guides(
                     *frame_alpha,
                     *fancybox,
                     *shadow,
-                    *columnspacing_pt,
-                    *pad_pt,
+                    crate::guides::LegendSpacingPt {
+                        borderpad_pt: *borderpad_pt,
+                        handlelength_pt: *handlelength_pt,
+                        handletextpad_pt: *handletextpad_pt,
+                        labelspacing_pt: *labelspacing_pt,
+                        columnspacing_pt: *columnspacing_pt,
+                        pad_pt: *pad_pt,
+                    },
                     *bbox_to_anchor,
                     *bbox_to_anchor_size,
                     *label_color,
                     *title_color,
                     theme,
                 );
-                if ml.bbox_to_anchor.is_some() && (ml.box_width > 0.0 || ml.box_height > 0.0) {
+                if !is_subaxes
+                    && ml.bbox_to_anchor.is_some()
+                    && (ml.box_width > 0.0 || ml.box_height > 0.0)
+                {
                     match rt {
                         ResolvedTarget::Axes(idx) => {
                             let est_pb =
@@ -355,7 +377,8 @@ fn measure_and_pack_guides(
                         }
                     }
                 }
-                if ml.bbox_to_anchor.is_none()
+                if !is_subaxes
+                    && ml.bbox_to_anchor.is_none()
                     && is_outer_legend(*loc)
                     && (ml.box_width > 0.0 || ml.box_height > 0.0)
                     && let Some(side) = legend_outer_side(*loc)
@@ -414,6 +437,7 @@ fn measure_and_pack_guides(
                 }
                 measured_guides.push(MeasuredGuide::Legend {
                     target: rt,
+                    target_axes_id,
                     measured: ml,
                 });
             }

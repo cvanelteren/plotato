@@ -136,6 +136,8 @@ pub(super) fn topic_themes() -> Value {
             "label_pad", "suptitle_size", "suptitle_weight", "suptitle_pad", "suptitle_color", "abc_size",
             "abc_weight", "abc_color", "line_width", "tick_major_size", "tick_minor_size",
             "tick_minor_visible", "tick_direction", "legend_frameon", "legend_font_size",
+            "legend_borderpad_em", "legend_handlelength_em", "legend_handletextpad_em",
+            "legend_labelspacing_em", "legend_columnspacing_em",
             "colorbar_width_pt", "colorbar_pad_em", "font_family", "spines_top", "spines_right",
             "spines_bottom", "spines_left", "axes_grid", "axes_grid_minor", "cycle",
             "cmap_sequential", "cmap_diverging"

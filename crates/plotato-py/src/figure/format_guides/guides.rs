@@ -308,6 +308,10 @@ impl FigureHandle {
         shadow = None,
         columnspacing = None,
         pad = None,
+        borderpad = None,
+        handlelength = None,
+        handletextpad = None,
+        labelspacing = None,
         bbox_to_anchor = None,
         bbox_to_anchor_size = None,
         label_color = None,
@@ -340,6 +344,10 @@ impl FigureHandle {
         shadow: Option<bool>,
         columnspacing: Option<f64>,
         pad: Option<f64>,
+        borderpad: Option<f64>,
+        handlelength: Option<f64>,
+        handletextpad: Option<f64>,
+        labelspacing: Option<f64>,
         bbox_to_anchor: Option<(f64, f64)>,
         bbox_to_anchor_size: Option<(f64, f64)>,
         label_color: Option<&str>,
@@ -350,6 +358,18 @@ impl FigureHandle {
         }
         if let Some(p) = pad {
             ensure_non_negative_finite(p, "pad")?;
+        }
+        if let Some(bp) = borderpad {
+            ensure_non_negative_finite(bp, "borderpad")?;
+        }
+        if let Some(hl) = handlelength {
+            ensure_non_negative_finite(hl, "handlelength")?;
+        }
+        if let Some(htp) = handletextpad {
+            ensure_non_negative_finite(htp, "handletextpad")?;
+        }
+        if let Some(ls) = labelspacing {
+            ensure_non_negative_finite(ls, "labelspacing")?;
         }
         if let Some((ax_x, ax_y)) = bbox_to_anchor
             && (!ax_x.is_finite() || !ax_y.is_finite())
@@ -464,6 +484,10 @@ impl FigureHandle {
             shadow: shadow.unwrap_or(false),
             columnspacing_pt: columnspacing,
             pad_pt: pad,
+            borderpad_pt: borderpad,
+            handlelength_pt: handlelength,
+            handletextpad_pt: handletextpad,
+            labelspacing_pt: labelspacing,
             bbox_to_anchor: bbox_to_anchor.map(|(x, y)| [x, y]),
             bbox_to_anchor_size: bbox_to_anchor_size.map(|(w, h)| [w, h]),
             label_color: parsed_label_color,

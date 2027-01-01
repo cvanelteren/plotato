@@ -30353,7 +30353,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols, ...)",
-        "full_signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols=None, ax=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, axes_ids=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, frame_alpha=None, framealpha=None, fancybox=None, shadow=None, align=None, columnspacing=None, pad=None, bbox_to_anchor=None, queue=False, labelcolor=None, **extra_kwargs)",
+        "full_signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols=None, ax=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, axes_ids=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, frame_alpha=None, framealpha=None, fancybox=None, shadow=None, align=None, columnspacing=None, handlelength=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, bbox_to_anchor=None, queue=False, labelcolor=None, **extra_kwargs)",
         "desc": "Add a figure-level or spanning legend across one or more subplots.",
         "full_desc": "Add a figure-level or spanning legend across one or more subplots.",
         "params": [
@@ -30530,6 +30530,30 @@
             "type": "float | str | None",
             "default": "None",
             "desc": "Horizontal spacing between legend columns in ems (numeric) or unit string."
+          },
+          {
+            "name": "handlelength",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Handle swatch length in font-size ems (numeric) or unit string."
+          },
+          {
+            "name": "handletextpad",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Gap between legend handle swatch and entry label in ems or unit string."
+          },
+          {
+            "name": "borderpad",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Inner padding between legend contents and frame border in ems or unit string."
+          },
+          {
+            "name": "labelspacing",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Vertical spacing between legend rows in ems or unit string."
           },
           {
             "name": "pad",
@@ -32796,31 +32820,31 @@
           },
           {
             "name": "handlelength",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Handle swatch length in font-size units (validated if given as unit string)."
           },
           {
             "name": "handleheight",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Handle swatch height in font-size units."
           },
           {
             "name": "handletextpad",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Gap between legend handle swatch and entry label."
           },
           {
             "name": "borderpad",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Inner padding between legend contents and frame border."
           },
           {
             "name": "labelspacing",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Vertical spacing between legend rows."
           },
@@ -51109,31 +51133,31 @@
           },
           {
             "name": "handlelength",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Handle swatch length in font-size units (validated if given as unit string)."
           },
           {
             "name": "handleheight",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Handle swatch height in font-size units."
           },
           {
             "name": "handletextpad",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Gap between legend handle swatch and entry label."
           },
           {
             "name": "borderpad",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Inner padding between legend contents and frame border."
           },
           {
             "name": "labelspacing",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Vertical spacing between legend rows."
           },

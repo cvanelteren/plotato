@@ -236,6 +236,10 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -312,6 +316,10 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         let GuideSpec::Legend {
@@ -360,6 +368,10 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
+                None,
             )
             .is_err()
         );
@@ -382,6 +394,10 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
                 None,
                 None,
                 Some(&missing_list),
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,

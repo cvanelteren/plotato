@@ -376,6 +376,16 @@ pub struct Theme {
     pub legend_framealpha: f32,
     pub legend_edgecolor: Color,
     pub legend_facecolor: Color,
+    #[serde(default = "default_legend_borderpad_em")]
+    pub legend_borderpad_em: f64,
+    #[serde(default = "default_legend_handlelength_em")]
+    pub legend_handlelength_em: f64,
+    #[serde(default = "default_legend_handletextpad_em")]
+    pub legend_handletextpad_em: f64,
+    #[serde(default = "default_legend_labelspacing_em")]
+    pub legend_labelspacing_em: f64,
+    #[serde(default = "default_legend_columnspacing_em")]
+    pub legend_columnspacing_em: f64,
 
     pub ref_width_in: f64,
     pub inner_pad_em: f64,
@@ -399,6 +409,26 @@ fn default_colorbar_pad_em() -> f64 {
 
 fn default_grid_minor_alpha() -> f32 {
     0.055
+}
+
+fn default_legend_borderpad_em() -> f64 {
+    0.4
+}
+
+fn default_legend_handlelength_em() -> f64 {
+    1.6
+}
+
+fn default_legend_handletextpad_em() -> f64 {
+    0.5
+}
+
+fn default_legend_labelspacing_em() -> f64 {
+    0.5
+}
+
+fn default_legend_columnspacing_em() -> f64 {
+    1.5
 }
 
 impl Default for Theme {
@@ -476,6 +506,11 @@ impl Theme {
             legend_framealpha: 0.8,
             legend_edgecolor: edge,
             legend_facecolor: Color::WHITE,
+            legend_borderpad_em: default_legend_borderpad_em(),
+            legend_handlelength_em: default_legend_handlelength_em(),
+            legend_handletextpad_em: default_legend_handletextpad_em(),
+            legend_labelspacing_em: default_legend_labelspacing_em(),
+            legend_columnspacing_em: default_legend_columnspacing_em(),
 
             ref_width_in: 2.7,
             inner_pad_em: 1.0,
