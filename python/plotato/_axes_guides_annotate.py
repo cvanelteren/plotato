@@ -363,7 +363,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             has_gid = extra_kwargs.get("gid") is not None
             patch_idx_before: int | None = None
             ann_idx_arrow_before: int | None = None
-            if edit_active or has_gid:
+            if hasattr(self._handle, "spec_meta_json"):
                 try:
                     pre_doc = json.loads(self._handle.spec_meta_json())
                     from .annotate_helpers import _find_axes_spec_entry
@@ -404,14 +404,53 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 linespacing=float(linespacing) if linespacing is not None else None,
                 bbox_kw=style_kw if style_kw else None,
             )
-            if has_gid and patch_idx_before is not None:
-                gid_store = getattr(self._figure, "_editor_arrow_gids", None)
-                if not isinstance(gid_store, dict):
-                    gid_store = {}
-                    setattr(self._figure, "_editor_arrow_gids", gid_store)
-                gid_store.setdefault(int(self._id), []).append(
-                    (patch_idx_before, str(extra_kwargs["gid"]))
+            tc_str = (
+                str(eff_textcoords).strip().lower()
+                if isinstance(eff_textcoords, str)
+                else "custom"
+            )
+            cs_name = (
+                "offset_points"
+                if tc_str == "offset points"
+                else (
+                    "axes"
+                    if tc_str in ("axes fraction", "axes")
+                    else (
+                        "figure"
+                        if tc_str in ("figure fraction", "figure")
+                        else ("data" if tc_str == "data" else "custom")
+                    )
                 )
+            )
+            eff_xyt_meta = (
+                [float(xytext[0]), float(xytext[1])]
+                if cs_name in ("offset_points", "axes", "figure")
+                and xytext is not None
+                and isinstance(xytext, (tuple, list))
+                and len(xytext) >= 2
+                else [float(tx), float(ty)]
+            )
+            arr_gid = str(extra_kwargs["gid"]) if has_gid else None
+            if patch_idx_before is not None:
+                if arr_gid is not None:
+                    gid_store = getattr(self._figure, "_editor_arrow_gids", None)
+                    if not isinstance(gid_store, dict):
+                        gid_store = {}
+                        setattr(self._figure, "_editor_arrow_gids", gid_store)
+                    gid_store.setdefault(int(self._id), []).append(
+                        (patch_idx_before, arr_gid)
+                    )
+                ameta_store = getattr(self._figure, "_editor_arrow_meta", None)
+                if not isinstance(ameta_store, dict):
+                    ameta_store = {}
+                    setattr(self._figure, "_editor_arrow_meta", ameta_store)
+                ameta_store.setdefault(int(self._id), {})[patch_idx_before] = {
+                    "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
+                    "xytext": eff_xyt_meta,
+                    "coord_space": cs_name,
+                    "textcoords": tc_str,
+                    "gid": arr_gid,
+                }
             if edit_active:
                 bind_info: dict[str, Any] = {
                     "slot_kind": "arrow_patch",
@@ -442,31 +481,6 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                             "Failed to inspect axes annotation count after annotate: %s",
                             exc,
                         )
-                tc_str = (
-                    str(eff_textcoords).strip().lower()
-                    if isinstance(eff_textcoords, str)
-                    else "custom"
-                )
-                raw_xyt = (
-                    [float(xytext[0]), float(xytext[1])]
-                    if xytext is not None
-                    and isinstance(xytext, (tuple, list))
-                    and len(xytext) >= 2
-                    else [float(tx), float(ty)]
-                )
-                cs_name = (
-                    "offset_points"
-                    if tc_str == "offset points"
-                    else (
-                        "axes"
-                        if tc_str in ("axes fraction", "axes")
-                        else (
-                            "figure"
-                            if tc_str in ("figure fraction", "figure")
-                            else ("data" if tc_str == "data" else "custom")
-                        )
-                    )
-                )
                 _record_tracked_artist(
                     self._figure,
                     kind="annotate",
@@ -475,9 +489,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                     props={
                         "text": str(text),
                         "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
-                        "xytext": raw_xyt
-                        if cs_name in ("offset_points", "axes", "figure")
-                        else [float(tx), float(ty)],
+                        "xytext": eff_xyt_meta,
                         "fontsize": float(fs) if fs is not None else 9.0,
                         "color": str(color) if color is not None else "#000000",
                         "ha": str(eff_ha).lower() if eff_ha is not None else "left",
@@ -486,9 +498,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                         "textcoords": tc_str,
                     },
                     binding=bind_info,
-                    gid=str(extra_kwargs["gid"])
-                    if extra_kwargs.get("gid") is not None
-                    else None,
+                    gid=arr_gid,
                 )
             return cast("Axes", self)
 
@@ -557,15 +567,13 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 else ("data" if tc_str == "data" else "custom")
             )
         )
-        raw_xyt = (
+        eff_xyt_meta = (
             [float(xytext[0]), float(xytext[1])]
-            if xytext is not None
+            if cs_name in ("offset_points", "axes")
+            and xytext is not None
             and isinstance(xytext, (tuple, list))
             and len(xytext) >= 2
             else [float(tx), float(ty)]
-        )
-        eff_xyt_meta = (
-            raw_xyt if cs_name in ("offset_points", "axes") else [float(tx), float(ty)]
         )
         ann_gid = (
             str(extra_kwargs["gid"]) if extra_kwargs.get("gid") is not None else None

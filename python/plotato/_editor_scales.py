@@ -6,6 +6,10 @@ import json
 import math
 from typing import Any
 
+from ._editor_storage import (
+    capture_proxy_defaults as capture_proxy_defaults,
+    sync_live_text_proxies as sync_live_text_proxies,
+)
 from ._spec_tree import find_axes_spec as _find_axes_spec
 from .colors import rgba_to_hex
 
@@ -278,56 +282,46 @@ def collect_annotation_slot_metadata(
     find_axes_fn: Any,
 ) -> tuple[dict[str, list[int]], dict[int, dict[str, Any]], set[int]]:
     """Collect per-slot gid map, arrowless annotation metadata, and plain-text proxy indices."""
+    del find_axes_fn
     gid_map: dict[str, list[int]] = {}
     text_indices: set[int] = set()
-    proxies: list[Any] = []
-    if is_fig_ann:
-        for pr in getattr(fig, "texts", ()):
-            if getattr(pr, "_bind_kind", "figure") == "figure":
-                proxies.append(pr)
-        for ax_w in getattr(fig, "_axes", ()):
-            for pr in getattr(ax_w, "texts", ()):
-                if getattr(pr, "_bind_kind", None) == "figure":
-                    proxies.append(pr)
-    elif ax_id is not None:
-        target_ax = find_axes_fn(fig, int(ax_id))
-        if target_ax is not None:
-            for pr in getattr(target_ax, "texts", ()):
-                if getattr(pr, "_bind_kind", "axes") == "axes" and getattr(
-                    pr, "_bind_axes_id", int(ax_id)
-                ) == int(ax_id):
-                    proxies.append(pr)
-        for ax_w in getattr(fig, "_axes", ()):
-            if ax_w is target_ax:
-                continue
-            for pr in getattr(ax_w, "texts", ()):
-                if getattr(pr, "_bind_kind", "axes") == "axes" and getattr(
-                    pr, "_bind_axes_id", None
-                ) == int(ax_id):
-                    proxies.append(pr)
-        for pr in getattr(fig, "texts", ()):
-            if getattr(pr, "_bind_kind", None) == "axes" and getattr(
-                pr, "_bind_axes_id", None
-            ) == int(ax_id):
-                proxies.append(pr)
-    for pr in proxies:
-        pidx = getattr(pr, "_bind_ann_idx", None)
-        if isinstance(pidx, int):
-            text_indices.add(pidx)
-            pgid = getattr(pr, "_gid", None)
-            if isinstance(pgid, str) and pgid:
-                idxs = gid_map.setdefault(pgid, [])
-                if pidx not in idxs:
-                    idxs.append(pidx)
+    sources: list[tuple[Any, bool]] = [(fig, True)] + [
+        (ax_w, False) for ax_w in getattr(fig, "_axes", ())
+    ]
+    for src, is_fig_src in sources:
+        for pr in getattr(src, "texts", ()):
+            pkind = getattr(pr, "_bind_kind", "figure" if is_fig_src else "axes")
+            if is_fig_ann:
+                if pkind != "figure":
+                    continue
+            else:
+                if pkind != "axes" or ax_id is None:
+                    continue
+                pax = getattr(
+                    pr,
+                    "_bind_axes_id",
+                    getattr(src, "_id", None) if not is_fig_src else None,
+                )
+                if pax != int(ax_id):
+                    continue
+            pidx = getattr(pr, "_bind_ann_idx", None)
+            if isinstance(pidx, int):
+                text_indices.add(pidx)
+                pgid = getattr(pr, "_gid", None)
+                if isinstance(pgid, str) and pgid:
+                    idxs = gid_map.setdefault(pgid, [])
+                    if pidx not in idxs:
+                        idxs.append(pidx)
     ax_ann_meta: dict[int, dict[str, Any]] = {}
     if not is_fig_ann and ax_id is not None:
         ann_meta_all = getattr(fig, "_editor_ann_meta", None)
-        if isinstance(ann_meta_all, dict):
-            raw_meta = ann_meta_all.get(int(ax_id), {})
-            if isinstance(raw_meta, dict):
-                ax_ann_meta = {
-                    int(k): v for k, v in raw_meta.items() if isinstance(v, dict)
-                }
+        raw_meta = (
+            ann_meta_all.get(int(ax_id), {}) if isinstance(ann_meta_all, dict) else {}
+        )
+        if isinstance(raw_meta, dict):
+            ax_ann_meta = {
+                int(k): v for k, v in raw_meta.items() if isinstance(v, dict)
+            }
         for idx_m, meta_m in ax_ann_meta.items():
             mgid = meta_m.get("gid")
             if isinstance(mgid, str) and mgid:
@@ -337,30 +331,58 @@ def collect_annotation_slot_metadata(
     return (gid_map, ax_ann_meta, text_indices)
 
 
+def _pair_close(a: Any, b: Any, tol: float = 1e-4) -> bool:
+    return (
+        isinstance(a, (list, tuple))
+        and isinstance(b, (list, tuple))
+        and len(a) == 2
+        and len(b) == 2
+        and abs(float(a[0]) - float(b[0])) <= tol
+        and abs(float(a[1]) - float(b[1])) <= tol
+    )
+
+
 def match_candidate_identity(
     cand: object,
     match_info: dict[str, Any],
     *,
     is_arrow: bool = False,
+    is_figure_ann: bool = False,
     expected_kind: str | None = None,
     ann_meta: dict[str, Any] | None = None,
 ) -> bool:
     """Return ``True`` when a native spec artist matches a persisted sidecar identity."""
     if not isinstance(cand, dict):
         return False
-    if is_arrow:
-        arr = cand.get("Arrow") if "Arrow" in cand else cand
-        if not isinstance(arr, dict):
+    m_container = match_info.get("container")
+    if isinstance(m_container, str) and m_container:
+        if ("figure" if is_figure_ann else "axes") != m_container:
             return False
+    if is_arrow:
+        if "Arrow" not in cand or not isinstance(cand.get("Arrow"), dict):
+            return False
+        arr = cand["Arrow"]
         if "text" in match_info:
             cand_txt = str(arr.get("text") or arr.get("clip_text") or "")
             if cand_txt != str(match_info["text"]):
                 return False
-        xy = match_info.get("xy")
-        if isinstance(xy, (list, tuple)) and len(xy) == 2:
-            cx, cy = float(arr.get("x", 0.0)), float(arr.get("y", 0.0))
-            if abs(cx - float(xy[0])) > 1e-4 or abs(cy - float(xy[1])) > 1e-4:
+        if ann_meta is not None:
+            m_cs = match_info.get("coord_space")
+            if isinstance(m_cs, str) and m_cs and ann_meta.get("coord_space") != m_cs:
                 return False
+            if isinstance(match_info.get("xy"), (list, tuple)) and not _pair_close(
+                ann_meta.get("xy"), match_info["xy"]
+            ):
+                return False
+            if isinstance(match_info.get("xytext"), (list, tuple)) and not _pair_close(
+                ann_meta.get("xytext"), match_info["xytext"]
+            ):
+                return False
+            return True
+        if isinstance(match_info.get("xy"), (list, tuple)) and not _pair_close(
+            (arr.get("x", 0.0), arr.get("y", 0.0)), match_info["xy"]
+        ):
+            return False
         return True
 
     if expected_kind == "text" and ann_meta is not None:
@@ -368,72 +390,51 @@ def match_candidate_identity(
     if expected_kind == "annotate" and ann_meta is None:
         return False
 
-    if "text" in match_info:
-        if str(cand.get("text", "")) != str(match_info["text"]):
-            return False
+    if "text" in match_info and str(cand.get("text", "")) != str(match_info["text"]):
+        return False
 
-    # Arrowless annotate metadata: compare anchor xy against anchor xy,
-    # coord_space against coord_space, and xytext/offset in its native space.
+    # Arrowless annotate metadata: compare coord_space, anchor xy, and native xytext.
     if ann_meta is not None:
         m_cs = match_info.get("coord_space")
         if isinstance(m_cs, str) and m_cs and ann_meta.get("coord_space") != m_cs:
             return False
-        m_xy = match_info.get("xy")
-        if isinstance(m_xy, (list, tuple)) and len(m_xy) == 2:
-            a_xy = ann_meta.get("xy")
-            if not (isinstance(a_xy, (list, tuple)) and len(a_xy) == 2):
-                return False
-            if (
-                abs(float(a_xy[0]) - float(m_xy[0])) > 1e-4
-                or abs(float(a_xy[1]) - float(m_xy[1])) > 1e-4
-            ):
-                return False
-        m_xyt = match_info.get("xytext")
-        if isinstance(m_xyt, (list, tuple)) and len(m_xyt) == 2:
-            a_xyt = ann_meta.get("xytext")
-            if not (isinstance(a_xyt, (list, tuple)) and len(a_xyt) == 2):
-                return False
-            if (
-                abs(float(a_xyt[0]) - float(m_xyt[0])) > 1e-4
-                or abs(float(a_xyt[1]) - float(m_xyt[1])) > 1e-4
-            ):
-                return False
+        if isinstance(match_info.get("xy"), (list, tuple)) and not _pair_close(
+            ann_meta.get("xy"), match_info["xy"]
+        ):
+            return False
+        if isinstance(match_info.get("xytext"), (list, tuple)) and not _pair_close(
+            ann_meta.get("xytext"), match_info["xytext"]
+        ):
+            return False
         if "x" in match_info and "y" in match_info:
-            cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
-            if (
-                abs(cx - float(match_info["x"])) > 1e-4
-                or abs(cy - float(match_info["y"])) > 1e-4
+            if not _pair_close(
+                (cand.get("x", 0.0), cand.get("y", 0.0)),
+                (match_info["x"], match_info["y"]),
             ):
                 return False
         return True
 
-    # Non-annotate candidate (plain ax.text) must never match an offset_points annotation
-    if match_info.get("coord_space") == "offset_points":
-        return False
+    # Plain text: compare coordinate space and container BEFORE comparing (x, y).
+    m_cs = match_info.get("coord_space")
+    if isinstance(m_cs, str) and m_cs:
+        cand_cs = (
+            "figure"
+            if is_figure_ann
+            else ("axes" if bool(cand.get("in_axes_fraction")) else "data")
+        )
+        if cand_cs != m_cs:
+            return False
     if "x" in match_info and "y" in match_info:
-        cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
-        if (
-            abs(cx - float(match_info["x"])) > 1e-4
-            or abs(cy - float(match_info["y"])) > 1e-4
-        ):
-            return False
-    elif (
-        isinstance(match_info.get("xytext"), (list, tuple))
-        and len(match_info["xytext"]) == 2
-    ):
-        cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
-        if (
-            abs(cx - float(match_info["xytext"][0])) > 1e-4
-            or abs(cy - float(match_info["xytext"][1])) > 1e-4
-        ):
-            return False
-    elif isinstance(match_info.get("xy"), (list, tuple)) and len(match_info["xy"]) == 2:
-        cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
-        if (
-            abs(cx - float(match_info["xy"][0])) > 1e-4
-            or abs(cy - float(match_info["xy"][1])) > 1e-4
-        ):
-            return False
+        return _pair_close(
+            (cand.get("x", 0.0), cand.get("y", 0.0)),
+            (match_info["x"], match_info["y"]),
+        )
+    if isinstance(match_info.get("xytext"), (list, tuple)):
+        return _pair_close(
+            (cand.get("x", 0.0), cand.get("y", 0.0)), match_info["xytext"]
+        )
+    if isinstance(match_info.get("xy"), (list, tuple)):
+        return _pair_close((cand.get("x", 0.0), cand.get("y", 0.0)), match_info["xy"])
     return True
 
 
@@ -443,50 +444,86 @@ def resolve_validated_slot(
     match_info: dict[str, Any] | None,
     *,
     is_arrow: bool = False,
+    is_figure_ann: bool = False,
     expected_kind: str | None = None,
     gid_to_indices: dict[str, list[int]] | None = None,
     ann_meta_by_idx: dict[int, dict[str, Any]] | None = None,
     text_indices: set[int] | None = None,
 ) -> tuple[int | None, str | None]:
     """Resolve and validate a target artist slot uniquely against persisted sidecar identity."""
-    if match_info is not None and isinstance(match_info.get("custom_gid"), str):
+    if (
+        match_info is not None
+        and isinstance(match_info.get("custom_gid"), str)
+        and match_info["custom_gid"]
+    ):
         cgid = match_info["custom_gid"]
-        if gid_to_indices and cgid in gid_to_indices:
-            indices = [i for i in gid_to_indices[cgid] if 0 <= i < len(candidates)]
-            if len(indices) == 1:
-                if not _candidate_kind_matches(
-                    indices[0], expected_kind, ann_meta_by_idx, text_indices
-                ):
-                    return (
-                        None,
-                        f"Custom gid {cgid!r} resolved to a different artist kind; skipped.",
-                    )
-                return (indices[0], None)
-            if len(indices) > 1:
+        m_container = match_info.get("container")
+        if (
+            isinstance(m_container, str)
+            and m_container
+            and ("figure" if is_figure_ann else "axes") != m_container
+        ):
+            return (
+                None,
+                f"Persisted custom gid {cgid!r} container mismatch; skipped.",
+            )
+        indices = [
+            i for i in (gid_to_indices or {}).get(cgid, ()) if 0 <= i < len(candidates)
+        ]
+        if len(indices) == 0:
+            return (
+                None,
+                f"Persisted custom gid {cgid!r} was not found on replay; skipped.",
+            )
+        if len(indices) > 1:
+            return (
+                None,
+                f"Duplicate custom gid {cgid!r} matched {len(indices)} artists ambiguously; skipped.",
+            )
+        idx0 = indices[0]
+        if is_arrow:
+            cand0 = candidates[idx0]
+            if not (isinstance(cand0, dict) and "Arrow" in cand0):
                 return (
                     None,
-                    f"Duplicate custom gid {cgid!r} matched {len(indices)} artists ambiguously; skipped.",
+                    f"Custom gid {cgid!r} resolved to a non-arrow patch; skipped.",
                 )
+            return (idx0, None)
+        if not _candidate_kind_matches(
+            idx0, expected_kind, ann_meta_by_idx, text_indices
+        ):
+            return (
+                None,
+                f"Custom gid {cgid!r} resolved to a different artist kind; skipped.",
+            )
+        return (idx0, None)
 
     if match_info is None:
         if isinstance(hinted_idx, int) and 0 <= hinted_idx < len(candidates):
-            if not _candidate_kind_matches(
+            if not is_arrow and not _candidate_kind_matches(
                 hinted_idx, expected_kind, ann_meta_by_idx, text_indices
             ):
                 return (None, "Target artist slot kind mismatch; skipped.")
             return (hinted_idx, None)
         return (None, "Target artist index out of range; skipped.")
 
-    # Never let hinted_idx bypass uniqueness: scan every candidate so identical
-    # copies inserted at the old slot are always reported as ambiguous.
+    tagged_indices = {i for idxs in (gid_to_indices or {}).values() for i in idxs}
+    # Never let hinted_idx bypass uniqueness: scan every un-ID'd compatible candidate.
     matches = [
         idx
         for idx, cand in enumerate(candidates)
-        if _candidate_kind_matches(idx, expected_kind, ann_meta_by_idx, text_indices)
+        if idx not in tagged_indices
+        and (
+            is_arrow
+            or _candidate_kind_matches(
+                idx, expected_kind, ann_meta_by_idx, text_indices
+            )
+        )
         and match_candidate_identity(
             cand,
             match_info,
             is_arrow=is_arrow,
+            is_figure_ann=is_figure_ann,
             expected_kind=expected_kind,
             ann_meta=ann_meta_by_idx.get(idx) if ann_meta_by_idx else None,
         )
@@ -502,82 +539,6 @@ def resolve_validated_slot(
         None,
         "Persisted sidecar identity matched multiple artists ambiguously; skipped.",
     )
-
-
-def capture_proxy_defaults(fig: Any) -> None:
-    """Record original inherited defaults on live ``_TextProxy`` instances before mutations."""
-    proxies: list[Any] = list(getattr(fig, "texts", ()))
-    for ax in getattr(fig, "_axes", ()):
-        proxies.extend(getattr(ax, "texts", ()))
-    for proxy in proxies:
-        if not hasattr(proxy, "_editor_default_fontsize"):
-            proxy._editor_default_fontsize = getattr(proxy, "_fontsize", 8.5)
-        if not hasattr(proxy, "_editor_default_color"):
-            proxy._editor_default_color = getattr(proxy, "_color", None)
-        if not hasattr(proxy, "_editor_default_ha"):
-            proxy._editor_default_ha = getattr(proxy, "_ha", "left")
-        if not hasattr(proxy, "_editor_default_va"):
-            proxy._editor_default_va = getattr(proxy, "_va", "center")
-
-
-def sync_live_text_proxies(fig: Any) -> None:
-    """Synchronize live Python ``ax.texts`` and ``fig.texts`` proxies from native spec."""
-    capture_proxy_defaults(fig)
-    spec_doc: dict[str, Any] = json.loads(fig.to_json())
-    fig_anns = spec_doc.get("annotations") or []
-
-    def _sync_list(proxies: Any, ax_anns: list[Any]) -> None:
-        for proxy in proxies:
-            ann_idx = getattr(proxy, "_bind_ann_idx", None)
-            bind_kind = getattr(proxy, "_bind_kind", None)
-            if not isinstance(ann_idx, int):
-                continue
-            src_list = fig_anns if bind_kind == "figure" else ax_anns
-            if not (0 <= ann_idx < len(src_list)):
-                continue
-            ann = src_list[ann_idx]
-            if not isinstance(ann, dict):
-                continue
-            if "text" in ann:
-                proxy._text = str(ann["text"])
-            if "x" in ann and "y" in ann:
-                proxy._position = (float(ann["x"]), float(ann["y"]))
-            proxy._fontsize = (
-                float(ann["font_size"])
-                if ann.get("font_size") is not None
-                else getattr(proxy, "_editor_default_fontsize", 8.5)
-            )
-            proxy._ha = (
-                str(ann["align"]).lower()
-                if ann.get("align") is not None
-                else getattr(proxy, "_editor_default_ha", "left")
-            )
-            proxy._va = (
-                str(ann["valign"]).lower()
-                if ann.get("valign") is not None
-                else getattr(proxy, "_editor_default_va", "center")
-            )
-            if isinstance(ann.get("color"), dict):
-                c = ann["color"]
-                proxy._color = rgba_to_hex(
-                    (
-                        float(c.get("r", 0.0)),
-                        float(c.get("g", 0.0)),
-                        float(c.get("b", 0.0)),
-                        float(c.get("a", 1.0)),
-                    ),
-                    include_alpha=(float(c.get("a", 1.0)) < 0.999),
-                )
-            else:
-                proxy._color = getattr(proxy, "_editor_default_color", None)
-
-    _sync_list(getattr(fig, "texts", ()), [])
-    for ax in getattr(fig, "_axes", ()):
-        ax_spec = _find_axes_spec(spec_doc, int(ax._id))
-        ax_anns = (
-            (ax_spec.get("annotations") or []) if isinstance(ax_spec, dict) else []
-        )
-        _sync_list(getattr(ax, "texts", ()), ax_anns)
 
 
 def resolve_tweaks_against_spec(
@@ -663,6 +624,7 @@ def resolve_tweaks_against_spec(
                 ann_list,
                 hint,
                 match_fp,
+                is_figure_ann=is_fig_ann,
                 expected_kind="text",
                 gid_to_indices=gid_map,
                 ann_meta_by_idx=ax_ann_meta,
@@ -738,12 +700,19 @@ def resolve_tweaks_against_spec(
                 if isinstance(arr_gids_raw, dict):
                     for pidx_g, gstr in arr_gids_raw.get(int(eff_ax_id), ()):
                         arr_gid_map.setdefault(gstr, []).append(pidx_g)
+                arr_meta_all = getattr(fig, "_editor_arrow_meta", None)
+                ax_arr_meta = (
+                    arr_meta_all.get(int(eff_ax_id), {})
+                    if isinstance(arr_meta_all, dict)
+                    else {}
+                )
                 res_pidx, skip_msg = resolve_validated_slot(
                     patches,
                     hint,
                     match_fp,
                     is_arrow=True,
                     gid_to_indices=arr_gid_map,
+                    ann_meta_by_idx=ax_arr_meta if ax_arr_meta else None,
                 )
                 if res_pidx is None:
                     skipped.append(

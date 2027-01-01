@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import secrets
@@ -10,6 +11,9 @@ import stat
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
+
+from ._spec_tree import find_axes_spec as _find_axes_spec
+from .colors import rgba_to_hex
 
 _LOGGER = logging.getLogger("plotato")
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -428,6 +432,8 @@ def sidecar_entry_matches_fingerprint(
         "coord_space"
     ):
         return False
+    if "container" in prev_match and prev_match["container"] != rec_fp.get("container"):
+        return False
     for pair_k in ("xy", "xytext"):
         if pair_k in prev_match and isinstance(prev_match[pair_k], (list, tuple)):
             rv = rec_fp.get(pair_k)
@@ -528,3 +534,79 @@ def allocate_fresh_sidecar_key(
     while f"{aid}__{idx}" in merged_tweaks:
         idx += 1
     return f"{aid}__{idx}"
+
+
+def capture_proxy_defaults(fig: Any) -> None:
+    """Record original inherited defaults on live ``_TextProxy`` instances before mutations."""
+    proxies: list[Any] = list(getattr(fig, "texts", ()))
+    for ax in getattr(fig, "_axes", ()):
+        proxies.extend(getattr(ax, "texts", ()))
+    for proxy in proxies:
+        if not hasattr(proxy, "_editor_default_fontsize"):
+            proxy._editor_default_fontsize = getattr(proxy, "_fontsize", 8.5)
+        if not hasattr(proxy, "_editor_default_color"):
+            proxy._editor_default_color = getattr(proxy, "_color", None)
+        if not hasattr(proxy, "_editor_default_ha"):
+            proxy._editor_default_ha = getattr(proxy, "_ha", "left")
+        if not hasattr(proxy, "_editor_default_va"):
+            proxy._editor_default_va = getattr(proxy, "_va", "center")
+
+
+def sync_live_text_proxies(fig: Any) -> None:
+    """Synchronize live Python ``ax.texts`` and ``fig.texts`` proxies from native spec."""
+    capture_proxy_defaults(fig)
+    spec_doc: dict[str, Any] = json.loads(fig.to_json())
+    fig_anns = spec_doc.get("annotations") or []
+
+    def _sync_list(proxies: Any, ax_anns: list[Any]) -> None:
+        for proxy in proxies:
+            ann_idx = getattr(proxy, "_bind_ann_idx", None)
+            bind_kind = getattr(proxy, "_bind_kind", None)
+            if not isinstance(ann_idx, int):
+                continue
+            src_list = fig_anns if bind_kind == "figure" else ax_anns
+            if not (0 <= ann_idx < len(src_list)):
+                continue
+            ann = src_list[ann_idx]
+            if not isinstance(ann, dict):
+                continue
+            if "text" in ann:
+                proxy._text = str(ann["text"])
+            if "x" in ann and "y" in ann:
+                proxy._position = (float(ann["x"]), float(ann["y"]))
+            proxy._fontsize = (
+                float(ann["font_size"])
+                if ann.get("font_size") is not None
+                else getattr(proxy, "_editor_default_fontsize", 8.5)
+            )
+            proxy._ha = (
+                str(ann["align"]).lower()
+                if ann.get("align") is not None
+                else getattr(proxy, "_editor_default_ha", "left")
+            )
+            proxy._va = (
+                str(ann["valign"]).lower()
+                if ann.get("valign") is not None
+                else getattr(proxy, "_editor_default_va", "center")
+            )
+            if isinstance(ann.get("color"), dict):
+                c = ann["color"]
+                proxy._color = rgba_to_hex(
+                    (
+                        float(c.get("r", 0.0)),
+                        float(c.get("g", 0.0)),
+                        float(c.get("b", 0.0)),
+                        float(c.get("a", 1.0)),
+                    ),
+                    include_alpha=(float(c.get("a", 1.0)) < 0.999),
+                )
+            else:
+                proxy._color = getattr(proxy, "_editor_default_color", None)
+
+    _sync_list(getattr(fig, "texts", ()), [])
+    for ax in getattr(fig, "_axes", ()):
+        ax_spec = _find_axes_spec(spec_doc, int(ax._id))
+        ax_anns = (
+            (ax_spec.get("annotations") or []) if isinstance(ax_spec, dict) else []
+        )
+        _sync_list(getattr(ax, "texts", ()), ax_anns)

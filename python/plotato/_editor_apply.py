@@ -442,6 +442,7 @@ def apply_artist_changes_to_figure(
                     ann_list,
                     ann_idx if isinstance(ann_idx, int) else None,
                     eff_match,
+                    is_figure_ann=is_fig_ann,
                     expected_kind="text",
                     gid_to_indices=gid_map,
                     ann_meta_by_idx=ax_ann_meta,
@@ -496,12 +497,19 @@ def apply_artist_changes_to_figure(
                     if isinstance(arr_gids_raw, dict):
                         for pidx_g, gstr in arr_gids_raw.get(int(eff_ax_id), ()):
                             arr_gid_map.setdefault(gstr, []).append(pidx_g)
+                    arr_meta_all = getattr(fig, "_editor_arrow_meta", None)
+                    ax_arr_meta = (
+                        arr_meta_all.get(int(eff_ax_id), {})
+                        if isinstance(arr_meta_all, dict)
+                        else {}
+                    )
                     res_pidx, skip_p = resolve_validated_slot(
                         patches,
                         patch_idx if isinstance(patch_idx, int) else None,
                         eff_match,
                         is_arrow=True,
                         gid_to_indices=arr_gid_map,
+                        ann_meta_by_idx=ax_arr_meta if ax_arr_meta else None,
                     )
                     if res_pidx is None and skip_p and eff_match is not None:
                         raise ValueError(skip_p)

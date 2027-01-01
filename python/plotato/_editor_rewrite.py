@@ -166,6 +166,11 @@ def _build_identity_fingerprint(
     cs = src.get("coord_space") or rec.binding.get("coord_space")
     if isinstance(cs, str) and cs:
         fp["coord_space"] = cs
+    is_fig_ann = bool(
+        rec.binding.get("is_figure_ann", rec.axes_id is None and rec.kind == "text")
+    )
+    if rec.kind in ("text", "annotate"):
+        fp["container"] = "figure" if is_fig_ann else "axes"
     xyt = src.get("xytext")
     if rec.kind == "annotate" and isinstance(xyt, (list, tuple)) and len(xyt) == 2:
         fp["xytext"] = [float(xyt[0]), float(xyt[1])]

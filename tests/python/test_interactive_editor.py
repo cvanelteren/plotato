@@ -3181,3 +3181,211 @@ def test_r5_m1_single_pass_mixed_save_no_duplicate_sidecar_entry(
             assert ann["x"] == pytest.approx(0.8)
     finally:
         sess.stop()
+
+
+# ---------------------------------------------------------------------------
+# 10. Round 6 Regression Suite (2 Final Replay Blockers)
+# ---------------------------------------------------------------------------
+
+
+def test_r6_b1_deleted_custom_gid_never_falls_through_to_sibling(
+    tmp_path: Path,
+) -> None:
+    # Test plain text, arrowless annotation, and arrow annotation
+    cases = [
+        (
+            "text",
+            "ax.text(0.4, 0.4, 'same', color='red', gid='original')\n",
+            "ax.text(0.4, 0.4, 'same', color='blue', gid='keep')\n",
+            False,
+        ),
+        (
+            "annotate_arrowless",
+            "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), color='red', gid='original')\n",
+            "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), color='blue', gid='keep')\n",
+            False,
+        ),
+        (
+            "annotate_arrow",
+            "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), color='red', arrowprops={'arrowstyle': '->'}, gid='original')\n",
+            "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), color='blue', arrowprops={'arrowstyle': '->'}, gid='keep')\n",
+            True,
+        ),
+    ]
+    for label, line_orig, line_keep, is_arrow in cases:
+        script = tmp_path / f"del_gid_{label}.py"
+        sidecar = script.with_suffix(".tweaks.json")
+        header = (
+            "import plotato as plt\n"
+            "fig, ax = plt.subplots()\n"
+            "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        )
+        script.write_text(header + line_orig + line_keep, encoding="utf-8")
+        ns0 = _exec_script(script, with_edit_mode=True)
+        sess = edit(ns0["fig"], block=False, open_browser=False)
+        auth = {"X-Plotato-Token": sess.token}
+        try:
+            st, _ = _http_req(
+                f"{sess.base_url}/api/update",
+                method="POST",
+                headers=auth,
+                payload={"artist_id": "original", "changes": {"text": "renamed"}},
+            )
+            assert st == 200
+            st, _ = _http_req(
+                f"{sess.base_url}/api/save",
+                method="POST",
+                headers=auth,
+                payload={"mode": "sidecar"},
+            )
+            assert st == 200
+        finally:
+            sess.stop()
+
+        # Unchanged replay applies cleanly to 'original' and leaves 'keep' untouched
+        for cap in (False, True):
+            ns_ok = _exec_script(script, with_edit_mode=cap)
+            assert apply_tweaks(ns_ok["fig"], sidecar) == 1
+            assert getattr(ns_ok["fig"], "_last_tweaks_skipped", []) == []
+            ax_doc = json.loads(ns_ok["fig"].to_json())["axes"][0]
+            if is_arrow:
+                txts = [p["Arrow"]["text"] for p in ax_doc["patches"] if "Arrow" in p]
+            else:
+                txts = [a["text"] for a in ax_doc["annotations"]]
+            assert txts == ["renamed", "same"]
+
+        # Delete 'original' -> replay MUST skip (0 applied, 1 skipped) and keep 'keep' as 'same'
+        script.write_text(header + line_keep, encoding="utf-8")
+        for cap in (False, True):
+            ns_del = _exec_script(script, with_edit_mode=cap)
+            assert apply_tweaks(ns_del["fig"], sidecar) == 0
+            skipped = getattr(ns_del["fig"], "_last_tweaks_skipped", [])
+            assert len(skipped) == 1
+            assert skipped[0]["artist_id"] == "original"
+            ax_doc = json.loads(ns_del["fig"].to_json())["axes"][0]
+            if is_arrow:
+                txts = [p["Arrow"]["text"] for p in ax_doc["patches"] if "Arrow" in p]
+            else:
+                txts = [a["text"] for a in ax_doc["annotations"]]
+            assert txts == ["same"]
+
+    # Inverse: deleting an un-ID'd text MUST NOT hijack a gid='keep' sibling at shared coords
+    script_inv = tmp_path / "del_unid_keep_gid.py"
+    sc_inv = script_inv.with_suffix(".tweaks.json")
+    hdr = (
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+    )
+    script_inv.write_text(
+        hdr + "ax.text(0.4, 0.4, 'same')\n" + "ax.text(0.4, 0.4, 'same', gid='keep')\n",
+        encoding="utf-8",
+    )
+    ns_i0 = _exec_script(script_inv, with_edit_mode=True)
+    p_i = plan_rewrites(
+        ns_i0["fig"]._tracked_artists,
+        {"ax0_text_0": {"text": "renamed_unid"}},
+        default_sidecar_path=sc_inv,
+        force_sidecar=True,
+    )
+    sc_inv.write_text(p_i.sidecar_updated, encoding="utf-8")
+    script_inv.write_text(
+        hdr + "ax.text(0.4, 0.4, 'same', gid='keep')\n", encoding="utf-8"
+    )
+    for cap in (False, True):
+        ns_ir = _exec_script(script_inv, with_edit_mode=cap)
+        assert apply_tweaks(ns_ir["fig"], sc_inv) == 0
+        assert len(getattr(ns_ir["fig"], "_last_tweaks_skipped", [])) == 1
+        anns = json.loads(ns_ir["fig"].to_json())["axes"][0]["annotations"]
+        assert [a["text"] for a in anns] == ["same"]
+
+
+def test_r6_b2_plain_text_coord_space_and_container_matching(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "coord_space_text.py"
+    sidecar = script.with_suffix(".tweaks.json")
+    orig = (
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 100.0], [0.0, 100.0])\n"
+        "ax.set_xlim(0.0, 100.0)\n"
+        "ax.set_ylim(0.0, 100.0)\n"
+        "ax.text(0.4, 0.4, 'same', transform=ax.transAxes)\n"
+        "ax.text(0.4, 0.4, 'same')\n"
+    )
+    script.write_text(orig, encoding="utf-8")
+    ns0 = _exec_script(script, with_edit_mode=True)
+    sess = edit(ns0["fig"], block=False, open_browser=False)
+    auth = {"X-Plotato-Token": sess.token}
+    try:
+        st, _ = _http_req(
+            f"{sess.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "axes_edited"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess.base_url}/api/save",
+            method="POST",
+            headers=auth,
+            payload={"mode": "sidecar"},
+        )
+        assert st == 200
+    finally:
+        sess.stop()
+
+    # (a) Unchanged replay applies unambiguously to transAxes label only (NOT skipped as ambiguous!)
+    for cap in (False, True):
+        ns_ok = _exec_script(script, with_edit_mode=cap)
+        assert apply_tweaks(ns_ok["fig"], sidecar) == 1
+        assert getattr(ns_ok["fig"], "_last_tweaks_skipped", []) == []
+        anns = json.loads(ns_ok["fig"].to_json())["axes"][0]["annotations"]
+        assert [(a["text"], bool(a.get("in_axes_fraction"))) for a in anns] == [
+            ("axes_edited", True),
+            ("same", False),
+        ]
+
+    # (b) Moving transAxes label to (0.6, 0.6) skips cleanly without mutating data label at (0.4, 0.4)
+    moved = orig.replace(
+        "ax.text(0.4, 0.4, 'same', transform=ax.transAxes)",
+        "ax.text(0.6, 0.6, 'same', transform=ax.transAxes)",
+    )
+    script.write_text(moved, encoding="utf-8")
+    for cap in (False, True):
+        ns_mv = _exec_script(script, with_edit_mode=cap)
+        assert apply_tweaks(ns_mv["fig"], sidecar) == 0
+        assert len(getattr(ns_mv["fig"], "_last_tweaks_skipped", [])) == 1
+        anns = json.loads(ns_mv["fig"].to_json())["axes"][0]["annotations"]
+        assert [a["text"] for a in anns] == ["same", "same"]
+
+    # (c) Figure-container text vs axes-container transAxes text at identical (0.4, 0.4)
+    sc_fig = tmp_path / "fig_vs_axes.tweaks.json"
+    with edit_mode(True):
+        fig_c, ax_c = plt.subplots()
+        ax_c.plot([0.0, 1.0], [0.0, 1.0])
+        ax_c.text(0.4, 0.4, "same", transform=fig_c.transFigure)
+        ax_c.text(0.4, 0.4, "same", transform=ax_c.transAxes)
+    fig_aid = next(
+        aid
+        for aid, r in fig_c._tracked_artists.items()
+        if r.kind == "text" and r.binding.get("is_figure_ann")
+    )
+    p_c = plan_rewrites(
+        fig_c._tracked_artists,
+        {fig_aid: {"text": "fig_only"}},
+        default_sidecar_path=sc_fig,
+        force_sidecar=True,
+    )
+    sc_fig.write_text(p_c.sidecar_updated, encoding="utf-8")
+    for cap in (False, True):
+        with edit_mode(cap):
+            fig_cr, ax_cr = plt.subplots()
+            ax_cr.plot([0.0, 1.0], [0.0, 1.0])
+            ax_cr.text(0.4, 0.4, "same", transform=fig_cr.transFigure)
+            ax_cr.text(0.4, 0.4, "same", transform=ax_cr.transAxes)
+        assert apply_tweaks(fig_cr, sc_fig) == 1
+        doc_cr = json.loads(fig_cr.to_json())
+        assert [a["text"] for a in doc_cr["annotations"]] == ["fig_only"]
+        assert [a["text"] for a in doc_cr["axes"][0]["annotations"]] == ["same"]

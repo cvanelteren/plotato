@@ -372,5 +372,7 @@ class _FigureExportTextMixin(_MixinBase):
             container=self.texts,
             init_fingerprint=(emit_text, float(pos_x), float(pos_y)),
         )
+        if extra_kwargs.get("gid") is not None:
+            txt_proxy._gid = str(extra_kwargs["gid"])
         self.texts.append(txt_proxy)
         return txt_proxy
