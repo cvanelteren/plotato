@@ -23,7 +23,11 @@ from ._editor_ast import (
     _resolve_field_binding,
 )
 from ._editor_capture import TrackedArtist, count_callsite_owners
-from ._editor_storage import assert_not_symlink
+from ._editor_storage import (
+    allocate_fresh_sidecar_key,
+    assert_not_symlink,
+    resolve_existing_sidecar_key,
+)
 
 
 @dataclass(frozen=True)
@@ -161,12 +165,7 @@ def _build_identity_fingerprint(
     if isinstance(cs, str) and cs:
         fp["coord_space"] = cs
     xyt = src.get("xytext")
-    if (
-        rec.kind == "annotate"
-        and cs != "offset_points"
-        and isinstance(xyt, (list, tuple))
-        and len(xyt) == 2
-    ):
+    if rec.kind == "annotate" and isinstance(xyt, (list, tuple)) and len(xyt) == 2:
         fp["xytext"] = [float(xyt[0]), float(xyt[1])]
     cgid = rec.binding.get("custom_gid")
     if isinstance(cgid, str) and cgid:
@@ -659,7 +658,16 @@ def plan_rewrites(
         reconciled_existing = False
         if merged_tweaks and source_written_fields:
             for aid, written_keys in source_written_fields.items():
-                prev = merged_tweaks.get(aid)
+                rec_for_aid = tracked_artists.get(aid)
+                target_key = resolve_existing_sidecar_key(
+                    aid,
+                    rec_for_aid,
+                    _build_identity_fingerprint(rec_for_aid),
+                    merged_tweaks,
+                )
+                if target_key is None:
+                    continue
+                prev = merged_tweaks.get(target_key)
                 if not isinstance(prev, dict) or not isinstance(
                     prev.get("changes"), dict
                 ):
@@ -667,7 +675,6 @@ def plan_rewrites(
                 rem = {
                     k: v for k, v in prev["changes"].items() if k not in written_keys
                 }
-                rec_for_aid = tracked_artists.get(aid)
                 src_vals = source_written_values.get(aid)
                 updated_match = (
                     _build_identity_fingerprint(rec_for_aid, source_overrides=src_vals)
@@ -680,43 +687,54 @@ def plan_rewrites(
                         next_prev = {**prev, "changes": rem}
                         if updated_match is not None:
                             next_prev["match"] = updated_match
-                        merged_tweaks[aid] = next_prev
+                        merged_tweaks[target_key] = next_prev
                     else:
-                        merged_tweaks.pop(aid, None)
+                        merged_tweaks.pop(target_key, None)
                 elif updated_match is not None and prev.get("match") != updated_match:
                     reconciled_existing = True
-                    merged_tweaks[aid] = {**prev, "match": updated_match}
+                    merged_tweaks[target_key] = {**prev, "match": updated_match}
 
         if sidecar_entries or reconciled_existing:
             plan.sidecar_path = sidecar_target
             for aid, entry in sidecar_entries.items():
-                prev = merged_tweaks.get(aid)
-                if isinstance(prev, dict) and isinstance(prev.get("changes"), dict):
-                    merged_ch = dict(prev["changes"])
-                    merged_ch.update(entry["changes"])
-                    next_ent = {
-                        "kind": entry.get("kind") or prev.get("kind"),
-                        "axes_id": (
-                            entry["axes_id"]
-                            if entry.get("axes_id") is not None
-                            else prev.get("axes_id")
-                        ),
-                        "changes": merged_ch,
-                    }
-                    if (
-                        entry.get("binding") is not None
-                        or prev.get("binding") is not None
-                    ):
-                        next_ent["binding"] = entry.get("binding") or prev.get(
-                            "binding"
-                        )
-                    if entry.get("match") is not None:
-                        next_ent["match"] = entry["match"]
-                    elif prev.get("match") is not None:
-                        next_ent["match"] = prev["match"]
-                    merged_tweaks[aid] = next_ent
+                rec_for_aid = tracked_artists.get(aid)
+                target_key = resolve_existing_sidecar_key(
+                    aid,
+                    rec_for_aid,
+                    _build_identity_fingerprint(rec_for_aid),
+                    merged_tweaks,
+                )
+                if target_key is not None:
+                    prev = merged_tweaks[target_key]
+                    if isinstance(prev, dict) and isinstance(prev.get("changes"), dict):
+                        merged_ch = dict(prev["changes"])
+                        merged_ch.update(entry["changes"])
+                        next_ent = {
+                            "kind": entry.get("kind") or prev.get("kind"),
+                            "axes_id": (
+                                entry["axes_id"]
+                                if entry.get("axes_id") is not None
+                                else prev.get("axes_id")
+                            ),
+                            "changes": merged_ch,
+                        }
+                        if (
+                            entry.get("binding") is not None
+                            or prev.get("binding") is not None
+                        ):
+                            next_ent["binding"] = entry.get("binding") or prev.get(
+                                "binding"
+                            )
+                        if entry.get("match") is not None:
+                            next_ent["match"] = entry["match"]
+                        elif prev.get("match") is not None:
+                            next_ent["match"] = prev["match"]
+                        merged_tweaks[target_key] = next_ent
+                    else:
+                        merged_tweaks[target_key] = entry
                 else:
-                    merged_tweaks[aid] = entry
+                    fresh_key = allocate_fresh_sidecar_key(aid, merged_tweaks)
+                    merged_tweaks[fresh_key] = entry
 
             eol = "\r\n" if "\r\n" in existing_text else "\n"
             sidecar_payload = {

@@ -16,6 +16,10 @@ from ._axes_helpers import (
     _validate_transform_object,
     _validate_transform_owner,
 )
+from ._axes_helpers_text_sync import (
+    _commit_annotation_index,
+    _peek_annotation_index,
+)
 from ._editor_capture import (
     is_edit_mode_active as _is_edit_mode_active,
     record_tracked_artist as _record_tracked_artist,
@@ -511,33 +515,12 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 setattr(self._figure, "_fig_ann_count_next", None)
             return cast("Axes", self)
 
-        ann_idx_before: int | None = None
-        if (blended_record is not None or _is_edit_mode_active(self._figure)) and (
-            hasattr(self._handle, "spec_meta_json") or hasattr(self._handle, "to_json")
-        ):
-            try:
-                raw_json = (
-                    self._handle.spec_meta_json()
-                    if hasattr(self._handle, "spec_meta_json")
-                    else self._handle.to_json()
-                )
-                spec_doc = json.loads(raw_json)
-                from .annotate_helpers import _find_axes_spec_entry
-
-                ax_sp = _find_axes_spec_entry(spec_doc, int(direct_target_ax._id))
-                if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
-                    ann_idx_before = len(ax_sp["annotations"])
-            except (
-                AttributeError,
-                KeyError,
-                RuntimeError,
-                TypeError,
-                ValueError,
-            ) as exc:
-                _LOGGER.debug(
-                    "Failed to inspect annotation count before annotate: %s", exc
-                )
-                ann_idx_before = None
+        ann_idx_before = _peek_annotation_index(
+            direct_target_ax,
+            self._handle,
+            is_figure=False,
+            axes_id=int(direct_target_ax._id),
+        )
 
         self._handle.add_annotation(
             direct_target_ax._id,
@@ -554,34 +537,52 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             clip_on=bool(clip_on) if clip_on is not None else None,
             **style_kw,
         )
-        setattr(direct_target_ax, "_ann_count_next", None)
+        _commit_annotation_index(direct_target_ax, ann_idx_before, is_figure=False)
         if blended_record is not None and ann_idx_before is not None:
             from .annotate_helpers import _register_blended_annotation_record
 
             blended_record["ann_idx"] = ann_idx_before
             _register_blended_annotation_record(direct_target_ax, blended_record)
+        tc_str = (
+            str(eff_textcoords).strip().lower()
+            if isinstance(eff_textcoords, str)
+            else ("axes fraction" if eff_in_axes_frac else "custom")
+        )
+        cs_name = (
+            "offset_points"
+            if tc_str == "offset points"
+            else (
+                "axes"
+                if eff_in_axes_frac or tc_str in ("axes fraction", "axes")
+                else ("data" if tc_str == "data" else "custom")
+            )
+        )
+        raw_xyt = (
+            [float(xytext[0]), float(xytext[1])]
+            if xytext is not None
+            and isinstance(xytext, (tuple, list))
+            and len(xytext) >= 2
+            else [float(tx), float(ty)]
+        )
+        eff_xyt_meta = (
+            raw_xyt if cs_name in ("offset_points", "axes") else [float(tx), float(ty)]
+        )
+        ann_gid = (
+            str(extra_kwargs["gid"]) if extra_kwargs.get("gid") is not None else None
+        )
+        if ann_idx_before is not None:
+            meta_store = getattr(self._figure, "_editor_ann_meta", None)
+            if not isinstance(meta_store, dict):
+                meta_store = {}
+                setattr(self._figure, "_editor_ann_meta", meta_store)
+            meta_store.setdefault(int(direct_target_ax._id), {})[ann_idx_before] = {
+                "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
+                "xytext": eff_xyt_meta,
+                "coord_space": cs_name,
+                "textcoords": tc_str,
+                "gid": ann_gid,
+            }
         if _is_edit_mode_active(self._figure):
-            tc_str = (
-                str(eff_textcoords).strip().lower()
-                if isinstance(eff_textcoords, str)
-                else ("axes fraction" if eff_in_axes_frac else "custom")
-            )
-            cs_name = (
-                "offset_points"
-                if tc_str == "offset points"
-                else (
-                    "axes"
-                    if eff_in_axes_frac or tc_str in ("axes fraction", "axes")
-                    else ("data" if tc_str == "data" else "custom")
-                )
-            )
-            raw_xyt = (
-                [float(xytext[0]), float(xytext[1])]
-                if xytext is not None
-                and isinstance(xytext, (tuple, list))
-                and len(xytext) >= 2
-                else [float(tx), float(ty)]
-            )
             _record_tracked_artist(
                 self._figure,
                 kind="annotate",
@@ -590,9 +591,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 props={
                     "text": str(text),
                     "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
-                    "xytext": raw_xyt
-                    if cs_name in ("offset_points", "axes")
-                    else [float(tx), float(ty)],
+                    "xytext": eff_xyt_meta,
                     "fontsize": float(fs) if fs is not None else 9.0,
                     "color": str(color) if color is not None else "#000000",
                     "ha": str(eff_ha).lower() if eff_ha is not None else "left",
@@ -605,10 +604,10 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                     "axes_id": int(direct_target_ax._id),
                     "ann_idx": ann_idx_before,
                     "is_figure_ann": False,
+                    "coord_space": cs_name,
+                    "textcoords": tc_str,
                 },
-                gid=str(extra_kwargs["gid"])
-                if extra_kwargs.get("gid") is not None
-                else None,
+                gid=ann_gid,
             )
         return cast("Axes", self)
 

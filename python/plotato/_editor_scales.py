@@ -252,6 +252,7 @@ def match_candidate_identity(
     match_info: dict[str, Any],
     *,
     is_arrow: bool = False,
+    ann_meta: dict[str, Any] | None = None,
 ) -> bool:
     """Return ``True`` when a native spec artist matches a persisted sidecar identity."""
     if not isinstance(cand, dict):
@@ -274,6 +275,45 @@ def match_candidate_identity(
     if "text" in match_info:
         if str(cand.get("text", "")) != str(match_info["text"]):
             return False
+
+    # Arrowless annotate metadata: compare anchor xy against anchor xy,
+    # coord_space against coord_space, and xytext/offset in its native space.
+    if ann_meta is not None:
+        m_cs = match_info.get("coord_space")
+        if isinstance(m_cs, str) and m_cs and ann_meta.get("coord_space") != m_cs:
+            return False
+        m_xy = match_info.get("xy")
+        if isinstance(m_xy, (list, tuple)) and len(m_xy) == 2:
+            a_xy = ann_meta.get("xy")
+            if not (isinstance(a_xy, (list, tuple)) and len(a_xy) == 2):
+                return False
+            if (
+                abs(float(a_xy[0]) - float(m_xy[0])) > 1e-4
+                or abs(float(a_xy[1]) - float(m_xy[1])) > 1e-4
+            ):
+                return False
+        m_xyt = match_info.get("xytext")
+        if isinstance(m_xyt, (list, tuple)) and len(m_xyt) == 2:
+            a_xyt = ann_meta.get("xytext")
+            if not (isinstance(a_xyt, (list, tuple)) and len(a_xyt) == 2):
+                return False
+            if (
+                abs(float(a_xyt[0]) - float(m_xyt[0])) > 1e-4
+                or abs(float(a_xyt[1]) - float(m_xyt[1])) > 1e-4
+            ):
+                return False
+        if "x" in match_info and "y" in match_info:
+            cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
+            if (
+                abs(cx - float(match_info["x"])) > 1e-4
+                or abs(cy - float(match_info["y"])) > 1e-4
+            ):
+                return False
+        return True
+
+    # Non-annotate candidate (plain ax.text) must never match an offset_points annotation
+    if match_info.get("coord_space") == "offset_points":
+        return False
     if "x" in match_info and "y" in match_info:
         cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
         if (
@@ -284,7 +324,6 @@ def match_candidate_identity(
     elif (
         isinstance(match_info.get("xytext"), (list, tuple))
         and len(match_info["xytext"]) == 2
-        and match_info.get("coord_space", "data") != "offset_points"
     ):
         cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
         if (
@@ -309,6 +348,7 @@ def resolve_validated_slot(
     *,
     is_arrow: bool = False,
     gid_to_indices: dict[str, list[int]] | None = None,
+    ann_meta_by_idx: dict[int, dict[str, Any]] | None = None,
 ) -> tuple[int | None, str | None]:
     """Resolve and validate a target artist slot uniquely against persisted sidecar identity."""
     if match_info is not None and isinstance(match_info.get("custom_gid"), str):
@@ -333,7 +373,12 @@ def resolve_validated_slot(
     matches = [
         idx
         for idx, cand in enumerate(candidates)
-        if match_candidate_identity(cand, match_info, is_arrow=is_arrow)
+        if match_candidate_identity(
+            cand,
+            match_info,
+            is_arrow=is_arrow,
+            ann_meta=ann_meta_by_idx.get(idx) if ann_meta_by_idx else None,
+        )
     ]
     if len(matches) == 1:
         return (matches[0], None)
@@ -457,6 +502,19 @@ def resolve_tweaks_against_spec(
             pidx = getattr(pr, "_bind_ann_idx", None)
             if isinstance(pgid, str) and isinstance(pidx, int):
                 out.setdefault(pgid, []).append(pidx)
+        if not is_fig_ann and ax_id is not None:
+            ann_meta_all = getattr(fig, "_editor_ann_meta", None)
+            ax_meta = (
+                ann_meta_all.get(int(ax_id), {})
+                if isinstance(ann_meta_all, dict)
+                else {}
+            )
+            for idx_m, meta_m in ax_meta.items():
+                mgid = meta_m.get("gid") if isinstance(meta_m, dict) else None
+                if isinstance(mgid, str) and mgid:
+                    idxs = out.setdefault(mgid, [])
+                    if int(idx_m) not in idxs:
+                        idxs.append(int(idx_m))
         return out
 
     for artist_id, entry in tweaks_map.items():
@@ -547,7 +605,19 @@ def resolve_tweaks_against_spec(
                     if isinstance(binding.get("ann_idx"), int)
                     else parsed_idx
                 )
-                res_idx, skip_msg = resolve_validated_slot(anns, hint, match_fp)
+                ann_meta_all = getattr(fig, "_editor_ann_meta", None)
+                ax_ann_meta: dict[int, dict[str, Any]] = (
+                    ann_meta_all.get(int(eff_ax_id), {})
+                    if isinstance(ann_meta_all, dict)
+                    else {}
+                )
+                res_idx, skip_msg = resolve_validated_slot(
+                    anns,
+                    hint,
+                    match_fp,
+                    gid_to_indices=_text_gid_map(False, eff_ax_id),
+                    ann_meta_by_idx=ax_ann_meta,
+                )
                 if res_idx is None:
                     skipped.append(
                         {

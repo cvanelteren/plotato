@@ -205,6 +205,9 @@ class TrackedArtist:
     callsite_registry: dict[Any, Any] | None = field(
         default=None, repr=False, compare=False
     )
+    ownership_key: tuple[str, int, int | None, str, str] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         if not self.initial_props and self.props:
@@ -393,10 +396,10 @@ def _register_callsite_owner(
     call_method: str,
     kind: str,
     artist_id: str,
-) -> dict[Any, Any] | None:
-    """Register `(fig_uid, artist_id)` ownership for a callsite across figures."""
+) -> tuple[dict[Any, Any] | None, tuple[str, int, int | None, str, str] | None]:
+    """Register `(fig_uid, artist_id)` ownership under an immutable capture-time key."""
     if prov is None or not prov.file_path:
-        return None
+        return (None, None)
     fig_uid = getattr(fig, "_editor_fig_uid", None)
     if not isinstance(fig_uid, int):
         fig_uid = next(_FIG_UID_SEQ)
@@ -407,7 +410,7 @@ def _register_callsite_owner(
     if ctx_reg is not None:
         ctx_reg.setdefault(reg_key, set()).add((fig_uid, artist_id))
         setattr(fig, "_editor_callsite_registry", ctx_reg)
-        return ctx_reg
+        return (ctx_reg, reg_key)
     bucket = _ENV_CALLSITE_REGISTRY.setdefault(reg_key, {})
     for dead_uid in [u for u, (ref, _) in bucket.items() if ref() is None]:
         bucket.pop(dead_uid, None)
@@ -415,16 +418,24 @@ def _register_callsite_owner(
         bucket[fig_uid] = (weakref.ref(fig), artist_id)
     except TypeError:
         bucket[fig_uid] = (lambda: fig, artist_id)
-    return None
+    return (None, reg_key)
 
 
 def count_callsite_owners(rec: TrackedArtist) -> int:
-    """Return distinct figures owning ``rec``'s callsite across its capture context."""
-    prov = rec.provenance
-    if prov is None or not prov.file_path:
-        return 0
-    slot_key = rec.kind if rec.call_method == "format" else "*"
-    reg_key = (prov.file_path, prov.lineno, prov.col_offset, rec.call_method, slot_key)
+    """Return distinct figures owning ``rec``'s immutable capture-time callsite key."""
+    reg_key = rec.ownership_key
+    if reg_key is None:
+        prov = rec.provenance
+        if prov is None or not prov.file_path:
+            return 0
+        slot_key = rec.kind if rec.call_method == "format" else "*"
+        reg_key = (
+            prov.file_path,
+            prov.lineno,
+            prov.col_offset,
+            rec.call_method,
+            slot_key,
+        )
     best = 0
     if isinstance(rec.callsite_registry, dict):
         owners = rec.callsite_registry.get(reg_key)
@@ -494,7 +505,7 @@ def record_tracked_artist(
     prov = None if force else capture_callsite()
     if prov is not None:
         _snapshot_source_file_on_capture(fig, prov.file_path)
-    reg_ref = _register_callsite_owner(fig, prov, call_method, kind, artist_id)
+    reg_ref, own_key = _register_callsite_owner(fig, prov, call_method, kind, artist_id)
     bind_dict = dict(binding) if binding is not None else {}
     if clean_gid is not None:
         bind_dict["custom_gid"] = clean_gid
@@ -508,6 +519,7 @@ def record_tracked_artist(
         binding=bind_dict,
         initial_props=dict(props),
         callsite_registry=reg_ref,
+        ownership_key=own_key,
     )
     tracked[artist_id] = record
     return record
@@ -548,7 +560,7 @@ def record_format_artists(
 
     def _put(kind: str, props: dict[str, Any]) -> None:
         aid = f"ax{int(axes_id)}_{kind}"
-        reg_ref = _register_callsite_owner(fig, prov, "format", kind, aid)
+        reg_ref, own_key = _register_callsite_owner(fig, prov, "format", kind, aid)
         tracked[aid] = TrackedArtist(
             artist_id=aid,
             kind=kind,
@@ -559,6 +571,7 @@ def record_format_artists(
             binding={"slot_kind": "axes_config", "axes_id": int(axes_id), "kind": kind},
             initial_props=dict(props),
             callsite_registry=reg_ref,
+            ownership_key=own_key,
         )
 
     if title is not None:

@@ -2516,3 +2516,406 @@ def test_r3_m3_auto_inversion_preserved_across_failed_batch_reset_and_undo(
 
     for act in ("failed_batch", "reset", "undo"):
         assert _run_case(act) == pytest.approx(expected_xlim)
+
+
+# ---------------------------------------------------------------------------
+# 8. Round 4 Regression Suite (3 Blockers & 1 Major)
+# ---------------------------------------------------------------------------
+
+
+def test_r4_b1_shared_helper_protected_after_multiline_collapse_both_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _run_mode(use_env: bool) -> None:
+        script = tmp_path / f"shift_helper_{'env' if use_env else 'ctx'}.py"
+        orig = (
+            "import plotato as plt\n"
+            "fig1, ax1 = plt.subplots()\n"
+            "ax1.plot([0.0, 1.0], [0.0, 1.0])\n"
+            "ax1.text(\n"
+            "    0.2, 0.2, 'multi'\n"
+            ")\n"
+            "def style(ax):\n"
+            "    ax.format(title='same')\n"
+            "style(ax1)\n"
+            "fig2, ax2 = plt.subplots()\n"
+            "ax2.plot([0.0, 1.0], [0.0, 1.0])\n"
+            "style(ax2)\n"
+        )
+        script.write_text(orig, encoding="utf-8")
+        if use_env:
+            monkeypatch.setenv("PLOTATO_EDIT", "1")
+            ns = _exec_script(script, with_edit_mode=False)
+            monkeypatch.delenv("PLOTATO_EDIT", raising=False)
+        else:
+            ns = _exec_script(script, with_edit_mode=True)
+
+        fig1 = ns["fig1"]
+        # Collapse the multiline text on fig1 by saving a text edit after replacing multiline call,
+        # OR edit text + save via server where line shift moves style(ax) from line 8 to line 6.
+        # First collapse lines 4-6 into a single line via a literal rewrite of text with a single-line script:
+        sess = edit(fig1, block=False, open_browser=False)
+        auth = {"X-Plotato-Token": sess.token}
+        try:
+            # First edit fig1 text spanning multiple lines (replace multiline string literal -> 1 line)
+            st, _ = _http_req(
+                f"{sess.base_url}/api/update",
+                method="POST",
+                headers=auth,
+                payload={"artist_id": "ax0_text_0", "changes": {"text": "single"}},
+            )
+            assert st == 200
+            st, _ = _http_req(
+                f"{sess.base_url}/api/save",
+                method="POST",
+                headers=auth,
+                payload={"mode": "code"},
+            )
+            assert st == 200
+
+            # Now edit fig1's title -> MUST still detect shared helper across figures and route to tweaks!
+            st, _ = _http_req(
+                f"{sess.base_url}/api/update",
+                method="POST",
+                headers=auth,
+                payload={"artist_id": "ax0_title", "changes": {"text": "edited"}},
+            )
+            assert st == 200
+            st, saved = _http_req(
+                f"{sess.base_url}/api/save",
+                method="POST",
+                headers=auth,
+                payload={"mode": "code"},
+            )
+            assert st == 200 and isinstance(saved, dict)
+            assert "ax.format(title='same')" in script.read_text(encoding="utf-8")
+            assert script.with_suffix(".tweaks.json").is_file()
+        finally:
+            sess.stop()
+
+    # Also test exact line-count reduction (multiline triple-quoted string collapsed to single line)
+    script_ml = tmp_path / "collapse_lines.py"
+    script_ml.write_text(
+        "import plotato as plt\n"
+        "fig1, ax1 = plt.subplots()\n"
+        "ax1.plot([0.0, 1.0], [0.0, 1.0])\n"
+        'ax1.text(0.2, 0.2, """line1\nline2""")\n'
+        "def style(ax):\n"
+        "    ax.format(title='same')\n"
+        "style(ax1)\n"
+        "fig2, ax2 = plt.subplots()\n"
+        "ax2.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "style(ax2)\n",
+        encoding="utf-8",
+    )
+    ns_ml = _exec_script(script_ml, with_edit_mode=True)
+    sess_ml = edit(ns_ml["fig1"], block=False, open_browser=False)
+    auth_ml = {"X-Plotato-Token": sess_ml.token}
+    try:
+        st, _ = _http_req(
+            f"{sess_ml.base_url}/api/update",
+            method="POST",
+            headers=auth_ml,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "one_line"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess_ml.base_url}/api/save",
+            method="POST",
+            headers=auth_ml,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+        # Line 7 moved to line 6! Editing fig1's title must STILL route to tweaks!
+        assert ns_ml["fig1"]._tracked_artists["ax0_title"].provenance.lineno == 6
+        st, _ = _http_req(
+            f"{sess_ml.base_url}/api/update",
+            method="POST",
+            headers=auth_ml,
+            payload={"artist_id": "ax0_title", "changes": {"text": "edited"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess_ml.base_url}/api/save",
+            method="POST",
+            headers=auth_ml,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+        assert "ax.format(title='same')" in script_ml.read_text(encoding="utf-8")
+        assert script_ml.with_suffix(".tweaks.json").is_file()
+    finally:
+        sess_ml.stop()
+
+    _run_mode(use_env=False)
+    _run_mode(use_env=True)
+
+
+def test_r4_b2_save_reconciliation_after_insertion_replay_preserves_unrelated_tweaks(
+    tmp_path: Path,
+) -> None:
+    def _make_replayed_case(name: str) -> tuple[Path, Path, Any]:
+        script = tmp_path / f"{name}.py"
+        script.write_text(
+            "import plotato as plt\n"
+            "fig, ax = plt.subplots()\n"
+            "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+            "ax.text(0.2, 0.2, 'one')\n"
+            "ax.text(0.5, 0.5, 'two')\n",
+            encoding="utf-8",
+        )
+        ns0 = _exec_script(script, with_edit_mode=True)
+        sidecar = script.with_suffix(".tweaks.json")
+        p0 = plan_rewrites(
+            ns0["fig"]._tracked_artists,
+            {"ax0_text_0": {"text": "changed"}, "ax0_text_1": {"text": "new"}},
+            default_sidecar_path=sidecar,
+            force_sidecar=True,
+        )
+        sidecar.write_text(p0.sidecar_updated, encoding="utf-8")
+
+        # Prepend 'added' and execute with capture + apply_tweaks
+        script.write_text(
+            "import plotato as plt\n"
+            "fig, ax = plt.subplots()\n"
+            "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+            "ax.text(0.1, 0.1, 'added')\n"
+            "ax.text(0.2, 0.2, 'one')\n"
+            "ax.text(0.5, 0.5, 'two')\n",
+            encoding="utf-8",
+        )
+        ns1 = _exec_script(script, with_edit_mode=True)
+        fig1 = ns1["fig"]
+        assert apply_tweaks(fig1, sidecar) == 2
+        return (script, sidecar, fig1)
+
+    # Case A: Save 'changed' as 'latest' to code -> rerun yields ['added', 'latest', 'new']
+    script_a, sidecar_a, fig_a = _make_replayed_case("reconcile_code")
+    sess_a = edit(fig_a, block=False, open_browser=False)
+    auth_a = {"X-Plotato-Token": sess_a.token}
+    try:
+        st, _ = _http_req(
+            f"{sess_a.base_url}/api/update",
+            method="POST",
+            headers=auth_a,
+            payload={"artist_id": "ax0_text_1", "changes": {"text": "latest"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess_a.base_url}/api/save",
+            method="POST",
+            headers=auth_a,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+    finally:
+        sess_a.stop()
+
+    ns_a_re = _exec_script(script_a, with_edit_mode=False)
+    apply_tweaks(ns_a_re["fig"], sidecar_a)
+    texts_a = [
+        a["text"]
+        for a in json.loads(ns_a_re["fig"].to_json())["axes"][0]["annotations"]
+    ]
+    assert texts_a == ["added", "latest", "new"]
+
+    # Case B: Save x=0.7 to tweaks -> merges into 'one' without corrupting 'two' -> replay applies both!
+    script_b, sidecar_b, fig_b = _make_replayed_case("reconcile_tweaks")
+    sess_b = edit(fig_b, block=False, open_browser=False)
+    auth_b = {"X-Plotato-Token": sess_b.token}
+    try:
+        st, _ = _http_req(
+            f"{sess_b.base_url}/api/update",
+            method="POST",
+            headers=auth_b,
+            payload={"artist_id": "ax0_text_1", "changes": {"x": 0.7}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess_b.base_url}/api/save",
+            method="POST",
+            headers=auth_b,
+            payload={"mode": "sidecar"},
+        )
+        assert st == 200
+    finally:
+        sess_b.stop()
+
+    ns_b_re = _exec_script(script_b, with_edit_mode=False)
+    applied_b = apply_tweaks(ns_b_re["fig"], sidecar_b)
+    assert applied_b == 2
+    assert getattr(ns_b_re["fig"], "_last_tweaks_skipped", []) == []
+    anns_b = json.loads(ns_b_re["fig"].to_json())["axes"][0]["annotations"]
+    assert [a["text"] for a in anns_b] == ["added", "changed", "new"]
+    assert anns_b[1]["x"] == pytest.approx(0.7)
+
+
+def test_r4_b3_arrowless_annotation_offset_anchor_and_duplicate_gid(
+    tmp_path: Path,
+) -> None:
+    # (a) Arrowless xy=(0.5, 0.5) with (10, 20) pt offset, save (15, 25) pt offset
+    script_off = tmp_path / "arrowless_offset.py"
+    script_off.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.set_xlim(0.0, 1.0)\n"
+        "ax.set_ylim(0.0, 1.0)\n"
+        "ax.annotate('Off', xy=(0.5, 0.5), xytext=(10.0, 20.0), textcoords='offset points')\n",
+        encoding="utf-8",
+    )
+    ns_off = _exec_script(script_off, with_edit_mode=True)
+    sc_off = script_off.with_suffix(".tweaks.json")
+    p_off = plan_rewrites(
+        ns_off["fig"]._tracked_artists,
+        {"ax0_annotate_0": {"xytext": [15.0, 25.0]}},
+        default_sidecar_path=sc_off,
+        force_sidecar=True,
+    )
+    sc_off.write_text(p_off.sidecar_updated, encoding="utf-8")
+
+    # Unchanged replay applies cleanly
+    fig_r1, ax_r1 = plt.subplots()
+    ax_r1.plot([0.0, 1.0], [0.0, 1.0])
+    ax_r1.set_xlim(0.0, 1.0)
+    ax_r1.set_ylim(0.0, 1.0)
+    ax_r1.annotate(
+        "Off", xy=(0.5, 0.5), xytext=(10.0, 20.0), textcoords="offset points"
+    )
+    orig_pos = json.loads(fig_r1.to_json())["axes"][0]["annotations"][0]
+    assert apply_tweaks(fig_r1, sc_off) == 1
+    new_pos = json.loads(fig_r1.to_json())["axes"][0]["annotations"][0]
+    assert new_pos["x"] > orig_pos["x"] and new_pos["y"] > orig_pos["y"]
+
+    # Adding a plain same-label annotation directly at anchor (0.5, 0.5) must NOT steal the offset
+    fig_r2, ax_r2 = plt.subplots()
+    ax_r2.plot([0.0, 1.0], [0.0, 1.0])
+    ax_r2.set_xlim(0.0, 1.0)
+    ax_r2.set_ylim(0.0, 1.0)
+    ax_r2.annotate("Off", xy=(0.5, 0.5))
+    ax_r2.annotate(
+        "Off", xy=(0.5, 0.5), xytext=(10.0, 20.0), textcoords="offset points"
+    )
+    assert apply_tweaks(fig_r2, sc_off) == 1
+    anns_r2 = json.loads(fig_r2.to_json())["axes"][0]["annotations"]
+    assert anns_r2[0]["x"] == pytest.approx(0.5) and anns_r2[0]["y"] == pytest.approx(
+        0.5
+    )
+    assert anns_r2[1]["x"] == pytest.approx(new_pos["x"], abs=1e-4)
+
+    # (b) Keeping explicit xytext=(0.4, 0.4) while changing xy=(0.1, 0.2) -> (0.8, 0.9) must NOT match
+    script_xy = tmp_path / "arrowless_xy_change.py"
+    script_xy.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.annotate('Pin', xy=(0.1, 0.2), xytext=(0.4, 0.4))\n",
+        encoding="utf-8",
+    )
+    ns_xy = _exec_script(script_xy, with_edit_mode=True)
+    sc_xy = script_xy.with_suffix(".tweaks.json")
+    p_xy = plan_rewrites(
+        ns_xy["fig"]._tracked_artists,
+        {"ax0_annotate_0": {"text": "MovedPin"}},
+        default_sidecar_path=sc_xy,
+        force_sidecar=True,
+    )
+    sc_xy.write_text(p_xy.sidecar_updated, encoding="utf-8")
+
+    for cap in (False, True):
+        with edit_mode(cap):
+            fig_xy, ax_xy = plt.subplots()
+            ax_xy.plot([0.0, 1.0], [0.0, 1.0])
+            ax_xy.annotate("Pin", xy=(0.8, 0.9), xytext=(0.4, 0.4))
+        assert apply_tweaks(fig_xy, sc_xy) == 0
+        assert (
+            json.loads(fig_xy.to_json())["axes"][0]["annotations"][0]["text"] == "Pin"
+        )
+
+    # (c) Duplicate arrowless gid='tag' rejected as ambiguous in BOTH capture modes
+    script_agid = tmp_path / "arrowless_dup_gid.py"
+    script_agid.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.annotate('A', xy=(0.2, 0.2), gid='tag')\n",
+        encoding="utf-8",
+    )
+    ns_ag = _exec_script(script_agid, with_edit_mode=True)
+    sc_ag = script_agid.with_suffix(".tweaks.json")
+    p_ag = plan_rewrites(
+        ns_ag["fig"]._tracked_artists,
+        {"tag": {"text": "Edited"}},
+        default_sidecar_path=sc_ag,
+        force_sidecar=True,
+    )
+    sc_ag.write_text(p_ag.sidecar_updated, encoding="utf-8")
+
+    for cap in (False, True):
+        with edit_mode(cap):
+            fig_dg, ax_dg = plt.subplots()
+            ax_dg.plot([0.0, 1.0], [0.0, 1.0])
+            ax_dg.annotate("A", xy=(0.2, 0.2), gid="tag")
+            ax_dg.annotate("B", xy=(0.8, 0.8), gid="tag")
+        assert apply_tweaks(fig_dg, sc_ag) == 0
+        anns_dg = json.loads(fig_dg.to_json())["axes"][0]["annotations"]
+        assert [a["text"] for a in anns_dg] == ["A", "B"]
+        assert any(
+            s.get("artist_id") == "tag"
+            for s in getattr(fig_dg, "_last_tweaks_skipped", [])
+        )
+
+
+def test_r4_m1_explicit_xreverse_false_preserved_on_text_edit_save_and_reset(
+    tmp_path: Path,
+) -> None:
+    _, ax_ctrl = plt.subplots()
+    ax_ctrl.format(xreverse=False)
+    ax_ctrl.plot([10.0, 5.0, 1.0], [1.0, 2.0, 3.0])
+    expected_xlim = ax_ctrl.get_xlim()
+    assert expected_xlim[0] < expected_xlim[1]
+
+    for action in ("save", "reset"):
+        script = tmp_path / f"xreverse_false_{action}.py"
+        script.write_text(
+            "import plotato as plt\n"
+            "fig, ax = plt.subplots()\n"
+            "ax.format(xreverse=False)\n"
+            "ax.text(5.0, 2.0, 'Label', fontsize=9.0)\n",
+            encoding="utf-8",
+        )
+        ns = _exec_script(script, with_edit_mode=True)
+        fig, ax = ns["fig"], ns["ax"]
+        assert ax._user_invert_x is True and ax._invert_x is False
+
+        sess = edit(fig, block=False, open_browser=False)
+        auth = {"X-Plotato-Token": sess.token}
+        try:
+            st, _ = _http_req(
+                f"{sess.base_url}/api/update",
+                method="POST",
+                headers=auth,
+                payload={"artist_id": "ax0_text_0", "changes": {"fontsize": 14.0}},
+            )
+            assert st == 200
+            if action == "save":
+                st, _ = _http_req(
+                    f"{sess.base_url}/api/save",
+                    method="POST",
+                    headers=auth,
+                    payload={"mode": "code"},
+                )
+            else:
+                st, _ = _http_req(
+                    f"{sess.base_url}/api/reset",
+                    method="POST",
+                    headers=auth,
+                    payload={},
+                )
+            assert st == 200
+        finally:
+            sess.stop()
+
+        assert ax._user_invert_x is True
+        ax.plot([10.0, 5.0, 1.0], [1.0, 2.0, 3.0])
+        assert ax.get_xlim() == pytest.approx(expected_xlim)

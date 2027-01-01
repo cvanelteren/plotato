@@ -309,19 +309,15 @@ class _FigureExportSpecMixin(_MixinBase):
                     ov.get("_seen_non_decreasing_y", False)
                 )
             else:
-                ax_obj._invert_x = inv_x
-                if not inv_x:
+                if ax_obj._invert_x != inv_x:
+                    ax_obj._invert_x = inv_x
                     ax_obj._auto_inverted_x = False
-                    ax_obj._user_invert_x = False
-                elif not (ax_obj._auto_inverted_x and not ax_obj._user_invert_x):
-                    ax_obj._user_invert_x = True
+                    ax_obj._user_invert_x = inv_x
 
-                ax_obj._invert_y = inv_y
-                if not inv_y:
+                if ax_obj._invert_y != inv_y:
+                    ax_obj._invert_y = inv_y
                     ax_obj._auto_inverted_y = False
-                    ax_obj._user_invert_y = False
-                elif not (ax_obj._auto_inverted_y and not ax_obj._user_invert_y):
-                    ax_obj._user_invert_y = True
+                    ax_obj._user_invert_y = inv_y
 
             if "facecolor" in cfg:
                 ax_obj._facecolor = cfg["facecolor"]

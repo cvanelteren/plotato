@@ -597,8 +597,17 @@ def apply_artist_changes_to_figure(
                 ann_idx = binding.get("ann_idx")
                 anns = ax_spec.get("annotations") or []
                 if slot_kind == "axes_annotation" and isinstance(anns, list):
+                    ann_meta_all = getattr(fig, "_editor_ann_meta", None)
+                    ax_ann_meta = (
+                        ann_meta_all.get(int(eff_ax_id), {})
+                        if isinstance(ann_meta_all, dict) and eff_ax_id is not None
+                        else None
+                    )
                     res_aidx, skip_a = resolve_validated_slot(
-                        anns, ann_idx if isinstance(ann_idx, int) else None, eff_match
+                        anns,
+                        ann_idx if isinstance(ann_idx, int) else None,
+                        eff_match,
+                        ann_meta_by_idx=ax_ann_meta,
                     )
                     if res_aidx is None and skip_a and eff_match is not None:
                         raise ValueError(skip_a)
@@ -709,6 +718,7 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
     for item in skipped:
         _LOGGER.warning("Skipping tweak for %s: %s", item["artist_id"], item["reason"])
 
+    tracked = getattr(fig, "_tracked_artists_store", None)
     applied = 0
     for aid_s, changes, binding, eff_kind, eff_ax_id in resolved_plan:
         try:
@@ -728,6 +738,49 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
             continue
         if ok:
             applied += 1
+            if isinstance(tracked, dict):
+                for rec in tracked.values():
+                    if rec.kind != eff_kind or rec.axes_id != eff_ax_id:
+                        continue
+                    rb = rec.binding
+                    same_slot = (
+                        (
+                            eff_kind == "text"
+                            and rb.get("ann_idx") == binding.get("ann_idx")
+                            and bool(rb.get("is_figure_ann"))
+                            == bool(binding.get("is_figure_ann"))
+                        )
+                        or (
+                            eff_kind == "annotate"
+                            and binding.get("slot_kind") == "axes_annotation"
+                            and rb.get("slot_kind") == "axes_annotation"
+                            and rb.get("ann_idx") == binding.get("ann_idx")
+                        )
+                        or (
+                            eff_kind == "annotate"
+                            and binding.get("slot_kind") != "axes_annotation"
+                            and rb.get("patch_idx") is not None
+                            and rb.get("patch_idx") == binding.get("patch_idx")
+                        )
+                        or (
+                            eff_kind
+                            in ("title", "xlabel", "ylabel", "xlim", "ylim", "suptitle")
+                        )
+                        or (
+                            eff_kind == "legend"
+                            and (
+                                (
+                                    rb.get("legend_id") is not None
+                                    and rb.get("legend_id") == binding.get("legend_id")
+                                )
+                                or rb.get("guide_idx") == binding.get("guide_idx")
+                            )
+                        )
+                    )
+                    if same_slot:
+                        rb["sidecar_key"] = aid_s
+                        rec.props.update(changes)
+                        break
         else:
             skipped.append(
                 {

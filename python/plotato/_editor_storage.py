@@ -399,3 +399,90 @@ def reload_script_into_figure(script_path: Path) -> Any | None:
     finally:
         Figure.show = orig_show  # type: ignore[method-assign]
     return captured_figs[-1] if captured_figs else None
+
+
+def sidecar_entry_matches_fingerprint(
+    entry: dict[str, Any],
+    kind: str,
+    axes_id: int | None,
+    rec_fp: dict[str, Any] | None,
+) -> bool:
+    """Return ``True`` when an existing sidecar entry's identity matches ``rec_fp``."""
+    if entry.get("kind") is not None and entry.get("kind") != kind:
+        return False
+    if entry.get("axes_id") is not None and entry.get("axes_id") != axes_id:
+        return False
+    prev_match = entry.get("match")
+    if not isinstance(prev_match, dict) or rec_fp is None:
+        return True
+    if "custom_gid" in prev_match or "custom_gid" in rec_fp:
+        return prev_match.get("custom_gid") == rec_fp.get("custom_gid")
+    if "text" in prev_match and prev_match["text"] != rec_fp.get("text"):
+        return False
+    if "coord_space" in prev_match and prev_match["coord_space"] != rec_fp.get(
+        "coord_space"
+    ):
+        return False
+    for pair_k in ("xy", "xytext"):
+        if pair_k in prev_match and isinstance(prev_match[pair_k], (list, tuple)):
+            rv = rec_fp.get(pair_k)
+            if not (isinstance(rv, (list, tuple)) and len(rv) == 2):
+                return False
+            if (
+                abs(float(rv[0]) - float(prev_match[pair_k][0])) > 1e-4
+                or abs(float(rv[1]) - float(prev_match[pair_k][1])) > 1e-4
+            ):
+                return False
+    if "x" in prev_match and "y" in prev_match:
+        rx, ry = rec_fp.get("x"), rec_fp.get("y")
+        if not isinstance(rx, (int, float)) or not isinstance(ry, (int, float)):
+            return False
+        if (
+            abs(float(rx) - float(prev_match["x"])) > 1e-4
+            or abs(float(ry) - float(prev_match["y"])) > 1e-4
+        ):
+            return False
+    return True
+
+
+def resolve_existing_sidecar_key(
+    aid: str,
+    rec: Any | None,
+    rec_fp: dict[str, Any] | None,
+    merged_tweaks: dict[str, dict[str, Any]],
+) -> str | None:
+    """Resolve the existing sidecar key corresponding to live artist ``(aid, rec)``."""
+    if rec is not None:
+        bound_key = rec.binding.get("sidecar_key")
+        if isinstance(bound_key, str) and bound_key in merged_tweaks:
+            return bound_key
+    if aid in merged_tweaks and (
+        rec is None
+        or sidecar_entry_matches_fingerprint(
+            merged_tweaks[aid], rec.kind, rec.axes_id, rec_fp
+        )
+    ):
+        return aid
+    if rec is not None:
+        matches = [
+            k
+            for k, ent in merged_tweaks.items()
+            if isinstance(ent, dict)
+            and isinstance(ent.get("match"), dict)
+            and sidecar_entry_matches_fingerprint(ent, rec.kind, rec.axes_id, rec_fp)
+        ]
+        if len(matches) == 1:
+            return matches[0]
+    return None
+
+
+def allocate_fresh_sidecar_key(
+    aid: str, merged_tweaks: dict[str, dict[str, Any]]
+) -> str:
+    """Pick ``aid`` if unused, otherwise a unique non-colliding sibling key."""
+    if aid not in merged_tweaks:
+        return aid
+    idx = 1
+    while f"{aid}__{idx}" in merged_tweaks:
+        idx += 1
+    return f"{aid}__{idx}"
