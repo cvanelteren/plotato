@@ -180,7 +180,12 @@ class _FigureExportSpecMixin(_MixinBase):
         self._sync_from_native_spec()
         return cast("Figure", self)
 
-    def _sync_from_native_spec(self, parsed: dict[str, Any] | None = None) -> None:
+    def _sync_from_native_spec(
+        self,
+        parsed: dict[str, Any] | None = None,
+        *,
+        axes_state_override: dict[int, dict[str, bool]] | None = None,
+    ) -> None:
         """Reconcile Python Axes wrapper state from the authoritative native JSON spec."""
         if parsed is None:
             try:
@@ -282,14 +287,41 @@ class _FigureExportSpecMixin(_MixinBase):
                 ax_obj._user_ylim = False
 
             inv_x = bool(cfg.get("invert_x", False))
-            ax_obj._invert_x = inv_x
-            ax_obj._auto_inverted_x = inv_x
-            ax_obj._user_invert_x = inv_x
-
             inv_y = bool(cfg.get("invert_y", False))
-            ax_obj._invert_y = inv_y
-            ax_obj._auto_inverted_y = inv_y
-            ax_obj._user_invert_y = inv_y
+            ov = (
+                axes_state_override.get(int(ax_obj._id))
+                if axes_state_override is not None
+                else None
+            )
+            if ov is not None:
+                ax_obj._invert_x = bool(ov.get("_invert_x", inv_x))
+                ax_obj._invert_y = bool(ov.get("_invert_y", inv_y))
+                ax_obj._auto_inverted_x = bool(ov.get("_auto_inverted_x", False))
+                ax_obj._auto_inverted_y = bool(ov.get("_auto_inverted_y", False))
+                ax_obj._user_invert_x = bool(ov.get("_user_invert_x", False))
+                ax_obj._user_invert_y = bool(ov.get("_user_invert_y", False))
+                ax_obj._user_xlim = bool(ov.get("_user_xlim", raw_xlim is not None))
+                ax_obj._user_ylim = bool(ov.get("_user_ylim", raw_ylim is not None))
+                ax_obj._seen_non_decreasing_x = bool(
+                    ov.get("_seen_non_decreasing_x", False)
+                )
+                ax_obj._seen_non_decreasing_y = bool(
+                    ov.get("_seen_non_decreasing_y", False)
+                )
+            else:
+                ax_obj._invert_x = inv_x
+                if not inv_x:
+                    ax_obj._auto_inverted_x = False
+                    ax_obj._user_invert_x = False
+                elif not (ax_obj._auto_inverted_x and not ax_obj._user_invert_x):
+                    ax_obj._user_invert_x = True
+
+                ax_obj._invert_y = inv_y
+                if not inv_y:
+                    ax_obj._auto_inverted_y = False
+                    ax_obj._user_invert_y = False
+                elif not (ax_obj._auto_inverted_y and not ax_obj._user_invert_y):
+                    ax_obj._user_invert_y = True
 
             if "facecolor" in cfg:
                 ax_obj._facecolor = cfg["facecolor"]
@@ -383,10 +415,15 @@ class _FigureExportSpecMixin(_MixinBase):
         )
         return cast("Figure", self)
 
-    def _restore_spec_json(self, spec_json: str) -> None:
+    def _restore_spec_json(
+        self,
+        spec_json: str,
+        *,
+        axes_state_override: dict[int, dict[str, bool]] | None = None,
+    ) -> None:
         """Restore the native figure specification from ``spec_json`` and sync Python wrappers."""
         self._handle.restore_from_json(spec_json)
-        self._sync_from_native_spec()
+        self._sync_from_native_spec(axes_state_override=axes_state_override)
 
     def layout_json(self) -> str:
         """Solve and serialize the figure layout geometry to JSON.

@@ -7,8 +7,9 @@ import logging
 import os
 import secrets
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 _LOGGER = logging.getLogger("plotato")
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -298,3 +299,103 @@ def restore_transactional_undo(
             raise TransactionalWriteError(exc, refreshed) from exc
         raise
     return (restored_names, new_baselines)
+
+
+def capture_axes_inversion_flags(fig: Any) -> dict[int, dict[str, bool]]:
+    """Snapshot per-axes automatic vs user inversion and limit flags for lossless restoration."""
+    out: dict[int, dict[str, bool]] = {}
+    for group in (
+        getattr(fig, "_axes", ()),
+        getattr(fig, "_added_axes", ()),
+        getattr(fig, "_live_axes_wrappers", ()),
+    ):
+        for ax in group:
+            ax_id = getattr(ax, "_id", None)
+            if not isinstance(ax_id, int) or ax_id in out:
+                continue
+            out[ax_id] = {
+                "_invert_x": bool(getattr(ax, "_invert_x", False)),
+                "_invert_y": bool(getattr(ax, "_invert_y", False)),
+                "_auto_inverted_x": bool(getattr(ax, "_auto_inverted_x", False)),
+                "_auto_inverted_y": bool(getattr(ax, "_auto_inverted_y", False)),
+                "_user_invert_x": bool(getattr(ax, "_user_invert_x", False)),
+                "_user_invert_y": bool(getattr(ax, "_user_invert_y", False)),
+                "_user_xlim": bool(getattr(ax, "_user_xlim", False)),
+                "_user_ylim": bool(getattr(ax, "_user_ylim", False)),
+                "_seen_non_decreasing_x": bool(
+                    getattr(ax, "_seen_non_decreasing_x", False)
+                ),
+                "_seen_non_decreasing_y": bool(
+                    getattr(ax, "_seen_non_decreasing_y", False)
+                ),
+            }
+    return out
+
+
+def refresh_undo_identities(
+    undo_stack: list[Any], baselines: dict[Path, FileBaseline]
+) -> None:
+    """Refresh ``after_dev_ino`` on the newest matching undo frame per editor-written path."""
+    for path, bl in baselines.items():
+        if not bl.existed or bl.dev_ino is None:
+            continue
+        for tx in reversed(undo_stack):
+            matched_idx: int | None = None
+            for idx, entry in enumerate(tx.file_entries):
+                if entry.path == path:
+                    matched_idx = idx
+                    break
+            if matched_idx is not None:
+                entry = tx.file_entries[matched_idx]
+                if bl.sha256 == entry.after_sha256:
+                    tx.file_entries[matched_idx] = replace(
+                        entry, after_dev_ino=bl.dev_ino
+                    )
+                break
+
+
+@dataclass
+class UndoTransaction:
+    """Complete rollback frame for an atomic multi-file editor save."""
+
+    file_entries: list[UndoFileEntry]
+    spec_before: str
+    props_before: dict[str, dict[str, Any]]
+    initial_props_before: dict[str, dict[str, Any]]
+    provenance_before: dict[str, Any]
+    reset_spec_before: str
+    reset_props_before: dict[str, dict[str, Any]]
+    axes_flags_before: dict[int, dict[str, bool]]
+    reset_axes_flags_before: dict[int, dict[str, bool]]
+
+
+def reload_script_into_figure(script_path: Path) -> Any | None:
+    """Re-execute an allowlisted user script in capture mode and return its last Figure."""
+    assert_not_symlink(script_path)
+    from ._editor_capture import edit_mode
+    from .figure import Figure
+
+    captured_figs: list[Any] = []
+    orig_show = Figure.show
+
+    def _capture_show(fig_self: Any, *args: Any, **kwargs: Any) -> Any:
+        captured_figs.append(fig_self)
+        return fig_self
+
+    Figure.show = _capture_show  # type: ignore[method-assign]
+    try:
+        source = script_path.read_bytes().decode("utf-8")
+        code_obj = compile(source, str(script_path), "exec")
+        ns: dict[str, Any] = {
+            "__name__": "__main__",
+            "__file__": str(script_path),
+        }
+        with edit_mode(True):
+            exec(code_obj, ns, ns)
+        if not captured_figs:
+            for val in ns.values():
+                if isinstance(val, Figure):
+                    captured_figs.append(val)
+    finally:
+        Figure.show = orig_show  # type: ignore[method-assign]
+    return captured_figs[-1] if captured_figs else None

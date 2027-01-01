@@ -22,7 +22,7 @@ from ._editor_ast import (
     _node_char_span,
     _resolve_field_binding,
 )
-from ._editor_capture import TrackedArtist
+from ._editor_capture import TrackedArtist, count_callsite_owners
 from ._editor_storage import assert_not_symlink
 
 
@@ -137,11 +137,16 @@ def _clean_binding_for_sidecar(rec: TrackedArtist | None) -> dict[str, Any] | No
     return out or None
 
 
-def _build_identity_fingerprint(rec: TrackedArtist | None) -> dict[str, Any] | None:
-    """Build a stable pre-edit identity fingerprint so sidecar replay validates targets."""
+def _build_identity_fingerprint(
+    rec: TrackedArtist | None,
+    source_overrides: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Build a post-source-rewrite identity fingerprint so sidecar replay validates targets."""
     if rec is None:
         return None
-    src = rec.initial_props or rec.props
+    src = dict(rec.initial_props or rec.props)
+    if source_overrides:
+        src.update(source_overrides)
     fp: dict[str, Any] = {}
     if isinstance(src.get("text"), str):
         fp["text"] = src["text"]
@@ -155,6 +160,14 @@ def _build_identity_fingerprint(rec: TrackedArtist | None) -> dict[str, Any] | N
     cs = src.get("coord_space") or rec.binding.get("coord_space")
     if isinstance(cs, str) and cs:
         fp["coord_space"] = cs
+    xyt = src.get("xytext")
+    if (
+        rec.kind == "annotate"
+        and cs != "offset_points"
+        and isinstance(xyt, (list, tuple))
+        and len(xyt) == 2
+    ):
+        fp["xytext"] = [float(xyt[0]), float(xyt[1])]
     cgid = rec.binding.get("custom_gid")
     if isinstance(cgid, str) and cgid:
         fp["custom_gid"] = cgid
@@ -180,7 +193,10 @@ def _read_exact_utf8(path: Path) -> str:
 
 
 def _make_sidecar_entry(
-    rec: TrackedArtist | None, changes: dict[str, Any]
+    rec: TrackedArtist | None,
+    changes: dict[str, Any],
+    *,
+    source_overrides: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "kind": rec.kind if rec is not None else None,
@@ -190,7 +206,7 @@ def _make_sidecar_entry(
     binding = _clean_binding_for_sidecar(rec)
     if binding is not None:
         entry["binding"] = binding
-    fp = _build_identity_fingerprint(rec)
+    fp = _build_identity_fingerprint(rec, source_overrides=source_overrides)
     if fp is not None:
         entry["match"] = fp
     return entry
@@ -230,6 +246,7 @@ def plan_rewrites(
     file_changes: dict[Path, list[tuple[TrackedArtist, dict[str, Any]]]] = {}
     sidecar_entries: dict[str, dict[str, Any]] = {}
     source_written_fields: dict[str, set[str]] = {}
+    source_written_values: dict[str, dict[str, Any]] = {}
     first_source_file: Path | None = None
 
     for artist_id, changes in pending_changes.items():
@@ -377,7 +394,7 @@ def plan_rewrites(
                 len(format_field_owners.get((call_span, rec.kind), ())) > 1
                 if rec.call_method == "format"
                 else len(all_call_owners.get(call_span, ())) > 1
-            )
+            ) or count_callsite_owners(rec) > 1
             if shared_call:
                 sidecar_entries[rec.artist_id] = _make_sidecar_entry(rec, ch)
                 for fk in ch:
@@ -482,6 +499,9 @@ def plan_rewrites(
                             span_edits.append((ns, ne, repl))
                         applied_count += 1
                         source_written_fields.setdefault(rec.artist_id, set()).add(fk)
+                        source_written_values.setdefault(rec.artist_id, {})[fk] = (
+                            new_val
+                        )
                         plan.diagnostics.append(
                             EditDiagnostic(
                                 artist_id=rec.artist_id,
@@ -518,6 +538,9 @@ def plan_rewrites(
                         )
                         applied_count += 1
                         source_written_fields.setdefault(rec.artist_id, set()).add(fk)
+                        source_written_values.setdefault(rec.artist_id, {})[fk] = (
+                            new_val
+                        )
                         plan.diagnostics.append(
                             EditDiagnostic(
                                 artist_id=rec.artist_id,
@@ -539,7 +562,9 @@ def plan_rewrites(
 
             if sidecar_bucket:
                 sidecar_entries[rec.artist_id] = _make_sidecar_entry(
-                    rec, sidecar_bucket
+                    rec,
+                    sidecar_bucket,
+                    source_overrides=source_written_values.get(rec.artist_id),
                 )
 
         for (c_start, c_end), kw_list in call_insertions.items():
@@ -635,18 +660,32 @@ def plan_rewrites(
         if merged_tweaks and source_written_fields:
             for aid, written_keys in source_written_fields.items():
                 prev = merged_tweaks.get(aid)
-                if isinstance(prev, dict) and isinstance(prev.get("changes"), dict):
-                    rem = {
-                        k: v
-                        for k, v in prev["changes"].items()
-                        if k not in written_keys
-                    }
-                    if len(rem) != len(prev["changes"]):
-                        reconciled_existing = True
-                        if rem:
-                            merged_tweaks[aid] = {**prev, "changes": rem}
-                        else:
-                            merged_tweaks.pop(aid, None)
+                if not isinstance(prev, dict) or not isinstance(
+                    prev.get("changes"), dict
+                ):
+                    continue
+                rem = {
+                    k: v for k, v in prev["changes"].items() if k not in written_keys
+                }
+                rec_for_aid = tracked_artists.get(aid)
+                src_vals = source_written_values.get(aid)
+                updated_match = (
+                    _build_identity_fingerprint(rec_for_aid, source_overrides=src_vals)
+                    if rec_for_aid is not None and src_vals
+                    else None
+                )
+                if len(rem) != len(prev["changes"]):
+                    reconciled_existing = True
+                    if rem:
+                        next_prev = {**prev, "changes": rem}
+                        if updated_match is not None:
+                            next_prev["match"] = updated_match
+                        merged_tweaks[aid] = next_prev
+                    else:
+                        merged_tweaks.pop(aid, None)
+                elif updated_match is not None and prev.get("match") != updated_match:
+                    reconciled_existing = True
+                    merged_tweaks[aid] = {**prev, "match": updated_match}
 
         if sidecar_entries or reconciled_existing:
             plan.sidecar_path = sidecar_target
@@ -671,8 +710,10 @@ def plan_rewrites(
                         next_ent["binding"] = entry.get("binding") or prev.get(
                             "binding"
                         )
-                    if prev.get("match") is not None or entry.get("match") is not None:
-                        next_ent["match"] = prev.get("match") or entry.get("match")
+                    if entry.get("match") is not None:
+                        next_ent["match"] = entry["match"]
+                    elif prev.get("match") is not None:
+                        next_ent["match"] = prev["match"]
                     merged_tweaks[aid] = next_ent
                 else:
                     merged_tweaks[aid] = entry

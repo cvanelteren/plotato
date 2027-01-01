@@ -356,9 +356,10 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             props = dict(arrowprops)
             tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
             edit_active = _is_edit_mode_active(self._figure)
+            has_gid = extra_kwargs.get("gid") is not None
             patch_idx_before: int | None = None
             ann_idx_arrow_before: int | None = None
-            if edit_active:
+            if edit_active or has_gid:
                 try:
                     pre_doc = json.loads(self._handle.spec_meta_json())
                     from .annotate_helpers import _find_axes_spec_entry
@@ -399,6 +400,14 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 linespacing=float(linespacing) if linespacing is not None else None,
                 bbox_kw=style_kw if style_kw else None,
             )
+            if has_gid and patch_idx_before is not None:
+                gid_store = getattr(self._figure, "_editor_arrow_gids", None)
+                if not isinstance(gid_store, dict):
+                    gid_store = {}
+                    setattr(self._figure, "_editor_arrow_gids", gid_store)
+                gid_store.setdefault(int(self._id), []).append(
+                    (patch_idx_before, str(extra_kwargs["gid"]))
+                )
             if edit_active:
                 bind_info: dict[str, Any] = {
                     "slot_kind": "arrow_patch",

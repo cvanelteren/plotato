@@ -11,7 +11,6 @@ import subprocess
 import threading
 import time
 import webbrowser
-from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,7 +26,6 @@ from ._editor_apply import (
 from ._editor_capture import (
     CallsiteProvenance,
     TrackedArtist,
-    edit_mode,
     update_captured_file_snapshot,
 )
 from ._editor_http import make_editor_request_handler
@@ -36,10 +34,13 @@ from ._editor_storage import (
     FileBaseline,
     FileConflictError,
     TransactionalWriteError,
-    UndoFileEntry,
+    UndoTransaction,
     assert_not_symlink,
+    capture_axes_inversion_flags,
     commit_transactional_writes,
     normalize_destination_path,
+    refresh_undo_identities,
+    reload_script_into_figure,
     restore_transactional_undo,
     snapshot_file,
     verify_matches_baseline,
@@ -52,17 +53,6 @@ _PAIR_TTL_SEC = 120.0
 class _LoopbackThreadingServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-
-
-@dataclass
-class _UndoTransaction:
-    file_entries: list[UndoFileEntry]
-    spec_before: str
-    props_before: dict[str, dict[str, Any]]
-    initial_props_before: dict[str, dict[str, Any]]
-    provenance_before: dict[str, CallsiteProvenance | None]
-    reset_spec_before: str
-    reset_props_before: dict[str, dict[str, Any]]
 
 
 class EditorSession:
@@ -125,8 +115,11 @@ class EditorSession:
         ensure_tracked_artists_for_editor(self._fig)
         self._initial_spec_json: str = self._fig.to_json()
         self._initial_props: dict[str, dict[str, Any]] = self._capture_all_props()
+        self._initial_axes_flags: dict[int, dict[str, bool]] = (
+            capture_axes_inversion_flags(self._fig)
+        )
         self._pending_changes: dict[str, dict[str, Any]] = {}
-        self._undo_stack: list[_UndoTransaction] = []
+        self._undo_stack: list[UndoTransaction] = []
 
         self._allowed_source_files: set[Path] = set()
         self._allowed_sidecar_files: set[Path] = set()
@@ -379,6 +372,7 @@ class EditorSession:
             raise ValueError("No updates provided")
         snap_spec = self._fig.to_json()
         snap_props = self._capture_all_props()
+        snap_axes_flags = capture_axes_inversion_flags(self._fig)
         snap_pending = copy.deepcopy(self._pending_changes)
         try:
             for artist_id, changes in items:
@@ -392,7 +386,7 @@ class EditorSession:
                 bucket = self._pending_changes.setdefault(artist_id, {})
                 bucket.update(changes)
         except Exception:
-            self._fig._restore_spec_json(snap_spec)
+            self._fig._restore_spec_json(snap_spec, axes_state_override=snap_axes_flags)
             sync_live_text_proxies(self._fig)
             tracked = self._tracked_map()
             for aid, props in snap_props.items():
@@ -404,7 +398,9 @@ class EditorSession:
         return self._build_state_payload(include_spec=include_spec)
 
     def _reset_edits(self, *, include_spec: bool = False) -> dict[str, Any]:
-        self._fig._restore_spec_json(self._initial_spec_json)
+        self._fig._restore_spec_json(
+            self._initial_spec_json, axes_state_override=self._initial_axes_flags
+        )
         sync_live_text_proxies(self._fig)
         tracked = self._tracked_map()
         for aid, props in self._initial_props.items():
@@ -517,8 +513,10 @@ class EditorSession:
         prev_init_props = self._capture_all_initial_props()
         prev_reset_spec = self._initial_spec_json
         prev_reset_props = copy.deepcopy(self._initial_props)
+        prev_reset_axes_flags = copy.deepcopy(self._initial_axes_flags)
         spec_before = self._fig.to_json()
         props_before = self._capture_all_props()
+        axes_flags_before = capture_axes_inversion_flags(self._fig)
 
         try:
             undo_entries, new_baselines = commit_transactional_writes(writes)
@@ -529,6 +527,7 @@ class EditorSession:
         except TransactionalWriteError as exc:
             self._file_baselines.update(exc.refreshed_baselines)
             self._refresh_captured_snapshots(exc.refreshed_baselines)
+            refresh_undo_identities(self._undo_stack, exc.refreshed_baselines)
             return (
                 HTTPStatus.INTERNAL_SERVER_ERROR,
                 {"error": f"Save failed (all changes rolled back): {exc}"},
@@ -542,6 +541,10 @@ class EditorSession:
         self._file_baselines.update(new_baselines)
         self._refresh_captured_snapshots(new_baselines)
         tracked = self._tracked_map()
+        src_fields_by_aid: dict[str, set[str]] = {}
+        for diag in plan.diagnostics:
+            if diag.mode == "source":
+                src_fields_by_aid.setdefault(diag.artist_id, set()).add(diag.field)
         for rw in plan.source_rewrites.values():
             for aid, (nl, nc, nel, nec) in rw.updated_provenance.items():
                 rec = tracked.get(aid)
@@ -554,10 +557,12 @@ class EditorSession:
                         end_lineno=nel,
                         end_col_offset=nec,
                     )
-                    rec.initial_props = copy.deepcopy(rec.props)
+                    for sf in src_fields_by_aid.get(aid, ()):
+                        if sf in rec.props:
+                            rec.initial_props[sf] = copy.deepcopy(rec.props[sf])
 
         self._undo_stack.append(
-            _UndoTransaction(
+            UndoTransaction(
                 file_entries=undo_entries,
                 spec_before=prev_reset_spec,
                 props_before=prev_reset_props,
@@ -565,10 +570,13 @@ class EditorSession:
                 provenance_before=prev_prov,
                 reset_spec_before=prev_reset_spec,
                 reset_props_before=prev_reset_props,
+                axes_flags_before=prev_reset_axes_flags,
+                reset_axes_flags_before=prev_reset_axes_flags,
             )
         )
         self._initial_spec_json = spec_before
         self._initial_props = props_before
+        self._initial_axes_flags = axes_flags_before
         self._pending_changes.clear()
         self._revision += 1
 
@@ -616,6 +624,7 @@ class EditorSession:
         except TransactionalWriteError as exc:
             self._file_baselines.update(exc.refreshed_baselines)
             self._refresh_captured_snapshots(exc.refreshed_baselines)
+            refresh_undo_identities(self._undo_stack, exc.refreshed_baselines)
             return (
                 HTTPStatus.INTERNAL_SERVER_ERROR,
                 {"error": f"Undo failed: {exc}"},
@@ -628,7 +637,9 @@ class EditorSession:
 
         self._file_baselines.update(new_baselines)
         self._refresh_captured_snapshots(new_baselines)
-        self._fig._restore_spec_json(tx.spec_before)
+        self._fig._restore_spec_json(
+            tx.spec_before, axes_state_override=tx.axes_flags_before
+        )
         sync_live_text_proxies(self._fig)
         tracked = self._tracked_map()
         for aid, prov in tx.provenance_before.items():
@@ -642,9 +653,11 @@ class EditorSession:
                 tracked[aid].props = copy.deepcopy(props)
         self._initial_spec_json = tx.reset_spec_before
         self._initial_props = copy.deepcopy(tx.reset_props_before)
+        self._initial_axes_flags = copy.deepcopy(tx.reset_axes_flags_before)
         self._pending_changes.clear()
         # Pop ONLY after complete disk + figure + Reset baseline restoration succeeds.
         self._undo_stack.pop()
+        refresh_undo_identities(self._undo_stack, new_baselines)
         self._revision += 1
         payload = self._build_state_payload(include_spec=include_spec)
         payload["restored_files"] = restored_files
@@ -659,39 +672,14 @@ class EditorSession:
                 HTTPStatus.OK,
                 self._build_state_payload(include_spec=include_spec),
             )
-        assert_not_symlink(self._primary_script)
-        from .figure import Figure
-
-        captured_figs: list[Any] = []
-        orig_show = Figure.show
-
-        def _capture_show(fig_self: Any, *args: Any, **kwargs: Any) -> Any:
-            captured_figs.append(fig_self)
-            return fig_self
-
-        Figure.show = _capture_show  # type: ignore[method-assign]
-        try:
-            source = self._primary_script.read_bytes().decode("utf-8")
-            code_obj = compile(source, str(self._primary_script), "exec")
-            ns: dict[str, Any] = {
-                "__name__": "__main__",
-                "__file__": str(self._primary_script),
-            }
-            with edit_mode(True):
-                exec(code_obj, ns, ns)
-            if not captured_figs:
-                for val in ns.values():
-                    if isinstance(val, Figure):
-                        captured_figs.append(val)
-        finally:
-            Figure.show = orig_show  # type: ignore[method-assign]
-
-        if captured_figs:
-            self._fig = captured_figs[-1]
+        reloaded_fig = reload_script_into_figure(self._primary_script)
+        if reloaded_fig is not None:
+            self._fig = reloaded_fig
             capture_proxy_defaults(self._fig)
             ensure_tracked_artists_for_editor(self._fig)
             self._initial_spec_json = self._fig.to_json()
             self._initial_props = self._capture_all_props()
+            self._initial_axes_flags = capture_axes_inversion_flags(self._fig)
             self._pending_changes.clear()
         for p in self._allowed_source_files | self._allowed_sidecar_files:
             try:

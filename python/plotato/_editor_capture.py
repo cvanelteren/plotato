@@ -5,8 +5,10 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import inspect
+import itertools
 import logging
 import os
+import weakref
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +22,13 @@ _EDIT_MODE_DEPTH: contextvars.ContextVar[int] = contextvars.ContextVar(
 _EDIT_MODE_DISABLED: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "_plotato_edit_mode_disabled", default=False
 )
+_EDIT_CALLSITE_REGISTRY: contextvars.ContextVar[
+    dict[tuple[str, int, int | None, str, str], set[tuple[int, str]]] | None
+] = contextvars.ContextVar("_plotato_edit_callsite_registry", default=None)
+_ENV_CALLSITE_REGISTRY: dict[
+    tuple[str, int, int | None, str, str], dict[int, tuple[Any, str]]
+] = {}
+_FIG_UID_SEQ = itertools.count(1)
 _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
 _SINGLETON_KINDS = frozenset({"title", "xlabel", "ylabel", "xlim", "ylim", "suptitle"})
 _ENV_GET = os.environ.get
@@ -90,10 +99,18 @@ def edit_mode(enabled: bool = True) -> Iterator[None]:
     """
     if enabled:
         prev_disabled = _EDIT_MODE_DISABLED.set(False)
-        prev_depth = _EDIT_MODE_DEPTH.set(_EDIT_MODE_DEPTH.get() + 1)
+        cur_depth = _EDIT_MODE_DEPTH.get()
+        prev_depth = _EDIT_MODE_DEPTH.set(cur_depth + 1)
+        prev_reg = (
+            _EDIT_CALLSITE_REGISTRY.set({})
+            if cur_depth == 0 or _EDIT_CALLSITE_REGISTRY.get() is None
+            else None
+        )
         try:
             yield
         finally:
+            if prev_reg is not None:
+                _EDIT_CALLSITE_REGISTRY.reset(prev_reg)
             _EDIT_MODE_DEPTH.reset(prev_depth)
             _EDIT_MODE_DISABLED.reset(prev_disabled)
     else:
@@ -185,6 +202,9 @@ class TrackedArtist:
     props: dict[str, Any] = field(default_factory=dict)
     binding: dict[str, Any] = field(default_factory=dict)
     initial_props: dict[str, Any] = field(default_factory=dict)
+    callsite_registry: dict[Any, Any] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         if not self.initial_props and self.props:
@@ -367,6 +387,56 @@ def update_captured_file_snapshot(
     snaps[path] = (raw_bytes, dev_ino)
 
 
+def _register_callsite_owner(
+    fig: Any,
+    prov: CallsiteProvenance | None,
+    call_method: str,
+    kind: str,
+    artist_id: str,
+) -> dict[Any, Any] | None:
+    """Register `(fig_uid, artist_id)` ownership for a callsite across figures."""
+    if prov is None or not prov.file_path:
+        return None
+    fig_uid = getattr(fig, "_editor_fig_uid", None)
+    if not isinstance(fig_uid, int):
+        fig_uid = next(_FIG_UID_SEQ)
+        setattr(fig, "_editor_fig_uid", fig_uid)
+    slot_key = kind if call_method == "format" else "*"
+    reg_key = (prov.file_path, prov.lineno, prov.col_offset, call_method, slot_key)
+    ctx_reg = _EDIT_CALLSITE_REGISTRY.get()
+    if ctx_reg is not None:
+        ctx_reg.setdefault(reg_key, set()).add((fig_uid, artist_id))
+        setattr(fig, "_editor_callsite_registry", ctx_reg)
+        return ctx_reg
+    bucket = _ENV_CALLSITE_REGISTRY.setdefault(reg_key, {})
+    for dead_uid in [u for u, (ref, _) in bucket.items() if ref() is None]:
+        bucket.pop(dead_uid, None)
+    try:
+        bucket[fig_uid] = (weakref.ref(fig), artist_id)
+    except TypeError:
+        bucket[fig_uid] = (lambda: fig, artist_id)
+    return None
+
+
+def count_callsite_owners(rec: TrackedArtist) -> int:
+    """Return distinct figures owning ``rec``'s callsite across its capture context."""
+    prov = rec.provenance
+    if prov is None or not prov.file_path:
+        return 0
+    slot_key = rec.kind if rec.call_method == "format" else "*"
+    reg_key = (prov.file_path, prov.lineno, prov.col_offset, rec.call_method, slot_key)
+    best = 0
+    if isinstance(rec.callsite_registry, dict):
+        owners = rec.callsite_registry.get(reg_key)
+        if isinstance(owners, set):
+            best = max(best, len({fig_uid for fig_uid, _ in owners}))
+    env_bucket = _ENV_CALLSITE_REGISTRY.get(reg_key)
+    if env_bucket:
+        live = sum(1 for ref, _ in env_bucket.values() if ref() is not None)
+        best = max(best, live)
+    return best
+
+
 def record_tracked_artist(
     fig: Any,
     *,
@@ -424,6 +494,7 @@ def record_tracked_artist(
     prov = None if force else capture_callsite()
     if prov is not None:
         _snapshot_source_file_on_capture(fig, prov.file_path)
+    reg_ref = _register_callsite_owner(fig, prov, call_method, kind, artist_id)
     bind_dict = dict(binding) if binding is not None else {}
     if clean_gid is not None:
         bind_dict["custom_gid"] = clean_gid
@@ -436,6 +507,7 @@ def record_tracked_artist(
         props=dict(props),
         binding=bind_dict,
         initial_props=dict(props),
+        callsite_registry=reg_ref,
     )
     tracked[artist_id] = record
     return record
@@ -476,6 +548,7 @@ def record_format_artists(
 
     def _put(kind: str, props: dict[str, Any]) -> None:
         aid = f"ax{int(axes_id)}_{kind}"
+        reg_ref = _register_callsite_owner(fig, prov, "format", kind, aid)
         tracked[aid] = TrackedArtist(
             artist_id=aid,
             kind=kind,
@@ -485,6 +558,7 @@ def record_format_artists(
             props=props,
             binding={"slot_kind": "axes_config", "axes_id": int(axes_id), "kind": kind},
             initial_props=dict(props),
+            callsite_registry=reg_ref,
         )
 
     if title is not None:

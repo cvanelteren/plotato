@@ -19,6 +19,7 @@ from ._editor_geometry import (
 )
 from ._editor_scales import (
     capture_proxy_defaults as capture_proxy_defaults,
+    resolve_tweaks_against_spec,
     resolve_validated_slot,
     sync_live_text_proxies as sync_live_text_proxies,
     validate_limits_for_scale,
@@ -259,6 +260,7 @@ def apply_artist_changes_to_figure(
     axes_id: int | None = None,
     binding_override: dict[str, Any] | None = None,
     match_override: dict[str, Any] | None = None,
+    ignore_tracked_lookup: bool = False,
 ) -> bool:
     """Validate and apply a dictionary of edited properties to ``fig`` in place.
 
@@ -287,7 +289,9 @@ def apply_artist_changes_to_figure(
         return False
     tracked = getattr(fig, "_tracked_artists_store", None)
     rec: TrackedArtist | None = (
-        tracked.get(artist_id) if isinstance(tracked, dict) else None
+        None
+        if ignore_tracked_lookup
+        else (tracked.get(artist_id) if isinstance(tracked, dict) else None)
     )
     parsed_kind, parsed_ax, parsed_idx = _resolve_target_from_id(artist_id)
     eff_kind = rec.kind if rec is not None else (kind or parsed_kind)
@@ -436,18 +440,20 @@ def apply_artist_changes_to_figure(
                         else ()
                     )
                 )
-                gid_map = {
-                    pr._gid: pr._bind_ann_idx
-                    for pr in proxy_src
-                    if isinstance(getattr(pr, "_gid", None), str)
-                    and isinstance(getattr(pr, "_bind_ann_idx", None), int)
-                }
-                eff_match = match_override if rec is None else None
+                gid_map: dict[str, list[int]] = {}
+                for pr in proxy_src:
+                    pgid = getattr(pr, "_gid", None)
+                    pidx = getattr(pr, "_bind_ann_idx", None)
+                    if isinstance(pgid, str) and isinstance(pidx, int):
+                        gid_map.setdefault(pgid, []).append(pidx)
+                eff_match = (
+                    match_override if (rec is None or ignore_tracked_lookup) else None
+                )
                 res_idx, skip_msg = resolve_validated_slot(
                     ann_list,
                     ann_idx if isinstance(ann_idx, int) else None,
                     eff_match,
-                    gid_to_idx=gid_map,
+                    gid_to_indices=gid_map,
                 )
                 if res_idx is None:
                     if skip_msg and eff_match is not None:
@@ -473,7 +479,9 @@ def apply_artist_changes_to_figure(
         elif eff_kind == "annotate" and eff_ax_id is not None:
             ax_spec = _find_axes_spec(spec_doc, int(eff_ax_id))
             if ax_spec is not None:
-                eff_match = match_override if rec is None else None
+                eff_match = (
+                    match_override if (rec is None or ignore_tracked_lookup) else None
+                )
                 patches = ax_spec.get("patches") or []
                 patch_idx = binding.get("patch_idx")
                 if (
@@ -491,11 +499,17 @@ def apply_artist_changes_to_figure(
                     if 0 <= parsed_idx < len(arrow_indices):
                         patch_idx = arrow_indices[parsed_idx]
                 if slot_kind != "axes_annotation":
+                    arr_gids_raw = getattr(fig, "_editor_arrow_gids", None)
+                    arr_gid_map: dict[str, list[int]] = {}
+                    if isinstance(arr_gids_raw, dict):
+                        for pidx_g, gstr in arr_gids_raw.get(int(eff_ax_id), ()):
+                            arr_gid_map.setdefault(gstr, []).append(pidx_g)
                     res_pidx, skip_p = resolve_validated_slot(
                         patches,
                         patch_idx if isinstance(patch_idx, int) else None,
                         eff_match,
                         is_arrow=True,
+                        gid_to_indices=arr_gid_map,
                     )
                     if res_pidx is None and skip_p and eff_match is not None:
                         raise ValueError(skip_p)
@@ -689,50 +703,35 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
     if not isinstance(tweaks_map, dict):
         raise ValueError(f"Invalid tweaks sidecar format in {sidecar_path}")
 
-    tracked = getattr(fig, "_tracked_artists_store", None)
+    resolved_plan, skipped = resolve_tweaks_against_spec(
+        fig, tweaks_map, _resolve_target_from_id, _find_axes_wrapper
+    )
+    for item in skipped:
+        _LOGGER.warning("Skipping tweak for %s: %s", item["artist_id"], item["reason"])
+
     applied = 0
-    skipped: list[dict[str, str]] = []
-    for artist_id, entry in tweaks_map.items():
-        if not isinstance(entry, dict):
-            skipped.append(
-                {"artist_id": str(artist_id), "reason": "Malformed tweak entry"}
-            )
-            continue
-        changes = entry.get("changes")
-        if not isinstance(changes, dict) or not changes:
-            continue
-        binding = (
-            entry.get("binding") if isinstance(entry.get("binding"), dict) else None
-        )
-        match_fp = entry.get("match") if isinstance(entry.get("match"), dict) else None
-        # Reject ambiguous uncaptured replay when artist_id is a custom gid with no binding
-        has_tracked = isinstance(tracked, dict) and str(artist_id) in tracked
-        parsed_kind, _, _ = _resolve_target_from_id(str(artist_id))
-        if not has_tracked and binding is None and parsed_kind is None:
-            reason = f"Ambiguous custom artist_id {artist_id!r} without persisted native binding; skipped."
-            _LOGGER.warning("%s", reason)
-            skipped.append({"artist_id": str(artist_id), "reason": reason})
-            continue
+    for aid_s, changes, binding, eff_kind, eff_ax_id in resolved_plan:
         try:
             ok = apply_artist_changes_to_figure(
                 fig,
-                str(artist_id),
+                aid_s,
                 changes,
-                kind=entry.get("kind"),
-                axes_id=entry.get("axes_id"),
+                kind=eff_kind,
+                axes_id=eff_ax_id,
                 binding_override=binding,
-                match_override=match_fp,
+                match_override=None,
+                ignore_tracked_lookup=True,
             )
         except ValueError as exc:
-            _LOGGER.warning("Skipping tweak for %s: %s", artist_id, exc)
-            skipped.append({"artist_id": str(artist_id), "reason": str(exc)})
+            _LOGGER.warning("Skipping tweak for %s: %s", aid_s, exc)
+            skipped.append({"artist_id": aid_s, "reason": str(exc)})
             continue
         if ok:
             applied += 1
         else:
             skipped.append(
                 {
-                    "artist_id": str(artist_id),
+                    "artist_id": aid_s,
                     "reason": "Target artist binding not found on figure.",
                 }
             )

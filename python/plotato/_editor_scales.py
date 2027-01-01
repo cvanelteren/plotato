@@ -281,6 +281,24 @@ def match_candidate_identity(
             or abs(cy - float(match_info["y"])) > 1e-4
         ):
             return False
+    elif (
+        isinstance(match_info.get("xytext"), (list, tuple))
+        and len(match_info["xytext"]) == 2
+        and match_info.get("coord_space", "data") != "offset_points"
+    ):
+        cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
+        if (
+            abs(cx - float(match_info["xytext"][0])) > 1e-4
+            or abs(cy - float(match_info["xytext"][1])) > 1e-4
+        ):
+            return False
+    elif isinstance(match_info.get("xy"), (list, tuple)) and len(match_info["xy"]) == 2:
+        cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
+        if (
+            abs(cx - float(match_info["xy"][0])) > 1e-4
+            or abs(cy - float(match_info["xy"][1])) > 1e-4
+        ):
+            return False
     return True
 
 
@@ -290,30 +308,28 @@ def resolve_validated_slot(
     match_info: dict[str, Any] | None,
     *,
     is_arrow: bool = False,
-    gid_to_idx: dict[str, int] | None = None,
+    gid_to_indices: dict[str, list[int]] | None = None,
 ) -> tuple[int | None, str | None]:
-    """Resolve and validate a target artist slot index against persisted sidecar identity."""
+    """Resolve and validate a target artist slot uniquely against persisted sidecar identity."""
     if match_info is not None and isinstance(match_info.get("custom_gid"), str):
         cgid = match_info["custom_gid"]
-        if gid_to_idx and cgid in gid_to_idx:
-            gidx = gid_to_idx[cgid]
-            if 0 <= gidx < len(candidates):
-                return (gidx, None)
+        if gid_to_indices and cgid in gid_to_indices:
+            indices = [i for i in gid_to_indices[cgid] if 0 <= i < len(candidates)]
+            if len(indices) == 1:
+                return (indices[0], None)
+            if len(indices) > 1:
+                return (
+                    None,
+                    f"Duplicate custom gid {cgid!r} matched {len(indices)} artists ambiguously; skipped.",
+                )
 
     if match_info is None:
         if isinstance(hinted_idx, int) and 0 <= hinted_idx < len(candidates):
             return (hinted_idx, None)
         return (None, "Target artist index out of range; skipped.")
 
-    if (
-        isinstance(hinted_idx, int)
-        and 0 <= hinted_idx < len(candidates)
-        and match_candidate_identity(
-            candidates[hinted_idx], match_info, is_arrow=is_arrow
-        )
-    ):
-        return (hinted_idx, None)
-
+    # Never let hinted_idx bypass uniqueness: scan every candidate so identical
+    # copies inserted at the old slot are always reported as ambiguous.
     matches = [
         idx
         for idx, cand in enumerate(candidates)
@@ -406,3 +422,201 @@ def sync_live_text_proxies(fig: Any) -> None:
             (ax_spec.get("annotations") or []) if isinstance(ax_spec, dict) else []
         )
         _sync_list(getattr(ax, "texts", ()), ax_anns)
+
+
+def resolve_tweaks_against_spec(
+    fig: Any,
+    tweaks_map: dict[str, Any],
+    resolve_id_fn: Any,
+    find_axes_fn: Any,
+) -> tuple[
+    list[tuple[str, dict[str, Any], dict[str, Any], str | None, int | None]],
+    list[dict[str, str]],
+]:
+    """Resolve every sidecar entry uniquely against the immutable pre-mutation figure spec."""
+    pre_spec: dict[str, Any] = json.loads(fig.to_json())
+    resolved_plan: list[
+        tuple[str, dict[str, Any], dict[str, Any], str | None, int | None]
+    ] = []
+    claimed_slots: dict[tuple[str, int | None, int], list[str]] = {}
+    skipped: list[dict[str, str]] = []
+
+    def _text_gid_map(is_fig_ann: bool, ax_id: int | None) -> dict[str, list[int]]:
+        proxies = (
+            getattr(fig, "texts", ())
+            if is_fig_ann
+            else (
+                getattr(find_axes_fn(fig, int(ax_id)), "texts", ())
+                if ax_id is not None
+                else ()
+            )
+        )
+        out: dict[str, list[int]] = {}
+        for pr in proxies:
+            pgid = getattr(pr, "_gid", None)
+            pidx = getattr(pr, "_bind_ann_idx", None)
+            if isinstance(pgid, str) and isinstance(pidx, int):
+                out.setdefault(pgid, []).append(pidx)
+        return out
+
+    for artist_id, entry in tweaks_map.items():
+        aid_s = str(artist_id)
+        if not isinstance(entry, dict):
+            skipped.append({"artist_id": aid_s, "reason": "Malformed tweak entry"})
+            continue
+        changes = entry.get("changes")
+        if not isinstance(changes, dict) or not changes:
+            continue
+        binding = (
+            dict(entry["binding"]) if isinstance(entry.get("binding"), dict) else {}
+        )
+        match_fp = (
+            dict(entry["match"]) if isinstance(entry.get("match"), dict) else None
+        )
+        parsed_kind, parsed_ax, parsed_idx = resolve_id_fn(aid_s)
+        eff_kind = entry.get("kind") or binding.get("kind") or parsed_kind
+        eff_ax_id = (
+            binding.get("axes_id")
+            if binding.get("axes_id") is not None
+            else (
+                entry.get("axes_id") if entry.get("axes_id") is not None else parsed_ax
+            )
+        )
+        if not binding and parsed_kind is None:
+            skipped.append(
+                {
+                    "artist_id": aid_s,
+                    "reason": f"Ambiguous custom artist_id {aid_s!r} without persisted native binding; skipped.",
+                }
+            )
+            continue
+
+        slot_kind = binding.get("slot_kind")
+        if eff_kind == "text":
+            is_fig_ann = bool(
+                binding.get(
+                    "is_figure_ann",
+                    slot_kind == "figure_annotation" or eff_ax_id is None,
+                )
+            )
+            ann_list = (
+                pre_spec.get("annotations")
+                if is_fig_ann
+                else (
+                    (_find_axes_spec(pre_spec, int(eff_ax_id)) or {}).get("annotations")
+                    if eff_ax_id is not None
+                    else None
+                )
+            )
+            if not isinstance(ann_list, list):
+                skipped.append(
+                    {"artist_id": aid_s, "reason": "Target text container not found."}
+                )
+                continue
+            hint = (
+                binding.get("ann_idx")
+                if isinstance(binding.get("ann_idx"), int)
+                else parsed_idx
+            )
+            res_idx, skip_msg = resolve_validated_slot(
+                ann_list,
+                hint,
+                match_fp,
+                gid_to_indices=_text_gid_map(is_fig_ann, eff_ax_id),
+            )
+            if res_idx is None:
+                skipped.append(
+                    {
+                        "artist_id": aid_s,
+                        "reason": skip_msg or "Unmatched text target.",
+                    }
+                )
+                continue
+            binding["ann_idx"] = res_idx
+            binding["is_figure_ann"] = is_fig_ann
+            slot_ax: int | None = (
+                None if (is_fig_ann or eff_ax_id is None) else int(eff_ax_id)
+            )
+            claimed_slots.setdefault(("ann", slot_ax, res_idx), []).append(aid_s)
+        elif eff_kind == "annotate" and eff_ax_id is not None:
+            ax_sp = _find_axes_spec(pre_spec, int(eff_ax_id)) or {}
+            if slot_kind == "axes_annotation":
+                anns = ax_sp.get("annotations") or []
+                hint = (
+                    binding.get("ann_idx")
+                    if isinstance(binding.get("ann_idx"), int)
+                    else parsed_idx
+                )
+                res_idx, skip_msg = resolve_validated_slot(anns, hint, match_fp)
+                if res_idx is None:
+                    skipped.append(
+                        {
+                            "artist_id": aid_s,
+                            "reason": skip_msg or "Unmatched annotation target.",
+                        }
+                    )
+                    continue
+                binding["ann_idx"] = res_idx
+                claimed_slots.setdefault(("ann", int(eff_ax_id), res_idx), []).append(
+                    aid_s
+                )
+            else:
+                patches = ax_sp.get("patches") or []
+                hint = (
+                    binding.get("patch_idx")
+                    if isinstance(binding.get("patch_idx"), int)
+                    else None
+                )
+                if hint is None and parsed_idx is not None:
+                    arr_idxs = [
+                        i
+                        for i, p in enumerate(patches)
+                        if isinstance(p, dict) and "Arrow" in p
+                    ]
+                    hint = (
+                        arr_idxs[parsed_idx]
+                        if 0 <= parsed_idx < len(arr_idxs)
+                        else None
+                    )
+                arr_gids_raw = getattr(fig, "_editor_arrow_gids", None)
+                arr_gid_map: dict[str, list[int]] = {}
+                if isinstance(arr_gids_raw, dict):
+                    for pidx_g, gstr in arr_gids_raw.get(int(eff_ax_id), ()):
+                        arr_gid_map.setdefault(gstr, []).append(pidx_g)
+                res_pidx, skip_msg = resolve_validated_slot(
+                    patches,
+                    hint,
+                    match_fp,
+                    is_arrow=True,
+                    gid_to_indices=arr_gid_map,
+                )
+                if res_pidx is None:
+                    skipped.append(
+                        {
+                            "artist_id": aid_s,
+                            "reason": skip_msg or "Unmatched arrow target.",
+                        }
+                    )
+                    continue
+                binding["patch_idx"] = res_pidx
+                claimed_slots.setdefault(
+                    ("arrow", int(eff_ax_id), res_pidx), []
+                ).append(aid_s)
+
+        resolved_plan.append((aid_s, changes, binding, eff_kind, eff_ax_id))
+
+    colliding = {
+        aid_c
+        for owners in claimed_slots.values()
+        if len(owners) > 1
+        for aid_c in owners
+    }
+    for aid_c in sorted(colliding):
+        skipped.append(
+            {
+                "artist_id": aid_c,
+                "reason": "Multiple tweak entries resolved to the same artist slot; skipped.",
+            }
+        )
+    final_plan = [item for item in resolved_plan if item[0] not in colliding]
+    return (final_plan, skipped)
