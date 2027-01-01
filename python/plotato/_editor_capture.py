@@ -23,10 +23,10 @@ _EDIT_MODE_DISABLED: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "_plotato_edit_mode_disabled", default=False
 )
 _EDIT_CALLSITE_REGISTRY: contextvars.ContextVar[
-    dict[tuple[str, int, int | None, str, str], set[tuple[int, str]]] | None
+    dict[tuple[str, int, int | None, str, str], set[tuple[int, int, str]]] | None
 ] = contextvars.ContextVar("_plotato_edit_callsite_registry", default=None)
 _ENV_CALLSITE_REGISTRY: dict[
-    tuple[str, int, int | None, str, str], dict[int, tuple[Any, str]]
+    tuple[str, int, int | None, str, str], dict[tuple[int, int], tuple[Any, str]]
 ] = {}
 _FIG_UID_SEQ = itertools.count(1)
 _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
@@ -397,32 +397,34 @@ def _register_callsite_owner(
     kind: str,
     artist_id: str,
 ) -> tuple[dict[Any, Any] | None, tuple[str, int, int | None, str, str] | None]:
-    """Register `(fig_uid, artist_id)` ownership under an immutable capture-time key."""
+    """Register ``(fig_uid, clear_epoch, artist_id)`` ownership under an immutable capture-time key."""
     if prov is None or not prov.file_path:
         return (None, None)
     fig_uid = getattr(fig, "_editor_fig_uid", None)
     if not isinstance(fig_uid, int):
         fig_uid = next(_FIG_UID_SEQ)
         setattr(fig, "_editor_fig_uid", fig_uid)
+    clear_epoch = int(getattr(fig, "_editor_clear_epoch", 0))
+    owner_token = (fig_uid, clear_epoch)
     slot_key = kind if call_method == "format" else "*"
     reg_key = (prov.file_path, prov.lineno, prov.col_offset, call_method, slot_key)
     ctx_reg = _EDIT_CALLSITE_REGISTRY.get()
     if ctx_reg is not None:
-        ctx_reg.setdefault(reg_key, set()).add((fig_uid, artist_id))
+        ctx_reg.setdefault(reg_key, set()).add((fig_uid, clear_epoch, artist_id))
         setattr(fig, "_editor_callsite_registry", ctx_reg)
         return (ctx_reg, reg_key)
     bucket = _ENV_CALLSITE_REGISTRY.setdefault(reg_key, {})
-    for dead_uid in [u for u, (ref, _) in bucket.items() if ref() is None]:
-        bucket.pop(dead_uid, None)
+    for dead_tok in [t for t, (ref, _) in bucket.items() if ref() is None]:
+        bucket.pop(dead_tok, None)
     try:
-        bucket[fig_uid] = (weakref.ref(fig), artist_id)
+        bucket[owner_token] = (weakref.ref(fig), artist_id)
     except TypeError:
-        bucket[fig_uid] = (lambda: fig, artist_id)
+        bucket[owner_token] = (lambda: fig, artist_id)
     return (None, reg_key)
 
 
 def count_callsite_owners(rec: TrackedArtist) -> int:
-    """Return distinct figures owning ``rec``'s immutable capture-time callsite key."""
+    """Return distinct ``(figure, clear_epoch)`` owners for ``rec``'s capture-time callsite key."""
     reg_key = rec.ownership_key
     if reg_key is None:
         prov = rec.provenance
@@ -440,7 +442,7 @@ def count_callsite_owners(rec: TrackedArtist) -> int:
     if isinstance(rec.callsite_registry, dict):
         owners = rec.callsite_registry.get(reg_key)
         if isinstance(owners, set):
-            best = max(best, len({fig_uid for fig_uid, _ in owners}))
+            best = max(best, len({(fig_uid, epoch) for fig_uid, epoch, _ in owners}))
     env_bucket = _ENV_CALLSITE_REGISTRY.get(reg_key)
     if env_bucket:
         live = sum(1 for ref, _ in env_bucket.values() if ref() is not None)
@@ -589,40 +591,13 @@ def record_format_artists(
         _put("ylim", {"ylim": [float(ylim[0]), float(ylim[1])]})
 
 
-def _unregister_cleared_owners(fig: Any, cleared: list[TrackedArtist]) -> None:
-    """Remove cleared artist ownership entries from active callsite registries."""
-    if not cleared:
-        return
-    fig_uid = getattr(fig, "_editor_fig_uid", None)
-    if not isinstance(fig_uid, int):
-        return
-    tracked = getattr(fig, "_tracked_artists_store", None)
-    remaining_keys = {
-        rec.ownership_key
-        for rec in (tracked.values() if isinstance(tracked, dict) else ())
-        if rec.ownership_key is not None
-    }
-    for rec in cleared:
-        reg_key = rec.ownership_key
-        if reg_key is None:
-            continue
-        ctx_reg = rec.callsite_registry
-        if isinstance(ctx_reg, dict):
-            bucket = ctx_reg.get(reg_key)
-            if isinstance(bucket, set):
-                bucket.discard((fig_uid, rec.artist_id))
-                if not bucket:
-                    ctx_reg.pop(reg_key, None)
-        if reg_key not in remaining_keys:
-            env_bucket = _ENV_CALLSITE_REGISTRY.get(reg_key)
-            if isinstance(env_bucket, dict):
-                env_bucket.pop(fig_uid, None)
-                if not env_bucket:
-                    _ENV_CALLSITE_REGISTRY.pop(reg_key, None)
-
-
 def clear_axes_tracking(fig: Any, axes_id: int) -> None:
-    """Purge editor tracking records, ordinals, and metadata for one cleared axes."""
+    """Purge live tracking records, ordinals, and metadata for one cleared axes.
+
+    Historical callsite ownership entries are intentionally preserved across clears
+    and the figure's ``_editor_clear_epoch`` advances so pre-clear helper usage is
+    never erased or overwritten.
+    """
     if fig is None:
         return
     aid_int = int(axes_id)
@@ -631,7 +606,6 @@ def clear_axes_tracking(fig: Any, axes_id: int) -> None:
         if isinstance(m_dict, dict):
             m_dict.pop(aid_int, None)
     tracked = getattr(fig, "_tracked_artists_store", None)
-    cleared: list[TrackedArtist] = []
     if isinstance(tracked, dict) and tracked:
         drop_ids = [
             key
@@ -639,21 +613,22 @@ def clear_axes_tracking(fig: Any, axes_id: int) -> None:
             if rec.axes_id == aid_int or rec.binding.get("axes_id") == aid_int
         ]
         for key in drop_ids:
-            removed = tracked.pop(key, None)
-            if removed is not None:
-                cleared.append(removed)
+            tracked.pop(key, None)
     seqs = getattr(fig, "_tracked_artist_seq", None)
     if isinstance(seqs, dict) and seqs:
         for seq_k in [
             k for k in seqs if isinstance(k, tuple) and k and k[0] == aid_int
         ]:
             seqs.pop(seq_k, None)
-    if cleared:
-        _unregister_cleared_owners(fig, cleared)
+    setattr(fig, "_editor_clear_epoch", int(getattr(fig, "_editor_clear_epoch", 0)) + 1)
 
 
 def clear_figure_tracking(fig: Any) -> None:
-    """Purge all editor tracking records, ordinals, and metadata for a cleared figure."""
+    """Purge all live tracking records, ordinals, and metadata for a cleared figure.
+
+    Historical callsite ownership entries are intentionally preserved across clears
+    and ``_editor_clear_epoch`` advances so pre-clear helper usage stays protected.
+    """
     if fig is None:
         return
     for meta_attr in ("_editor_ann_meta", "_editor_arrow_meta"):
@@ -661,15 +636,12 @@ def clear_figure_tracking(fig: Any) -> None:
         if isinstance(m_dict, dict):
             m_dict.clear()
     tracked = getattr(fig, "_tracked_artists_store", None)
-    cleared: list[TrackedArtist] = []
     if isinstance(tracked, dict) and tracked:
-        cleared = list(tracked.values())
         tracked.clear()
     seqs = getattr(fig, "_tracked_artist_seq", None)
     if isinstance(seqs, dict):
         seqs.clear()
-    if cleared:
-        _unregister_cleared_owners(fig, cleared)
+    setattr(fig, "_editor_clear_epoch", int(getattr(fig, "_editor_clear_epoch", 0)) + 1)
 
 
 def get_tracked_artists(fig: Any) -> dict[str, TrackedArtist]:

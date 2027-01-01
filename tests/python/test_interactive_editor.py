@@ -3667,3 +3667,153 @@ def test_r8_clear_purges_tracked_arrows_texts_and_arrowless_annotations(
     assert "g0" not in t2
     assert "g0_new" in t2
     assert "g1" in t2
+
+
+# ---------------------------------------------------------------------------
+# 13. Round 9 Regression Suite (Preserve Callsite Ownership History Across Clears)
+# ---------------------------------------------------------------------------
+
+
+def test_r9_shared_helper_ownership_preserved_across_clear_all_orders_modes_and_kinds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    helper_cases = [
+        (
+            "format_title",
+            "    ax.format(title='same')\n",
+            "label = ax1.get_title()\n",
+            "ax0_title",
+        ),
+        (
+            "text",
+            "    ax.text(0.2, 0.2, 'same')\n",
+            "label = ax1.texts[0].get_text()\n",
+            "ax0_text_0",
+        ),
+        (
+            "arrowless",
+            "    ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4))\n",
+            "label = json.loads(fig1.to_json())['axes'][0]['annotations'][0]['text']\n",
+            "ax0_annotate_0",
+        ),
+        (
+            "arrow",
+            "    ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), arrowprops={})\n",
+            "label = json.loads(fig1.to_json())['axes'][0]['patches'][0]['Arrow']['text']\n",
+            "ax0_annotate_0",
+        ),
+    ]
+
+    for kind_lbl, helper_body, derive_line, target_aid in helper_cases:
+        for clear_stmt in ("ax1.cla()\n", "fig1.clear()\n"):
+            for order in ("fig2_before_clear", "fig2_after_clear"):
+                for use_env in (False, True):
+                    tag = f"{kind_lbl}_{clear_stmt[:3]}_{order}_{'env' if use_env else 'ctx'}"
+                    script = tmp_path / f"r9_{tag}.py"
+                    sidecar = script.with_suffix(".tweaks.json")
+                    if order == "fig2_before_clear":
+                        body = (
+                            "style(ax1)\n"
+                            "style(ax2)\n"
+                            + derive_line
+                            + clear_stmt
+                            + "ax1.text(0.3, 0.4, label, gid='derived')\n"
+                        )
+                    else:
+                        body = (
+                            "style(ax1)\n"
+                            + derive_line
+                            + clear_stmt
+                            + "ax1.text(0.3, 0.4, label, gid='derived')\n"
+                            + "style(ax2)\n"
+                        )
+                    orig = (
+                        "import json\n"
+                        "import plotato as plt\n"
+                        "def style(ax):\n"
+                        + helper_body
+                        + "fig1, ax1 = plt.subplots()\n"
+                        "fig2, ax2 = plt.subplots()\n" + body
+                    )
+                    script.write_text(orig, encoding="utf-8")
+
+                    if use_env:
+                        monkeypatch.setenv("PLOTATO_EDIT", "1")
+                        ns = _exec_script(script, with_edit_mode=False)
+                        monkeypatch.delenv("PLOTATO_EDIT", raising=False)
+                    else:
+                        ns = _exec_script(script, with_edit_mode=True)
+
+                    sess = edit(ns["fig2"], block=False, open_browser=False)
+                    auth = {"X-Plotato-Token": sess.token}
+                    try:
+                        st, _ = _http_req(
+                            f"{sess.base_url}/api/update",
+                            method="POST",
+                            headers=auth,
+                            payload={
+                                "artist_id": target_aid,
+                                "changes": {"text": "edited"},
+                            },
+                        )
+                        assert st == 200
+                        st, _ = _http_req(
+                            f"{sess.base_url}/api/save",
+                            method="POST",
+                            headers=auth,
+                            payload={"mode": "code"},
+                        )
+                        assert st == 200
+                    finally:
+                        sess.stop()
+
+                    # Source MUST stay untouched and fig2 edit MUST route to sidecar
+                    assert script.read_text(encoding="utf-8") == orig
+                    assert sidecar.is_file()
+
+                    # Rerun: fig1 derived visible output stays 'same', fig2 sidecar applies 'edited'
+                    ns_re = _exec_script(script, with_edit_mode=False)
+                    fig1_anns = json.loads(ns_re["fig1"].to_json())["axes"][0][
+                        "annotations"
+                    ]
+                    assert [a["text"] for a in fig1_anns] == ["same"]
+                    assert apply_tweaks(ns_re["fig2"], sidecar) == 1
+                    assert getattr(ns_re["fig2"], "_last_tweaks_skipped", []) == []
+
+    # Also verify same-figure clear-and-re-call protects derived pre-clear label
+    script_same = tmp_path / "r9_same_fig_clear_recall.py"
+    sc_same = script_same.with_suffix(".tweaks.json")
+    orig_same = (
+        "import plotato as plt\n"
+        "def style(ax):\n"
+        "    ax.format(title='same')\n"
+        "fig1, ax1 = plt.subplots()\n"
+        "style(ax1)\n"
+        "label = ax1.get_title()\n"
+        "ax1.cla()\n"
+        "ax1.text(0.3, 0.4, label, gid='derived')\n"
+        "style(ax1)\n"
+    )
+    script_same.write_text(orig_same, encoding="utf-8")
+    ns_s = _exec_script(script_same, with_edit_mode=True)
+    sess_s = edit(ns_s["fig1"], block=False, open_browser=False)
+    auth_s = {"X-Plotato-Token": sess_s.token}
+    try:
+        st, _ = _http_req(
+            f"{sess_s.base_url}/api/update",
+            method="POST",
+            headers=auth_s,
+            payload={"artist_id": "ax0_title", "changes": {"text": "edited"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess_s.base_url}/api/save",
+            method="POST",
+            headers=auth_s,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+    finally:
+        sess_s.stop()
+    assert script_same.read_text(encoding="utf-8") == orig_same
+    assert sc_same.is_file()
