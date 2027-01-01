@@ -332,14 +332,22 @@ class AxesBridge:
 
     def add_annotation(self, text: str, x: float, y: float, **kwargs: object) -> None:
         """Emit a native annotation on this axes."""
-        setattr(self._axes, "_ann_count_next", None)
-        return self._resolve_handle().add_annotation(self._index, text, x, y, **kwargs)
+        cached_ann = getattr(self._axes, "_ann_count_next", None)
+        res = self._resolve_handle().add_annotation(self._index, text, x, y, **kwargs)
+        if isinstance(cached_ann, int):
+            setattr(self._axes, "_ann_count_next", cached_ann + 1)
+        else:
+            setattr(self._axes, "_ann_count_next", None)
+        return res
 
     def add_arrow(
         self, x: float, y: float, xytext: Sequence[float], **kwargs: object
     ) -> None:
         """Emit a native arrow annotation on this axes."""
-        return self._resolve_handle().add_arrow(self._index, x, y, xytext, **kwargs)
+        res = self._resolve_handle().add_arrow(self._index, x, y, xytext, **kwargs)
+        seq = int(getattr(self._axes, "_editor_arrow_seq_next", 0))
+        setattr(self._axes, "_editor_arrow_seq_next", seq + 1)
+        return res
 
     def add_rect(
         self,

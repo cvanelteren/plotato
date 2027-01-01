@@ -3389,3 +3389,134 @@ def test_r6_b2_plain_text_coord_space_and_container_matching(
         doc_cr = json.loads(fig_cr.to_json())
         assert [a["text"] for a in doc_cr["annotations"]] == ["fig_only"]
         assert [a["text"] for a in doc_cr["axes"][0]["annotations"]] == ["same"]
+
+
+# ---------------------------------------------------------------------------
+# 11. Round 7 Regression Suite (O(1) Arrow Metadata & Interleaved Patches)
+# ---------------------------------------------------------------------------
+
+
+def test_r7_arrow_annotate_zero_spec_meta_reads_and_linear_scaling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PLOTATO_EDIT", raising=False)
+    fig, ax = plt.subplots()
+    ax.plot([0.0, 1.0], [0.0, 1.0])
+
+    counts = {"spec_meta_json": 0, "to_json": 0}
+    real_handle = ax._handle
+
+    class _CountingHandle:
+        def __getattr__(self, name: str) -> Any:
+            if name in counts:
+
+                def _counted(*args: Any, **kwargs: Any) -> Any:
+                    counts[name] += 1
+                    return getattr(real_handle, name)(*args, **kwargs)
+
+                return _counted
+            return getattr(real_handle, name)
+
+    counting = _CountingHandle()
+    ax._handle = counting
+    fig._handle = counting
+    try:
+        t0 = time.thread_time()
+        for _ in range(300):
+            ax.annotate("same", xy=(0.1, 0.2), xytext=(0.4, 0.4), arrowprops={})
+        elapsed_ms = (time.thread_time() - t0) * 1000.0
+    finally:
+        ax._handle = real_handle
+        fig._handle = real_handle
+
+    assert counts["spec_meta_json"] == 0
+    assert counts["to_json"] == 0
+    assert elapsed_ms < 250.0
+
+
+def test_r7_interleaved_patches_arrow_replay_and_deleted_gid(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "interleaved_arrows.py"
+    sidecar = script.with_suffix(".tweaks.json")
+    header = (
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.add_patch(plt.Rectangle((0.02, 0.02), 0.1, 0.1, facecolor='#e2e8f0'))\n"
+    )
+    line_orig = "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), arrowprops={}, gid='original')\n"
+    mid_patches = (
+        "ax.add_patch(plt.Circle((0.8, 0.8), 0.05, facecolor='#bfdbfe'))\n"
+        "ax.add_patch(plt.FancyBboxPatch((0.6, 0.1), 0.1, 0.1, facecolor='#fde68a'))\n"
+        "ax.arrow(0.1, 0.85, 0.12, 0.0)\n"
+    )
+    line_keep = "ax.annotate('same', xy=(0.1, 0.2), xytext=(0.4, 0.4), arrowprops={}, gid='keep')\n"
+    line_untagged = (
+        "ax.annotate('plain_arr', xy=(0.5, 0.5), xytext=(0.7, 0.7), arrowprops={})\n"
+    )
+    tail_patch = (
+        "ax.add_patch(plt.Rectangle((0.85, 0.02), 0.1, 0.1, facecolor='#fecaca'))\n"
+    )
+
+    full_src = header + line_orig + mid_patches + line_keep + line_untagged + tail_patch
+    script.write_text(full_src, encoding="utf-8")
+
+    ns0 = _exec_script(script, with_edit_mode=True)
+    untagged_aid = next(
+        aid
+        for aid, rec in ns0["fig"]._tracked_artists.items()
+        if rec.kind == "annotate" and rec.props.get("text") == "plain_arr"
+    )
+    sess = edit(ns0["fig"], block=False, open_browser=False)
+    auth = {"X-Plotato-Token": sess.token}
+    try:
+        for aid, new_txt in (
+            ("original", "orig_edited"),
+            (untagged_aid, "plain_edited"),
+        ):
+            st, _ = _http_req(
+                f"{sess.base_url}/api/update",
+                method="POST",
+                headers=auth,
+                payload={"artist_id": aid, "changes": {"text": new_txt}},
+            )
+            assert st == 200
+        st, _ = _http_req(
+            f"{sess.base_url}/api/save",
+            method="POST",
+            headers=auth,
+            payload={"mode": "sidecar"},
+        )
+        assert st == 200
+    finally:
+        sess.stop()
+
+    # Unchanged replay (both captured & uncaptured) with all interleaved patches
+    for cap in (False, True):
+        ns_ok = _exec_script(script, with_edit_mode=cap)
+        assert apply_tweaks(ns_ok["fig"], sidecar) == 2
+        assert getattr(ns_ok["fig"], "_last_tweaks_skipped", []) == []
+        patches = json.loads(ns_ok["fig"].to_json())["axes"][0]["patches"]
+        arr_texts = [p["Arrow"].get("text") for p in patches if "Arrow" in p]
+        assert arr_texts == ["orig_edited", None, "same", "plain_edited"]
+
+    # Delete 'original' and prepend an extra Rectangle -> 'original' skips cleanly, 'keep' untouched, untagged still updates
+    deleted_src = (
+        header
+        + "ax.add_patch(plt.Rectangle((0.05, 0.5), 0.08, 0.08, facecolor='#bbf7d0'))\n"
+        + mid_patches
+        + line_keep
+        + line_untagged
+        + tail_patch
+    )
+    script.write_text(deleted_src, encoding="utf-8")
+    for cap in (False, True):
+        ns_del = _exec_script(script, with_edit_mode=cap)
+        assert apply_tweaks(ns_del["fig"], sidecar) == 1
+        skipped = getattr(ns_del["fig"], "_last_tweaks_skipped", [])
+        assert len(skipped) == 1
+        assert skipped[0]["artist_id"] == "original"
+        patches = json.loads(ns_del["fig"].to_json())["axes"][0]["patches"]
+        arr_texts = [p["Arrow"].get("text") for p in patches if "Arrow" in p]
+        assert arr_texts == [None, "same", "plain_edited"]

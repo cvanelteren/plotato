@@ -20,6 +20,7 @@ from ._editor_geometry import (
 from ._editor_scales import (
     capture_proxy_defaults as capture_proxy_defaults,
     collect_annotation_slot_metadata,
+    collect_arrow_patch_metadata,
     resolve_tweaks_against_spec,
     resolve_validated_slot,
     sync_live_text_proxies as sync_live_text_proxies,
@@ -476,33 +477,22 @@ def apply_artist_changes_to_figure(
                     match_override if (rec is None or ignore_tracked_lookup) else None
                 )
                 patches = ax_spec.get("patches") or []
+                arrow_indices, arr_gid_map, ax_arr_meta = collect_arrow_patch_metadata(
+                    fig, int(eff_ax_id), patches
+                )
                 patch_idx = binding.get("patch_idx")
-                if (
-                    patch_idx is None
-                    and slot_kind != "axes_annotation"
-                    and binding_override is None
-                    and rec is None
-                    and parsed_idx is not None
-                ):
-                    arrow_indices = [
-                        i
-                        for i, p in enumerate(patches)
-                        if isinstance(p, dict) and "Arrow" in p
-                    ]
-                    if 0 <= parsed_idx < len(arrow_indices):
+                if patch_idx is None and slot_kind != "axes_annotation":
+                    aseq = binding.get("arrow_seq")
+                    if isinstance(aseq, int) and 0 <= aseq < len(arrow_indices):
+                        patch_idx = arrow_indices[aseq]
+                    elif (
+                        binding_override is None
+                        and rec is None
+                        and parsed_idx is not None
+                        and 0 <= parsed_idx < len(arrow_indices)
+                    ):
                         patch_idx = arrow_indices[parsed_idx]
                 if slot_kind != "axes_annotation":
-                    arr_gids_raw = getattr(fig, "_editor_arrow_gids", None)
-                    arr_gid_map: dict[str, list[int]] = {}
-                    if isinstance(arr_gids_raw, dict):
-                        for pidx_g, gstr in arr_gids_raw.get(int(eff_ax_id), ()):
-                            arr_gid_map.setdefault(gstr, []).append(pidx_g)
-                    arr_meta_all = getattr(fig, "_editor_arrow_meta", None)
-                    ax_arr_meta = (
-                        arr_meta_all.get(int(eff_ax_id), {})
-                        if isinstance(arr_meta_all, dict)
-                        else {}
-                    )
                     res_pidx, skip_p = resolve_validated_slot(
                         patches,
                         patch_idx if isinstance(patch_idx, int) else None,
@@ -759,8 +749,16 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
                         or (
                             eff_kind == "annotate"
                             and binding.get("slot_kind") != "axes_annotation"
-                            and rb.get("patch_idx") is not None
-                            and rb.get("patch_idx") == binding.get("patch_idx")
+                            and (
+                                (
+                                    rb.get("arrow_seq") is not None
+                                    and rb.get("arrow_seq") == binding.get("arrow_seq")
+                                )
+                                or (
+                                    rb.get("patch_idx") is not None
+                                    and rb.get("patch_idx") == binding.get("patch_idx")
+                                )
+                            )
                         )
                         or (
                             eff_kind

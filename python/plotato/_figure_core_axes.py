@@ -167,6 +167,12 @@ class _FigureCoreAxesMixin(_MixinBase):
             dirty_texts.clear()
         self._fig_ann_count_next = 0
         self._clear_generation = int(getattr(self, "_clear_generation", 0)) + 1
+        for meta_attr in ("_editor_ann_meta", "_editor_arrow_meta"):
+            m_dict = getattr(self, meta_attr, None)
+            if isinstance(m_dict, dict):
+                m_dict.clear()
+        for ax_clr in getattr(self, "_axes", ()):
+            setattr(ax_clr, "_editor_arrow_seq_next", 0)
         self._handle.clear_figure_annotations()
         for attr, rec_attr in (
             ("_custom_arrow_axes", "_custom_arrows"),

@@ -116,6 +116,7 @@ def _clean_binding_for_sidecar(rec: TrackedArtist | None) -> dict[str, Any] | No
         "axes_id",
         "ann_idx",
         "patch_idx",
+        "arrow_seq",
         "legend_id",
         "guide_idx",
         "is_figure_ann",

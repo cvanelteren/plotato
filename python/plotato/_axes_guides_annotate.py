@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any, TYPE_CHECKING, cast
 
@@ -361,27 +360,12 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
             edit_active = _is_edit_mode_active(self._figure)
             has_gid = extra_kwargs.get("gid") is not None
-            patch_idx_before: int | None = None
+            arrow_seq_before = int(getattr(self, "_editor_arrow_seq_next", 0))
             ann_idx_arrow_before: int | None = None
-            if hasattr(self._handle, "spec_meta_json"):
-                try:
-                    pre_doc = json.loads(self._handle.spec_meta_json())
-                    from .annotate_helpers import _find_axes_spec_entry
-
-                    ax_sp_pre = _find_axes_spec_entry(pre_doc, int(self._id))
-                    if ax_sp_pre is not None:
-                        patch_idx_before = len(ax_sp_pre.get("patches") or ())
-                        ann_idx_arrow_before = len(ax_sp_pre.get("annotations") or ())
-                except (
-                    AttributeError,
-                    KeyError,
-                    RuntimeError,
-                    TypeError,
-                    ValueError,
-                ) as exc:
-                    _LOGGER.debug(
-                        "Failed to inspect axes patch count before annotate: %s", exc
-                    )
+            if edit_active:
+                ann_idx_arrow_before = _peek_annotation_index(
+                    self, self._handle, is_figure=False, axes_id=int(self._id)
+                )
             arrow_lw = (
                 linewidth
                 if linewidth is not None
@@ -403,6 +387,10 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 font_weight=eff_weight,
                 linespacing=float(linespacing) if linespacing is not None else None,
                 bbox_kw=style_kw if style_kw else None,
+            )
+            arrow_seq_after = int(getattr(self, "_editor_arrow_seq_next", 0))
+            emitted_arrow_seq = (
+                arrow_seq_before if arrow_seq_after > arrow_seq_before else None
             )
             tc_str = (
                 str(eff_textcoords).strip().lower()
@@ -431,20 +419,12 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 else [float(tx), float(ty)]
             )
             arr_gid = str(extra_kwargs["gid"]) if has_gid else None
-            if patch_idx_before is not None:
-                if arr_gid is not None:
-                    gid_store = getattr(self._figure, "_editor_arrow_gids", None)
-                    if not isinstance(gid_store, dict):
-                        gid_store = {}
-                        setattr(self._figure, "_editor_arrow_gids", gid_store)
-                    gid_store.setdefault(int(self._id), []).append(
-                        (patch_idx_before, arr_gid)
-                    )
+            if emitted_arrow_seq is not None:
                 ameta_store = getattr(self._figure, "_editor_arrow_meta", None)
                 if not isinstance(ameta_store, dict):
                     ameta_store = {}
                     setattr(self._figure, "_editor_arrow_meta", ameta_store)
-                ameta_store.setdefault(int(self._id), {})[patch_idx_before] = {
+                ameta_store.setdefault(int(self._id), {})[emitted_arrow_seq] = {
                     "xy": [float(xy_resolved[0]), float(xy_resolved[1])],
                     "xytext": eff_xyt_meta,
                     "coord_space": cs_name,
@@ -456,31 +436,15 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                     "slot_kind": "arrow_patch",
                     "axes_id": int(self._id),
                 }
-                if patch_idx_before is not None:
-                    bind_info["patch_idx"] = patch_idx_before
-                if ann_idx_arrow_before is not None:
-                    try:
-                        post_doc = json.loads(self._handle.spec_meta_json())
-                        from .annotate_helpers import _find_axes_spec_entry
-
-                        ax_sp_post = _find_axes_spec_entry(post_doc, int(self._id))
-                        if (
-                            ax_sp_post is not None
-                            and len(ax_sp_post.get("annotations") or ())
-                            > ann_idx_arrow_before
-                        ):
-                            bind_info["ann_idx"] = ann_idx_arrow_before
-                    except (
-                        AttributeError,
-                        KeyError,
-                        RuntimeError,
-                        TypeError,
-                        ValueError,
-                    ) as exc:
-                        _LOGGER.debug(
-                            "Failed to inspect axes annotation count after annotate: %s",
-                            exc,
-                        )
+                if emitted_arrow_seq is not None:
+                    bind_info["arrow_seq"] = emitted_arrow_seq
+                ann_after = getattr(self, "_ann_count_next", None)
+                if (
+                    ann_idx_arrow_before is not None
+                    and isinstance(ann_after, int)
+                    and ann_after > ann_idx_arrow_before
+                ):
+                    bind_info["ann_idx"] = ann_idx_arrow_before
                 _record_tracked_artist(
                     self._figure,
                     kind="annotate",

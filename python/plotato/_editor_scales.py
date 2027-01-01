@@ -331,6 +331,33 @@ def collect_annotation_slot_metadata(
     return (gid_map, ax_ann_meta, text_indices)
 
 
+def collect_arrow_patch_metadata(
+    fig: Any, ax_id: int, patches: list[Any]
+) -> tuple[list[int], dict[str, list[int]], dict[int, dict[str, Any]]]:
+    """Map O(1)-recorded arrow sequence ordinals to exact native ``patches`` indices."""
+    arrow_patch_indices = [
+        i for i, p in enumerate(patches) if isinstance(p, dict) and "Arrow" in p
+    ]
+    arr_gid_map: dict[str, list[int]] = {}
+    arr_meta_by_pidx: dict[int, dict[str, Any]] = {}
+    meta_all = getattr(fig, "_editor_arrow_meta", None)
+    raw_meta = meta_all.get(int(ax_id), {}) if isinstance(meta_all, dict) else {}
+    if isinstance(raw_meta, dict):
+        for seq_k, meta_v in raw_meta.items():
+            if not isinstance(meta_v, dict):
+                continue
+            seq_i = int(seq_k)
+            if 0 <= seq_i < len(arrow_patch_indices):
+                pidx = arrow_patch_indices[seq_i]
+                arr_meta_by_pidx[pidx] = meta_v
+                mgid = meta_v.get("gid")
+                if isinstance(mgid, str) and mgid:
+                    idxs = arr_gid_map.setdefault(mgid, [])
+                    if pidx not in idxs:
+                        idxs.append(pidx)
+    return (arrow_patch_indices, arr_gid_map, arr_meta_by_pidx)
+
+
 def _pair_close(a: Any, b: Any, tol: float = 1e-4) -> bool:
     return (
         isinstance(a, (list, tuple))
@@ -679,33 +706,20 @@ def resolve_tweaks_against_spec(
                 )
             else:
                 patches = ax_sp.get("patches") or []
+                arr_idxs, arr_gid_map, ax_arr_meta = collect_arrow_patch_metadata(
+                    fig, int(eff_ax_id), patches
+                )
                 hint = (
                     binding.get("patch_idx")
                     if isinstance(binding.get("patch_idx"), int)
                     else None
                 )
-                if hint is None and parsed_idx is not None:
-                    arr_idxs = [
-                        i
-                        for i, p in enumerate(patches)
-                        if isinstance(p, dict) and "Arrow" in p
-                    ]
-                    hint = (
-                        arr_idxs[parsed_idx]
-                        if 0 <= parsed_idx < len(arr_idxs)
-                        else None
-                    )
-                arr_gids_raw = getattr(fig, "_editor_arrow_gids", None)
-                arr_gid_map: dict[str, list[int]] = {}
-                if isinstance(arr_gids_raw, dict):
-                    for pidx_g, gstr in arr_gids_raw.get(int(eff_ax_id), ()):
-                        arr_gid_map.setdefault(gstr, []).append(pidx_g)
-                arr_meta_all = getattr(fig, "_editor_arrow_meta", None)
-                ax_arr_meta = (
-                    arr_meta_all.get(int(eff_ax_id), {})
-                    if isinstance(arr_meta_all, dict)
-                    else {}
-                )
+                if hint is None:
+                    aseq = binding.get("arrow_seq")
+                    if isinstance(aseq, int) and 0 <= aseq < len(arr_idxs):
+                        hint = arr_idxs[aseq]
+                    elif parsed_idx is not None and 0 <= parsed_idx < len(arr_idxs):
+                        hint = arr_idxs[parsed_idx]
                 res_pidx, skip_msg = resolve_validated_slot(
                     patches,
                     hint,
@@ -723,6 +737,8 @@ def resolve_tweaks_against_spec(
                     )
                     continue
                 binding["patch_idx"] = res_pidx
+                if res_pidx in arr_idxs:
+                    binding["arrow_seq"] = arr_idxs.index(res_pidx)
                 claimed_slots.setdefault(
                     ("arrow", int(eff_ax_id), res_pidx), []
                 ).append(aid_s)
