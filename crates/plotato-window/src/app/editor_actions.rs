@@ -1,7 +1,7 @@
 //! Async loopback HTTP actions, drag handlers, and inline text keyboard editing for GPUI edit mode.
 
-use gpui::{Context, KeyDownEvent, Window};
-use plotato_core::FigureSpec;
+use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
+use plotato_core::{FigureSpec, ScaleKind};
 use serde_json::{Value, json};
 
 use super::FigureView;
@@ -13,10 +13,33 @@ use crate::editor_state::{
 enum OpResult {
     Snapshot {
         snap: EditorSnapshot,
-        force: bool,
         status: Option<String>,
     },
     Error(String),
+}
+
+fn prev_char_boundary(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    if i == 0 {
+        return 0;
+    }
+    i -= 1;
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+fn next_char_boundary(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    if i >= s.len() {
+        return s.len();
+    }
+    i += 1;
+    while i < s.len() && !s.is_char_boundary(i) {
+        i += 1;
+    }
+    i
 }
 
 impl FigureView {
@@ -30,7 +53,7 @@ impl FigureView {
         }
         self.editor
             .pending_ops
-            .push_back(QueuedEditorOp::FetchState { force: true });
+            .push_back(QueuedEditorOp::FetchState);
         self.dispatch_next_editor_op(window, cx);
     }
 
@@ -42,7 +65,7 @@ impl FigureView {
         self.editor.drag = None;
         self.editor
             .pending_ops
-            .push_back(QueuedEditorOp::FetchState { force: true });
+            .push_back(QueuedEditorOp::FetchState);
         self.dispatch_next_editor_op(window, cx);
     }
 
@@ -56,8 +79,15 @@ impl FigureView {
         };
         let Some(client) = self.editor.client.clone() else {
             self.editor.pending_ops.clear();
+            self.editor.in_flight_update = None;
             self.editor.busy = false;
             return;
+        };
+        self.editor.in_flight_update = match &op {
+            QueuedEditorOp::Update { artist_id, changes } => {
+                Some((artist_id.clone(), changes.clone()))
+            }
+            _ => None,
         };
         self.editor.in_flight += 1;
         self.editor.busy = true;
@@ -68,12 +98,8 @@ impl FigureView {
                 .background_executor()
                 .spawn(async move {
                     match op {
-                        QueuedEditorOp::FetchState { force } => match client.fetch_state() {
-                            Ok(snap) => OpResult::Snapshot {
-                                snap,
-                                force,
-                                status: None,
-                            },
+                        QueuedEditorOp::FetchState => match client.fetch_state() {
+                            Ok(snap) => OpResult::Snapshot { snap, status: None },
                             Err(err) => OpResult::Error(format!("Editor sync error: {err}")),
                         },
                         QueuedEditorOp::Update { artist_id, changes } => {
@@ -82,7 +108,6 @@ impl FigureView {
                                     let status = format!("{} pending edit(s)", snap.pending_count);
                                     OpResult::Snapshot {
                                         snap,
-                                        force: false,
                                         status: Some(status),
                                     }
                                 }
@@ -92,7 +117,6 @@ impl FigureView {
                         QueuedEditorOp::Save { mode } => match client.save(mode) {
                             Ok((snap, msg)) => OpResult::Snapshot {
                                 snap,
-                                force: true,
                                 status: Some(msg),
                             },
                             Err(err) => OpResult::Error(format!("Save error: {err}")),
@@ -100,7 +124,6 @@ impl FigureView {
                         QueuedEditorOp::Undo => match client.undo() {
                             Ok((snap, msg)) => OpResult::Snapshot {
                                 snap,
-                                force: true,
                                 status: Some(msg),
                             },
                             Err(err) => OpResult::Error(format!("Undo error: {err}")),
@@ -108,7 +131,6 @@ impl FigureView {
                         QueuedEditorOp::Reset => match client.reset() {
                             Ok(snap) => OpResult::Snapshot {
                                 snap,
-                                force: true,
                                 status: Some("Reverted unsaved edits".to_string()),
                             },
                             Err(err) => OpResult::Error(format!("Reset error: {err}")),
@@ -119,16 +141,13 @@ impl FigureView {
 
             let _ = weak.update_in(cx, |this, window, cx| {
                 this.editor.in_flight = this.editor.in_flight.saturating_sub(1);
+                this.editor.in_flight_update = None;
                 match outcome {
-                    OpResult::Snapshot {
-                        snap,
-                        force,
-                        status,
-                    } => {
+                    OpResult::Snapshot { snap, status } => {
                         if let Some(msg) = status {
                             this.state.status_message = Some(msg);
                         }
-                        this.apply_editor_snapshot(snap, force, cx);
+                        this.apply_editor_snapshot(snap, cx);
                         this.editor.busy = !this.editor.is_idle();
                         this.dispatch_next_editor_op(window, cx);
                     }
@@ -145,17 +164,12 @@ impl FigureView {
         .detach();
     }
 
-    pub(super) fn apply_editor_snapshot(
-        &mut self,
-        snap: EditorSnapshot,
-        force: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn apply_editor_snapshot(&mut self, snap: EditorSnapshot, cx: &mut Context<Self>) {
         let next_spec = snap
             .spec_json
             .as_deref()
             .and_then(|raw| FigureSpec::from_json(raw).ok());
-        if self.editor.apply_snapshot(snap, force)
+        if self.editor.apply_snapshot(snap)
             && let Some(spec) = next_spec
         {
             self.request_replace_spec(spec, cx);
@@ -170,6 +184,7 @@ impl FigureView {
         self.editor.active = !self.editor.active;
         self.editor.drag = None;
         self.editor.text_editing = false;
+        self.editor.text_select_all = false;
         self.publish_menu_open = false;
         self.open_dropdown_id = None;
         if self.editor.active {
@@ -262,9 +277,20 @@ impl FigureView {
         };
         let aid = sel.artist_id.clone();
         let kind = sel.kind.clone();
+        let scale = sel
+            .axes_id
+            .and_then(|ax_id| self.state.current_spec.axes.iter().find(|a| a.id == ax_id))
+            .map(|ax| {
+                if kind == "xlim" {
+                    ax.config.xscale.clone()
+                } else {
+                    ax.config.yscale.clone()
+                }
+            })
+            .unwrap_or(ScaleKind::Linear);
         if (kind == "xlim" || kind == "ylim")
             && let Some(lim) = self.editor.effective_limits(&aid, &kind)
-            && let Some((lo, hi)) = nudge_limits(lim, nudge)
+            && let Some((lo, hi)) = nudge_limits(lim, nudge, &scale)
         {
             self.commit_editor_update(aid, json!({ kind: [lo, hi] }), window, cx);
         }
@@ -277,7 +303,10 @@ impl FigureView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(sel) = self.editor.selected_artist().cloned() else {
+        let Some(aid) = self.editor.selected_id.clone() else {
+            return;
+        };
+        let Some(sel) = self.editor.effective_artist_for_nudge(&aid) else {
             return;
         };
         if let Some((patch, _)) = compute_drag_patch(
@@ -301,6 +330,7 @@ impl FigureView {
         }
         let Some(hit_id) = self.editor.hit_test_artist(pt.0, pt.1) else {
             self.editor.text_editing = false;
+            self.editor.text_select_all = false;
             self.editor.drag = None;
             cx.notify();
             return true;
@@ -410,6 +440,31 @@ impl FigureView {
         true
     }
 
+    fn insert_text_into_editor_buffer(&mut self, text: &str) {
+        let clean: String = text
+            .chars()
+            .map(|c| {
+                if c == '\n' || c == '\r' || c == '\t' {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .filter(|c| !c.is_control())
+            .collect();
+        if clean.is_empty() {
+            return;
+        }
+        if self.editor.text_select_all {
+            self.editor.text_buffer.clear();
+            self.editor.text_cursor = 0;
+            self.editor.text_select_all = false;
+        }
+        let idx = self.editor.text_cursor.min(self.editor.text_buffer.len());
+        self.editor.text_buffer.insert_str(idx, &clean);
+        self.editor.text_cursor = idx + clean.len();
+    }
+
     pub(super) fn handle_editor_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -428,28 +483,47 @@ impl FigureView {
         if !self.editor.text_editing {
             return false;
         }
-        // While editing an inline text field, consume ALL keystrokes (including shortcuts)
-        // so typing never falls through to viewer shortcuts like Ctrl+S, Ctrl+Z, R, or Q.
-        if mods.control || mods.alt || mods.platform {
-            if (mods.control || mods.platform)
-                && (key == "backspace" || key.eq_ignore_ascii_case("u"))
-            {
-                self.editor.text_buffer.clear();
-                cx.notify();
+        let primary = mods.control || mods.platform;
+        if primary || mods.alt {
+            if primary && !mods.alt {
+                if key.eq_ignore_ascii_case("a") {
+                    self.editor.text_select_all = true;
+                    self.editor.text_cursor = self.editor.text_buffer.len();
+                    cx.notify();
+                } else if key.eq_ignore_ascii_case("c") {
+                    cx.write_to_clipboard(ClipboardItem::new_string(
+                        self.editor.text_buffer.clone(),
+                    ));
+                } else if key.eq_ignore_ascii_case("v") {
+                    if let Some(item) = cx.read_from_clipboard()
+                        && let Some(pasted) = item.text()
+                    {
+                        self.insert_text_into_editor_buffer(&pasted);
+                        cx.notify();
+                    }
+                } else if key == "backspace" || key.eq_ignore_ascii_case("u") {
+                    self.editor.text_buffer.clear();
+                    self.editor.text_cursor = 0;
+                    self.editor.text_select_all = false;
+                    cx.notify();
+                }
             }
             return true;
         }
         match key {
             "escape" => {
                 self.editor.text_editing = false;
+                self.editor.text_select_all = false;
                 if let Some(sel) = self.editor.selected_artist() {
                     self.editor.text_buffer = sel.text.clone().unwrap_or_default();
+                    self.editor.text_cursor = self.editor.text_buffer.len();
                 }
                 cx.notify();
                 true
             }
             "enter" => {
                 self.editor.text_editing = false;
+                self.editor.text_select_all = false;
                 if let Some(sel) = self.editor.selected_artist() {
                     let aid = sel.artist_id.clone();
                     let next_text = self.editor.text_buffer.clone();
@@ -457,28 +531,75 @@ impl FigureView {
                 }
                 true
             }
+            "left" => {
+                self.editor.text_select_all = false;
+                self.editor.text_cursor =
+                    prev_char_boundary(&self.editor.text_buffer, self.editor.text_cursor);
+                cx.notify();
+                true
+            }
+            "right" => {
+                self.editor.text_select_all = false;
+                self.editor.text_cursor =
+                    next_char_boundary(&self.editor.text_buffer, self.editor.text_cursor);
+                cx.notify();
+                true
+            }
+            "home" => {
+                self.editor.text_select_all = false;
+                self.editor.text_cursor = 0;
+                cx.notify();
+                true
+            }
+            "end" => {
+                self.editor.text_select_all = false;
+                self.editor.text_cursor = self.editor.text_buffer.len();
+                cx.notify();
+                true
+            }
             "backspace" => {
-                self.editor.text_buffer.pop();
+                if self.editor.text_select_all {
+                    self.editor.text_buffer.clear();
+                    self.editor.text_cursor = 0;
+                    self.editor.text_select_all = false;
+                } else if self.editor.text_cursor > 0 {
+                    let prev =
+                        prev_char_boundary(&self.editor.text_buffer, self.editor.text_cursor);
+                    self.editor.text_buffer.drain(prev..self.editor.text_cursor);
+                    self.editor.text_cursor = prev;
+                }
+                cx.notify();
+                true
+            }
+            "delete" => {
+                if self.editor.text_select_all {
+                    self.editor.text_buffer.clear();
+                    self.editor.text_cursor = 0;
+                    self.editor.text_select_all = false;
+                } else if self.editor.text_cursor < self.editor.text_buffer.len() {
+                    let next =
+                        next_char_boundary(&self.editor.text_buffer, self.editor.text_cursor);
+                    self.editor.text_buffer.drain(self.editor.text_cursor..next);
+                }
                 cx.notify();
                 true
             }
             _ => {
                 if let Some(ref ch) = event.keystroke.key_char {
-                    if !ch.chars().any(char::is_control) {
-                        self.editor.text_buffer.push_str(ch);
-                        cx.notify();
-                        return true;
-                    }
+                    self.insert_text_into_editor_buffer(ch);
+                    cx.notify();
+                    return true;
                 } else if key.len() == 1 {
-                    if mods.shift {
-                        self.editor.text_buffer.push_str(&key.to_uppercase());
+                    let s = if mods.shift {
+                        key.to_uppercase()
                     } else {
-                        self.editor.text_buffer.push_str(key);
-                    }
+                        key.to_string()
+                    };
+                    self.insert_text_into_editor_buffer(&s);
                     cx.notify();
                     return true;
                 } else if key == "space" {
-                    self.editor.text_buffer.push(' ');
+                    self.insert_text_into_editor_buffer(" ");
                     cx.notify();
                     return true;
                 }

@@ -22,6 +22,7 @@ EDITOR_UI_JS_PART1: str = r"""
     diffOpen: false,
     drag: null,
     revision: -1,
+    sessionId: null,
     inFlight: 0,
     needsResync: false,
   };
@@ -178,10 +179,10 @@ EDITOR_UI_JS_PART1: str = r"""
     const busy = STATE.inFlight > 0;
     els.diffBadge.textContent = String(n);
     els.diffBadge.style.display = n > 0 ? "inline-flex" : "none";
-    els.btnSaveCode.disabled = n === 0 || busy;
-    els.btnSaveSidecar.disabled = n === 0 || busy;
+    els.btnSaveCode.disabled = n === 0 || busy || STATE.needsResync;
+    els.btnSaveSidecar.disabled = n === 0 || busy || STATE.needsResync;
     els.btnReset.disabled = n === 0 || busy;
-    els.btnUndo.disabled = !STATE.canUndo || busy;
+    els.btnUndo.disabled = !STATE.canUndo || n > 0 || busy || STATE.needsResync;
     els.btnResync.style.display = STATE.needsResync ? "inline-flex" : "none";
     els.scriptLabel.textContent = STATE.scriptName || "Interactive Figure";
     if (n > 0) {

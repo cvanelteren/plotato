@@ -17,6 +17,12 @@ from ._editor_geometry import (
     ensure_tracked_artists_for_editor as ensure_tracked_artists_for_editor,
     serialize_editor_artists as serialize_editor_artists,
 )
+from ._editor_scales import (
+    capture_proxy_defaults as capture_proxy_defaults,
+    resolve_validated_slot,
+    sync_live_text_proxies as sync_live_text_proxies,
+    validate_limits_for_scale,
+)
 from ._spec_tree import find_axes_spec as _find_axes_spec
 from .colors import parse_color_rgba
 
@@ -180,51 +186,6 @@ def validate_changes(kind: str, changes: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
-def sync_live_text_proxies(fig: Any) -> None:
-    """Synchronize live Python ``ax.texts`` proxies from the authoritative native figure spec."""
-    spec_doc: dict[str, Any] = json.loads(fig.to_json())
-    fig_anns = spec_doc.get("annotations") or []
-    for ax in getattr(fig, "_axes", ()):
-        ax_spec = _find_axes_spec(spec_doc, int(ax._id))
-        ax_anns = (
-            (ax_spec.get("annotations") or []) if isinstance(ax_spec, dict) else []
-        )
-        for proxy in getattr(ax, "texts", ()):
-            ann_idx = getattr(proxy, "_bind_ann_idx", None)
-            bind_kind = getattr(proxy, "_bind_kind", None)
-            if not isinstance(ann_idx, int):
-                continue
-            src_list = fig_anns if bind_kind == "figure" else ax_anns
-            if not (0 <= ann_idx < len(src_list)):
-                continue
-            ann = src_list[ann_idx]
-            if not isinstance(ann, dict):
-                continue
-            if "text" in ann:
-                proxy._text = str(ann["text"])
-            if "x" in ann and "y" in ann:
-                proxy._position = (float(ann["x"]), float(ann["y"]))
-            if ann.get("font_size") is not None:
-                proxy._fontsize = float(ann["font_size"])
-            if ann.get("align") is not None:
-                proxy._ha = str(ann["align"]).lower()
-            if ann.get("valign") is not None:
-                proxy._va = str(ann["valign"]).lower()
-            if isinstance(ann.get("color"), dict):
-                c = ann["color"]
-                from .colors import rgba_to_hex
-
-                proxy._color = rgba_to_hex(
-                    (
-                        float(c.get("r", 0.0)),
-                        float(c.get("g", 0.0)),
-                        float(c.get("b", 0.0)),
-                        float(c.get("a", 1.0)),
-                    ),
-                    include_alpha=(float(c.get("a", 1.0)) < 0.999),
-                )
-
-
 def _resolve_target_from_id(
     artist_id: str,
 ) -> tuple[str | None, int | None, int | None]:
@@ -297,6 +258,7 @@ def apply_artist_changes_to_figure(
     kind: str | None = None,
     axes_id: int | None = None,
     binding_override: dict[str, Any] | None = None,
+    match_override: dict[str, Any] | None = None,
 ) -> bool:
     """Validate and apply a dictionary of edited properties to ``fig`` in place.
 
@@ -350,23 +312,23 @@ def apply_artist_changes_to_figure(
     slot_kind = binding.get("slot_kind")
 
     with edit_mode(False):
-        if eff_kind == "xlim" and eff_ax_id is not None and "xlim" in validated:
-            lo, hi = float(validated["xlim"][0]), float(validated["xlim"][1])
+        capture_proxy_defaults(fig)
+        if (
+            eff_kind in ("xlim", "ylim")
+            and eff_ax_id is not None
+            and eff_kind in validated
+        ):
+            lo, hi = float(validated[eff_kind][0]), float(validated[eff_kind][1])
+            ax_sp = _find_axes_spec(json.loads(fig.to_json()), int(eff_ax_id)) or {}
+            sc_key = "xscale" if eff_kind == "xlim" else "yscale"
+            validate_limits_for_scale(
+                lo, hi, (ax_sp.get("config") or {}).get(sc_key), eff_kind
+            )
             ax = _find_axes_wrapper(fig, eff_ax_id)
             if ax is not None:
-                ax.set_xlim(lo, hi)
+                (ax.set_xlim if eff_kind == "xlim" else ax.set_ylim)(lo, hi)
                 if rec is not None:
-                    rec.props["xlim"] = [lo, hi]
-                return True
-            return False
-
-        if eff_kind == "ylim" and eff_ax_id is not None and "ylim" in validated:
-            lo, hi = float(validated["ylim"][0]), float(validated["ylim"][1])
-            ax = _find_axes_wrapper(fig, eff_ax_id)
-            if ax is not None:
-                ax.set_ylim(lo, hi)
-                if rec is not None:
-                    rec.props["ylim"] = [lo, hi]
+                    rec.props[eff_kind] = [lo, hi]
                 return True
             return False
 
@@ -464,50 +426,56 @@ def apply_artist_changes_to_figure(
                     else None
                 )
             )
-            if (
-                isinstance(ann_list, list)
-                and isinstance(ann_idx, int)
-                and 0 <= ann_idx < len(ann_list)
-            ):
-                ann = ann_list[ann_idx]
-                if "text" in validated:
-                    ann["text"] = str(validated["text"])
-                if "x" in validated:
-                    ann["x"] = float(validated["x"])
-                if "y" in validated:
-                    ann["y"] = float(validated["y"])
-                if "fontsize" in validated:
-                    ann["font_size"] = float(validated["fontsize"])
-                if "color" in validated:
-                    ann["color"] = _hex_to_rgba_dict(str(validated["color"]))
-                if "ha" in validated:
-                    ann["align"] = _HA_TO_SPEC[validated["ha"]]
-                if "va" in validated:
-                    ann["valign"] = _VA_TO_SPEC[validated["va"]]
-                mutated = True
+            if isinstance(ann_list, list):
+                proxy_src = (
+                    getattr(fig, "texts", ())
+                    if is_fig_ann
+                    else (
+                        getattr(_find_axes_wrapper(fig, int(eff_ax_id)), "texts", ())
+                        if eff_ax_id is not None
+                        else ()
+                    )
+                )
+                gid_map = {
+                    pr._gid: pr._bind_ann_idx
+                    for pr in proxy_src
+                    if isinstance(getattr(pr, "_gid", None), str)
+                    and isinstance(getattr(pr, "_bind_ann_idx", None), int)
+                }
+                eff_match = match_override if rec is None else None
+                res_idx, skip_msg = resolve_validated_slot(
+                    ann_list,
+                    ann_idx if isinstance(ann_idx, int) else None,
+                    eff_match,
+                    gid_to_idx=gid_map,
+                )
+                if res_idx is None:
+                    if skip_msg and eff_match is not None:
+                        raise ValueError(skip_msg)
+                else:
+                    ann = ann_list[res_idx]
+                    if "text" in validated:
+                        ann["text"] = str(validated["text"])
+                    if "x" in validated:
+                        ann["x"] = float(validated["x"])
+                    if "y" in validated:
+                        ann["y"] = float(validated["y"])
+                    if "fontsize" in validated:
+                        ann["font_size"] = float(validated["fontsize"])
+                    if "color" in validated:
+                        ann["color"] = _hex_to_rgba_dict(str(validated["color"]))
+                    if "ha" in validated:
+                        ann["align"] = _HA_TO_SPEC[validated["ha"]]
+                    if "va" in validated:
+                        ann["valign"] = _VA_TO_SPEC[validated["va"]]
+                    mutated = True
 
         elif eff_kind == "annotate" and eff_ax_id is not None:
             ax_spec = _find_axes_spec(spec_doc, int(eff_ax_id))
             if ax_spec is not None:
-                eff_xytext_data: list[float] | None = None
-                if "xytext" in validated:
-                    cs = str(rec.props.get("coord_space", "data")) if rec else "data"
-                    if (
-                        cs == "offset_points"
-                        and rec is not None
-                        and rec.props.get("xy")
-                    ):
-                        eff_xytext_data = _offset_points_to_data_xytext(
-                            fig,
-                            int(eff_ax_id),
-                            list(rec.props["xy"]),
-                            validated["xytext"],
-                        )
-                    else:
-                        eff_xytext_data = list(validated["xytext"])
-
-                patch_idx = binding.get("patch_idx")
+                eff_match = match_override if rec is None else None
                 patches = ax_spec.get("patches") or []
+                patch_idx = binding.get("patch_idx")
                 if (
                     patch_idx is None
                     and slot_kind != "axes_annotation"
@@ -522,6 +490,66 @@ def apply_artist_changes_to_figure(
                     ]
                     if 0 <= parsed_idx < len(arrow_indices):
                         patch_idx = arrow_indices[parsed_idx]
+                if slot_kind != "axes_annotation":
+                    res_pidx, skip_p = resolve_validated_slot(
+                        patches,
+                        patch_idx if isinstance(patch_idx, int) else None,
+                        eff_match,
+                        is_arrow=True,
+                    )
+                    if res_pidx is None and skip_p and eff_match is not None:
+                        raise ValueError(skip_p)
+                    patch_idx = res_pidx
+
+                cs = str(
+                    (rec.props.get("coord_space") if rec else None)
+                    or binding.get("coord_space")
+                    or (match_override.get("coord_space") if match_override else None)
+                    or "data"
+                )
+                eff_xytext_data: list[float] | None = None
+                if "xytext" in validated:
+                    if cs == "offset_points":
+                        xy_anchor = (
+                            (
+                                list(rec.props["xy"])
+                                if rec and rec.props.get("xy")
+                                else None
+                            )
+                            or (
+                                list(binding["xy"])
+                                if isinstance(binding.get("xy"), (list, tuple))
+                                else None
+                            )
+                            or (
+                                list(match_override["xy"])
+                                if match_override
+                                and isinstance(match_override.get("xy"), (list, tuple))
+                                else None
+                            )
+                        )
+                        if (
+                            xy_anchor is None
+                            and isinstance(patch_idx, int)
+                            and 0 <= patch_idx < len(patches)
+                            and isinstance(patches[patch_idx], dict)
+                            and "Arrow" in patches[patch_idx]
+                        ):
+                            arr0 = patches[patch_idx]["Arrow"]
+                            xy_anchor = [
+                                float(arr0.get("x", 0.0)),
+                                float(arr0.get("y", 0.0)),
+                            ]
+                        eff_xytext_data = (
+                            _offset_points_to_data_xytext(
+                                fig, int(eff_ax_id), xy_anchor, validated["xytext"]
+                            )
+                            if xy_anchor is not None
+                            else list(validated["xytext"])
+                        )
+                    else:
+                        eff_xytext_data = list(validated["xytext"])
+
                 if isinstance(patch_idx, int) and 0 <= patch_idx < len(patches):
                     p_item = patches[patch_idx]
                     if isinstance(p_item, dict) and "Arrow" in p_item:
@@ -554,6 +582,13 @@ def apply_artist_changes_to_figure(
 
                 ann_idx = binding.get("ann_idx")
                 anns = ax_spec.get("annotations") or []
+                if slot_kind == "axes_annotation" and isinstance(anns, list):
+                    res_aidx, skip_a = resolve_validated_slot(
+                        anns, ann_idx if isinstance(ann_idx, int) else None, eff_match
+                    )
+                    if res_aidx is None and skip_a and eff_match is not None:
+                        raise ValueError(skip_a)
+                    ann_idx = res_aidx
                 if isinstance(ann_idx, int) and 0 <= ann_idx < len(anns):
                     ann = anns[ann_idx]
                     if "text" in validated:
@@ -669,6 +704,7 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
         binding = (
             entry.get("binding") if isinstance(entry.get("binding"), dict) else None
         )
+        match_fp = entry.get("match") if isinstance(entry.get("match"), dict) else None
         # Reject ambiguous uncaptured replay when artist_id is a custom gid with no binding
         has_tracked = isinstance(tracked, dict) and str(artist_id) in tracked
         parsed_kind, _, _ = _resolve_target_from_id(str(artist_id))
@@ -685,6 +721,7 @@ def apply_tweaks(fig: Any, path: str | Path) -> int:
                 kind=entry.get("kind"),
                 axes_id=entry.get("axes_id"),
                 binding_override=binding,
+                match_override=match_fp,
             )
         except ValueError as exc:
             _LOGGER.warning("Skipping tweak for %s: %s", artist_id, exc)

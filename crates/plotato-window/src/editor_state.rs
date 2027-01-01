@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use plotato_core::FigureSpec;
+use plotato_core::{FigureSpec, ScaleKind, scale_forward, scale_inverse};
 use plotato_layout::LayoutResult;
 use serde_json::{Value, json};
 
@@ -63,7 +63,7 @@ pub enum LimitNudge {
 /// Serialized loopback HTTP operation queued by the GPUI editor panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum QueuedEditorOp {
-    FetchState { force: bool },
+    FetchState,
     Update { artist_id: String, changes: Value },
     Save { mode: &'static str },
     Undo,
@@ -81,9 +81,13 @@ pub struct EditorPanelState {
     pub drag: Option<EditorDragState>,
     pub text_editing: bool,
     pub text_buffer: String,
+    pub text_cursor: usize,
+    pub text_select_all: bool,
     pub snapshot: EditorSnapshot,
+    pub session_id: Option<String>,
     pub revision: i64,
     pub in_flight: usize,
+    pub in_flight_update: Option<(String, Value)>,
     pub needs_resync: bool,
     pub pending_ops: VecDeque<QueuedEditorOp>,
     pub busy: bool,
@@ -100,9 +104,13 @@ impl Default for EditorPanelState {
             drag: None,
             text_editing: false,
             text_buffer: String::new(),
+            text_cursor: 0,
+            text_select_all: false,
             snapshot: EditorSnapshot::default(),
+            session_id: None,
             revision: -1,
             in_flight: 0,
+            in_flight_update: None,
             needs_resync: false,
             pending_ops: VecDeque::new(),
             busy: false,
@@ -133,7 +141,10 @@ impl EditorPanelState {
     }
 
     pub fn can_undo(&self) -> bool {
-        self.snapshot.can_undo && self.is_idle() && !self.needs_resync
+        self.snapshot.can_undo
+            && self.snapshot.pending_count == 0
+            && self.is_idle()
+            && !self.needs_resync
     }
 
     pub fn can_reset(&self) -> bool {
@@ -174,38 +185,49 @@ impl EditorPanelState {
             .push_back(QueuedEditorOp::Update { artist_id, changes });
     }
 
-    /// Return the most recent queued or committed fontsize for `artist_id` so rapid clicks step cleanly.
-    pub fn effective_fontsize(&self, artist_id: &str) -> f64 {
+    fn latest_pending_or_inflight_field(&self, artist_id: &str, field: &str) -> Option<&Value> {
         for op in self.pending_ops.iter().rev() {
             if let QueuedEditorOp::Update {
                 artist_id: aid,
                 changes,
             } = op
                 && aid == artist_id
-                && let Some(fs) = changes.get("fontsize").and_then(Value::as_f64)
+                && let Some(val) = changes.get(field)
             {
-                return fs;
+                return Some(val);
             }
+        }
+        if let Some((aid, changes)) = &self.in_flight_update
+            && aid == artist_id
+            && let Some(val) = changes.get(field)
+        {
+            return Some(val);
+        }
+        None
+    }
+
+    /// Return the most recent queued, in-flight, or committed fontsize for `artist_id`.
+    pub fn effective_fontsize(&self, artist_id: &str) -> f64 {
+        if let Some(fs) = self
+            .latest_pending_or_inflight_field(artist_id, "fontsize")
+            .and_then(Value::as_f64)
+        {
+            return fs;
         }
         self.artist_by_id(artist_id)
             .and_then(|a| a.fontsize)
             .unwrap_or(9.5)
     }
 
-    /// Return the most recent queued or committed `(lo, hi)` axis limits for `artist_id`.
+    /// Return the most recent queued, in-flight, or committed `(lo, hi)` axis limits.
     pub fn effective_limits(&self, artist_id: &str, kind: &str) -> Option<(f64, f64)> {
-        for op in self.pending_ops.iter().rev() {
-            if let QueuedEditorOp::Update {
-                artist_id: aid,
-                changes,
-            } = op
-                && aid == artist_id
-                && let Some(arr) = changes.get(kind).and_then(Value::as_array)
-                && arr.len() >= 2
-                && let (Some(a), Some(b)) = (arr[0].as_f64(), arr[1].as_f64())
-            {
-                return Some((a, b));
-            }
+        if let Some(arr) = self
+            .latest_pending_or_inflight_field(artist_id, kind)
+            .and_then(Value::as_array)
+            && arr.len() >= 2
+            && let (Some(a), Some(b)) = (arr[0].as_f64(), arr[1].as_f64())
+        {
+            return Some((a, b));
         }
         let artist = self.artist_by_id(artist_id)?;
         if kind == "xlim" {
@@ -215,11 +237,50 @@ impl EditorPanelState {
         }
     }
 
-    /// Apply a snapshot only if its monotonic `revision` is not stale (unless `force` is set).
-    pub fn apply_snapshot(&mut self, snap: EditorSnapshot, force: bool) -> bool {
+    /// Return a cloned artist overlaid with any in-flight or queued coordinate updates.
+    pub fn effective_artist_for_nudge(&self, artist_id: &str) -> Option<TrackedArtistInfo> {
+        let mut artist = self.artist_by_id(artist_id)?.clone();
+        if let Some(x) = self
+            .latest_pending_or_inflight_field(artist_id, "x")
+            .and_then(Value::as_f64)
+        {
+            artist.x = Some(x);
+        }
+        if let Some(y) = self
+            .latest_pending_or_inflight_field(artist_id, "y")
+            .and_then(Value::as_f64)
+        {
+            artist.y = Some(y);
+        }
+        if let Some(arr) = self
+            .latest_pending_or_inflight_field(artist_id, "xytext")
+            .and_then(Value::as_array)
+            && arr.len() >= 2
+            && let (Some(x), Some(y)) = (arr[0].as_f64(), arr[1].as_f64())
+        {
+            artist.xytext = Some((x, y));
+        }
+        Some(artist)
+    }
+
+    /// Apply a snapshot, rejecting stale revisions within the same session.
+    ///
+    /// Revision resets are permitted ONLY when a new non-empty `session_id` arrives.
+    pub fn apply_snapshot(&mut self, snap: EditorSnapshot) -> bool {
+        let incoming_sid = (!snap.session_id.is_empty()).then_some(snap.session_id.as_str());
+        let same_session = match (self.session_id.as_deref(), incoming_sid) {
+            (Some(cur), Some(inc)) => cur == inc,
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
         let rev = snap.revision as i64;
-        if !force && rev < self.revision {
+        if same_session && rev < self.revision {
             return false;
+        }
+        if let Some(inc) = incoming_sid
+            && self.session_id.as_deref() != Some(inc)
+        {
+            self.session_id = Some(inc.to_string());
         }
         self.revision = rev;
         self.needs_resync = false;
@@ -237,11 +298,14 @@ impl EditorPanelState {
                 .or_else(|| self.snapshot.artists.first())
                 .map(|a| a.artist_id.clone());
             self.text_editing = false;
+            self.text_select_all = false;
         }
         if !self.text_editing
             && let Some(sel) = self.selected_artist()
         {
             self.text_buffer = sel.text.clone().unwrap_or_default();
+            self.text_cursor = self.text_buffer.len();
+            self.text_select_all = false;
         }
         true
     }
@@ -258,8 +322,10 @@ impl EditorPanelState {
     pub fn select_artist(&mut self, id: String) {
         self.selected_id = Some(id);
         self.text_editing = false;
+        self.text_select_all = false;
         if let Some(sel) = self.selected_artist() {
             self.text_buffer = sel.text.clone().unwrap_or_default();
+            self.text_cursor = self.text_buffer.len();
         }
     }
 
@@ -436,33 +502,55 @@ pub fn compute_drag_patch(
     }
 }
 
-/// Compute nudged axis limits for compact inspector controls, preserving inverted order and full precision.
-pub fn nudge_limits((lo, hi): (f64, f64), nudge: LimitNudge) -> Option<(f64, f64)> {
+/// Compute nudged axis limits in active scale space, preserving inverted order and domain validity.
+pub fn nudge_limits(
+    (lo, hi): (f64, f64),
+    nudge: LimitNudge,
+    scale: &ScaleKind,
+) -> Option<(f64, f64)> {
     if !lo.is_finite() || !hi.is_finite() {
         return None;
     }
-    let span = (hi - lo).abs();
-    if span <= 0.0 || !span.is_finite() {
+    if (hi - lo).abs() <= 0.0 {
         return None;
     }
     let inverted = lo > hi;
     let (a, b) = if inverted { (hi, lo) } else { (lo, hi) };
-    let step = span * 0.10;
-    let (na, nb) = match nudge {
+
+    let fa = scale_forward(a, scale);
+    let fb = scale_forward(b, scale);
+    if !fa.is_finite() || !fb.is_finite() {
+        return None;
+    }
+    let fspan = (fb - fa).abs();
+    if fspan <= 0.0 || !fspan.is_finite() {
+        return None;
+    }
+    let fstep = fspan * 0.10;
+    let (nfa, nfb) = match nudge {
         LimitNudge::ZoomIn => {
-            let mid = 0.5 * (a + b);
-            let half = 0.5 * span * 0.85;
+            let mid = 0.5 * (fa + fb);
+            let half = 0.5 * fspan * 0.85;
             (mid - half, mid + half)
         }
         LimitNudge::ZoomOut => {
-            let mid = 0.5 * (a + b);
-            let half = 0.5 * span * 1.18;
+            let mid = 0.5 * (fa + fb);
+            let half = 0.5 * fspan * 1.18;
             (mid - half, mid + half)
         }
-        LimitNudge::ShiftNeg => (a - step, b - step),
-        LimitNudge::ShiftPos => (a + step, b + step),
+        LimitNudge::ShiftNeg => (fa - fstep, fb - fstep),
+        LimitNudge::ShiftPos => (fa + fstep, fb + fstep),
     };
+    let na = scale_inverse(nfa, scale);
+    let nb = scale_inverse(nfb, scale);
     if !na.is_finite() || !nb.is_finite() || (nb - na).abs() <= 0.0 {
+        return None;
+    }
+    if matches!(scale, ScaleKind::Log { .. }) && (na <= 0.0 || nb <= 0.0) {
+        return None;
+    }
+    if matches!(scale, ScaleKind::Logit) && (!(0.0..1.0).contains(&na) || !(0.0..1.0).contains(&nb))
+    {
         return None;
     }
     if inverted {
@@ -547,7 +635,6 @@ mod tests {
         let layout = solve_layout(&fig).expect("layout");
         let pb = layout.axes[0].plot_box;
 
-        // Data-space drag: +20% width -> +2.0 x; -10% height -> +1.0 y
         let a_data = sample_artist("text", "data");
         let (patch, hud) =
             compute_drag_patch(&a_data, pb.width * 0.2, -pb.height * 0.1, &fig, &layout)
@@ -556,7 +643,6 @@ mod tests {
         assert!((patch["y"].as_f64().unwrap_or(0.0) - 6.0).abs() < 1e-3);
         assert!(hud.contains("[data]"));
 
-        // Legend drag near lower-left corner snaps to "ll"
         let mut a_leg = sample_artist("legend", "axes");
         a_leg.x_pt = pb.x + pb.width * 0.5;
         a_leg.y_pt = pb.y + pb.height * 0.5;
@@ -568,7 +654,6 @@ mod tests {
 
     #[test]
     fn drag_patch_respects_log_scale_inverted_axes_offset_points_and_small_precision() {
-        // Log scale: x in [1, 100], starting at x=10 (50% across), dragging +25% width -> 10^1.5 (~31.6228)
         let mut log_fig = FigureSpec::subplots(1, 1);
         let _ = log_fig.add_line(0, vec![1.0, 100.0], vec![1.0, 100.0], None);
         if let Some(ax) = log_fig.axes_mut(0) {
@@ -585,7 +670,6 @@ mod tests {
         let nx = patch["x"].as_f64().expect("nx");
         assert!((nx - 10.0_f64.powf(1.5)).abs() < 1e-2, "got {nx}");
 
-        // Inverted X axis: moving right (+20% width) should DECREASE x from 5.0 to 3.0
         let mut inv_fig = FigureSpec::subplots(1, 1);
         let _ = inv_fig.add_line(0, vec![0.0, 10.0], vec![0.0, 10.0], None);
         if let Some(ax) = inv_fig.axes_mut(0) {
@@ -601,7 +685,6 @@ mod tests {
         let inv_nx = inv_patch["x"].as_f64().expect("inv_nx");
         assert!((inv_nx - 3.0).abs() < 1e-3, "expected ~3.0, got {inv_nx}");
 
-        // Offset points preserve point deltas directly (x right, y up)
         let mut a_off = sample_artist("annotate", "offset_points");
         a_off.xytext = Some((12.0, -8.0));
         let (off_patch, hud) =
@@ -610,7 +693,6 @@ mod tests {
         assert_eq!(off_patch["xytext"][1].as_f64(), Some(-4.5));
         assert!(hud.contains("[offset_points]"));
 
-        // Tiny scale preserves full float precision (never collapses 2e-6 to 0.0)
         let mut tiny_fig = FigureSpec::subplots(1, 1);
         let _ = tiny_fig.add_line(0, vec![0.0, 1e-5], vec![0.0, 1e-5], None);
         if let Some(ax) = tiny_fig.axes_mut(0) {
@@ -631,6 +713,7 @@ mod tests {
     #[test]
     fn http_response_parser_and_snapshot_roundtrip() {
         let body = json!({
+            "session_id": "sess-abc",
             "revision": 7,
             "script_name": "demo.py",
             "sidecar_name": "demo.tweaks.json",
@@ -656,6 +739,7 @@ mod tests {
         );
         let parsed = parse_http_json_response(raw.as_bytes()).expect("valid HTTP 200");
         let snap = parse_snapshot(&parsed);
+        assert_eq!(snap.session_id, "sess-abc");
         assert_eq!(snap.revision, 7);
         assert_eq!(snap.script_name, "demo.py");
         assert_eq!(snap.pending_count, 1);
@@ -670,48 +754,94 @@ mod tests {
     }
 
     #[test]
-    fn limit_nudge_preserves_inverted_order_precision_and_rejects_collapsed() {
-        let (lo, hi) = nudge_limits((0.0, 10.0), LimitNudge::ShiftPos).expect("shift");
+    fn limit_nudge_respects_log_scale_inverted_order_precision_and_rejects_collapsed() {
+        let lin = ScaleKind::Linear;
+        let (lo, hi) = nudge_limits((0.0, 10.0), LimitNudge::ShiftPos, &lin).expect("shift");
         assert!((lo - 1.0).abs() < 1e-12 && (hi - 11.0).abs() < 1e-12);
-        let (zlo, zhi) = nudge_limits((0.0, 10.0), LimitNudge::ZoomIn).expect("zoom");
+        let (zlo, zhi) = nudge_limits((0.0, 10.0), LimitNudge::ZoomIn, &lin).expect("zoom");
         assert!(zlo > 0.0 && zhi < 10.0);
 
-        // Inverted bounds stay inverted
-        let (ilo, ihi) = nudge_limits((10.0, 0.0), LimitNudge::ZoomIn).expect("inv zoom");
+        let (ilo, ihi) = nudge_limits((10.0, 0.0), LimitNudge::ZoomIn, &lin).expect("inv zoom");
         assert!(ilo > ihi && ilo < 10.0 && ihi > 0.0);
 
-        // Tiny bounds keep full precision
-        let (tlo, thi) = nudge_limits((1e-6, 3e-6), LimitNudge::ShiftPos).expect("tiny");
+        let (tlo, thi) = nudge_limits((1e-6, 3e-6), LimitNudge::ShiftPos, &lin).expect("tiny");
         assert!((tlo - 1.2e-6).abs() < 1e-12 && (thi - 3.2e-6).abs() < 1e-12);
 
-        // Collapsed / nonfinite rejected
-        assert_eq!(nudge_limits((5.0, 5.0), LimitNudge::ZoomIn), None);
-        assert_eq!(nudge_limits((f64::NAN, 1.0), LimitNudge::ZoomIn), None);
+        // Log-scale ZoomOut on (1, 100) stays strictly positive and symmetric in log10 space
+        let log10 = ScaleKind::Log { base: 10.0 };
+        let (llo, lhi) = nudge_limits((1.0, 100.0), LimitNudge::ZoomOut, &log10).expect("log zoom");
+        assert!(llo > 0.0 && llo < 1.0 && lhi > 100.0);
+        assert!((llo * lhi - 100.0).abs() < 1e-9);
+        let (slo, shi) =
+            nudge_limits((1.0, 100.0), LimitNudge::ShiftNeg, &log10).expect("log shift");
+        assert!(slo > 0.0 && slo < 1.0 && shi > 10.0 && shi < 100.0);
+
+        assert_eq!(nudge_limits((5.0, 5.0), LimitNudge::ZoomIn, &lin), None);
+        assert_eq!(
+            nudge_limits((f64::NAN, 1.0), LimitNudge::ZoomIn, &lin),
+            None
+        );
     }
 
     #[test]
-    fn queue_coalescing_and_stale_revision_rejection() {
+    fn queue_inflight_coalescing_dirty_undo_gate_and_session_scoped_revisions() {
         let mut st = EditorPanelState::default();
-        st.enqueue_update("ax0_text_0".to_string(), json!({ "fontsize": 10.5 }));
+        st.snapshot.artists = vec![sample_artist("text", "data")];
+        st.in_flight_update = Some(("ax0_text_0".to_string(), json!({ "fontsize": 10.5 })));
+        assert_eq!(st.effective_fontsize("ax0_text_0"), 10.5);
+
+        st.enqueue_update("ax0_text_0".to_string(), json!({ "fontsize": 11.0 }));
         st.enqueue_update(
             "ax0_text_0".to_string(),
-            json!({ "fontsize": 11.0, "color": "#dc2626" }),
+            json!({ "fontsize": 11.5, "color": "#dc2626" }),
         );
         assert_eq!(st.pending_ops.len(), 1);
-        assert_eq!(st.effective_fontsize("ax0_text_0"), 11.0);
+        assert_eq!(st.effective_fontsize("ax0_text_0"), 11.5);
 
-        let snap5 = EditorSnapshot {
+        // Undo Save must be disabled whenever unsaved pending edits exist
+        let snap_dirty = EditorSnapshot {
+            session_id: "sess-1".to_string(),
             revision: 5,
+            can_undo: true,
+            pending_count: 1,
             ..EditorSnapshot::default()
         };
-        let snap3 = EditorSnapshot {
+        assert!(st.apply_snapshot(snap_dirty));
+        assert!(!st.can_undo());
+
+        // Stale revision within the SAME session_id is rejected
+        let snap_stale = EditorSnapshot {
+            session_id: "sess-1".to_string(),
             revision: 3,
+            can_undo: true,
+            pending_count: 0,
             ..EditorSnapshot::default()
         };
-        assert!(st.apply_snapshot(snap5, false));
-        assert!(!st.apply_snapshot(snap3.clone(), false));
+        assert!(!st.apply_snapshot(snap_stale));
         assert_eq!(st.revision, 5);
-        assert!(st.apply_snapshot(snap3, true));
-        assert_eq!(st.revision, 3);
+
+        // Newer revision in same session with 0 pending and idle queue enables Undo
+        let snap_clean = EditorSnapshot {
+            session_id: "sess-1".to_string(),
+            revision: 6,
+            can_undo: true,
+            pending_count: 0,
+            ..EditorSnapshot::default()
+        };
+        assert!(st.apply_snapshot(snap_clean));
+        assert!(!st.can_undo()); // still blocked while pending_ops non-empty
+        st.pending_ops.clear();
+        st.in_flight_update = None;
+        assert!(st.can_undo());
+
+        // Brand-new session_id may reset revision cleanly
+        let snap_new_session = EditorSnapshot {
+            session_id: "sess-2".to_string(),
+            revision: 0,
+            ..EditorSnapshot::default()
+        };
+        assert!(st.apply_snapshot(snap_new_session));
+        assert_eq!(st.revision, 0);
+        assert_eq!(st.session_id.as_deref(), Some("sess-2"));
     }
 }

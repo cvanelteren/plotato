@@ -240,6 +240,7 @@ class _TextProxy:
         self._bind_containers: list[list[Any]] = []
         self._bind_blended_record: dict[str, Any] | None = None
         self._init_fingerprint: tuple[str, float, float] | None = None
+        self._gid: str | None = None
         # Optional persistence hook (e.g. live legend label proxies from `ax.get_texts()`).
         self._on_color_change: object = None
 

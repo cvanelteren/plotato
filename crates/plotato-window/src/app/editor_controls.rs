@@ -45,13 +45,20 @@ impl FigureView {
             "text" | "annotate" | "title" | "xlabel" | "ylabel" | "suptitle"
         ) {
             let is_editing = self.editor.text_editing;
+            let is_sel_all = is_editing && self.editor.text_select_all;
             let display_val = if is_editing {
-                format!("{}|", self.editor.text_buffer)
+                let buf = &self.editor.text_buffer;
+                let cur = self.editor.text_cursor.min(buf.len());
+                if is_sel_all {
+                    buf.clone()
+                } else {
+                    format!("{}|{}", &buf[..cur], &buf[cur..])
+                }
             } else {
                 sel.text.clone().unwrap_or_default()
             };
             let hint = if is_editing {
-                "Text (Enter to apply, Esc cancel)"
+                "Text (Enter apply, Esc cancel, Ctrl+A/C/V)"
             } else {
                 "Text (click to edit)"
             };
@@ -59,6 +66,11 @@ impl FigureView {
                 palette.btn_toggled_border
             } else {
                 palette.btn_border
+            };
+            let text_bg = if is_sel_all {
+                palette.btn_toggled_bg
+            } else {
+                palette.btn_bg
             };
             col = col.child(
                 div()
@@ -77,7 +89,7 @@ impl FigureView {
                             .px_2()
                             .py(px(4.0))
                             .rounded_sm()
-                            .bg(rgb(palette.btn_bg))
+                            .bg(rgb(text_bg))
                             .border_1()
                             .border_color(rgb(border))
                             .text_xs()
@@ -85,7 +97,10 @@ impl FigureView {
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if let Some(cur) = this.editor.selected_artist() {
-                                    this.editor.text_buffer = cur.text.clone().unwrap_or_default();
+                                    let txt = cur.text.clone().unwrap_or_default();
+                                    this.editor.text_cursor = txt.len();
+                                    this.editor.text_buffer = txt;
+                                    this.editor.text_select_all = false;
                                     this.editor.text_editing = true;
                                     cx.notify();
                                 }

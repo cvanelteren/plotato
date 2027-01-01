@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
+from ._spec_tree import find_axes_spec as _find_axes_spec
 from .colors import rgba_to_hex
 
 _SPEC_TO_LEGEND_LOC: dict[str, str] = {
@@ -228,3 +230,179 @@ def _ordered_bounds(raw_bounds: object, *, inverted: bool) -> list[float]:
             return [hi, lo]
         return [lo, hi]
     return [1.0, 0.0] if inverted else [0.0, 1.0]
+
+
+def validate_limits_for_scale(lo: float, hi: float, scale: object, field: str) -> None:
+    """Validate that axis bounds ``(lo, hi)`` lie within the domain of ``scale``."""
+    if isinstance(scale, dict):
+        if "Log" in scale:
+            if lo <= 0.0 or hi <= 0.0:
+                raise ValueError(
+                    f"{field} bounds on a log axis must be strictly positive, got ({lo}, {hi})"
+                )
+        elif "Logit" in scale:
+            if not (0.0 < lo < 1.0 and 0.0 < hi < 1.0):
+                raise ValueError(
+                    f"{field} bounds on a logit axis must lie strictly in (0, 1), got ({lo}, {hi})"
+                )
+
+
+def match_candidate_identity(
+    cand: object,
+    match_info: dict[str, Any],
+    *,
+    is_arrow: bool = False,
+) -> bool:
+    """Return ``True`` when a native spec artist matches a persisted sidecar identity."""
+    if not isinstance(cand, dict):
+        return False
+    if is_arrow:
+        arr = cand.get("Arrow") if "Arrow" in cand else cand
+        if not isinstance(arr, dict):
+            return False
+        if "text" in match_info:
+            cand_txt = str(arr.get("text") or arr.get("clip_text") or "")
+            if cand_txt != str(match_info["text"]):
+                return False
+        xy = match_info.get("xy")
+        if isinstance(xy, (list, tuple)) and len(xy) == 2:
+            cx, cy = float(arr.get("x", 0.0)), float(arr.get("y", 0.0))
+            if abs(cx - float(xy[0])) > 1e-4 or abs(cy - float(xy[1])) > 1e-4:
+                return False
+        return True
+
+    if "text" in match_info:
+        if str(cand.get("text", "")) != str(match_info["text"]):
+            return False
+    if "x" in match_info and "y" in match_info:
+        cx, cy = float(cand.get("x", 0.0)), float(cand.get("y", 0.0))
+        if (
+            abs(cx - float(match_info["x"])) > 1e-4
+            or abs(cy - float(match_info["y"])) > 1e-4
+        ):
+            return False
+    return True
+
+
+def resolve_validated_slot(
+    candidates: list[Any],
+    hinted_idx: int | None,
+    match_info: dict[str, Any] | None,
+    *,
+    is_arrow: bool = False,
+    gid_to_idx: dict[str, int] | None = None,
+) -> tuple[int | None, str | None]:
+    """Resolve and validate a target artist slot index against persisted sidecar identity."""
+    if match_info is not None and isinstance(match_info.get("custom_gid"), str):
+        cgid = match_info["custom_gid"]
+        if gid_to_idx and cgid in gid_to_idx:
+            gidx = gid_to_idx[cgid]
+            if 0 <= gidx < len(candidates):
+                return (gidx, None)
+
+    if match_info is None:
+        if isinstance(hinted_idx, int) and 0 <= hinted_idx < len(candidates):
+            return (hinted_idx, None)
+        return (None, "Target artist index out of range; skipped.")
+
+    if (
+        isinstance(hinted_idx, int)
+        and 0 <= hinted_idx < len(candidates)
+        and match_candidate_identity(
+            candidates[hinted_idx], match_info, is_arrow=is_arrow
+        )
+    ):
+        return (hinted_idx, None)
+
+    matches = [
+        idx
+        for idx, cand in enumerate(candidates)
+        if match_candidate_identity(cand, match_info, is_arrow=is_arrow)
+    ]
+    if len(matches) == 1:
+        return (matches[0], None)
+    if len(matches) == 0:
+        return (
+            None,
+            "Persisted sidecar identity did not match any artist on replay; skipped.",
+        )
+    return (
+        None,
+        "Persisted sidecar identity matched multiple artists ambiguously; skipped.",
+    )
+
+
+def capture_proxy_defaults(fig: Any) -> None:
+    """Record original inherited defaults on live ``_TextProxy`` instances before mutations."""
+    proxies: list[Any] = list(getattr(fig, "texts", ()))
+    for ax in getattr(fig, "_axes", ()):
+        proxies.extend(getattr(ax, "texts", ()))
+    for proxy in proxies:
+        if not hasattr(proxy, "_editor_default_fontsize"):
+            proxy._editor_default_fontsize = getattr(proxy, "_fontsize", 8.5)
+        if not hasattr(proxy, "_editor_default_color"):
+            proxy._editor_default_color = getattr(proxy, "_color", None)
+        if not hasattr(proxy, "_editor_default_ha"):
+            proxy._editor_default_ha = getattr(proxy, "_ha", "left")
+        if not hasattr(proxy, "_editor_default_va"):
+            proxy._editor_default_va = getattr(proxy, "_va", "center")
+
+
+def sync_live_text_proxies(fig: Any) -> None:
+    """Synchronize live Python ``ax.texts`` and ``fig.texts`` proxies from native spec."""
+    capture_proxy_defaults(fig)
+    spec_doc: dict[str, Any] = json.loads(fig.to_json())
+    fig_anns = spec_doc.get("annotations") or []
+
+    def _sync_list(proxies: Any, ax_anns: list[Any]) -> None:
+        for proxy in proxies:
+            ann_idx = getattr(proxy, "_bind_ann_idx", None)
+            bind_kind = getattr(proxy, "_bind_kind", None)
+            if not isinstance(ann_idx, int):
+                continue
+            src_list = fig_anns if bind_kind == "figure" else ax_anns
+            if not (0 <= ann_idx < len(src_list)):
+                continue
+            ann = src_list[ann_idx]
+            if not isinstance(ann, dict):
+                continue
+            if "text" in ann:
+                proxy._text = str(ann["text"])
+            if "x" in ann and "y" in ann:
+                proxy._position = (float(ann["x"]), float(ann["y"]))
+            proxy._fontsize = (
+                float(ann["font_size"])
+                if ann.get("font_size") is not None
+                else getattr(proxy, "_editor_default_fontsize", 8.5)
+            )
+            proxy._ha = (
+                str(ann["align"]).lower()
+                if ann.get("align") is not None
+                else getattr(proxy, "_editor_default_ha", "left")
+            )
+            proxy._va = (
+                str(ann["valign"]).lower()
+                if ann.get("valign") is not None
+                else getattr(proxy, "_editor_default_va", "center")
+            )
+            if isinstance(ann.get("color"), dict):
+                c = ann["color"]
+                proxy._color = rgba_to_hex(
+                    (
+                        float(c.get("r", 0.0)),
+                        float(c.get("g", 0.0)),
+                        float(c.get("b", 0.0)),
+                        float(c.get("a", 1.0)),
+                    ),
+                    include_alpha=(float(c.get("a", 1.0)) < 0.999),
+                )
+            else:
+                proxy._color = getattr(proxy, "_editor_default_color", None)
+
+    _sync_list(getattr(fig, "texts", ()), [])
+    for ax in getattr(fig, "_axes", ()):
+        ax_spec = _find_axes_spec(spec_doc, int(ax._id))
+        ax_anns = (
+            (ax_spec.get("annotations") or []) if isinstance(ax_spec, dict) else []
+        )
+        _sync_list(getattr(ax, "texts", ()), ax_anns)

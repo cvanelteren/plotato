@@ -258,6 +258,39 @@ class _FigureExportSpecMixin(_MixinBase):
             else:
                 ax_obj._format_meta.pop("title_align", None)
 
+            for lbl_key in ("xlabel", "ylabel"):
+                lbl_val = cfg.get(lbl_key)
+                if lbl_val is not None:
+                    ax_obj._format_meta[lbl_key] = str(lbl_val)
+                else:
+                    ax_obj._format_meta.pop(lbl_key, None)
+
+            raw_xlim = cfg.get("xlim")
+            if isinstance(raw_xlim, (list, tuple)) and len(raw_xlim) == 2:
+                ax_obj._format_meta["xlim"] = (float(raw_xlim[0]), float(raw_xlim[1]))
+                ax_obj._user_xlim = True
+            else:
+                ax_obj._format_meta.pop("xlim", None)
+                ax_obj._user_xlim = False
+
+            raw_ylim = cfg.get("ylim")
+            if isinstance(raw_ylim, (list, tuple)) and len(raw_ylim) == 2:
+                ax_obj._format_meta["ylim"] = (float(raw_ylim[0]), float(raw_ylim[1]))
+                ax_obj._user_ylim = True
+            else:
+                ax_obj._format_meta.pop("ylim", None)
+                ax_obj._user_ylim = False
+
+            inv_x = bool(cfg.get("invert_x", False))
+            ax_obj._invert_x = inv_x
+            ax_obj._auto_inverted_x = inv_x
+            ax_obj._user_invert_x = inv_x
+
+            inv_y = bool(cfg.get("invert_y", False))
+            ax_obj._invert_y = inv_y
+            ax_obj._auto_inverted_y = inv_y
+            ax_obj._user_invert_y = inv_y
+
             if "facecolor" in cfg:
                 ax_obj._facecolor = cfg["facecolor"]
             if ax_obj._spines_proxy is not None and isinstance(cfg.get("spines"), dict):

@@ -103,7 +103,7 @@ class RewritePlan:
 
 def _clean_binding_for_sidecar(rec: TrackedArtist | None) -> dict[str, Any] | None:
     """Extract a JSON-safe native slot binding dict for deterministic uncaptured replay."""
-    if rec is None or not rec.binding:
+    if rec is None:
         return None
     allowed = (
         "slot_kind",
@@ -114,13 +114,51 @@ def _clean_binding_for_sidecar(rec: TrackedArtist | None) -> dict[str, Any] | No
         "guide_idx",
         "is_figure_ann",
         "kind",
+        "coord_space",
+        "textcoords",
+        "custom_gid",
     )
-    out = {
+    out: dict[str, Any] = {
         k: rec.binding[k]
         for k in allowed
         if k in rec.binding and rec.binding[k] is not None
     }
+    if "coord_space" not in out:
+        cs = rec.props.get("coord_space") or rec.initial_props.get("coord_space")
+        if isinstance(cs, str) and cs:
+            out["coord_space"] = cs
+    xy_val = rec.initial_props.get("xy") or rec.props.get("xy")
+    if (
+        rec.kind == "annotate"
+        and isinstance(xy_val, (list, tuple))
+        and len(xy_val) == 2
+    ):
+        out["xy"] = [float(xy_val[0]), float(xy_val[1])]
     return out or None
+
+
+def _build_identity_fingerprint(rec: TrackedArtist | None) -> dict[str, Any] | None:
+    """Build a stable pre-edit identity fingerprint so sidecar replay validates targets."""
+    if rec is None:
+        return None
+    src = rec.initial_props or rec.props
+    fp: dict[str, Any] = {}
+    if isinstance(src.get("text"), str):
+        fp["text"] = src["text"]
+    if isinstance(src.get("x"), (int, float)):
+        fp["x"] = float(src["x"])
+    if isinstance(src.get("y"), (int, float)):
+        fp["y"] = float(src["y"])
+    xy = src.get("xy")
+    if isinstance(xy, (list, tuple)) and len(xy) == 2:
+        fp["xy"] = [float(xy[0]), float(xy[1])]
+    cs = src.get("coord_space") or rec.binding.get("coord_space")
+    if isinstance(cs, str) and cs:
+        fp["coord_space"] = cs
+    cgid = rec.binding.get("custom_gid")
+    if isinstance(cgid, str) and cgid:
+        fp["custom_gid"] = cgid
+    return fp or None
 
 
 def _shift_char_offset(pos: int, edits_asc: list[tuple[int, int, str]]) -> int:
@@ -152,6 +190,9 @@ def _make_sidecar_entry(
     binding = _clean_binding_for_sidecar(rec)
     if binding is not None:
         entry["binding"] = binding
+    fp = _build_identity_fingerprint(rec)
+    if fp is not None:
+        entry["match"] = fp
     return entry
 
 
@@ -255,8 +296,10 @@ def plan_rewrites(
             continue
 
         # Map EVERY tracked artist from this file to its AST call span so shared calls
-        # (e.g., a helper function called twice) are detected BEFORE mutating anything.
+        # (including helpers containing ax.format(...) called for multiple axes) are
+        # detected BEFORE mutating anything.
         all_call_owners: dict[tuple[int, int], list[str]] = {}
+        format_field_owners: dict[tuple[tuple[int, int], str], list[str]] = {}
         all_artist_spans: dict[str, tuple[int, int]] = {}
         for any_rec in tracked_artists.values():
             if (
@@ -278,10 +321,11 @@ def plan_rewrites(
             if c_node is not None:
                 c_sp = _node_char_span(lines, starts, c_node)
                 all_artist_spans[any_rec.artist_id] = c_sp
-                # Multiple format() fields from the same single ax.format() call share one
-                # call intentionally; only flag shared calls when multiple artists have the
-                # same kind or non-format calls share one AST call node.
-                if any_rec.call_method != "format":
+                if any_rec.call_method == "format":
+                    format_field_owners.setdefault((c_sp, any_rec.kind), []).append(
+                        any_rec.artist_id
+                    )
+                else:
                     all_call_owners.setdefault(c_sp, []).append(any_rec.artist_id)
 
         span_edits: list[tuple[int, int, str]] = []
@@ -329,7 +373,12 @@ def plan_rewrites(
                     )
                 continue
 
-            if len(all_call_owners.get(call_span, ())) > 1:
+            shared_call = (
+                len(format_field_owners.get((call_span, rec.kind), ())) > 1
+                if rec.call_method == "format"
+                else len(all_call_owners.get(call_span, ())) > 1
+            )
+            if shared_call:
                 sidecar_entries[rec.artist_id] = _make_sidecar_entry(rec, ch)
                 for fk in ch:
                     plan.diagnostics.append(
@@ -622,6 +671,8 @@ def plan_rewrites(
                         next_ent["binding"] = entry.get("binding") or prev.get(
                             "binding"
                         )
+                    if prev.get("match") is not None or entry.get("match") is not None:
+                        next_ent["match"] = prev.get("match") or entry.get("match")
                     merged_tweaks[aid] = next_ent
                 else:
                     merged_tweaks[aid] = entry

@@ -22,10 +22,15 @@ _EDIT_MODE_DISABLED: contextvars.ContextVar[bool] = contextvars.ContextVar(
 )
 _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
 _SINGLETON_KINDS = frozenset({"title", "xlabel", "ylabel", "xlim", "ylim", "suptitle"})
+_ENV_GET = os.environ.get
 
 
 def is_edit_mode_active(fig: object | None = None) -> bool:
     """Return ``True`` when opt-in edit callsite capture is active.
+
+    Performs a lightweight context-variable and ``PLOTATO_EDIT`` environment
+    check; tracking containers on :class:`~plotato.Figure` are allocated lazily
+    only when capture actually fires.
 
     Parameters
     ----------
@@ -44,7 +49,7 @@ def is_edit_mode_active(fig: object | None = None) -> bool:
         return False
     if _EDIT_MODE_DEPTH.get() > 0:
         return True
-    env_val = os.environ.get("PLOTATO_EDIT")
+    env_val = _ENV_GET("PLOTATO_EDIT")
     if env_val is not None and env_val.strip().lower() in _TRUTHY_ENV:
         return True
     if fig is not None and getattr(fig, "_edit_capture_enabled", False):
@@ -330,7 +335,7 @@ def _ensure_tracking_containers(
 
 
 def _snapshot_source_file_on_capture(fig: Any, file_path: str) -> None:
-    """Capture original file bytes once per script so external IDE edits are detected before save."""
+    """Capture original file bytes and (dev, ino) once per script for conflict detection."""
     if not file_path or (file_path.startswith("<") and file_path.endswith(">")):
         return
     snaps = getattr(fig, "_captured_file_snapshots", None)
@@ -341,10 +346,25 @@ def _snapshot_source_file_on_capture(fig: Any, file_path: str) -> None:
     if p in snaps:
         return
     try:
-        if p.is_file() and not p.is_symlink():
-            snaps[p] = p.read_bytes()
+        st = os.lstat(p)
+        if not p.is_symlink() and p.is_file():
+            snaps[p] = (p.read_bytes(), (int(st.st_dev), int(st.st_ino)))
     except OSError as exc:
         _LOGGER.debug("Failed to snapshot source file %s on capture: %s", p, exc)
+
+
+def update_captured_file_snapshot(
+    fig: Any,
+    path: Path,
+    raw_bytes: bytes,
+    dev_ino: tuple[int, int] | None,
+) -> None:
+    """Refresh the figure-level captured file snapshot after an editor save, undo, or reload."""
+    snaps = getattr(fig, "_captured_file_snapshots", None)
+    if not isinstance(snaps, dict):
+        snaps = {}
+        setattr(fig, "_captured_file_snapshots", snaps)
+    snaps[path] = (raw_bytes, dev_ino)
 
 
 def record_tracked_artist(

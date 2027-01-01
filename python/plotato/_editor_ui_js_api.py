@@ -211,9 +211,15 @@ EDITOR_UI_JS_PART2: str = r"""
     renderInspector();
   }
 
-  function applyStatePayload(data, forceAccept) {
-    if (!forceAccept && typeof data.revision === "number" && data.revision < STATE.revision) {
+  function applyStatePayload(data) {
+    const incomingSid = typeof data.session_id === "string" && data.session_id ? data.session_id : null;
+    const sameSession = Boolean(STATE.sessionId && (!incomingSid || incomingSid === STATE.sessionId));
+    if (sameSession && typeof data.revision === "number" && data.revision < STATE.revision) {
       return;
+    }
+    if (incomingSid && incomingSid !== STATE.sessionId) {
+      STATE.sessionId = incomingSid;
+      STATE.revision = -1;
     }
     if (typeof data.revision === "number") STATE.revision = data.revision;
     if (data.svg !== undefined) STATE.svg = data.svg;
@@ -253,7 +259,7 @@ EDITOR_UI_JS_PART2: str = r"""
     return enqueueMutation(async () => {
       try {
         const data = await api("POST", "/api/update", { artist_id: artistId, changes });
-        applyStatePayload(data, false);
+        applyStatePayload(data);
       } catch (err) {
         if (!err.status) STATE.needsResync = true;
         showToast("Update failed: " + err.message, "error");
@@ -266,7 +272,7 @@ EDITOR_UI_JS_PART2: str = r"""
     return enqueueMutation(async () => {
       try {
         const data = await api("POST", "/api/save", { mode });
-        applyStatePayload(data, false);
+        applyStatePayload(data);
         const written = (data.saved_files || []).concat(data.sidecar_files || []);
         showToast("Saved: " + (written.join(", ") || "no changes"), "ok");
       } catch (err) {
@@ -280,7 +286,7 @@ EDITOR_UI_JS_PART2: str = r"""
     return enqueueMutation(async () => {
       try {
         const data = await api("POST", "/api/undo", {});
-        applyStatePayload(data, true);
+        applyStatePayload(data);
         showToast("Restored: " + (data.restored_files || []).join(", "), "info");
       } catch (err) {
         if (err.conflict || !err.status) STATE.needsResync = true;
@@ -293,7 +299,7 @@ EDITOR_UI_JS_PART2: str = r"""
     return enqueueMutation(async () => {
       try {
         const data = await api("POST", "/api/reset", {});
-        applyStatePayload(data, true);
+        applyStatePayload(data);
         showToast("Reverted unsaved edits", "info");
       } catch (err) {
         STATE.needsResync = true;
@@ -306,7 +312,7 @@ EDITOR_UI_JS_PART2: str = r"""
     return enqueueMutation(async () => {
       try {
         const data = await api("GET", "/api/state");
-        applyStatePayload(data, true);
+        applyStatePayload(data);
         showToast("Resynchronized state", "ok");
       } catch (err) {
         STATE.needsResync = true;
@@ -319,7 +325,7 @@ EDITOR_UI_JS_PART2: str = r"""
     return enqueueMutation(async () => {
       try {
         const data = await api("POST", "/api/reload", {});
-        applyStatePayload(data, true);
+        applyStatePayload(data);
         showToast("Reloaded figure from script", "ok");
       } catch (err) {
         STATE.needsResync = true;
@@ -377,7 +383,7 @@ EDITOR_UI_JS_PART2: str = r"""
     els.pairOverlay.style.display = "none";
     try {
       const data = await api("GET", "/api/state");
-      applyStatePayload(data, true);
+      applyStatePayload(data);
     } catch (err) {
       STATE.needsResync = true;
       syncToolbar();

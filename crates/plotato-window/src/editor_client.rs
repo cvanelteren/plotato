@@ -144,6 +144,7 @@ pub struct EditDiagnosticInfo {
 /// Snapshot of live editor state fetched from the loopback Python server.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EditorSnapshot {
+    pub session_id: String,
     pub revision: u64,
     pub artists: Vec<TrackedArtistInfo>,
     pub script_name: String,
@@ -538,6 +539,11 @@ pub(crate) fn parse_snapshot(val: &Value) -> EditorSnapshot {
     }
 
     EditorSnapshot {
+        session_id: val
+            .get("session_id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
         revision: val.get("revision").and_then(Value::as_u64).unwrap_or(0),
         artists,
         script_name: val

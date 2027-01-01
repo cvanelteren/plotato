@@ -19,22 +19,30 @@ from typing import Any
 
 from ._editor_apply import (
     apply_artist_changes_to_figure,
+    capture_proxy_defaults,
     ensure_tracked_artists_for_editor,
     serialize_editor_artists,
     sync_live_text_proxies,
 )
-from ._editor_capture import CallsiteProvenance, TrackedArtist, edit_mode
+from ._editor_capture import (
+    CallsiteProvenance,
+    TrackedArtist,
+    edit_mode,
+    update_captured_file_snapshot,
+)
 from ._editor_http import make_editor_request_handler
 from ._editor_rewrite import plan_rewrites
 from ._editor_storage import (
     FileBaseline,
     FileConflictError,
+    TransactionalWriteError,
     UndoFileEntry,
     assert_not_symlink,
     commit_transactional_writes,
     normalize_destination_path,
     restore_transactional_undo,
     snapshot_file,
+    verify_matches_baseline,
 )
 
 _LOGGER = logging.getLogger("plotato")
@@ -101,6 +109,7 @@ class EditorSession:
         self._requested_port = int(port)
         self._title = str(title)
         self._token = secrets.token_urlsafe(24)
+        self._session_id = secrets.token_hex(8)
         self._pair_code: str | None = secrets.token_urlsafe(12)
         self._pair_expires_at: float = time.monotonic() + _PAIR_TTL_SEC
         self._lock = threading.RLock()
@@ -112,6 +121,7 @@ class EditorSession:
         self._backend: str = "headless"
         self._revision: int = 0
 
+        capture_proxy_defaults(self._fig)
         ensure_tracked_artists_for_editor(self._fig)
         self._initial_spec_json: str = self._fig.to_json()
         self._initial_props: dict[str, dict[str, Any]] = self._capture_all_props()
@@ -147,7 +157,7 @@ class EditorSession:
     def _init_allowlist(self, script_path: str | Path | None) -> None:
         """Build symlink-independent allowlist and capture content baselines."""
         captured_snaps = getattr(self._fig, "_captured_file_snapshots", None)
-        cap_map: dict[Path, bytes] = (
+        cap_map: dict[Path, Any] = (
             dict(captured_snaps) if isinstance(captured_snaps, dict) else {}
         )
         candidates: list[Path] = []
@@ -182,8 +192,17 @@ class EditorSession:
 
         for p in self._allowed_source_files:
             try:
+                cap_entry = cap_map.get(p)
+                cap_bytes: bytes | None = None
+                cap_dev_ino: tuple[int, int] | None = None
+                if isinstance(cap_entry, tuple) and len(cap_entry) == 2:
+                    raw_b, raw_di = cap_entry
+                    cap_bytes = raw_b if isinstance(raw_b, bytes) else None
+                    cap_dev_ino = raw_di if isinstance(raw_di, tuple) else None
+                elif isinstance(cap_entry, bytes):
+                    cap_bytes = cap_entry
                 self._file_baselines[p] = snapshot_file(
-                    p, captured_bytes=cap_map.get(p)
+                    p, captured_bytes=cap_bytes, captured_dev_ino=cap_dev_ino
                 )
             except (OSError, PermissionError) as exc:
                 _LOGGER.debug("Skipping baseline snapshot for %s: %s", p, exc)
@@ -193,6 +212,11 @@ class EditorSession:
             except (OSError, PermissionError) as exc:
                 _LOGGER.debug("Skipping sidecar baseline snapshot for %s: %s", sc, exc)
 
+    def _refresh_captured_snapshots(self, baselines: dict[Path, FileBaseline]) -> None:
+        for p, bl in baselines.items():
+            if p in self._allowed_source_files and bl.existed:
+                update_captured_file_snapshot(self._fig, p, bl.raw_bytes, bl.dev_ino)
+
     def _has_external_change(self) -> bool:
         for p in self._allowed_source_files:
             bl = self._file_baselines.get(p)
@@ -200,7 +224,15 @@ class EditorSession:
                 continue
             try:
                 cur = snapshot_file(p)
-                if cur.existed != bl.existed or cur.sha256 != bl.sha256:
+                if (
+                    cur.existed != bl.existed
+                    or cur.sha256 != bl.sha256
+                    or (
+                        bl.dev_ino is not None
+                        and cur.dev_ino is not None
+                        and cur.dev_ino != bl.dev_ino
+                    )
+                ):
                     return True
             except (OSError, PermissionError):
                 return True
@@ -316,6 +348,7 @@ class EditorSession:
         svg = "" if include_spec else self._fig.to_svg()
         artists = serialize_editor_artists(self._fig, layout_doc=layout_doc)
         payload: dict[str, Any] = {
+            "session_id": self._session_id,
             "svg": svg,
             "layout": layout_doc,
             "artists": artists,
@@ -409,12 +442,34 @@ class EditorSession:
                 assert_not_symlink(cand)
             if sidecar_override is not None:
                 assert_not_symlink(sidecar_override)
+            tracked_map = self._tracked_map()
+            affected_sources: set[Path] = set()
+            for aid, ch in self._pending_changes.items():
+                if not ch:
+                    continue
+                rec = tracked_map.get(aid)
+                if (
+                    rec is not None
+                    and rec.provenance is not None
+                    and rec.provenance.file_path
+                ):
+                    norm_src = normalize_destination_path(rec.provenance.file_path)
+                    if norm_src in self._allowed_source_files:
+                        affected_sources.add(norm_src)
+            if not force_sidecar and self._primary_script in self._allowed_source_files:
+                affected_sources.add(self._primary_script)
+            for src_p in affected_sources:
+                bl = self._file_baselines.get(src_p)
+                if bl is not None:
+                    verify_matches_baseline(src_p, bl)
             plan = plan_rewrites(
-                self._tracked_map(),
+                tracked_map,
                 self._pending_changes,
                 default_sidecar_path=sidecar_override,
                 force_sidecar=force_sidecar,
             )
+        except FileConflictError as exc:
+            return (HTTPStatus.CONFLICT, {"error": str(exc), "conflict": True})
         except PermissionError as exc:
             return (HTTPStatus.FORBIDDEN, {"error": str(exc)})
         except ValueError as exc:
@@ -471,6 +526,13 @@ class EditorSession:
             return (HTTPStatus.CONFLICT, {"error": str(exc), "conflict": True})
         except PermissionError as exc:
             return (HTTPStatus.FORBIDDEN, {"error": str(exc)})
+        except TransactionalWriteError as exc:
+            self._file_baselines.update(exc.refreshed_baselines)
+            self._refresh_captured_snapshots(exc.refreshed_baselines)
+            return (
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Save failed (all changes rolled back): {exc}"},
+            )
         except OSError as exc:
             return (
                 HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -478,6 +540,7 @@ class EditorSession:
             )
 
         self._file_baselines.update(new_baselines)
+        self._refresh_captured_snapshots(new_baselines)
         tracked = self._tracked_map()
         for rw in plan.source_rewrites.values():
             for aid, (nl, nc, nel, nec) in rw.updated_provenance.items():
@@ -523,6 +586,14 @@ class EditorSession:
     def _undo_last_save(
         self, *, include_spec: bool = False
     ) -> tuple[int, dict[str, Any]]:
+        if any(bool(ch) for ch in self._pending_changes.values()):
+            return (
+                HTTPStatus.CONFLICT,
+                {
+                    "error": "Cannot undo last save while unsaved edits are pending; reset or save edits first.",
+                    "conflict": True,
+                },
+            )
         if not self._undo_stack:
             return (HTTPStatus.BAD_REQUEST, {"error": "No saved changes to undo"})
         tx = self._undo_stack[-1]
@@ -542,6 +613,13 @@ class EditorSession:
             return (HTTPStatus.CONFLICT, {"error": str(exc), "conflict": True})
         except PermissionError as exc:
             return (HTTPStatus.FORBIDDEN, {"error": str(exc)})
+        except TransactionalWriteError as exc:
+            self._file_baselines.update(exc.refreshed_baselines)
+            self._refresh_captured_snapshots(exc.refreshed_baselines)
+            return (
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Undo failed: {exc}"},
+            )
         except OSError as exc:
             return (
                 HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -549,6 +627,7 @@ class EditorSession:
             )
 
         self._file_baselines.update(new_baselines)
+        self._refresh_captured_snapshots(new_baselines)
         self._fig._restore_spec_json(tx.spec_before)
         sync_live_text_proxies(self._fig)
         tracked = self._tracked_map()
@@ -609,13 +688,19 @@ class EditorSession:
 
         if captured_figs:
             self._fig = captured_figs[-1]
+            capture_proxy_defaults(self._fig)
             ensure_tracked_artists_for_editor(self._fig)
             self._initial_spec_json = self._fig.to_json()
             self._initial_props = self._capture_all_props()
             self._pending_changes.clear()
         for p in self._allowed_source_files | self._allowed_sidecar_files:
             try:
-                self._file_baselines[p] = snapshot_file(p)
+                bl = snapshot_file(p)
+                self._file_baselines[p] = bl
+                if p in self._allowed_source_files and bl.existed:
+                    update_captured_file_snapshot(
+                        self._fig, p, bl.raw_bytes, bl.dev_ino
+                    )
             except (OSError, PermissionError) as exc:
                 _LOGGER.debug("Reload baseline snapshot skipped for %s: %s", p, exc)
         self._revision += 1
@@ -654,7 +739,10 @@ class EditorSession:
         if open_browser:
             self._backend = "web"
             try:
-                webbrowser.open(self.url)
+                if not webbrowser.open(self.url):
+                    raise RuntimeError(
+                        f"Failed to launch web browser for interactive editor at {self.url}"
+                    )
             except Exception:
                 self.stop()
                 raise

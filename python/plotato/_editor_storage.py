@@ -19,6 +19,19 @@ class FileConflictError(RuntimeError):
     """Raised when a target file was modified externally since capture or last save."""
 
 
+class TransactionalWriteError(OSError):
+    """Raised when a multi-file save or undo fails and rolls back, carrying refreshed baselines."""
+
+    def __init__(
+        self,
+        cause: BaseException,
+        refreshed_baselines: dict[Path, FileBaseline],
+    ) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+        self.refreshed_baselines = refreshed_baselines
+
+
 @dataclass(frozen=True)
 class FileBaseline:
     """Immutable on-disk snapshot of a file used for conflict detection and mode preservation."""
@@ -65,7 +78,12 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def snapshot_file(path: Path, *, captured_bytes: bytes | None = None) -> FileBaseline:
+def snapshot_file(
+    path: Path,
+    *,
+    captured_bytes: bytes | None = None,
+    captured_dev_ino: tuple[int, int] | None = None,
+) -> FileBaseline:
     """Capture an on-disk baseline for ``path``, rejecting leaf symlinks."""
     assert_not_symlink(path)
     try:
@@ -84,12 +102,17 @@ def snapshot_file(path: Path, *, captured_bytes: bytes | None = None) -> FileBas
     if not stat.S_ISREG(st.st_mode):
         raise PermissionError(f"Destination is not a regular file: {path.name}")
     raw = captured_bytes if captured_bytes is not None else path.read_bytes()
+    dev_ino = (
+        captured_dev_ino
+        if captured_dev_ino is not None
+        else (int(st.st_dev), int(st.st_ino))
+    )
     return FileBaseline(
         path=path,
         existed=True,
         sha256=_sha256_bytes(raw),
         raw_bytes=raw,
-        dev_ino=(int(st.st_dev), int(st.st_ino)),
+        dev_ino=dev_ino,
         mode=stat.S_IMODE(st.st_mode),
     )
 
@@ -110,7 +133,6 @@ def verify_matches_baseline(path: Path, baseline: FileBaseline) -> FileBaseline:
         and baseline.dev_ino is not None
         and current.dev_ino is not None
         and baseline.dev_ino != current.dev_ino
-        and current.sha256 != baseline.sha256
     ):
         raise FileConflictError(
             f"File identity changed externally for {path.name}; reload before saving."
@@ -204,22 +226,26 @@ def commit_transactional_writes(
                 )
             )
             new_baselines[path] = after
-    except Exception:
+    except Exception as exc:
+        refreshed: dict[Path, FileBaseline] = {}
         for entry in reversed(committed):
             try:
                 if entry.existed_before:
-                    atomic_write_bytes(
+                    refreshed[entry.path] = atomic_write_bytes(
                         entry.path, entry.before_bytes, mode=entry.before_mode
                     )
                 else:
                     assert_not_symlink(entry.path)
                     entry.path.unlink(missing_ok=True)
+                    refreshed[entry.path] = snapshot_file(entry.path)
             except OSError as rb_exc:
                 _LOGGER.error(
                     "Rollback failed for %s after partial save error: %s",
                     entry.path,
                     rb_exc,
                 )
+        if refreshed and isinstance(exc, OSError):
+            raise TransactionalWriteError(exc, refreshed) from exc
         raise
     return (committed, new_baselines)
 
@@ -227,12 +253,20 @@ def commit_transactional_writes(
 def restore_transactional_undo(
     entries: list[UndoFileEntry],
 ) -> tuple[list[str], dict[Path, FileBaseline]]:
-    """Verify no external post-save edits occurred, then atomically restore all files in ``entries``."""
+    """Verify no external post-save edits or inode swaps occurred, then atomically restore all files."""
     for entry in entries:
         cur = snapshot_file(entry.path)
         if not cur.existed or cur.sha256 != entry.after_sha256:
             raise FileConflictError(
                 f"Cannot undo: {entry.path.name} was modified externally after the last save."
+            )
+        if (
+            entry.after_dev_ino is not None
+            and cur.dev_ino is not None
+            and cur.dev_ino != entry.after_dev_ino
+        ):
+            raise FileConflictError(
+                f"Cannot undo: {entry.path.name} was replaced externally after the last save."
             )
 
     restored_entries: list[UndoFileEntry] = []
@@ -251,13 +285,16 @@ def restore_transactional_undo(
             restored_entries.append(entry)
             new_baselines[entry.path] = bl
             restored_names.append(entry.path.name)
-    except Exception:
+    except Exception as exc:
+        refreshed: dict[Path, FileBaseline] = {}
         for entry in reversed(restored_entries):
             try:
-                atomic_write_bytes(
+                refreshed[entry.path] = atomic_write_bytes(
                     entry.path, entry.after_bytes, mode=entry.before_mode
                 )
             except OSError as rb_exc:
                 _LOGGER.error("Undo rollback failed for %s: %s", entry.path, rb_exc)
+        if refreshed and isinstance(exc, OSError):
+            raise TransactionalWriteError(exc, refreshed) from exc
         raise
     return (restored_names, new_baselines)

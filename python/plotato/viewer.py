@@ -534,12 +534,23 @@ def launch_editor_window(
     env = dict(os.environ)
     env["PLOTATO_EDIT_TOKEN"] = str(edit_token)
 
-    return subprocess.Popen(
-        cmd,
-        env=env,
-        start_new_session=detached,
-        close_fds=True,
-    )
+    try:
+        return subprocess.Popen(
+            cmd,
+            env=env,
+            start_new_session=detached,
+            close_fds=True,
+        )
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError as unlink_exc:
+            _LOGGER.debug(
+                "Failed removing temp spec %s after spawn error: %s",
+                tmp_path,
+                unlink_exc,
+            )
+        raise
 
 
 def launch_detached_window(

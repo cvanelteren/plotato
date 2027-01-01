@@ -157,7 +157,10 @@ def edit(
                     sys.stderr.write(
                         f"Plotato Editor URL: {session.url} (one-time pair code: {session.pair_code})\n"
                     )
-                webbrowser.open(session.url)
+                if not webbrowser.open(session.url):
+                    raise RuntimeError(
+                        f"Failed to launch web browser for interactive editor at {session.url}"
+                    )
         else:
             session.start(open_browser=False)
             want_gpui = mode_key == "gpui" or bool(open_browser)
@@ -188,7 +191,10 @@ def edit(
                     sys.stderr.write(
                         f"Plotato Editor URL: {session.url} (one-time pair code: {session.pair_code})\n"
                     )
-                webbrowser.open(session.url)
+                if not webbrowser.open(session.url):
+                    raise RuntimeError(
+                        f"Failed to launch web browser for interactive editor at {session.url}"
+                    )
     except Exception:
         session.stop()
         raise

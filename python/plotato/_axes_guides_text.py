@@ -432,6 +432,8 @@ class _AxesGuidesTextMixin(_MixinBase):
             blended_record=blended_record,
             init_fingerprint=(emit_text, float(tx), float(ty)),
         )
+        if extra_kwargs.get("gid") is not None:
+            txt_proxy._gid = str(extra_kwargs["gid"])
         self.texts.append(txt_proxy)
         if _is_edit_mode_active(self._figure):
             _record_tracked_artist(

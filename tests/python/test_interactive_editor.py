@@ -1553,7 +1553,7 @@ def test_symlink_destination_rejected_and_zero_allocation_default(
     finally:
         sess.stop()
 
-    # Default non-edit path allocates zero tracking stores
+    # Default non-edit path allocates tracking stores lazily
     fig_z, ax_z = plt.subplots()
     ax_z.plot([0.0, 1.0], [0.0, 1.0])
     ax_z.format(title="Fast", xlabel="X", ylabel="Y", xlim=(0.0, 1.0), ylim=(0.0, 1.0))
@@ -1563,3 +1563,522 @@ def test_symlink_destination_rejected_and_zero_allocation_default(
     assert fig_z._tracked_artist_seq is None
     assert fig_z._captured_file_snapshots is None
     assert fig_z._tracked_artists == {}
+
+
+# ---------------------------------------------------------------------------
+# 6. Round 2 Regression Suite (Blockers 1-4 & Majors 1-8)
+# ---------------------------------------------------------------------------
+
+
+def test_b1_missing_col_dynamic_competing_branch_routes_to_tweaks(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    script = tmp_path / "cond_branch.py"
+    orig = (
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "flag, x, y, label = True, 0.1, 0.2, 'same'\n"
+        "ax.text(x, y, label) if flag else ax.text(0.1, 0.2, 'same')\n"
+    )
+    script.write_text(orig, encoding="utf-8")
+    ns = _exec_script(script, with_edit_mode=True)
+    fig = ns["fig"]
+    for art in fig._tracked_artists.values():
+        if art.provenance is not None:
+            art.provenance = replace(
+                art.provenance, col_offset=None, end_col_offset=None
+            )
+
+    plan = plan_rewrites(fig._tracked_artists, {"ax0_text_0": {"text": "changed"}})
+    assert script.resolve() not in plan.source_rewrites
+    assert "ax0_text_0" in plan.sidecar_tweaks
+
+
+def test_b2_shared_format_helper_routes_to_tweaks(tmp_path: Path) -> None:
+    script = tmp_path / "shared_format.py"
+    script.write_text(
+        "import plotato as plt\n"
+        "def style_ax(ax):\n"
+        "    ax.format(title='same')\n"
+        "fig, (ax0, ax1) = plt.subplots(1, 2)\n"
+        "ax0.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax1.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "style_ax(ax0)\n"
+        "style_ax(ax1)\n",
+        encoding="utf-8",
+    )
+    ns = _exec_script(script, with_edit_mode=True)
+    fig = ns["fig"]
+    plan = plan_rewrites(fig._tracked_artists, {"ax0_title": {"text": "Only Left"}})
+    assert script.resolve() not in plan.source_rewrites
+    assert "ax0_title" in plan.sidecar_tweaks
+
+
+def test_b4_sidecar_insertion_replays_by_persisted_identity_and_skips_ambiguous(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "insert_replay.py"
+    script.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.text(0.2, 0.2, 'a')\n"
+        "ax.text(0.5, 0.5, 'b')\n",
+        encoding="utf-8",
+    )
+    ns = _exec_script(script, with_edit_mode=True)
+    sidecar = script.with_suffix(".tweaks.json")
+    plan = plan_rewrites(
+        ns["fig"]._tracked_artists,
+        {
+            "ax0_text_0": {"text": "changed"},
+            "ax0_text_1": {"text": "new"},
+        },
+        default_sidecar_path=sidecar,
+        force_sidecar=True,
+    )
+    sidecar.write_text(plan.sidecar_updated, encoding="utf-8")
+
+    # Replay after inserting a preceding text -> must yield ['added', 'changed', 'new']
+    fig2, ax2 = plt.subplots()
+    ax2.plot([0.0, 1.0], [0.0, 1.0])
+    ax2.text(0.1, 0.1, "added")
+    ax2.text(0.2, 0.2, "a")
+    ax2.text(0.5, 0.5, "b")
+    assert apply_tweaks(fig2, sidecar) == 2
+    texts = [a["text"] for a in json.loads(fig2.to_json())["axes"][0]["annotations"]]
+    assert texts == ["added", "changed", "new"]
+
+    # Ambiguous duplicate candidates when shifted -> skipped safely without misapplying
+    fig3, ax3 = plt.subplots()
+    ax3.plot([0.0, 1.0], [0.0, 1.0])
+    ax3.text(0.1, 0.1, "added")
+    ax3.text(0.2, 0.2, "a")
+    ax3.text(0.2, 0.2, "a")
+    apply_tweaks(fig3, sidecar)
+    texts3 = [a["text"] for a in json.loads(fig3.to_json())["axes"][0]["annotations"]]
+    assert texts3 == ["added", "a", "a"]
+    assert any(
+        s.get("artist_id") == "ax0_text_0"
+        for s in getattr(fig3, "_last_tweaks_skipped", [])
+    )
+
+
+def test_b3_undo_while_dirty_rejected_with_409(tmp_path: Path) -> None:
+    script = tmp_path / "dirty_undo.py"
+    orig = (
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.text(0.5, 0.5, 'one')\n"
+    )
+    script.write_text(orig, encoding="utf-8")
+    ns = _exec_script(script, with_edit_mode=True)
+    session = edit(ns["fig"], block=False, open_browser=False)
+    auth = {"X-Plotato-Token": session.token}
+    try:
+        st, _ = _http_req(
+            f"{session.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "two"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{session.base_url}/api/save",
+            method="POST",
+            headers=auth,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+        assert "'two'" in script.read_text(encoding="utf-8")
+
+        # Apply newer unsaved edit "three" -> Undo MUST reject with 409
+        st, _ = _http_req(
+            f"{session.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "three"}},
+        )
+        assert st == 200
+        st, err = _http_req(
+            f"{session.base_url}/api/undo", method="POST", headers=auth, payload={}
+        )
+        assert st == 409
+        assert isinstance(err, dict) and err.get("conflict") is True
+        assert "'two'" in script.read_text(encoding="utf-8")
+
+        # After resetting unsaved work, Undo restores "one" cleanly
+        st, _ = _http_req(
+            f"{session.base_url}/api/reset", method="POST", headers=auth, payload={}
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{session.base_url}/api/undo", method="POST", headers=auth, payload={}
+        )
+        assert st == 200
+        assert script.read_text(encoding="utf-8") == orig
+    finally:
+        session.stop()
+
+
+def test_major1_and_major2_blank_line_conflict_and_inode_swap_detection(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "blank_and_inode.py"
+    orig = (
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.text(0.5, 0.5, 'Alpha')\n"
+    )
+    script.write_text(orig, encoding="utf-8")
+    ns = _exec_script(script, with_edit_mode=True)
+    session = edit(ns["fig"], block=False, open_browser=False)
+    auth = {"X-Plotato-Token": session.token}
+    try:
+        st, _ = _http_req(
+            f"{session.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "Beta"}},
+        )
+        assert st == 200
+        # External blank-line insertion MUST return 409 before planning (no tweaks written!)
+        script.write_text("\n" + orig, encoding="utf-8")
+        st, err = _http_req(
+            f"{session.base_url}/api/save",
+            method="POST",
+            headers=auth,
+            payload={"mode": "code"},
+        )
+        assert st == 409 and isinstance(err, dict) and err.get("conflict") is True
+        assert not script.with_suffix(".tweaks.json").exists()
+        st, state = _http_req(f"{session.base_url}/api/state", headers=auth)
+        assert (
+            st == 200
+            and isinstance(state, dict)
+            and "ax0_text_0" in state["dirty_changes"]
+        )
+    finally:
+        session.stop()
+
+    # Identical-bytes replacement with a different inode MUST be detected on Save AND on Undo
+    script.write_text(orig, encoding="utf-8")
+    ns2 = _exec_script(script, with_edit_mode=True)
+    session2 = edit(ns2["fig"], block=False, open_browser=False)
+    auth2 = {"X-Plotato-Token": session2.token}
+    try:
+        st, _ = _http_req(
+            f"{session2.base_url}/api/update",
+            method="POST",
+            headers=auth2,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "Gamma"}},
+        )
+        assert st == 200
+        # Replace with a brand-new inode containing identical bytes
+        replacement = tmp_path / "swap_tmp.py"
+        replacement.write_text(orig, encoding="utf-8")
+        os.replace(replacement, script)
+        st, err_ino = _http_req(
+            f"{session2.base_url}/api/save",
+            method="POST",
+            headers=auth2,
+            payload={"mode": "code"},
+        )
+        assert (
+            st == 409 and isinstance(err_ino, dict) and err_ino.get("conflict") is True
+        )
+    finally:
+        session2.stop()
+
+    # Normal save, then identical-bytes inode swap -> Undo MUST return 409
+    script.write_text(orig, encoding="utf-8")
+    ns3 = _exec_script(script, with_edit_mode=True)
+    session3 = edit(ns3["fig"], block=False, open_browser=False)
+    auth3 = {"X-Plotato-Token": session3.token}
+    try:
+        st, _ = _http_req(
+            f"{session3.base_url}/api/update",
+            method="POST",
+            headers=auth3,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "Delta"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{session3.base_url}/api/save",
+            method="POST",
+            headers=auth3,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+        saved_bytes = script.read_bytes()
+        rep2 = tmp_path / "swap_undo.py"
+        rep2.write_bytes(saved_bytes)
+        os.replace(rep2, script)
+        st, err_u = _http_req(
+            f"{session3.base_url}/api/undo", method="POST", headers=auth3, payload={}
+        )
+        assert st == 409 and isinstance(err_u, dict) and err_u.get("conflict") is True
+    finally:
+        session3.stop()
+
+
+def test_major3_complete_live_proxy_and_axes_restoration_on_undo_reset_and_failed_batch(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "restore_live.py"
+    script.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([1.0, 10.0], [0.0, 1.0])\n"
+        "ax.set_xlim(1.0, 10.0)\n"
+        "ax.text(5.0, 0.5, 'DefaultSize')\n",
+        encoding="utf-8",
+    )
+    ns = _exec_script(script, with_edit_mode=True)
+    fig, ax = ns["fig"], ns["ax"]
+    orig_fs = ax.texts[0].get_fontsize()
+    assert ax.get_xlim() == pytest.approx((1.0, 10.0))
+
+    session = edit(fig, block=False, open_browser=False)
+    auth = {"X-Plotato-Token": session.token}
+    try:
+        # 1. Failed batch after mutating xlim (with inversion) + fontsize must roll back live proxies
+        st, _ = _http_req(
+            f"{session.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={
+                "updates": [
+                    {"artist_id": "ax0_xlim", "changes": {"xlim": [20.0, 10.0]}},
+                    {"artist_id": "ax0_text_0", "changes": {"fontsize": 33.0}},
+                    {"artist_id": "ax0_text_0", "changes": {"ha": "invalid_align"}},
+                ]
+            },
+        )
+        assert st == 400
+        assert ax.get_xlim() == pytest.approx((1.0, 10.0))
+        assert ax._invert_x is False
+        assert ax.texts[0].get_fontsize() == pytest.approx(orig_fs)
+
+        # 2. Valid edit -> Reset restores both xlim/inversion and default fontsize
+        st, _ = _http_req(
+            f"{session.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={
+                "updates": [
+                    {"artist_id": "ax0_xlim", "changes": {"xlim": [20.0, 10.0]}},
+                    {"artist_id": "ax0_text_0", "changes": {"fontsize": 33.0}},
+                ]
+            },
+        )
+        assert st == 200
+        assert ax.get_xlim() == pytest.approx((20.0, 10.0))
+        assert ax.texts[0].get_fontsize() == pytest.approx(33.0)
+
+        st, _ = _http_req(
+            f"{session.base_url}/api/reset", method="POST", headers=auth, payload={}
+        )
+        assert st == 200
+        assert ax.get_xlim() == pytest.approx((1.0, 10.0))
+        assert ax._invert_x is False
+        assert ax.texts[0].get_fontsize() == pytest.approx(orig_fs)
+
+        # 3. Valid edit -> Save -> Undo restores both xlim/inversion and default fontsize
+        st, _ = _http_req(
+            f"{session.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={
+                "updates": [
+                    {"artist_id": "ax0_xlim", "changes": {"xlim": [20.0, 10.0]}},
+                    {"artist_id": "ax0_text_0", "changes": {"fontsize": 33.0}},
+                ]
+            },
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{session.base_url}/api/save",
+            method="POST",
+            headers=auth,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{session.base_url}/api/undo", method="POST", headers=auth, payload={}
+        )
+        assert st == 200
+        assert ax.get_xlim() == pytest.approx((1.0, 10.0))
+        assert ax._invert_x is False
+        assert ax.texts[0].get_fontsize() == pytest.approx(orig_fs)
+    finally:
+        session.stop()
+
+
+def test_major4_offset_annotation_sidecar_replay_converts_points(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "offset_replay.py"
+    script.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.set_xlim(0.0, 1.0)\n"
+        "ax.set_ylim(0.0, 1.0)\n"
+        "ax.annotate('Note', xy=(0.5, 0.5), xytext=(10.0, 10.0), textcoords='offset points', arrowprops={'color': '#111827'})\n",
+        encoding="utf-8",
+    )
+    ns = _exec_script(script, with_edit_mode=True)
+    sidecar = script.with_suffix(".tweaks.json")
+    plan = plan_rewrites(
+        ns["fig"]._tracked_artists,
+        {"ax0_annotate_0": {"xytext": [15.0, 25.0]}},
+        default_sidecar_path=sidecar,
+        force_sidecar=True,
+    )
+    sidecar.write_text(plan.sidecar_updated, encoding="utf-8")
+
+    # Replay on an uncaptured figure -> (15, 25) pt offset converts to data near (0.5, 0.5), NOT (15, 25)!
+    fig2, ax2 = plt.subplots()
+    ax2.plot([0.0, 1.0], [0.0, 1.0])
+    ax2.set_xlim(0.0, 1.0)
+    ax2.set_ylim(0.0, 1.0)
+    ax2.annotate(
+        "Note",
+        xy=(0.5, 0.5),
+        xytext=(10.0, 10.0),
+        textcoords="offset points",
+        arrowprops={"color": "#111827"},
+    )
+    assert apply_tweaks(fig2, sidecar) == 1
+    arr = json.loads(fig2.to_json())["axes"][0]["patches"][0]["Arrow"]
+    xyt = arr["xytext"]
+    assert 0.51 < xyt[0] < 0.75, f"expected point-offset data x, got {xyt}"
+    assert 0.52 < xyt[1] < 0.85, f"expected point-offset data y, got {xyt}"
+
+
+def test_major5_reopen_editor_on_same_figure_after_save_succeeds(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "reopen_save.py"
+    script.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "ax.text(0.5, 0.5, 'First')\n",
+        encoding="utf-8",
+    )
+    ns = _exec_script(script, with_edit_mode=True)
+    fig = ns["fig"]
+
+    s1 = edit(fig, block=False, open_browser=False)
+    h1 = {"X-Plotato-Token": s1.token}
+    try:
+        st, _ = _http_req(
+            f"{s1.base_url}/api/update",
+            method="POST",
+            headers=h1,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "Second"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{s1.base_url}/api/save",
+            method="POST",
+            headers=h1,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+    finally:
+        s1.stop()
+
+    # Reopen on the SAME figure -> must NOT report external_change or 409!
+    s2 = edit(fig, block=False, open_browser=False)
+    h2 = {"X-Plotato-Token": s2.token}
+    try:
+        st, state2 = _http_req(f"{s2.base_url}/api/state", headers=h2)
+        assert st == 200 and isinstance(state2, dict)
+        assert state2["external_change"] is False
+        st, _ = _http_req(
+            f"{s2.base_url}/api/update",
+            method="POST",
+            headers=h2,
+            payload={"artist_id": "ax0_text_0", "changes": {"text": "Third"}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{s2.base_url}/api/save",
+            method="POST",
+            headers=h2,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+        assert "'Third'" in script.read_text(encoding="utf-8")
+    finally:
+        s2.stop()
+
+
+def test_major7_and_major8_log_limits_rejected_and_launch_failures_cleaned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+    import plotato.viewer as viewer_mod
+
+    # Major 7: negative/zero limits on a log axis must be rejected with 400
+    with edit_mode(True):
+        fig_l, ax_l = plt.subplots()
+        ax_l.plot([1.0, 100.0], [1.0, 100.0])
+        ax_l.set_xscale("log")
+        ax_l.set_xlim(1.0, 100.0)
+    sess_l = edit(fig_l, block=False, open_browser=False)
+    auth_l = {"X-Plotato-Token": sess_l.token}
+    try:
+        st, err = _http_req(
+            f"{sess_l.base_url}/api/update",
+            method="POST",
+            headers=auth_l,
+            payload={"artist_id": "ax0_xlim", "changes": {"xlim": [-7.91, 108.91]}},
+        )
+        assert (
+            st == 400
+            and isinstance(err, dict)
+            and "positive" in err.get("error", "").lower()
+        )
+    finally:
+        sess_l.stop()
+
+    # Major 8a: webbrowser.open returning False stops server and raises RuntimeError
+    fig_b, ax_b = plt.subplots()
+    ax_b.plot([0.0, 1.0], [0.0, 1.0])
+    monkeypatch.setattr("webbrowser.open", lambda _url: False)
+    with pytest.raises(RuntimeError, match="Failed to launch web browser"):
+        edit(fig_b, block=False, open_browser=True, backend="web")
+    assert getattr(fig_b, "_editor_session", None) is None
+
+    # Major 8b: failed native spawn unlinks temporary FigureSpec JSON file
+    created_tmps: list[str] = []
+    real_mkstemp = viewer_mod.tempfile.mkstemp
+
+    def _track_mkstemp(*args: Any, **kwargs: Any) -> tuple[int, str]:
+        fd, p = real_mkstemp(*args, **kwargs)
+        created_tmps.append(p)
+        return (fd, p)
+
+    monkeypatch.setattr(viewer_mod, "has_native_editor_display", lambda: True)
+    monkeypatch.setattr(
+        viewer_mod, "_find_native_viewer_binary", lambda: "/nonexistent/plotato-view"
+    )
+    monkeypatch.setattr(viewer_mod.tempfile, "mkstemp", _track_mkstemp)
+    monkeypatch.setattr(
+        subprocess,
+        "Popen",
+        lambda *a, **kw: (_ for _ in ()).throw(OSError("spawn failed")),
+    )
+    with pytest.raises(OSError, match="spawn failed"):
+        viewer_mod.launch_editor_window("{}", edit_port=12345, edit_token="tok")
+    assert len(created_tmps) == 1
+    assert not Path(created_tmps[0]).exists()

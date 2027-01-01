@@ -180,28 +180,44 @@ def _call_method_name(call: ast.Call) -> str | None:
     return None
 
 
-def _call_matches_initial_literals(
+def _call_match_state(
     call: ast.Call,
     kind: str,
     call_method: str,
     initial_props: dict[str, Any] | None,
     custom_gid: str | None,
-) -> bool:
-    """Return ``True`` if ``call``'s literal arguments are consistent with ``initial_props``."""
+) -> str:
+    """Classify a candidate call as ``"disproved"``, ``"matched"``, or ``"unknown"``.
+
+    Dynamic (non-literal) arguments are treated as ``"unknown"``, never as
+    disproved, so a dynamic branch on the same line as a literal branch is
+    never silently eliminated.
+    """
+    matched_count = 0
     if custom_gid is not None:
         gid_kw = _find_kwarg(call, ("gid",))
-        if gid_kw is not None and _is_string_literal(gid_kw.value):
+        if gid_kw is None:
+            if not _call_has_star_kwargs(call):
+                return "disproved"
+        elif _is_string_literal(gid_kw.value):
             if str(getattr(gid_kw.value, "value")) != custom_gid:
-                return False
+                return "disproved"
+            matched_count += 1
+    else:
+        gid_kw = _find_kwarg(call, ("gid",))
+        if gid_kw is not None and _is_string_literal(gid_kw.value):
+            return "disproved"
+
     if not initial_props:
-        return True
-    checks = 0
+        return "matched" if matched_count > 0 else "unknown"
+
     if "text" in initial_props and isinstance(initial_props["text"], str):
         node, _, etype = _resolve_field_binding(call, kind, call_method, "text")
         if node is not None and etype == "string" and _is_string_literal(node):
-            checks += 1
             if str(getattr(node, "value")) != initial_props["text"]:
-                return False
+                return "disproved"
+            matched_count += 1
+
     for num_field in ("x", "y"):
         if num_field in initial_props and isinstance(
             initial_props[num_field], (int, float)
@@ -210,19 +226,40 @@ def _call_matches_initial_literals(
             if node is not None and etype == "number":
                 lit = _eval_numeric_literal(node)
                 if lit is not None:
-                    checks += 1
                     if abs(lit - float(initial_props[num_field])) > 1e-6:
-                        return False
+                        return "disproved"
+                    matched_count += 1
+
+    for pair_field in ("xytext", "xlim", "ylim"):
+        pair_val = initial_props.get(pair_field)
+        if isinstance(pair_val, (list, tuple)) and len(pair_val) == 2:
+            node, _, etype = _resolve_field_binding(call, kind, call_method, pair_field)
+            if (
+                node is not None
+                and etype == "pair"
+                and isinstance(node, (ast.Tuple, ast.List))
+                and len(node.elts) == 2
+            ):
+                lit0 = _eval_numeric_literal(node.elts[0])
+                lit1 = _eval_numeric_literal(node.elts[1])
+                if lit0 is not None and abs(lit0 - float(pair_val[0])) > 1e-6:
+                    return "disproved"
+                if lit1 is not None and abs(lit1 - float(pair_val[1])) > 1e-6:
+                    return "disproved"
+                if lit0 is not None and lit1 is not None:
+                    matched_count += 1
+
     if "loc" in initial_props and isinstance(initial_props["loc"], str):
         node, _, etype = _resolve_field_binding(call, kind, call_method, "loc")
         if node is not None and etype == "string" and _is_string_literal(node):
-            checks += 1
             if (
                 str(getattr(node, "value")).strip().lower()
                 != initial_props["loc"].strip().lower()
             ):
-                return False
-    return checks > 0 or custom_gid is not None
+                return "disproved"
+            matched_count += 1
+
+    return "matched" if matched_count > 0 else "unknown"
 
 
 def _find_call_with_loop_flag(
@@ -330,19 +367,20 @@ def _find_call_with_loop_flag(
     if len(candidates) == 1:
         return (candidates[0][0], candidates[0][1], None)
 
-    lit_matches = [
-        (c, lp)
-        for c, lp in candidates
-        if _call_matches_initial_literals(
-            c, kind, expected_method, initial_props, custom_gid
-        )
-    ]
-    if len(lit_matches) == 1:
-        return (lit_matches[0][0], lit_matches[0][1], None)
+    # Every competing candidate must be affirmatively disproved; dynamic/unknown
+    # calls on the same line (e.g. conditional expressions) remain viable and
+    # force a safe tweaks-sidecar fallback.
+    viable = []
+    for c, lp in candidates:
+        st = _call_match_state(c, kind, expected_method, initial_props, custom_gid)
+        if st != "disproved":
+            viable.append((c, lp, st))
+    if len(viable) == 1 and viable[0][2] == "matched":
+        return (viable[0][0], viable[0][1], None)
     return (
         None,
         False,
-        "Multiple calls share this line without column provenance (Python 3.10 / no debug ranges); routed to tweaks sidecar to avoid editing the wrong call.",
+        "Multiple calls share this line without column provenance and competing calls could not be ruled out; routed to tweaks sidecar.",
     )
 
 
