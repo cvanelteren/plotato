@@ -67,6 +67,7 @@ class _FigureCoreShowMixin(_MixinBase):
         *,
         edit: bool | None = None,
         open_browser: bool = True,
+        backend: str = "auto",
     ) -> Any:
         """Display the figure inline, in a native `gpui` window, or in the local interactive editor.
 
@@ -90,8 +91,11 @@ class _FigureCoreShowMixin(_MixinBase):
             Plotato's loopback-only interactive figure editor instead of the static
             viewer.
         open_browser : bool, default True
-            When ``edit=True``, automatically open the authenticated studio URL in
-            the default web browser.
+            When ``edit=True``, automatically open the interactive editor frontend
+            (native GPUI window when available, or web browser fallback).
+        backend : {'auto', 'gpui', 'web'}, default 'auto'
+            Frontend used when ``edit=True``: ``"auto"`` prefers native GPUI and
+            falls back to the local browser studio when headless.
 
         Returns
         -------
@@ -129,6 +133,7 @@ class _FigureCoreShowMixin(_MixinBase):
                 self,
                 block=should_block,
                 open_browser=bool(open_browser),
+                backend=backend,
                 title=title,
             )
             self._editor_session = session

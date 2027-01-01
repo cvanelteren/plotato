@@ -2,6 +2,9 @@
 //! backed by a non-blocking `RetainedGpuScene` background render pipeline.
 
 mod actions;
+mod editor_actions;
+mod editor_controls;
+mod editor_panel;
 mod hud;
 mod overlays;
 mod render;
@@ -15,7 +18,10 @@ pub(crate) use hud::HudPalette;
 #[cfg(test)]
 pub(crate) use hud::hud_palette_for_spec;
 pub(crate) use runner::show_figure;
-pub use runner::{show_figure_watching, show_figure_with_callbacks, show_figure_with_ipc};
+pub use runner::{
+    show_figure_watching, show_figure_with_callbacks, show_figure_with_editor,
+    show_figure_with_ipc,
+};
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -26,6 +32,8 @@ use hud::WatchSessionGuard;
 use plotato_core::{AxesProjection, ControlSpec, FigureSpec, ParamValue};
 use plotato_layout::Rect;
 
+use crate::editor_client::EditorConnectionConfig;
+use crate::editor_state::EditorPanelState;
 use crate::ipc::{HostCommand, IPC_PROTOCOL_VERSION, InteractiveEvent, InteractiveEventSink};
 use crate::state::ViewerState;
 use crate::widgets::{PlaybackState, SliderTrackBoundsMap, snap_slider_value};
@@ -57,6 +65,7 @@ pub(crate) struct FigureView {
     slider_tracks: SliderTrackBoundsMap,
     active_slider_drag: Option<(String, f64, f64, f64)>,
     last_ipc_control_emit: HashMap<String, Instant>,
+    editor: EditorPanelState,
 }
 
 impl FigureView {
@@ -70,6 +79,7 @@ impl FigureView {
         watch_guard: Option<WatchSessionGuard>,
         ipc_rx: Option<async_channel::Receiver<HostCommand>>,
         ipc_sink: Option<Arc<dyn InteractiveEventSink>>,
+        editor_config: Option<EditorConnectionConfig>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -164,7 +174,8 @@ impl FigureView {
         }
 
         let past = Instant::now() - Duration::from_millis(100);
-        Self {
+        let editor = EditorPanelState::from_config(editor_config);
+        let mut view = Self {
             state,
             worker,
             _watch_guard: watch_guard,
@@ -188,7 +199,12 @@ impl FigureView {
             slider_tracks: Arc::new(Mutex::new(HashMap::new())),
             active_slider_drag: None,
             last_ipc_control_emit: HashMap::new(),
+            editor,
+        };
+        if view.editor.is_available() {
+            view.fetch_initial_editor_state(window, cx);
         }
+        view
     }
 
     pub(super) fn emit_ipc(&self, event: InteractiveEvent) {

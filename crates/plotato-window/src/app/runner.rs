@@ -12,6 +12,8 @@ use super::hud::{
     BOTTOM_HUD_HEIGHT_PX, TOP_HUD_HEIGHT_PX, VIEWPORT_PAD_PX, WatchSessionGuard, spawn_spec_watcher,
 };
 use crate::WindowError;
+use crate::editor_client::{EditorClient, EditorConnectionConfig};
+use crate::editor_state::EDITOR_PANEL_WIDTH_PX;
 use crate::ipc::{
     CallbackEventSink, HostCommand, InteractiveEvent, InteractiveEventSink, spawn_stdio_ipc_reader,
     stdio_event_sink,
@@ -44,6 +46,18 @@ pub fn show_figure_with_ipc(
     cleanup_on_exit: bool,
     stdio_ipc: bool,
 ) -> Result<(), WindowError> {
+    show_figure_with_editor(spec, title, watch_path, cleanup_on_exit, stdio_ipc, None)
+}
+
+/// Launch the interactive native desktop viewer with optional live edit server connection.
+pub fn show_figure_with_editor(
+    spec: FigureSpec,
+    title: Option<&str>,
+    watch_path: Option<PathBuf>,
+    cleanup_on_exit: bool,
+    stdio_ipc: bool,
+    editor_config: Option<EditorConnectionConfig>,
+) -> Result<(), WindowError> {
     let (ipc_rx, ipc_sink, ipc_stop, ipc_handle) = if stdio_ipc {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = async_channel::unbounded::<HostCommand>();
@@ -52,7 +66,15 @@ pub fn show_figure_with_ipc(
     } else {
         (None, None, None, None)
     };
-    let result = run_viewer_window(spec, title, watch_path, cleanup_on_exit, ipc_rx, ipc_sink);
+    let result = run_viewer_window(
+        spec,
+        title,
+        watch_path,
+        cleanup_on_exit,
+        ipc_rx,
+        ipc_sink,
+        editor_config,
+    );
     if let Some(stop) = ipc_stop {
         stop.store(true, Ordering::Relaxed);
     }
@@ -68,7 +90,7 @@ pub fn show_figure_with_callbacks(
 ) -> Result<(), WindowError> {
     let (tx, rx) = async_channel::unbounded::<HostCommand>();
     let sink: Arc<dyn InteractiveEventSink> = Arc::new(CallbackEventSink::new(on_event, tx));
-    run_viewer_window(spec, title, None, false, Some(rx), Some(sink))
+    run_viewer_window(spec, title, None, false, Some(rx), Some(sink), None)
 }
 
 fn run_viewer_window(
@@ -78,6 +100,7 @@ fn run_viewer_window(
     cleanup_on_exit: bool,
     ipc_rx: Option<async_channel::Receiver<HostCommand>>,
     ipc_sink: Option<Arc<dyn InteractiveEventSink>>,
+    editor_config: Option<EditorConnectionConfig>,
 ) -> Result<(), WindowError> {
     let t0 = Instant::now();
     let mut state = ViewerState::new(spec)?;
@@ -106,14 +129,26 @@ fn run_viewer_window(
     let display_w = (raw_w * scale).max(320.0);
     let display_h = (raw_h * scale).max(240.0);
 
-    let win_w = (display_w + dock_left + dock_right + 2.0 * VIEWPORT_PAD_PX + 2.0).max(760.0);
-    let win_h = display_h
+    let editor_extra_w = if editor_config.is_some() {
+        EDITOR_PANEL_WIDTH_PX
+    } else {
+        0.0
+    };
+    let win_w = (display_w
+        + dock_left
+        + dock_right
+        + editor_extra_w
+        + 2.0 * VIEWPORT_PAD_PX
+        + 2.0)
+        .max(if editor_config.is_some() { 1040.0 } else { 760.0 });
+    let win_h = (display_h
         + TOP_HUD_HEIGHT_PX
         + BOTTOM_HUD_HEIGHT_PX
         + dock_top
         + dock_bottom
         + 2.0 * VIEWPORT_PAD_PX
-        + 2.0;
+        + 2.0)
+        .max(if editor_config.is_some() { 640.0 } else { 320.0 });
     let window_title = title.unwrap_or("Plotato Viewer").to_string();
 
     let cleanup_path = if cleanup_on_exit {
@@ -142,6 +177,7 @@ fn run_viewer_window(
 
     let on_close_stop = watcher_stop.clone();
     let on_close_cleanup = cleanup_path.clone();
+    let on_close_editor = editor_config.clone();
 
     gpui_platform::application().run(move |cx: &mut App| {
         cx.on_window_closed(move |cx, _| {
@@ -151,6 +187,9 @@ fn run_viewer_window(
                 }
                 if let Some(ref path) = on_close_cleanup {
                     let _ = std::fs::remove_file(path);
+                }
+                if let Some(ref ed_cfg) = on_close_editor {
+                    EditorClient::new(ed_cfg.clone()).shutdown();
                 }
                 cx.quit();
             }
@@ -179,6 +218,7 @@ fn run_viewer_window(
                     watch_guard,
                     ipc_rx,
                     ipc_sink,
+                    editor_config,
                     window,
                     cx,
                 )

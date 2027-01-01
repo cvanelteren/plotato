@@ -43,35 +43,42 @@ def edit(
     *,
     block: bool | None = None,
     open_browser: bool = True,
+    backend: str = "auto",
     script_path: str | Path | None = None,
     title: str | None = None,
     port: int = 0,
 ) -> EditorSession:
     """Launch Plotato's local interactive figure editor for ``fig``.
 
-    Spawns a loopback-only (``127.0.0.1``) HTTP server protected by a random
-    per-session token and strict file allowlist so labels, annotations, titles,
-    axis limits, and legends can be adjusted visually and written back cleanly
-    to Python source code or a ``*.tweaks.json`` sidecar.
+    Defaults to **native in-window GPUI editing** (``plotato-view``) when the
+    native GPUI binary and graphical display are available, falling back
+    automatically to the zero-CDN local browser studio UI when headless or when
+    ``backend="web"`` is requested. Both frontends communicate with the same
+    loopback-only (``127.0.0.1``) token-authenticated server.
 
     Parameters
     ----------
     fig : Figure
         Live :class:`plotato.Figure` instance to edit interactively.
     block : bool, optional
-        When ``True``, block until the user closes the editor session or sends
+        When ``True``, block until the user closes the editor window or sends
         ``KeyboardInterrupt``. When ``False``, return the running
-        :class:`EditorSession` immediately. Defaults to ``False`` so callers
-        can inspect ``session.url`` or stop it programmatically unless
-        ``block=True`` is requested.
+        :class:`EditorSession` immediately.
     open_browser : bool, default True
-        Automatically open the authenticated studio URL in the default browser.
+        When ``True``, launch the interactive frontend (native GPUI window in
+        ``"auto"``/``"gpui"`` mode, or default web browser in ``"web"`` mode).
+        When ``False`` and ``backend="auto"``, start only the loopback HTTP
+        server headlessly without spawning a window or browser tab.
+    backend : {'auto', 'gpui', 'web'}, default 'auto'
+        Preferred interactive frontend. ``"auto"`` prefers native GPUI when
+        available and falls back to the local browser studio; ``"gpui"``
+        requires the native GPUI viewer; ``"web"`` forces the browser UI.
     script_path : str or Path, optional
         Explicit user script path for sidecar output and reload monitoring when
         ``fig`` was created outside ``edit_mode()``. Inferred automatically
         from the caller stack when omitted.
     title : str, optional
-        Browser tab title for the editor shell.
+        Window or browser tab title for the editor shell.
     port : int, default 0
         TCP port on ``127.0.0.1`` (``0`` allocates an ephemeral free port).
 
@@ -93,6 +100,10 @@ def edit(
     >>> assert session.url.startswith("http://127.0.0.1:")
     >>> session.stop()
     """
+    mode_key = str(backend).strip().lower()
+    if mode_key not in ("auto", "gpui", "web"):
+        raise ValueError(f"Unknown editor backend {backend!r}; expected 'auto', 'gpui', or 'web'")
+
     inferred_script: Path | None = None
     if script_path is not None:
         inferred_script = Path(script_path).resolve()
@@ -103,13 +114,44 @@ def edit(
             if cand.is_file():
                 inferred_script = cand
 
+    win_title = title or "Plotato Studio Editor"
     session = EditorSession(
         fig,
         script_path=inferred_script,
         port=int(port),
-        title=title or "Plotato Studio Editor",
+        title=win_title,
     )
-    session.start(open_browser=bool(open_browser))
+
+    if mode_key == "web":
+        session.start(open_browser=bool(open_browser))
+    else:
+        session.start(open_browser=False)
+        want_gpui = mode_key == "gpui" or bool(open_browser)
+        launched_gpui = False
+        if want_gpui:
+            from . import viewer as _viewer_mod
+
+            proc = _viewer_mod.launch_editor_window(
+                fig.to_json(),
+                edit_port=session.port,
+                edit_token=session.token,
+                title=win_title,
+                detached=(not bool(block)),
+            )
+            if proc is not None:
+                session.attach_gpui_process(proc)
+                launched_gpui = True
+            elif mode_key == "gpui":
+                session.stop()
+                raise RuntimeError(
+                    "Native GPUI editor requested (backend='gpui'), but plotato-view or a graphical display is unavailable."
+                )
+        if not launched_gpui and open_browser:
+            import webbrowser
+
+            session._backend = "web"
+            webbrowser.open(session.url)
+
     if block:
         try:
             session.wait()

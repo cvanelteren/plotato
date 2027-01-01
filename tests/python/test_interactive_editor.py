@@ -633,3 +633,112 @@ def test_sidecar_save_undo_removes_new_sidecar_and_reset_reverts(tmp_path: Path)
     finally:
         session.stop()
 
+
+def test_gpui_editor_handoff_include_spec_and_web_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import plotato.viewer as viewer_mod
+
+    script = tmp_path / "gpui_handoff.py"
+    script.write_text(
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0, 2.0], [0.0, 1.5, 0.8], label='Curve')\n"
+        "ax.text(1.0, 1.2, 'Original')\n"
+        "ax.legend(loc='ur')\n",
+        encoding="utf-8",
+    )
+    ns = _exec_script(script, with_edit_mode=True)
+    fig = ns["fig"]
+
+    captured_launch: dict[str, Any] = {}
+
+    class _FakeProc:
+        def __init__(self) -> None:
+            self.terminated = False
+
+        def poll(self) -> int | None:
+            return 0 if self.terminated else None
+
+        def terminate(self) -> None:
+            self.terminated = True
+
+        def wait(self, timeout: float | None = None) -> int:
+            self.terminated = True
+            return 0
+
+        def kill(self) -> None:
+            self.terminated = True
+
+    fake_proc = _FakeProc()
+
+    def _fake_launch_editor_window(
+        spec_json: str,
+        *,
+        edit_port: int,
+        edit_token: str,
+        title: str | None = None,
+        detached: bool = True,
+    ) -> Any:
+        captured_launch.update(
+            {
+                "spec_json": spec_json,
+                "edit_port": edit_port,
+                "edit_token": edit_token,
+                "title": title,
+                "detached": detached,
+            }
+        )
+        return fake_proc
+
+    monkeypatch.setattr(viewer_mod, "launch_editor_window", _fake_launch_editor_window)
+
+    session = fig.show(edit=True, block=False, open_browser=True, backend="auto", title="GPUI Test")
+    try:
+        assert session.backend == "gpui"
+        assert captured_launch["edit_port"] == session.port
+        assert captured_launch["edit_token"] == session.token
+        assert captured_launch["title"] == "GPUI Test"
+
+        auth_headers = {"X-Plotato-Token": session.token}
+        st, state = _http_req(
+            f"{session.base_url}/api/state?include_spec=1",
+            headers=auth_headers,
+        )
+        assert st == 200
+        assert isinstance(state, dict)
+        assert isinstance(state.get("spec_json"), str)
+        assert json.loads(state["spec_json"])["axes"][0]["annotations"][0]["text"] == "Original"
+
+        # Simulated GPUI loopback update returns fresh FigureSpec JSON for immediate wgpu re-render
+        st, upd = _http_req(
+            f"{session.base_url}/api/update",
+            method="POST",
+            headers=auth_headers,
+            payload={
+                "artist_id": "ax0_text_0",
+                "changes": {"text": "Edited in GPUI", "fontsize": 12.0},
+                "include_spec": True,
+            },
+        )
+        assert st == 200
+        assert isinstance(upd, dict)
+        updated_spec = json.loads(upd["spec_json"])
+        assert updated_spec["axes"][0]["annotations"][0]["text"] == "Edited in GPUI"
+        assert updated_spec["axes"][0]["annotations"][0]["font_size"] == pytest.approx(12.0)
+    finally:
+        session.stop()
+    assert fake_proc.terminated is True
+
+    # Automatic web fallback when GPUI binary/display is unavailable
+    opened_urls: list[str] = []
+    monkeypatch.setattr(viewer_mod, "launch_editor_window", lambda *a, **kw: None)
+    monkeypatch.setattr("webbrowser.open", lambda url: opened_urls.append(url) or True)
+    web_sess = edit(fig, block=False, open_browser=True, backend="auto")
+    try:
+        assert web_sess.backend == "web"
+        assert opened_urls == [web_sess.url]
+    finally:
+        web_sess.stop()
+
+

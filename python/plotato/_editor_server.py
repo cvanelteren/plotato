@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import secrets
+import subprocess
 import tempfile
 import threading
 import urllib.parse
@@ -90,6 +91,8 @@ class EditorSession:
         self._stop_event = threading.Event()
         self._server: _LoopbackThreadingServer | None = None
         self._thread: threading.Thread | None = None
+        self._gpui_proc: subprocess.Popen[bytes] | None = None
+        self._backend: str = "headless"
         self._revision: int = 0
 
         ensure_tracked_artists_for_editor(self._fig)
@@ -197,6 +200,16 @@ class EditorSession:
         """Return ``True`` while the background HTTP server thread is alive."""
         return self._server is not None and not self._stop_event.is_set()
 
+    @property
+    def backend(self) -> str:
+        """Return the active interactive editor frontend (``"gpui"``, ``"web"``, or ``"headless"``)."""
+        return self._backend
+
+    def attach_gpui_process(self, proc: subprocess.Popen[bytes]) -> None:
+        """Attach a native GPUI viewer subprocess to this editor session lifecycle."""
+        self._gpui_proc = proc
+        self._backend = "gpui"
+
     def _current_preview(self, *, force_sidecar: bool = False) -> dict[str, Any]:
         tracked = getattr(self._fig, "_tracked_artists", {})
         plan = plan_rewrites(
@@ -207,11 +220,11 @@ class EditorSession:
         )
         return plan.to_preview_dict()
 
-    def _build_state_payload(self) -> dict[str, Any]:
+    def _build_state_payload(self, *, include_spec: bool = False) -> dict[str, Any]:
         layout_doc = json.loads(self._fig.layout_json())
-        svg = self._fig.to_svg()
+        svg = "" if include_spec else self._fig.to_svg()
         artists = serialize_editor_artists(self._fig, layout_doc=layout_doc)
-        return {
+        payload: dict[str, Any] = {
             "svg": svg,
             "layout": layout_doc,
             "artists": artists,
@@ -226,8 +239,17 @@ class EditorSession:
             "external_change": self._has_external_change(),
             "revision": self._revision,
         }
+        if include_spec:
+            payload["spec_json"] = self._fig.to_json()
+        return payload
 
-    def _apply_update(self, artist_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+    def _apply_update(
+        self,
+        artist_id: str,
+        changes: dict[str, Any],
+        *,
+        include_spec: bool = False,
+    ) -> dict[str, Any]:
         if not isinstance(artist_id, str) or not artist_id:
             raise ValueError("artist_id must be a non-empty string")
         if not isinstance(changes, dict) or not changes:
@@ -238,9 +260,9 @@ class EditorSession:
         bucket = self._pending_changes.setdefault(artist_id, {})
         bucket.update(changes)
         self._revision += 1
-        return self._build_state_payload()
+        return self._build_state_payload(include_spec=include_spec)
 
-    def _reset_edits(self) -> dict[str, Any]:
+    def _reset_edits(self, *, include_spec: bool = False) -> dict[str, Any]:
         self._fig._restore_spec_json(self._initial_spec_json)
         tracked = getattr(self._fig, "_tracked_artists", {})
         for aid, props in self._initial_props.items():
@@ -248,9 +270,15 @@ class EditorSession:
                 tracked[aid].props = copy.deepcopy(props)
         self._pending_changes.clear()
         self._revision += 1
-        return self._build_state_payload()
+        return self._build_state_payload(include_spec=include_spec)
 
-    def _save(self, *, mode: str = "code", target_path: str | None = None) -> tuple[int, dict[str, Any]]:
+    def _save(
+        self,
+        *,
+        mode: str = "code",
+        target_path: str | None = None,
+        include_spec: bool = False,
+    ) -> tuple[int, dict[str, Any]]:
         force_sidecar = str(mode).strip().lower() == "sidecar"
         sidecar_override: Path | None = self._default_sidecar
         if target_path is not None:
@@ -321,7 +349,7 @@ class EditorSession:
             self._refresh_mtimes()
             self._revision += 1
 
-        payload = self._build_state_payload()
+        payload = self._build_state_payload(include_spec=include_spec)
         payload.update(
             {
                 "saved_files": saved_files,
@@ -332,7 +360,7 @@ class EditorSession:
         )
         return (HTTPStatus.OK, payload)
 
-    def _undo_last_save(self) -> tuple[int, dict[str, Any]]:
+    def _undo_last_save(self, *, include_spec: bool = False) -> tuple[int, dict[str, Any]]:
         if not self._undo_stack:
             return (HTTPStatus.BAD_REQUEST, {"error": "No saved changes to undo"})
         frame = self._undo_stack.pop()
@@ -350,15 +378,15 @@ class EditorSession:
             restored_files.append(path.name)
         self._refresh_mtimes()
         self._revision += 1
-        payload = self._build_state_payload()
+        payload = self._build_state_payload(include_spec=include_spec)
         payload["restored_files"] = restored_files
         return (HTTPStatus.OK, payload)
 
-    def _reload_from_script(self) -> tuple[int, dict[str, Any]]:
+    def _reload_from_script(self, *, include_spec: bool = False) -> tuple[int, dict[str, Any]]:
         """Re-execute the primary allowlisted script in capture mode to pick up external IDE edits."""
         if self._primary_script is None or not self._primary_script.is_file():
             self._refresh_mtimes()
-            return (HTTPStatus.OK, self._build_state_payload())
+            return (HTTPStatus.OK, self._build_state_payload(include_spec=include_spec))
 
         from .figure import Figure
 
@@ -397,7 +425,7 @@ class EditorSession:
             self._pending_changes.clear()
         self._refresh_mtimes()
         self._revision += 1
-        return (HTTPStatus.OK, self._build_state_payload())
+        return (HTTPStatus.OK, self._build_state_payload(include_spec=include_spec))
 
     def _make_handler(self) -> type[BaseHTTPRequestHandler]:
         session = self
@@ -490,8 +518,13 @@ class EditorSession:
                 if route == "/api/state":
                     if not self._check_api_auth():
                         return
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    inc_spec = (qs.get("include_spec") or [""])[0] in ("1", "true", "yes")
                     with session._lock:
-                        self._send_json(HTTPStatus.OK, session._build_state_payload())
+                        self._send_json(
+                            HTTPStatus.OK,
+                            session._build_state_payload(include_spec=inc_spec),
+                        )
                     return
 
                 if route == "/api/status":
@@ -525,20 +558,24 @@ class EditorSession:
                 if body is None:
                     return
 
+                inc_spec = bool(body.get("include_spec", False))
+
                 if route == "/api/update":
                     with session._lock:
                         try:
                             if "updates" in body and isinstance(body["updates"], list):
-                                data = session._build_state_payload()
+                                data = session._build_state_payload(include_spec=inc_spec)
                                 for item in body["updates"]:
                                     data = session._apply_update(
                                         str(item.get("artist_id", "")),
                                         dict(item.get("changes") or {}),
+                                        include_spec=inc_spec,
                                     )
                             else:
                                 data = session._apply_update(
                                     str(body.get("artist_id", "")),
                                     dict(body.get("changes") or {}),
+                                    include_spec=inc_spec,
                                 )
                         except (KeyError, TypeError, ValueError) as exc:
                             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -559,25 +596,29 @@ class EditorSession:
                         status, payload = session._save(
                             mode=mode,
                             target_path=str(target_path) if target_path is not None else None,
+                            include_spec=inc_spec,
                         )
                         self._send_json(status, payload)
                     return
 
                 if route == "/api/undo":
                     with session._lock:
-                        status, payload = session._undo_last_save()
+                        status, payload = session._undo_last_save(include_spec=inc_spec)
                         self._send_json(status, payload)
                     return
 
                 if route == "/api/reset":
                     with session._lock:
-                        self._send_json(HTTPStatus.OK, session._reset_edits())
+                        self._send_json(
+                            HTTPStatus.OK,
+                            session._reset_edits(include_spec=inc_spec),
+                        )
                     return
 
                 if route == "/api/reload":
                     with session._lock:
                         try:
-                            status, payload = session._reload_from_script()
+                            status, payload = session._reload_from_script(include_spec=inc_spec)
                         except (
                             AttributeError,
                             ImportError,
@@ -632,12 +673,25 @@ class EditorSession:
         )
         self._thread.start()
         if open_browser:
+            self._backend = "web"
             webbrowser.open(self.url)
         return self
 
     def stop(self) -> None:
         """Shut down the loopback server and release its listening socket."""
         self._stop_event.set()
+        proc = self._gpui_proc
+        self._gpui_proc = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1.5)
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                _LOGGER.debug("GPUI editor process terminate error: %s", exc)
+                try:
+                    proc.kill()
+                except OSError as kexc:
+                    _LOGGER.debug("GPUI editor process kill error: %s", kexc)
         srv = self._server
         self._server = None
         if srv is not None:
@@ -655,10 +709,12 @@ class EditorSession:
             thr.join(timeout=2.0)
 
     def wait(self) -> None:
-        """Block until the editor server is shut down via ``/api/shutdown`` or ``Ctrl+C``."""
+        """Block until the editor server is shut down, the GPUI window closes, or ``Ctrl+C``."""
         try:
-            while not self._stop_event.wait(timeout=0.25):
-                continue
+            while not self._stop_event.wait(timeout=0.2):
+                if self._gpui_proc is not None and self._gpui_proc.poll() is not None:
+                    self.stop()
+                    break
         except KeyboardInterrupt:
             self.stop()
 

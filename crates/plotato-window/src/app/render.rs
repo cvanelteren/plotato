@@ -146,7 +146,22 @@ impl Render for FigureView {
                             cx.notify();
                         },
                         cx,
-                    )),
+                    ))
+                    .when(self.editor.is_available(), |row| {
+                        row.child(div().mx_1().w(px(1.0)).h(px(16.0)).bg(rgb(palette.divider)))
+                            .child(self.hud_button(
+                                "btn-edit-mode",
+                                if self.editor.active {
+                                    "Edit: ON (I)"
+                                } else {
+                                    "Edit (I)"
+                                },
+                                (self.editor.active, false),
+                                palette,
+                                |this, _, _, cx| this.toggle_edit_mode(cx),
+                                cx,
+                            ))
+                    }),
             )
             .child(
                 div()
@@ -190,6 +205,12 @@ impl Render for FigureView {
                     this.open_dropdown_id = None;
                     this.scroll_gesture_active = false;
                     let pt = this.window_pos_to_canvas_pt(event.position, window);
+                    if this.handle_editor_mouse_down(pt, cx) {
+                        this.drag_target = None;
+                        this.drag_snapshot_pushed = false;
+                        this.last_mouse_pt = None;
+                        return;
+                    }
                     if event.click_count >= 2 && this.state.tool == InteractionTool::PanOrbit {
                         this.drag_target = None;
                         this.drag_snapshot_pushed = false;
@@ -244,7 +265,10 @@ impl Render for FigureView {
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _event: &MouseUpEvent, _window, cx| {
+                cx.listener(|this, _event: &MouseUpEvent, window, cx| {
+                    if this.handle_editor_mouse_up(window, cx) {
+                        return;
+                    }
                     if this.state.selection.is_drafting() {
                         if this
                             .state
@@ -283,6 +307,9 @@ impl Render for FigureView {
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                 let pt = this.window_pos_to_canvas_pt(event.position, window);
+                if this.handle_editor_mouse_move(pt, event.dragging(), cx) {
+                    return;
+                }
                 if event.dragging() {
                     if this.state.selection.is_drafting() {
                         if this.state.selection.draft_box_pt.is_some() {
@@ -385,7 +412,8 @@ impl Render for FigureView {
 
         if let Some(rendered) = &self.render_image {
             let (_, _, img_w, img_h, scale) = self.fitted_sheet_rect(window);
-            let overlays = self.render_sheet_overlays(scale, img_w, img_h, palette);
+            let mut overlays = self.render_sheet_overlays(scale, img_w, img_h, palette);
+            overlays.extend(self.render_editor_overlays(scale, img_w, img_h, palette));
             let mut sheet = div()
                 .relative()
                 .w(px(img_w as f32 + 2.0))
@@ -466,9 +494,41 @@ impl Render for FigureView {
             None => viewport.into_any_element(),
         };
 
+        let main_area = if self.editor.active && self.editor.is_available() {
+            let center_col = if self.editor.diff_open {
+                div()
+                    .flex_1()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .child(main_area)
+                    .child(self.render_editor_diff_drawer(palette, cx))
+                    .into_any_element()
+            } else {
+                main_area
+            };
+            div()
+                .flex_1()
+                .w_full()
+                .flex()
+                .flex_row()
+                .overflow_hidden()
+                .child(center_col)
+                .child(self.render_editor_panel(palette, cx))
+                .into_any_element()
+        } else {
+            main_area
+        };
+
+        let idle_hint = if self.editor.active && self.editor.is_available() {
+            "Click label/legend to select | Drag to move | I toggle edit | R reset"
+        } else {
+            IDLE_CURSOR_HINT
+        };
         let (cursor_text, cursor_color) = match self.state.cursor_readout() {
             Some(readout) => (readout.to_string(), palette.text_primary),
-            None => (IDLE_CURSOR_HINT.to_string(), palette.text_muted),
+            None => (idle_hint.to_string(), palette.text_muted),
         };
         let status_toast = self.state.status_message().unwrap_or("");
         let toast_color = if status_toast.starts_with("Export error")
