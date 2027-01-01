@@ -271,6 +271,10 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         match h.spec.guides.last().unwrap() {

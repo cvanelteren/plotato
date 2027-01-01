@@ -99,6 +99,11 @@ pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
             }
             "legend_frameon" => ov.legend_frameon = Some(v.extract::<bool>()?),
             "legend_font_size" => ov.legend_font_size = Some(v.extract::<f64>()?),
+            "legend_borderpad_em" => ov.legend_borderpad_em = Some(v.extract::<f64>()?),
+            "legend_handlelength_em" => ov.legend_handlelength_em = Some(v.extract::<f64>()?),
+            "legend_handletextpad_em" => ov.legend_handletextpad_em = Some(v.extract::<f64>()?),
+            "legend_labelspacing_em" => ov.legend_labelspacing_em = Some(v.extract::<f64>()?),
+            "legend_columnspacing_em" => ov.legend_columnspacing_em = Some(v.extract::<f64>()?),
             "colorbar_width_pt" => ov.colorbar_width_pt = Some(v.extract::<f64>()?),
             "colorbar_pad_em" => ov.colorbar_pad_em = Some(v.extract::<f64>()?),
             "font_family" => ov.font_family = Some(v.extract::<String>()?),

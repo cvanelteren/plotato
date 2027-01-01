@@ -382,6 +382,18 @@ pub enum GuideSpec {
         columnspacing_pt: Option<f64>,
         #[serde(default)]
         pad_pt: Option<f64>,
+        /// Inner padding between legend contents and frame border in points.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        borderpad_pt: Option<f64>,
+        /// Legend handle swatch width in points.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handlelength_pt: Option<f64>,
+        /// Gap between legend handle swatch and entry label in points.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handletextpad_pt: Option<f64>,
+        /// Vertical gap between legend entry rows in points.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        labelspacing_pt: Option<f64>,
         #[serde(default)]
         bbox_to_anchor: Option<[f64; 2]>,
         #[serde(default)]

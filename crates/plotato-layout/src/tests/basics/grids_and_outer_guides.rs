@@ -81,6 +81,10 @@ fn single_1x1_with_labels_colorbar_and_inner_legend() {
         shadow: false,
         columnspacing_pt: None,
         pad_pt: None,
+        borderpad_pt: None,
+        handlelength_pt: None,
+        handletextpad_pt: None,
+        labelspacing_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
         label_color: None,
@@ -120,12 +124,13 @@ fn single_1x1_with_labels_colorbar_and_inner_legend() {
     assert!(!rects_overlap(ax_l.plot_box, cb.bar_rect));
     assert!(cb.bar_rect.right() < layout.figure_width_pt);
 
-    // Inner legend strictly inside plot_box, swatch width = 14.0 pt
+    // Inner legend strictly inside plot_box, swatch width = em-scaled handlelength (1.6 * fs)
     assert_eq!(layout.legends.len(), 1);
     let leg = &layout.legends[0];
     assert!(rect_contains(ax_l.plot_box, leg.box_rect));
     assert_eq!(leg.items.len(), 1);
-    assert!((leg.items[0].swatch_rect.width - 14.0).abs() < 1e-6);
+    let expected_sw = plotato_style::em_to_pt(layout.theme.legend_handlelength_em, leg.fontsize);
+    assert!((leg.items[0].swatch_rect.width - expected_sw).abs() < 1e-6);
 }
 
 #[test]
@@ -407,6 +412,10 @@ fn outer_bottom_legend_and_right_spanning_colorbar() {
         shadow: false,
         columnspacing_pt: None,
         pad_pt: None,
+        borderpad_pt: None,
+        handlelength_pt: None,
+        handletextpad_pt: None,
+        labelspacing_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
         label_color: None,

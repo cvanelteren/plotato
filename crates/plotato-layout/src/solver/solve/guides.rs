@@ -1,5 +1,6 @@
 use super::super::*;
 use super::dimensions::SolvedDimensions;
+use std::collections::HashMap;
 
 pub(super) struct GuidePlacementContext<'a> {
     pub(super) spec: &'a FigureSpec,
@@ -12,6 +13,7 @@ pub(super) struct GuidePlacementContext<'a> {
 
 struct PackedGuideTracks {
     place_axes_packers: Vec<SideTrackPackers>,
+    place_subaxes_packers: HashMap<usize, SideTrackPackers>,
     place_fig_packers: SideTrackPackers,
     guide_track_indices: Vec<Option<usize>>,
 }
@@ -157,8 +159,19 @@ pub(super) fn place_all_guides(
                     &mut cursors,
                 ));
             }
-            MeasuredGuide::Legend { target, measured } => {
-                if let Some(ll) = place_legend_guide(ctx, mg_idx, *target, measured, &mut cursors) {
+            MeasuredGuide::Legend {
+                target,
+                target_axes_id,
+                measured,
+            } => {
+                if let Some(ll) = place_legend_guide(
+                    ctx,
+                    mg_idx,
+                    *target,
+                    *target_axes_id,
+                    measured,
+                    &mut cursors,
+                ) {
                     legends.push(ll);
                 }
             }
@@ -174,6 +187,7 @@ fn pack_final_guide_tracks(ctx: &GuidePlacementContext<'_>) -> PackedGuideTracks
     let grid_rect = dims.grid_rect;
 
     let mut place_axes_packers: Vec<SideTrackPackers> = vec![SideTrackPackers::default(); n_axes];
+    let mut place_subaxes_packers: HashMap<usize, SideTrackPackers> = HashMap::new();
     let mut place_fig_packers = SideTrackPackers::default();
     let mut guide_track_indices: Vec<Option<usize>> = Vec::with_capacity(ctx.measured_guides.len());
 
@@ -217,9 +231,12 @@ fn pack_final_guide_tracks(ctx: &GuidePlacementContext<'_>) -> PackedGuideTracks
                     ResolvedTarget::GridSpan { .. } => None,
                 }
             }
-            MeasuredGuide::Legend { target, measured }
-                if measured.bbox_to_anchor.is_none()
-                    && (measured.box_width > 0.0 || measured.box_height > 0.0) =>
+            MeasuredGuide::Legend {
+                target,
+                target_axes_id,
+                measured,
+            } if measured.bbox_to_anchor.is_none()
+                && (measured.box_width > 0.0 || measured.box_height > 0.0) =>
             {
                 if let Some(side) = legend_outer_side(measured.loc) {
                     let ext = match side {
@@ -229,17 +246,23 @@ fn pack_final_guide_tracks(ctx: &GuidePlacementContext<'_>) -> PackedGuideTracks
                     let amount = dims.scale_side(side, measured.pad_pt + ext);
                     match *target {
                         ResolvedTarget::Axes(idx) => {
-                            let pb = ctx.axes_layouts[idx].plot_box;
+                            let is_subaxes = target_axes_id
+                                .is_some_and(|id| id != ctx.axes_layouts[idx].axes_id);
+                            let pb = target_axes_id
+                                .and_then(|id| find_subaxes_plot_box(&ctx.axes_layouts[idx], id))
+                                .unwrap_or(ctx.axes_layouts[idx].plot_box);
                             let par_len = match side {
                                 Side::Top | Side::Bottom => pb.width,
                                 Side::Left | Side::Right => pb.height,
                             };
                             let span = legend_parallel_span(measured, side, par_len);
-                            Some(
-                                place_axes_packers[idx]
-                                    .for_side_mut(side)
-                                    .place(span, amount),
-                            )
+                            let packer = if let (true, Some(sub_id)) = (is_subaxes, *target_axes_id)
+                            {
+                                place_subaxes_packers.entry(sub_id).or_default()
+                            } else {
+                                &mut place_axes_packers[idx]
+                            };
+                            Some(packer.for_side_mut(side).place(span, amount))
                         }
                         ResolvedTarget::Figure => {
                             let par_len = match side {
@@ -262,6 +285,7 @@ fn pack_final_guide_tracks(ctx: &GuidePlacementContext<'_>) -> PackedGuideTracks
 
     PackedGuideTracks {
         place_axes_packers,
+        place_subaxes_packers,
         place_fig_packers,
         guide_track_indices,
     }
@@ -436,6 +460,7 @@ fn place_legend_guide(
     ctx: &GuidePlacementContext<'_>,
     mg_idx: usize,
     target: ResolvedTarget,
+    target_axes_id: Option<usize>,
     measured: &MeasuredLegend,
     cursors: &mut GuideCursors<'_>,
 ) -> Option<LegendLayout> {
@@ -479,7 +504,10 @@ fn place_legend_guide(
     let mut ll = match (target, outer_side) {
         // Inner legend
         (ResolvedTarget::Axes(idx), None) => {
-            layout_legend(eff_legend, ctx.axes_layouts[idx].plot_box, theme)
+            let pb = target_axes_id
+                .and_then(|id| find_subaxes_plot_box(&ctx.axes_layouts[idx], id))
+                .unwrap_or(ctx.axes_layouts[idx].plot_box);
+            layout_legend(eff_legend, pb, theme)
         }
         (
             ResolvedTarget::GridSpan {
@@ -500,13 +528,29 @@ fn place_legend_guide(
 
         // Outer legend
         (ResolvedTarget::Axes(idx), Some(side)) => {
-            let pb = ctx.axes_layouts[idx].plot_box;
+            let is_subaxes = target_axes_id.is_some_and(|id| id != ctx.axes_layouts[idx].axes_id);
+            let pb = target_axes_id
+                .and_then(|id| find_subaxes_plot_box(&ctx.axes_layouts[idx], id))
+                .unwrap_or(ctx.axes_layouts[idx].plot_box);
             let base = &axes_base_cursors[idx];
             let track_idx = packed.guide_track_indices[mg_idx].unwrap_or(0);
-            let track_off = packed.place_axes_packers[idx]
-                .for_side(side)
-                .track_offset(track_idx);
-            let anchor = offset_anchor_rect(pb, side, base_side_offset(base, side) + track_off);
+            let track_off = if let (true, Some(sub_id)) = (is_subaxes, target_axes_id) {
+                packed
+                    .place_subaxes_packers
+                    .get(&sub_id)
+                    .map(|p| p.for_side(side).track_offset(track_idx))
+                    .unwrap_or(0.0)
+            } else {
+                packed.place_axes_packers[idx]
+                    .for_side(side)
+                    .track_offset(track_idx)
+            };
+            let base_off = if is_subaxes {
+                0.0
+            } else {
+                base_side_offset(base, side)
+            };
+            let anchor = offset_anchor_rect(pb, side, base_off + track_off);
             layout_legend(eff_legend, anchor, theme)
         }
         (

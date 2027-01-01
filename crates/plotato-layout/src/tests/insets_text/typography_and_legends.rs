@@ -103,6 +103,10 @@ fn legend_columnspacing_pad_and_bbox_to_anchor() {
         shadow: false,
         columnspacing_pt: Some(4.0),
         pad_pt: Some(3.0),
+        borderpad_pt: Some(3.0),
+        handlelength_pt: None,
+        handletextpad_pt: None,
+        labelspacing_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
         label_color: None,
@@ -129,6 +133,10 @@ fn legend_columnspacing_pad_and_bbox_to_anchor() {
         shadow: false,
         columnspacing_pt: Some(24.0),
         pad_pt: Some(10.0),
+        borderpad_pt: Some(10.0),
+        handlelength_pt: None,
+        handletextpad_pt: None,
+        labelspacing_pt: None,
         bbox_to_anchor: Some([0.5, 0.25]),
         bbox_to_anchor_size: None,
         label_color: None,
@@ -259,6 +267,10 @@ fn anchored_legend_reserves_overhang_and_honors_4_tuple_size() {
         shadow: false,
         columnspacing_pt: None,
         pad_pt: None,
+        borderpad_pt: None,
+        handlelength_pt: None,
+        handletextpad_pt: None,
+        labelspacing_pt: None,
         bbox_to_anchor: Some([1.02, 1.0]),
         bbox_to_anchor_size: None,
         label_color: None,
@@ -303,6 +315,10 @@ fn anchored_legend_reserves_overhang_and_honors_4_tuple_size() {
         shadow: false,
         columnspacing_pt: None,
         pad_pt: None,
+        borderpad_pt: None,
+        handlelength_pt: None,
+        handletextpad_pt: None,
+        labelspacing_pt: None,
         bbox_to_anchor: Some([0.1, 0.2]),
         bbox_to_anchor_size: Some([0.6, 0.5]),
         label_color: None,
@@ -450,5 +466,198 @@ fn asymmetric_errorbar_nan_arm_does_not_mirror_other_side() {
         lay_dn.axes[0].y_bounds.1 <= 5.05,
         "yerr=NaN must not mirror yerr_low upward: {:?}",
         lay_dn.axes[0].y_bounds
+    );
+}
+
+#[test]
+fn add_axes_and_inset_legends_anchor_to_own_subaxes() {
+    use plotato_core::{AxesSpec, InsetSpec};
+
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((8.0, 6.0));
+    let host_cell = fig.axes[0].cell;
+
+    let rects = [
+        [0.08, 0.56, 0.38, 0.36],
+        [0.54, 0.56, 0.38, 0.36],
+        [0.08, 0.10, 0.38, 0.36],
+        [0.54, 0.10, 0.38, 0.36],
+    ];
+    for (i, &bounds_frac) in rects.iter().enumerate() {
+        let sub_id = 10 + i;
+        let mut sub_ax = AxesSpec::new(sub_id, host_cell);
+        sub_ax
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], Some("Alpha")));
+        sub_ax
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![1.0, 0.0], Some("Beta")));
+        fig.axes[0].insets.push(InsetSpec {
+            bounds_frac,
+            bounds_in_figure: true,
+            is_figure_artist_overlay: false,
+            is_positioned_axes: true,
+            indicate_zoom: false,
+            indicator_color: Color::BLACK,
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(sub_ax),
+        });
+        fig.add_legend(
+            GuideTarget::Axes(sub_id),
+            LegendLocation::UpperRight,
+            None,
+            None,
+        );
+    }
+
+    let layout = solve_layout(&fig).unwrap();
+    assert_eq!(layout.axes[0].insets.len(), 4);
+    assert_eq!(layout.legends.len(), 4);
+
+    for i in 0..4 {
+        let sub_pb = layout.axes[0].insets[i].axes.plot_box;
+        let leg_rect = layout.legends[i].box_rect;
+        assert!(
+            rect_contains(sub_pb, leg_rect),
+            "sub-axes {i} legend {leg_rect:?} must sit inside its own plot_box {sub_pb:?}"
+        );
+    }
+    for i in 0..4 {
+        for j in (i + 1)..4 {
+            assert!(
+                !rects_overlap(layout.legends[i].box_rect, layout.legends[j].box_rect),
+                "sub-axes legends {i} and {j} must not stack or overlap"
+            );
+        }
+    }
+}
+
+#[test]
+fn legend_em_scaled_defaults_and_spacing_overrides() {
+    use plotato_core::{GuideAlign, ThemeOverride};
+
+    let make_fig = |fs: f64| {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("Series A"))
+            .unwrap();
+        fig.add_line(0, vec![0.0, 1.0], vec![1.0, 0.0], Some("Series B"))
+            .unwrap();
+        let entries = fig.auto_legend_entries(&GuideTarget::Axes(0));
+        fig.guides.push(GuideSpec::Legend {
+            target: GuideTarget::Axes(0),
+            loc: LegendLocation::UpperRight,
+            entries,
+            title: None,
+            ncols: Some(1),
+            frameon: Some(true),
+            fontsize: Some(fs),
+            order: None,
+            center: false,
+            alphabetize: false,
+            reverse: false,
+            facecolor: None,
+            edgecolor: None,
+            frame_alpha: None,
+            align: GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
+            columnspacing_pt: None,
+            pad_pt: None,
+            borderpad_pt: None,
+            handlelength_pt: None,
+            handletextpad_pt: None,
+            labelspacing_pt: None,
+            bbox_to_anchor: None,
+            bbox_to_anchor_size: None,
+            label_color: None,
+            title_color: None,
+            id: None,
+        });
+        fig
+    };
+
+    let lay_sm = solve_layout(&make_fig(6.5)).unwrap();
+    let lay_lg = solve_layout(&make_fig(10.0)).unwrap();
+    let l_sm = &lay_sm.legends[0];
+    let l_lg = &lay_lg.legends[0];
+
+    // Em-scaled defaults: borderpad=0.4, handlelength=1.6, handletextpad=0.5, labelspacing=0.5
+    assert!((l_sm.items[0].swatch_rect.width - 1.6 * 6.5).abs() < 1e-6);
+    assert!((l_lg.items[0].swatch_rect.width - 1.6 * 10.0).abs() < 1e-6);
+    assert!((l_sm.items[0].swatch_rect.x - l_sm.box_rect.x - 0.4 * 6.5).abs() < 1e-6);
+    assert!(((l_sm.items[0].label_x - l_sm.items[0].swatch_rect.right()) - 0.5 * 6.5).abs() < 1e-6);
+    let pitch_sm = l_sm.items[1].label_y - l_sm.items[0].label_y;
+    let pitch_lg = l_lg.items[1].label_y - l_lg.items[0].label_y;
+    assert!((pitch_sm - 1.5 * 6.5).abs() < 1e-6);
+    assert!((pitch_lg - 1.5 * 10.0).abs() < 1e-6);
+
+    // ThemeOverride em fields flow into legend layout
+    let mut fig_ov = make_fig(8.0);
+    fig_ov.theme_override = Some(ThemeOverride {
+        legend_borderpad_em: Some(0.25),
+        legend_handlelength_em: Some(1.0),
+        legend_handletextpad_em: Some(0.3),
+        legend_labelspacing_em: Some(0.25),
+        ..ThemeOverride::default()
+    });
+    let lay_ov = solve_layout(&fig_ov).unwrap();
+    let l_ov = &lay_ov.legends[0];
+    assert!((l_ov.items[0].swatch_rect.width - 8.0).abs() < 1e-6);
+    assert!((l_ov.items[0].swatch_rect.x - l_ov.box_rect.x - 2.0).abs() < 1e-6);
+    assert!(((l_ov.items[0].label_x - l_ov.items[0].swatch_rect.right()) - 2.4).abs() < 1e-6);
+    assert!(((l_ov.items[1].label_y - l_ov.items[0].label_y) - 10.0).abs() < 1e-6);
+
+    // Explicit pad_pt shifts inset margin without inflating interior box width
+    let mut fig_pad = make_fig(8.0);
+    let lay_base = solve_layout(&fig_pad).unwrap();
+    if let GuideSpec::Legend { pad_pt, .. } = &mut fig_pad.guides[0] {
+        *pad_pt = Some(14.0);
+    }
+    let lay_pad = solve_layout(&fig_pad).unwrap();
+    assert!((lay_pad.legends[0].box_rect.width - lay_base.legends[0].box_rect.width).abs() < 1e-6);
+    assert!(lay_pad.legends[0].box_rect.x < lay_base.legends[0].box_rect.x - 5.0);
+}
+
+#[test]
+fn legend_per_row_heights_isolate_tall_mathtext() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    let labels = [
+        "Observed $P(k)$",
+        "Null $\\lambda = 0.42$",
+        "$R^2 = 0.98$",
+        "$\\alpha_{\\mathrm{eff}} = 1.7$",
+        "$\\frac{1}{N}\\sum x_i$",
+        "$x_{\\mathrm{crit}}^*$",
+    ];
+    for lbl in labels {
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some(lbl))
+            .unwrap();
+    }
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+
+    let layout = solve_layout(&fig).unwrap();
+    let leg = &layout.legends[0];
+    let fs = leg.fontsize;
+
+    // Plain rows 0..3 keep compact em pitch (1.0 + 0.5) * fs
+    let plain_pitch = leg.items[1].label_y - leg.items[0].label_y;
+    assert!(
+        (plain_pitch - 1.5 * fs).abs() < 1e-6,
+        "expected plain row pitch {}, got {plain_pitch}",
+        1.5 * fs
+    );
+    // Tall fraction row 4 expands without inflating rows 0..3
+    let frac_gap = leg.items[4].label_y - leg.items[3].label_y;
+    assert!(
+        frac_gap > plain_pitch + 1.5,
+        "fraction row should expand beyond plain row pitch ({frac_gap} vs {plain_pitch})"
+    );
+    // Total box height stays far below uniform-max-row inflation (previously ~120.7pt at 8.6pt)
+    assert!(
+        leg.box_rect.height < 95.0,
+        "per-row legend height should stay compact, got {}",
+        leg.box_rect.height
     );
 }

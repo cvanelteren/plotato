@@ -9,6 +9,7 @@ pub(super) enum MeasuredGuide {
     },
     Legend {
         target: ResolvedTarget,
+        target_axes_id: Option<usize>,
         measured: MeasuredLegend,
     },
 }

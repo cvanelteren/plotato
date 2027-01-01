@@ -1,10 +1,30 @@
-use super::{
-    LEGEND_COL_GAP_PT, LEGEND_INNER_INSET_PT, LEGEND_PAD_X_PT, LEGEND_PAD_Y_PT, LEGEND_ROW_GAP_PT,
-    LEGEND_SWATCH_GAP_PT, LEGEND_SWATCH_WIDTH_PT, LEGEND_TITLE_GAP_PT,
-};
 use crate::types::{LegendItemLayout, LegendLayout, PositionedText, Rect};
 use plotato_core::{GuideAlign, LegendEntry, LegendLocation};
-use plotato_style::{Color, FontWeight, TextAlign, Theme, em_to_pt};
+use plotato_style::{Color, DEFAULT_LINESPACING, FontWeight, TextAlign, Theme, em_to_pt};
+
+/// Optional per-legend spacing overrides in typographic points (`None` = theme em default).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LegendSpacingPt {
+    pub borderpad_pt: Option<f64>,
+    pub handlelength_pt: Option<f64>,
+    pub handletextpad_pt: Option<f64>,
+    pub labelspacing_pt: Option<f64>,
+    pub columnspacing_pt: Option<f64>,
+    pub pad_pt: Option<f64>,
+}
+
+/// Visual height of a legend text label without redundant outer inter-line leading.
+#[inline]
+fn tight_legend_text_height(text: &str, measured_h: f64, fs: f64) -> f64 {
+    let std_line = fs * DEFAULT_LINESPACING;
+    if text.contains('\n') {
+        (measured_h - (std_line - fs)).max(fs)
+    } else if measured_h <= std_line + 1e-6 {
+        fs
+    } else {
+        measured_h
+    }
+}
 
 #[inline]
 pub fn is_outer_legend(loc: LegendLocation) -> bool {
@@ -40,8 +60,11 @@ pub struct MeasuredLegend {
     pub shadow: bool,
     pub col_widths: Vec<f64>,
     pub item_widths: Vec<f64>,
-    pub row_height: f64,
+    pub row_heights: Vec<f64>,
+    pub swatch_width_pt: f64,
+    pub swatch_gap_pt: f64,
     pub swatch_height: f64,
+    pub row_gap_pt: f64,
     pub title_h: f64,
     pub title_total_h: f64,
     pub box_width: f64,
@@ -78,8 +101,7 @@ pub fn measure_legend(
     frame_alpha: Option<f32>,
     fancybox: Option<bool>,
     shadow: bool,
-    columnspacing_pt: Option<f64>,
-    custom_pad_pt: Option<f64>,
+    spacing: LegendSpacingPt,
     bbox_to_anchor: Option<[f64; 2]>,
     bbox_to_anchor_size: Option<[f64; 2]>,
     label_color: Option<Color>,
@@ -90,11 +112,24 @@ pub fn measure_legend(
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.legend_fontsize);
     let frameon_val = frameon.unwrap_or(theme.legend_frameon);
-    let valid_col_gap = columnspacing_pt.filter(|v| v.is_finite() && *v >= 0.0);
-    let valid_pad = custom_pad_pt.filter(|v| v.is_finite() && *v >= 0.0);
-    let col_gap_pt = valid_col_gap.unwrap_or(LEGEND_COL_GAP_PT);
-    let box_pad_x_pt = valid_pad.unwrap_or(LEGEND_PAD_X_PT);
-    let box_pad_y_pt = valid_pad.unwrap_or(LEGEND_PAD_Y_PT);
+    let valid_non_neg = |v: Option<f64>| v.filter(|x| x.is_finite() && *x >= 0.0);
+    let valid_col_gap = valid_non_neg(spacing.columnspacing_pt);
+    let valid_pad = valid_non_neg(spacing.pad_pt);
+    let valid_borderpad = valid_non_neg(spacing.borderpad_pt);
+    let valid_handlelength = valid_non_neg(spacing.handlelength_pt);
+    let valid_handletextpad = valid_non_neg(spacing.handletextpad_pt);
+    let valid_labelspacing = valid_non_neg(spacing.labelspacing_pt);
+
+    let col_gap_pt = valid_col_gap.unwrap_or_else(|| em_to_pt(theme.legend_columnspacing_em, fs));
+    let box_pad_x_pt = valid_borderpad.unwrap_or_else(|| em_to_pt(theme.legend_borderpad_em, fs));
+    let box_pad_y_pt = box_pad_x_pt;
+    let swatch_width_pt =
+        valid_handlelength.unwrap_or_else(|| em_to_pt(theme.legend_handlelength_em, fs));
+    let swatch_gap_pt =
+        valid_handletextpad.unwrap_or_else(|| em_to_pt(theme.legend_handletextpad_em, fs));
+    let row_gap_pt =
+        valid_labelspacing.unwrap_or_else(|| em_to_pt(theme.legend_labelspacing_em, fs));
+    let title_gap_pt = em_to_pt(0.35, fs);
     let pad_pt = valid_pad.unwrap_or_else(|| em_to_pt(theme.panel_pad_em, theme.font_size));
     let valid_anchor = bbox_to_anchor.filter(|[ax, ay]| ax.is_finite() && ay.is_finite());
     let valid_anchor_size = bbox_to_anchor_size.filter(|[aw, ah]| aw.is_finite() && ah.is_finite());
@@ -117,24 +152,27 @@ pub fn measure_legend(
     let nrows = if n == 0 { 0 } else { n.div_ceil(cols) };
     let col_major = order.is_some_and(|o| o.trim().eq_ignore_ascii_case("F"));
 
-    let swatch_height = (fs * 0.85).max(6.0);
+    let swatch_height = (fs * 0.78).min(fs).max(4.0);
     let mut col_label_widths = vec![0.0_f64; cols];
     let mut item_widths = Vec::with_capacity(n);
-    let mut max_label_h = fs * 1.22;
+    let mut row_heights = vec![swatch_height; nrows];
 
     let font_stack = theme.font_family_stack();
     let text_mode = crate::active_layout_text_mode();
     for (i, entry) in ordered_entries.iter().enumerate() {
-        let c = if col_major && nrows > 0 {
-            (i / nrows).min(cols.saturating_sub(1))
+        let (r, c) = if col_major && nrows > 0 {
+            (i % nrows, (i / nrows).min(cols.saturating_sub(1)))
         } else {
-            i % cols.max(1)
+            (i / cols.max(1), i % cols.max(1))
         };
         let (lw, lh) =
             crate::measure_text_for_mode(&entry.label, fs, false, font_stack.as_ref(), text_mode);
+        let item_h = tight_legend_text_height(&entry.label, lh, fs);
         col_label_widths[c] = col_label_widths[c].max(lw);
-        item_widths.push(LEGEND_SWATCH_WIDTH_PT + LEGEND_SWATCH_GAP_PT + lw);
-        max_label_h = max_label_h.max(lh);
+        item_widths.push(swatch_width_pt + swatch_gap_pt + lw);
+        if r < row_heights.len() {
+            row_heights[r] = row_heights[r].max(item_h);
+        }
     }
 
     let col_widths: Vec<f64> = if n == 0 {
@@ -142,11 +180,10 @@ pub fn measure_legend(
     } else {
         col_label_widths
             .into_iter()
-            .map(|lw| LEGEND_SWATCH_WIDTH_PT + LEGEND_SWATCH_GAP_PT + lw)
+            .map(|lw| swatch_width_pt + swatch_gap_pt + lw)
             .collect()
     };
 
-    let row_height = max_label_h.max(swatch_height);
     let entries_w = if col_widths.is_empty() {
         0.0
     } else {
@@ -155,7 +192,7 @@ pub fn measure_legend(
     let entries_h = if nrows == 0 {
         0.0
     } else {
-        nrows as f64 * row_height + (nrows.saturating_sub(1) as f64) * LEGEND_ROW_GAP_PT
+        row_heights.iter().sum::<f64>() + (nrows.saturating_sub(1) as f64) * row_gap_pt
     };
 
     let clean_title = title
@@ -164,10 +201,14 @@ pub fn measure_legend(
         .map(ToOwned::to_owned);
     let (title_w, title_h) = clean_title
         .as_deref()
-        .map(|t| crate::measure_text_for_mode(t, fs, true, font_stack.as_ref(), text_mode))
+        .map(|t| {
+            let (tw, th) =
+                crate::measure_text_for_mode(t, fs, true, font_stack.as_ref(), text_mode);
+            (tw, tight_legend_text_height(t, th, fs))
+        })
         .unwrap_or((0.0, 0.0));
     let title_total_h = if clean_title.is_some() {
-        title_h + if nrows > 0 { LEGEND_TITLE_GAP_PT } else { 0.0 }
+        title_h + if nrows > 0 { title_gap_pt } else { 0.0 }
     } else {
         0.0
     };
@@ -205,8 +246,11 @@ pub fn measure_legend(
         shadow,
         col_widths,
         item_widths,
-        row_height,
+        row_heights,
+        swatch_width_pt,
+        swatch_gap_pt,
         swatch_height,
+        row_gap_pt,
         title_h,
         title_total_h,
         box_width,
@@ -227,7 +271,9 @@ pub fn measure_legend(
 pub fn layout_legend(measured: &MeasuredLegend, anchor_rect: Rect, theme: &Theme) -> LegendLayout {
     let w = measured.box_width;
     let h = measured.box_height;
-    let inset = LEGEND_INNER_INSET_PT;
+    let inset = measured
+        .custom_pad_pt
+        .unwrap_or_else(|| em_to_pt(0.5, measured.fontsize).max(3.5));
 
     let (x, y) = if let Some([ax_x, ax_y]) = measured.bbox_to_anchor {
         let [aw, ah] = measured.bbox_to_anchor_size.unwrap_or([0.0, 0.0]);
@@ -360,13 +406,18 @@ pub fn layout_legend_in_box(
     }
 
     let content_w = (box_rect.width - 2.0 * pad_x).max(0.0);
+    let swatch_w = measured.swatch_width_pt;
+    let swatch_gap = measured.swatch_gap_pt;
     let mut items = Vec::with_capacity(measured.entries.len());
+    let mut cur_y = box_rect.y + pad_y + measured.title_total_h;
     for (r, row_list) in rows_entries.iter().enumerate() {
         let is_ragged = row_list.len() < cols;
-        let item_y = box_rect.y
-            + pad_y
-            + measured.title_total_h
-            + r as f64 * (measured.row_height + LEGEND_ROW_GAP_PT);
+        let row_h = measured
+            .row_heights
+            .get(r)
+            .copied()
+            .unwrap_or(measured.swatch_height);
+        let item_y = cur_y;
 
         if measured.center && is_ragged && !row_list.is_empty() {
             let row_w: f64 = row_list
@@ -379,12 +430,12 @@ pub fn layout_legend_in_box(
                 let entry = &measured.entries[idx];
                 let swatch_rect = Rect::new(
                     rx,
-                    item_y + 0.5 * (measured.row_height - measured.swatch_height),
-                    LEGEND_SWATCH_WIDTH_PT,
+                    item_y + 0.5 * (row_h - measured.swatch_height),
+                    swatch_w,
                     measured.swatch_height,
                 );
-                let label_x = rx + LEGEND_SWATCH_WIDTH_PT + LEGEND_SWATCH_GAP_PT;
-                let label_y = item_y + 0.5 * measured.row_height;
+                let label_x = rx + swatch_w + swatch_gap;
+                let label_y = item_y + 0.5 * row_h;
                 items.push(LegendItemLayout {
                     entry: entry.clone(),
                     swatch_rect,
@@ -403,12 +454,12 @@ pub fn layout_legend_in_box(
                 let item_x = col_offsets.get(c).copied().unwrap_or(box_rect.x + pad_x);
                 let swatch_rect = Rect::new(
                     item_x,
-                    item_y + 0.5 * (measured.row_height - measured.swatch_height),
-                    LEGEND_SWATCH_WIDTH_PT,
+                    item_y + 0.5 * (row_h - measured.swatch_height),
+                    swatch_w,
                     measured.swatch_height,
                 );
-                let label_x = item_x + LEGEND_SWATCH_WIDTH_PT + LEGEND_SWATCH_GAP_PT;
-                let label_y = item_y + 0.5 * measured.row_height;
+                let label_x = item_x + swatch_w + swatch_gap;
+                let label_y = item_y + 0.5 * row_h;
                 items.push(LegendItemLayout {
                     entry: entry.clone(),
                     swatch_rect,
@@ -421,6 +472,7 @@ pub fn layout_legend_in_box(
                 });
             }
         }
+        cur_y += row_h + measured.row_gap_pt;
     }
 
     LegendLayout {

@@ -96,6 +96,21 @@ pub struct ThemeOverride {
     /// Default legend entry font size in points.
     #[serde(default)]
     pub legend_font_size: Option<f64>,
+    /// Default legend inner frame border padding in font-size ems.
+    #[serde(default)]
+    pub legend_borderpad_em: Option<f64>,
+    /// Default legend swatch handle length in font-size ems.
+    #[serde(default)]
+    pub legend_handlelength_em: Option<f64>,
+    /// Default gap between legend swatch handle and label text in font-size ems.
+    #[serde(default)]
+    pub legend_handletextpad_em: Option<f64>,
+    /// Default vertical gap between legend rows in font-size ems.
+    #[serde(default)]
+    pub legend_labelspacing_em: Option<f64>,
+    /// Default horizontal gap between legend columns in font-size ems.
+    #[serde(default)]
+    pub legend_columnspacing_em: Option<f64>,
     /// Default outer colorbar thickness in points.
     #[serde(default)]
     pub colorbar_width_pt: Option<f64>,
@@ -250,6 +265,36 @@ impl ThemeOverride {
         }
         if let Some(v) = self.legend_font_size {
             t.legend_fontsize = v;
+        }
+        if let Some(v) = self.legend_borderpad_em
+            && v.is_finite()
+            && v >= 0.0
+        {
+            t.legend_borderpad_em = v;
+        }
+        if let Some(v) = self.legend_handlelength_em
+            && v.is_finite()
+            && v >= 0.0
+        {
+            t.legend_handlelength_em = v;
+        }
+        if let Some(v) = self.legend_handletextpad_em
+            && v.is_finite()
+            && v >= 0.0
+        {
+            t.legend_handletextpad_em = v;
+        }
+        if let Some(v) = self.legend_labelspacing_em
+            && v.is_finite()
+            && v >= 0.0
+        {
+            t.legend_labelspacing_em = v;
+        }
+        if let Some(v) = self.legend_columnspacing_em
+            && v.is_finite()
+            && v >= 0.0
+        {
+            t.legend_columnspacing_em = v;
         }
         if let Some(v) = self.colorbar_width_pt {
             t.colorbar_width_in = v / 72.0;

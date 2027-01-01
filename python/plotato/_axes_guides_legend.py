@@ -63,11 +63,11 @@ class _AxesGuidesLegendMixin(_MixinBase):
         lw: float | None = None,
         linewidth: float | None = None,
         columnspacing: float | str | None = None,
-        handlelength: float | None = None,
-        handleheight: float | None = None,
-        handletextpad: float | None = None,
-        borderpad: float | None = None,
-        labelspacing: float | None = None,
+        handlelength: float | str | None = None,
+        handleheight: float | str | None = None,
+        handletextpad: float | str | None = None,
+        borderpad: float | str | None = None,
+        labelspacing: float | str | None = None,
         pad: float | str | None = None,
         bbox_to_anchor: tuple[float, float]
         | tuple[float, float, float, float]
@@ -207,6 +207,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
         eff_fc = facecolor if facecolor is not None else extra_kwargs.pop("fc", None)
         eff_ec = edgecolor if edgecolor is not None else extra_kwargs.pop("ec", None)
         handle_kw = extra_kwargs.pop("handle_kw", None)
+        borderaxespad = extra_kwargs.pop("borderaxespad", None)
         alias_labelcolor = extra_kwargs.pop("label_color", None)
         if labelcolor is None:
             labelcolor = alias_labelcolor
@@ -220,6 +221,7 @@ class _AxesGuidesLegendMixin(_MixinBase):
             handletextpad,
             borderpad,
             labelspacing,
+            borderaxespad,
             pad,
         ):
             if isinstance(_sp_val, str):
@@ -346,10 +348,36 @@ class _AxesGuidesLegendMixin(_MixinBase):
             if columnspacing is not None
             else None
         )
+        eff_borderpad = (
+            float(_units(borderpad, numeric="em", dest="pt", fontsize=eff_leg_fs))
+            if borderpad is not None
+            else None
+        )
+        eff_handlelength = (
+            float(_units(handlelength, numeric="em", dest="pt", fontsize=eff_leg_fs))
+            if handlelength is not None
+            else None
+        )
+        eff_handletextpad = (
+            float(_units(handletextpad, numeric="em", dest="pt", fontsize=eff_leg_fs))
+            if handletextpad is not None
+            else None
+        )
+        eff_labelspacing = (
+            float(_units(labelspacing, numeric="em", dest="pt", fontsize=eff_leg_fs))
+            if labelspacing is not None
+            else None
+        )
         eff_pad = (
             float(_units(pad, numeric="em", dest="pt", fontsize=float(rc["font.size"])))
             if pad is not None
-            else None
+            else (
+                float(
+                    _units(borderaxespad, numeric="em", dest="pt", fontsize=eff_leg_fs)
+                )
+                if borderaxespad is not None
+                else None
+            )
         )
         eff_bbox_anchor: tuple[float, float] | None = None
         eff_bbox_anchor_size: tuple[float, float] | None = None
@@ -391,6 +419,10 @@ class _AxesGuidesLegendMixin(_MixinBase):
             "align": str(align) if align is not None else None,
             "columnspacing": eff_colspacing,
             "pad": eff_pad,
+            "borderpad": eff_borderpad,
+            "handlelength": eff_handlelength,
+            "handletextpad": eff_handletextpad,
+            "labelspacing": eff_labelspacing,
             "bbox_to_anchor": eff_bbox_anchor,
             "bbox_to_anchor_size": eff_bbox_anchor_size,
         }

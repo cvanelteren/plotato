@@ -349,6 +349,21 @@ impl FigureHandle {
             if let Some(v) = ov.legend_font_size {
                 existing.legend_font_size = Some(v);
             }
+            if let Some(v) = ov.legend_borderpad_em {
+                existing.legend_borderpad_em = Some(v);
+            }
+            if let Some(v) = ov.legend_handlelength_em {
+                existing.legend_handlelength_em = Some(v);
+            }
+            if let Some(v) = ov.legend_handletextpad_em {
+                existing.legend_handletextpad_em = Some(v);
+            }
+            if let Some(v) = ov.legend_labelspacing_em {
+                existing.legend_labelspacing_em = Some(v);
+            }
+            if let Some(v) = ov.legend_columnspacing_em {
+                existing.legend_columnspacing_em = Some(v);
+            }
             if let Some(v) = ov.colorbar_width_pt {
                 existing.colorbar_width_pt = Some(v);
             }
