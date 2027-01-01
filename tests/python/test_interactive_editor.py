@@ -2919,3 +2919,265 @@ def test_r4_m1_explicit_xreverse_false_preserved_on_text_edit_save_and_reset(
         assert ax._user_invert_x is True
         ax.plot([10.0, 5.0, 1.0], [1.0, 2.0, 3.0])
         assert ax.get_xlim() == pytest.approx(expected_xlim)
+
+
+# ---------------------------------------------------------------------------
+# 9. Round 5 Regression Suite (2 Blockers & 1 Major)
+# ---------------------------------------------------------------------------
+
+
+def test_r5_b1_reused_sidecar_key_after_code_save_and_undo_both_orders(
+    tmp_path: Path,
+) -> None:
+    for order in ("added_first", "latest_first"):
+        script = tmp_path / f"reuse_key_{order}.py"
+        sidecar = script.with_suffix(".tweaks.json")
+        orig = (
+            "import plotato as plt\n"
+            "fig, ax = plt.subplots()\n"
+            "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+            "ax.text(0.1, 0.2, 'one')\n"
+            "ax.text(0.3, 0.4, 'two')\n"
+        )
+        script.write_text(orig, encoding="utf-8")
+        ns0 = _exec_script(script, with_edit_mode=True)
+        tracked0 = ns0["fig"]._tracked_artists
+        p0 = plan_rewrites(
+            tracked0,
+            {"ax0_text_0": {"text": "changed"}, "ax0_text_1": {"text": "new"}},
+            default_sidecar_path=sidecar,
+            force_sidecar=True,
+        )
+        sidecar.write_text(p0.sidecar_updated, encoding="utf-8")
+
+        # Prepend a new text before 'one' and replay with capture enabled
+        inserted = (
+            "import plotato as plt\n"
+            "fig, ax = plt.subplots()\n"
+            "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+            "ax.text(0.05, 0.05, 'added')\n"
+            "ax.text(0.1, 0.2, 'one')\n"
+            "ax.text(0.3, 0.4, 'two')\n"
+        )
+        script.write_text(inserted, encoding="utf-8")
+        ns1 = _exec_script(script, with_edit_mode=True)
+        assert apply_tweaks(ns1["fig"], sidecar) == 2
+
+        sess = edit(ns1["fig"], block=False, open_browser=False)
+        auth = {"X-Plotato-Token": sess.token}
+        try:
+            # Step 1: Save 'changed' -> 'latest' to code (deletes old ax0_text_0 sidecar entry)
+            st, _ = _http_req(
+                f"{sess.base_url}/api/update",
+                method="POST",
+                headers=auth,
+                payload={"artist_id": "ax0_text_1", "changes": {"text": "latest"}},
+            )
+            assert st == 200
+            st, _ = _http_req(
+                f"{sess.base_url}/api/save",
+                method="POST",
+                headers=auth,
+                payload={"mode": "code"},
+            )
+            assert st == 200
+
+            # Step 2: Rename 'added' -> 'first' and move 'latest' to x=0.7, save both to tweaks
+            updates = [
+                ("ax0_text_0", {"text": "first"}),
+                ("ax0_text_1", {"x": 0.7}),
+            ]
+            if order == "latest_first":
+                updates.reverse()
+            for aid, ch in updates:
+                st, _ = _http_req(
+                    f"{sess.base_url}/api/update",
+                    method="POST",
+                    headers=auth,
+                    payload={"artist_id": aid, "changes": ch},
+                )
+                assert st == 200
+            st, _ = _http_req(
+                f"{sess.base_url}/api/save",
+                method="POST",
+                headers=auth,
+                payload={"mode": "sidecar"},
+            )
+            assert st == 200
+
+            # Live figure labels must be ['first', 'latest', 'new']
+            live_anns = json.loads(ns1["fig"].to_json())["axes"][0]["annotations"]
+            assert [a["text"] for a in live_anns] == ["first", "latest", "new"]
+            assert live_anns[1]["x"] == pytest.approx(0.7)
+
+            # Replay in both uncaptured and captured modes must produce exact same result
+            for cap in (False, True):
+                ns_r = _exec_script(script, with_edit_mode=cap)
+                assert apply_tweaks(ns_r["fig"], sidecar) == 3
+                assert getattr(ns_r["fig"], "_last_tweaks_skipped", []) == []
+                anns_r = json.loads(ns_r["fig"].to_json())["axes"][0]["annotations"]
+                assert [a["text"] for a in anns_r] == ["first", "latest", "new"]
+                assert anns_r[1]["x"] == pytest.approx(0.7)
+
+            # Undo Step 2 then Undo Step 1 must restore original sidecar bindings cleanly
+            st, _ = _http_req(
+                f"{sess.base_url}/api/undo", method="POST", headers=auth, payload={}
+            )
+            assert st == 200
+            st, _ = _http_req(
+                f"{sess.base_url}/api/undo", method="POST", headers=auth, payload={}
+            )
+            assert st == 200
+            ns_u = _exec_script(script, with_edit_mode=False)
+            assert apply_tweaks(ns_u["fig"], sidecar) == 2
+            anns_u = json.loads(ns_u["fig"].to_json())["axes"][0]["annotations"]
+            assert [a["text"] for a in anns_u] == ["added", "changed", "new"]
+        finally:
+            sess.stop()
+
+
+def test_r5_b2_strict_artist_kind_matching_text_vs_arrowless_annotate(
+    tmp_path: Path,
+) -> None:
+    # (a) Arrowless annotation tweak MUST NEVER apply to a plain ax.text at same (0.4, 0.4)
+    sc_ann = tmp_path / "ann_kind.tweaks.json"
+    with edit_mode(True):
+        fig_a, ax_a = plt.subplots()
+        ax_a.plot([0.0, 1.0], [0.0, 1.0])
+        ax_a.annotate("same", xy=(0.1, 0.2), xytext=(0.4, 0.4))
+    p_a = plan_rewrites(
+        fig_a._tracked_artists,
+        {"ax0_annotate_0": {"text": "edited_ann"}},
+        default_sidecar_path=sc_ann,
+        force_sidecar=True,
+    )
+    sc_ann.write_text(p_a.sidecar_updated, encoding="utf-8")
+
+    for cap in (False, True):
+        with edit_mode(cap):
+            fig_r, ax_r = plt.subplots()
+            ax_r.plot([0.0, 1.0], [0.0, 1.0])
+            ax_r.annotate("same", xy=(0.8, 0.9), xytext=(0.4, 0.4))
+            ax_r.text(0.4, 0.4, "same")
+        assert apply_tweaks(fig_r, sc_ann) == 0
+        anns_r = json.loads(fig_r.to_json())["axes"][0]["annotations"]
+        assert [a["text"] for a in anns_r] == ["same", "same"]
+        assert len(getattr(fig_r, "_last_tweaks_skipped", [])) == 1
+
+    # (b) Reverse: plain ax.text tweak MUST NEVER apply to an arrowless ax.annotate at (0.4, 0.4)
+    sc_txt = tmp_path / "txt_kind.tweaks.json"
+    with edit_mode(True):
+        fig_t, ax_t = plt.subplots()
+        ax_t.plot([0.0, 1.0], [0.0, 1.0])
+        ax_t.text(0.4, 0.4, "same")
+    p_t = plan_rewrites(
+        fig_t._tracked_artists,
+        {"ax0_text_0": {"text": "edited_txt"}},
+        default_sidecar_path=sc_txt,
+        force_sidecar=True,
+    )
+    sc_txt.write_text(p_t.sidecar_updated, encoding="utf-8")
+
+    for cap in (False, True):
+        with edit_mode(cap):
+            fig_rt, ax_rt = plt.subplots()
+            ax_rt.plot([0.0, 1.0], [0.0, 1.0])
+            ax_rt.annotate("same", xy=(0.1, 0.2), xytext=(0.4, 0.4))
+        assert apply_tweaks(fig_rt, sc_txt) == 0
+        anns_rt = json.loads(fig_rt.to_json())["axes"][0]["annotations"]
+        assert [a["text"] for a in anns_rt] == ["same"]
+        assert len(getattr(fig_rt, "_last_tweaks_skipped", [])) == 1
+
+    # (c) Cross-kind custom gid substitution also rejected cleanly
+    sc_gid = tmp_path / "gid_kind.tweaks.json"
+    with edit_mode(True):
+        fig_g, ax_g = plt.subplots()
+        ax_g.plot([0.0, 1.0], [0.0, 1.0])
+        ax_g.text(0.4, 0.4, "same", gid="tag")
+    p_g = plan_rewrites(
+        fig_g._tracked_artists,
+        {"tag": {"text": "edited_gid"}},
+        default_sidecar_path=sc_gid,
+        force_sidecar=True,
+    )
+    sc_gid.write_text(p_g.sidecar_updated, encoding="utf-8")
+    for cap in (False, True):
+        with edit_mode(cap):
+            fig_rg, ax_rg = plt.subplots()
+            ax_rg.plot([0.0, 1.0], [0.0, 1.0])
+            ax_rg.annotate("same", xy=(0.1, 0.2), xytext=(0.4, 0.4), gid="tag")
+        assert apply_tweaks(fig_rg, sc_gid) == 0
+        assert len(getattr(fig_rg, "_last_tweaks_skipped", [])) == 1
+
+
+def test_r5_m1_single_pass_mixed_save_no_duplicate_sidecar_entry(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "mixed_single_pass.py"
+    sidecar = script.with_suffix(".tweaks.json")
+    orig = (
+        "import plotato as plt\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.plot([0.0, 1.0], [0.0, 1.0])\n"
+        "x = 0.1\n"
+        "ax.text(x, 0.1, 'a')\n"
+    )
+    script.write_text(orig, encoding="utf-8")
+    ns = _exec_script(script, with_edit_mode=True)
+    sess = edit(ns["fig"], block=False, open_browser=False)
+    auth = {"X-Plotato-Token": sess.token}
+    try:
+        # Step 1: Save x=0.6 to tweaks
+        st, _ = _http_req(
+            f"{sess.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={"artist_id": "ax0_text_0", "changes": {"x": 0.6}},
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess.base_url}/api/save",
+            method="POST",
+            headers=auth,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+        sc1 = json.loads(sidecar.read_text(encoding="utf-8"))
+        assert len(sc1["tweaks"]) == 1
+
+        # Step 2: In same session, save x=0.8 (tweaks) + text='edited' (code)
+        st, _ = _http_req(
+            f"{sess.base_url}/api/update",
+            method="POST",
+            headers=auth,
+            payload={
+                "artist_id": "ax0_text_0",
+                "changes": {"x": 0.8, "text": "edited"},
+            },
+        )
+        assert st == 200
+        st, _ = _http_req(
+            f"{sess.base_url}/api/save",
+            method="POST",
+            headers=auth,
+            payload={"mode": "code"},
+        )
+        assert st == 200
+
+        # Sidecar MUST contain exactly ONE entry (no duplicate key)
+        sc2 = json.loads(sidecar.read_text(encoding="utf-8"))
+        assert len(sc2["tweaks"]) == 1
+        only_ent = next(iter(sc2["tweaks"].values()))
+        assert only_ent["changes"] == {"x": 0.8}
+        assert only_ent["match"]["text"] == "edited"
+
+        # Replay in both captured and uncaptured modes applies x=0.8 cleanly
+        for cap in (False, True):
+            ns_r = _exec_script(script, with_edit_mode=cap)
+            assert apply_tweaks(ns_r["fig"], sidecar) == 1
+            assert getattr(ns_r["fig"], "_last_tweaks_skipped", []) == []
+            ann = json.loads(ns_r["fig"].to_json())["axes"][0]["annotations"][0]
+            assert ann["text"] == "edited"
+            assert ann["x"] == pytest.approx(0.8)
+    finally:
+        sess.stop()

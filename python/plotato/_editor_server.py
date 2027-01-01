@@ -35,8 +35,10 @@ from ._editor_storage import (
     FileConflictError,
     TransactionalWriteError,
     UndoTransaction,
+    apply_sidecar_key_updates,
     assert_not_symlink,
     capture_axes_inversion_flags,
+    capture_sidecar_keys,
     commit_transactional_writes,
     normalize_destination_path,
     refresh_undo_identities,
@@ -511,6 +513,7 @@ class EditorSession:
 
         prev_prov = self._capture_all_provenance()
         prev_init_props = self._capture_all_initial_props()
+        prev_sidecar_keys = capture_sidecar_keys(self._tracked_map())
         prev_reset_spec = self._initial_spec_json
         prev_reset_props = copy.deepcopy(self._initial_props)
         prev_reset_axes_flags = copy.deepcopy(self._initial_axes_flags)
@@ -557,9 +560,13 @@ class EditorSession:
                         end_lineno=nel,
                         end_col_offset=nec,
                     )
-                    for sf in src_fields_by_aid.get(aid, ()):
-                        if sf in rec.props:
-                            rec.initial_props[sf] = copy.deepcopy(rec.props[sf])
+        for aid, sfields in src_fields_by_aid.items():
+            rec = tracked.get(aid)
+            if rec is not None:
+                for sf in sfields:
+                    if sf in rec.props:
+                        rec.initial_props[sf] = copy.deepcopy(rec.props[sf])
+        apply_sidecar_key_updates(tracked, plan.sidecar_key_updates)
 
         self._undo_stack.append(
             UndoTransaction(
@@ -572,6 +579,7 @@ class EditorSession:
                 reset_props_before=prev_reset_props,
                 axes_flags_before=prev_reset_axes_flags,
                 reset_axes_flags_before=prev_reset_axes_flags,
+                sidecar_keys_before=prev_sidecar_keys,
             )
         )
         self._initial_spec_json = spec_before
@@ -651,6 +659,7 @@ class EditorSession:
         for aid, props in tx.props_before.items():
             if aid in tracked:
                 tracked[aid].props = copy.deepcopy(props)
+        apply_sidecar_key_updates(tracked, tx.sidecar_keys_before)
         self._initial_spec_json = tx.reset_spec_before
         self._initial_props = copy.deepcopy(tx.reset_props_before)
         self._initial_axes_flags = copy.deepcopy(tx.reset_axes_flags_before)

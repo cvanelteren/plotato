@@ -367,6 +367,11 @@ class UndoTransaction:
     reset_props_before: dict[str, dict[str, Any]]
     axes_flags_before: dict[int, dict[str, bool]]
     reset_axes_flags_before: dict[int, dict[str, bool]]
+    sidecar_keys_before: dict[str, str | None] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.sidecar_keys_before is None:
+            self.sidecar_keys_before = {}
 
 
 def reload_script_into_figure(script_path: Path) -> Any | None:
@@ -445,28 +450,65 @@ def sidecar_entry_matches_fingerprint(
     return True
 
 
+def capture_sidecar_keys(tracked: dict[str, Any]) -> dict[str, str | None]:
+    """Snapshot cached artist-to-sidecar-key bindings across tracked artists."""
+    return {
+        aid: (
+            str(rec.binding["sidecar_key"])
+            if isinstance(rec.binding.get("sidecar_key"), str)
+            else None
+        )
+        for aid, rec in tracked.items()
+    }
+
+
+def apply_sidecar_key_updates(
+    tracked: dict[str, Any], updates: dict[str, str | None]
+) -> None:
+    """Refresh or invalidate cached ``sidecar_key`` bindings after Save or Undo."""
+    for aid, skey in updates.items():
+        rec = tracked.get(aid)
+        if rec is None:
+            continue
+        if skey is None:
+            rec.binding.pop("sidecar_key", None)
+        else:
+            rec.binding["sidecar_key"] = skey
+
+
 def resolve_existing_sidecar_key(
     aid: str,
     rec: Any | None,
     rec_fp: dict[str, Any] | None,
-    merged_tweaks: dict[str, dict[str, Any]],
+    original_tweaks: dict[str, dict[str, Any]],
 ) -> str | None:
-    """Resolve the existing sidecar key corresponding to live artist ``(aid, rec)``."""
+    """Resolve the existing sidecar key corresponding to live artist ``(aid, rec)``.
+
+    Always validates cached ``sidecar_key`` bindings against the original pre-save
+    sidecar snapshot and artist identity so deleted or reused keys can never be
+    claimed by an unrelated artist.
+    """
     if rec is not None:
         bound_key = rec.binding.get("sidecar_key")
-        if isinstance(bound_key, str) and bound_key in merged_tweaks:
+        if (
+            isinstance(bound_key, str)
+            and bound_key in original_tweaks
+            and sidecar_entry_matches_fingerprint(
+                original_tweaks[bound_key], rec.kind, rec.axes_id, rec_fp
+            )
+        ):
             return bound_key
-    if aid in merged_tweaks and (
+    if aid in original_tweaks and (
         rec is None
         or sidecar_entry_matches_fingerprint(
-            merged_tweaks[aid], rec.kind, rec.axes_id, rec_fp
+            original_tweaks[aid], rec.kind, rec.axes_id, rec_fp
         )
     ):
         return aid
     if rec is not None:
         matches = [
             k
-            for k, ent in merged_tweaks.items()
+            for k, ent in original_tweaks.items()
             if isinstance(ent, dict)
             and isinstance(ent.get("match"), dict)
             and sidecar_entry_matches_fingerprint(ent, rec.kind, rec.axes_id, rec_fp)

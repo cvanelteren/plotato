@@ -247,11 +247,102 @@ def validate_limits_for_scale(lo: float, hi: float, scale: object, field: str) -
                 )
 
 
+def _candidate_kind_matches(
+    idx: int,
+    expected_kind: str | None,
+    ann_meta_by_idx: dict[int, dict[str, Any]] | None,
+    text_indices: set[int] | None,
+) -> bool:
+    """Enforce strict kind compatibility between plain texts and arrowless annotations."""
+    if expected_kind not in ("text", "annotate"):
+        return True
+    in_ann = bool(ann_meta_by_idx and idx in ann_meta_by_idx)
+    in_txt = bool(text_indices and idx in text_indices)
+    if expected_kind == "text":
+        if in_ann:
+            return False
+        if text_indices is not None:
+            return in_txt
+        return True
+    if in_txt:
+        return False
+    if ann_meta_by_idx is not None:
+        return in_ann
+    return True
+
+
+def collect_annotation_slot_metadata(
+    fig: Any,
+    is_fig_ann: bool,
+    ax_id: int | None,
+    find_axes_fn: Any,
+) -> tuple[dict[str, list[int]], dict[int, dict[str, Any]], set[int]]:
+    """Collect per-slot gid map, arrowless annotation metadata, and plain-text proxy indices."""
+    gid_map: dict[str, list[int]] = {}
+    text_indices: set[int] = set()
+    proxies: list[Any] = []
+    if is_fig_ann:
+        for pr in getattr(fig, "texts", ()):
+            if getattr(pr, "_bind_kind", "figure") == "figure":
+                proxies.append(pr)
+        for ax_w in getattr(fig, "_axes", ()):
+            for pr in getattr(ax_w, "texts", ()):
+                if getattr(pr, "_bind_kind", None) == "figure":
+                    proxies.append(pr)
+    elif ax_id is not None:
+        target_ax = find_axes_fn(fig, int(ax_id))
+        if target_ax is not None:
+            for pr in getattr(target_ax, "texts", ()):
+                if getattr(pr, "_bind_kind", "axes") == "axes" and getattr(
+                    pr, "_bind_axes_id", int(ax_id)
+                ) == int(ax_id):
+                    proxies.append(pr)
+        for ax_w in getattr(fig, "_axes", ()):
+            if ax_w is target_ax:
+                continue
+            for pr in getattr(ax_w, "texts", ()):
+                if getattr(pr, "_bind_kind", "axes") == "axes" and getattr(
+                    pr, "_bind_axes_id", None
+                ) == int(ax_id):
+                    proxies.append(pr)
+        for pr in getattr(fig, "texts", ()):
+            if getattr(pr, "_bind_kind", None) == "axes" and getattr(
+                pr, "_bind_axes_id", None
+            ) == int(ax_id):
+                proxies.append(pr)
+    for pr in proxies:
+        pidx = getattr(pr, "_bind_ann_idx", None)
+        if isinstance(pidx, int):
+            text_indices.add(pidx)
+            pgid = getattr(pr, "_gid", None)
+            if isinstance(pgid, str) and pgid:
+                idxs = gid_map.setdefault(pgid, [])
+                if pidx not in idxs:
+                    idxs.append(pidx)
+    ax_ann_meta: dict[int, dict[str, Any]] = {}
+    if not is_fig_ann and ax_id is not None:
+        ann_meta_all = getattr(fig, "_editor_ann_meta", None)
+        if isinstance(ann_meta_all, dict):
+            raw_meta = ann_meta_all.get(int(ax_id), {})
+            if isinstance(raw_meta, dict):
+                ax_ann_meta = {
+                    int(k): v for k, v in raw_meta.items() if isinstance(v, dict)
+                }
+        for idx_m, meta_m in ax_ann_meta.items():
+            mgid = meta_m.get("gid")
+            if isinstance(mgid, str) and mgid:
+                idxs = gid_map.setdefault(mgid, [])
+                if idx_m not in idxs:
+                    idxs.append(idx_m)
+    return (gid_map, ax_ann_meta, text_indices)
+
+
 def match_candidate_identity(
     cand: object,
     match_info: dict[str, Any],
     *,
     is_arrow: bool = False,
+    expected_kind: str | None = None,
     ann_meta: dict[str, Any] | None = None,
 ) -> bool:
     """Return ``True`` when a native spec artist matches a persisted sidecar identity."""
@@ -271,6 +362,11 @@ def match_candidate_identity(
             if abs(cx - float(xy[0])) > 1e-4 or abs(cy - float(xy[1])) > 1e-4:
                 return False
         return True
+
+    if expected_kind == "text" and ann_meta is not None:
+        return False
+    if expected_kind == "annotate" and ann_meta is None:
+        return False
 
     if "text" in match_info:
         if str(cand.get("text", "")) != str(match_info["text"]):
@@ -347,8 +443,10 @@ def resolve_validated_slot(
     match_info: dict[str, Any] | None,
     *,
     is_arrow: bool = False,
+    expected_kind: str | None = None,
     gid_to_indices: dict[str, list[int]] | None = None,
     ann_meta_by_idx: dict[int, dict[str, Any]] | None = None,
+    text_indices: set[int] | None = None,
 ) -> tuple[int | None, str | None]:
     """Resolve and validate a target artist slot uniquely against persisted sidecar identity."""
     if match_info is not None and isinstance(match_info.get("custom_gid"), str):
@@ -356,6 +454,13 @@ def resolve_validated_slot(
         if gid_to_indices and cgid in gid_to_indices:
             indices = [i for i in gid_to_indices[cgid] if 0 <= i < len(candidates)]
             if len(indices) == 1:
+                if not _candidate_kind_matches(
+                    indices[0], expected_kind, ann_meta_by_idx, text_indices
+                ):
+                    return (
+                        None,
+                        f"Custom gid {cgid!r} resolved to a different artist kind; skipped.",
+                    )
                 return (indices[0], None)
             if len(indices) > 1:
                 return (
@@ -365,6 +470,10 @@ def resolve_validated_slot(
 
     if match_info is None:
         if isinstance(hinted_idx, int) and 0 <= hinted_idx < len(candidates):
+            if not _candidate_kind_matches(
+                hinted_idx, expected_kind, ann_meta_by_idx, text_indices
+            ):
+                return (None, "Target artist slot kind mismatch; skipped.")
             return (hinted_idx, None)
         return (None, "Target artist index out of range; skipped.")
 
@@ -373,10 +482,12 @@ def resolve_validated_slot(
     matches = [
         idx
         for idx, cand in enumerate(candidates)
-        if match_candidate_identity(
+        if _candidate_kind_matches(idx, expected_kind, ann_meta_by_idx, text_indices)
+        and match_candidate_identity(
             cand,
             match_info,
             is_arrow=is_arrow,
+            expected_kind=expected_kind,
             ann_meta=ann_meta_by_idx.get(idx) if ann_meta_by_idx else None,
         )
     ]
@@ -486,37 +597,6 @@ def resolve_tweaks_against_spec(
     claimed_slots: dict[tuple[str, int | None, int], list[str]] = {}
     skipped: list[dict[str, str]] = []
 
-    def _text_gid_map(is_fig_ann: bool, ax_id: int | None) -> dict[str, list[int]]:
-        proxies = (
-            getattr(fig, "texts", ())
-            if is_fig_ann
-            else (
-                getattr(find_axes_fn(fig, int(ax_id)), "texts", ())
-                if ax_id is not None
-                else ()
-            )
-        )
-        out: dict[str, list[int]] = {}
-        for pr in proxies:
-            pgid = getattr(pr, "_gid", None)
-            pidx = getattr(pr, "_bind_ann_idx", None)
-            if isinstance(pgid, str) and isinstance(pidx, int):
-                out.setdefault(pgid, []).append(pidx)
-        if not is_fig_ann and ax_id is not None:
-            ann_meta_all = getattr(fig, "_editor_ann_meta", None)
-            ax_meta = (
-                ann_meta_all.get(int(ax_id), {})
-                if isinstance(ann_meta_all, dict)
-                else {}
-            )
-            for idx_m, meta_m in ax_meta.items():
-                mgid = meta_m.get("gid") if isinstance(meta_m, dict) else None
-                if isinstance(mgid, str) and mgid:
-                    idxs = out.setdefault(mgid, [])
-                    if int(idx_m) not in idxs:
-                        idxs.append(int(idx_m))
-        return out
-
     for artist_id, entry in tweaks_map.items():
         aid_s = str(artist_id)
         if not isinstance(entry, dict):
@@ -576,11 +656,17 @@ def resolve_tweaks_against_spec(
                 if isinstance(binding.get("ann_idx"), int)
                 else parsed_idx
             )
+            gid_map, ax_ann_meta, txt_idxs = collect_annotation_slot_metadata(
+                fig, is_fig_ann, eff_ax_id, find_axes_fn
+            )
             res_idx, skip_msg = resolve_validated_slot(
                 ann_list,
                 hint,
                 match_fp,
-                gid_to_indices=_text_gid_map(is_fig_ann, eff_ax_id),
+                expected_kind="text",
+                gid_to_indices=gid_map,
+                ann_meta_by_idx=ax_ann_meta,
+                text_indices=txt_idxs,
             )
             if res_idx is None:
                 skipped.append(
@@ -605,18 +691,17 @@ def resolve_tweaks_against_spec(
                     if isinstance(binding.get("ann_idx"), int)
                     else parsed_idx
                 )
-                ann_meta_all = getattr(fig, "_editor_ann_meta", None)
-                ax_ann_meta: dict[int, dict[str, Any]] = (
-                    ann_meta_all.get(int(eff_ax_id), {})
-                    if isinstance(ann_meta_all, dict)
-                    else {}
+                gid_map, ax_ann_meta, txt_idxs = collect_annotation_slot_metadata(
+                    fig, False, eff_ax_id, find_axes_fn
                 )
                 res_idx, skip_msg = resolve_validated_slot(
                     anns,
                     hint,
                     match_fp,
-                    gid_to_indices=_text_gid_map(False, eff_ax_id),
+                    expected_kind="annotate",
+                    gid_to_indices=gid_map,
                     ann_meta_by_idx=ax_ann_meta,
+                    text_indices=txt_idxs,
                 )
                 if res_idx is None:
                     skipped.append(

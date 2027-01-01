@@ -19,6 +19,7 @@ from ._editor_geometry import (
 )
 from ._editor_scales import (
     capture_proxy_defaults as capture_proxy_defaults,
+    collect_annotation_slot_metadata,
     resolve_tweaks_against_spec,
     resolve_validated_slot,
     sync_live_text_proxies as sync_live_text_proxies,
@@ -431,21 +432,9 @@ def apply_artist_changes_to_figure(
                 )
             )
             if isinstance(ann_list, list):
-                proxy_src = (
-                    getattr(fig, "texts", ())
-                    if is_fig_ann
-                    else (
-                        getattr(_find_axes_wrapper(fig, int(eff_ax_id)), "texts", ())
-                        if eff_ax_id is not None
-                        else ()
-                    )
+                gid_map, ax_ann_meta, txt_idxs = collect_annotation_slot_metadata(
+                    fig, is_fig_ann, eff_ax_id, _find_axes_wrapper
                 )
-                gid_map: dict[str, list[int]] = {}
-                for pr in proxy_src:
-                    pgid = getattr(pr, "_gid", None)
-                    pidx = getattr(pr, "_bind_ann_idx", None)
-                    if isinstance(pgid, str) and isinstance(pidx, int):
-                        gid_map.setdefault(pgid, []).append(pidx)
                 eff_match = (
                     match_override if (rec is None or ignore_tracked_lookup) else None
                 )
@@ -453,7 +442,10 @@ def apply_artist_changes_to_figure(
                     ann_list,
                     ann_idx if isinstance(ann_idx, int) else None,
                     eff_match,
+                    expected_kind="text",
                     gid_to_indices=gid_map,
+                    ann_meta_by_idx=ax_ann_meta,
+                    text_indices=txt_idxs,
                 )
                 if res_idx is None:
                     if skip_msg and eff_match is not None:
@@ -597,17 +589,17 @@ def apply_artist_changes_to_figure(
                 ann_idx = binding.get("ann_idx")
                 anns = ax_spec.get("annotations") or []
                 if slot_kind == "axes_annotation" and isinstance(anns, list):
-                    ann_meta_all = getattr(fig, "_editor_ann_meta", None)
-                    ax_ann_meta = (
-                        ann_meta_all.get(int(eff_ax_id), {})
-                        if isinstance(ann_meta_all, dict) and eff_ax_id is not None
-                        else None
+                    gid_map, ax_ann_meta, txt_idxs = collect_annotation_slot_metadata(
+                        fig, False, eff_ax_id, _find_axes_wrapper
                     )
                     res_aidx, skip_a = resolve_validated_slot(
                         anns,
                         ann_idx if isinstance(ann_idx, int) else None,
                         eff_match,
+                        expected_kind="annotate",
+                        gid_to_indices=gid_map,
                         ann_meta_by_idx=ax_ann_meta,
+                        text_indices=txt_idxs,
                     )
                     if res_aidx is None and skip_a and eff_match is not None:
                         raise ValueError(skip_a)
