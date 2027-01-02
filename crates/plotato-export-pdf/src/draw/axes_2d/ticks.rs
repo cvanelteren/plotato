@@ -158,8 +158,8 @@ fn render_host_x_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
             0.0
         };
         let cos_t = rot.to_radians().cos().abs();
-        for tick in &ax_layout.x_ticks.major {
-            if tick.label.is_empty() {
+        for (idx, tick) in ax_layout.x_ticks.major.iter().enumerate() {
+            if tick.label.is_empty() || !ax.config.xtick_label_is_visible(idx) {
                 continue;
             }
             if let Some(cx) = ctx.mapper.map_x(tick.value)
@@ -348,8 +348,8 @@ fn render_host_y_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
         let theta_y = rot_y.to_radians().abs();
         let cos_y = theta_y.cos();
         let sin_y = theta_y.sin();
-        for tick in &ax_layout.y_ticks.major {
-            if tick.label.is_empty() {
+        for (idx, tick) in ax_layout.y_ticks.major.iter().enumerate() {
+            if tick.label.is_empty() || !ax.config.ytick_label_is_visible(idx) {
                 continue;
             }
             if let Some(cy) = ctx.mapper.map_y(tick.value)

@@ -189,7 +189,7 @@ impl PolarFrame {
             } else {
                 (r_min - r_origin) / r_span
             };
-            frac.clamp(0.0, 0.92) * outer_r
+            (frac * outer_r).clamp(0.0, (outer_r - 1.0).max(0.0))
         } else {
             0.0
         };
@@ -240,14 +240,6 @@ impl PolarFrame {
         if polar.r_scale_log && (!r_max.is_finite() || r_max <= r_origin) {
             r_max = r_origin * 10.0;
         }
-        let r_inner_frac = if r_origin < r_bound_min {
-            pdf_r_frac(r_bound_min, r_origin, r_max, polar.r_scale_log)
-                .unwrap_or(0.0)
-                .clamp(0.0, 0.92)
-        } else {
-            0.0
-        };
-
         let inset = (theme.tick_label_size * 2.5).min(0.18 * pw.min(ph));
         let has_theta_label = polar
             .theta_label
@@ -269,11 +261,22 @@ impl PolarFrame {
         // circles and partial sectors (e.g. 90-degree, 180-degree, 270-degree) align identically.
         let min_dim = pw.min(ph);
         let r_outer = (0.5 * min_dim - (min_dim * 0.14).clamp(12.0, 20.0)).max(8.0);
+        let inner_r = if r_origin < r_bound_min {
+            (pdf_r_frac(r_bound_min, r_origin, r_max, polar.r_scale_log).unwrap_or(0.0) * r_outer)
+                .clamp(0.0, (r_outer - 1.0).max(0.0))
+        } else {
+            0.0
+        };
+        let r_inner_frac = if r_outer > 0.0 {
+            inner_r / r_outer
+        } else {
+            0.0
+        };
         let (cx, cy) = (px + 0.5 * pw, py + 0.5 * ph);
         let r_span = (r_max - r_origin).abs().max(1e-12);
         Self::assemble(
             (cx, cy),
-            (r_outer, r_inner_frac * r_outer, r_inner_frac),
+            (r_outer, inner_r, r_inner_frac),
             (r_bound_min, r_max, r_origin, r_span, polar.r_scale_log),
             ang,
             avail,

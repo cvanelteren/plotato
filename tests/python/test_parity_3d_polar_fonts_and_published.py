@@ -1066,3 +1066,251 @@ class TestRound2ReviewRegressions:
         span_px = int(ys.max() - ys.min() + 1)
         # Centered 5pt vector stroke at 144 dpi (~2x) spans ~45-49px (not ~57px full-width dilation).
         assert 40 <= span_px <= 51
+
+    def test_polar_thin_annulus_stroked_boundary_and_high_dpi_clipping(self) -> None:
+        fitz = pytest.importorskip("fitz")
+        theta = np.linspace(0.0, 2.0 * np.pi, 181)
+
+        def _polar_geom(fig: plt.Figure, dpi: float) -> tuple[float, float, float]:
+            pb = json.loads(fig.layout_json())["axes"][0]["plot_box"]
+            scale = dpi / 72.0
+            cx = (pb["x"] + 0.5 * pb["width"]) * scale
+            cy = (pb["y"] + 0.5 * pb["height"]) * scale
+            md = min(pb["width"], pb["height"])
+            r_out = (0.5 * md - max(12.0, min(20.0, md * 0.14))) * scale
+            return cx, cy, r_out
+
+        def _red_mask(arr: np.ndarray) -> np.ndarray:
+            r = arr[:, :, 0].astype(int)
+            g = arr[:, :, 1].astype(int)
+            b = arr[:, :, 2].astype(int)
+            return (r - g > 85) & (r - b > 85)
+
+        # Thin annulus (rmin > 0.92): 0 red pixels inside the central hole across all backends.
+        fig_thin, ax_thin = plt.subplots(proj="polar", figwidth=4.0, figheight=4.0)
+        ax_thin.set_ylim(0.95, 1.0)
+        ax_thin.format(thetalim=(0.0, 270.0), r0=0.0)
+        ax_thin.fill(theta, np.full_like(theta, 0.98), color="red", alpha=0.5)
+        cx, cy, r_out = _polar_geom(fig_thin, 144.0)
+        r_in = 0.95 * r_out
+        doc_t = fitz.open(stream=fig_thin.to_pdf(), filetype="pdf")
+        pix_t = doc_t[0].get_pixmap(dpi=144, alpha=False)
+        pdf_t = np.frombuffer(pix_t.samples, dtype=np.uint8).reshape(
+            pix_t.height, pix_t.width, 3
+        )
+        for arr in (
+            _png_array(fig_thin, dpi=144, backend="cpu"),
+            _png_array(fig_thin, dpi=144, backend="wgpu"),
+            pdf_t,
+        ):
+            rm = _red_mask(arr)
+            ys, xs = np.nonzero(rm)
+            assert int(rm.sum()) > 4000
+            radii = np.hypot(xs + 0.5 - cx, ys + 0.5 - cy)
+            assert int((radii < r_in - 1.5).sum()) == 0
+
+        # Stroked polar boundary (linewidth=5 at r=1.0): 0 outer overflow pixels on 270 and 360 deg.
+        for lim in ((0.0, 270.0), None):
+            fig_st, ax_st = plt.subplots(proj="polar", figwidth=4.0, figheight=4.0)
+            ax_st.set_ylim(0.0, 1.0)
+            if lim is not None:
+                ax_st.format(thetalim=lim)
+            ax_st.fill(
+                theta,
+                np.ones_like(theta),
+                color="red",
+                alpha=0.5,
+                edgecolor="red",
+                linewidth=5.0,
+            )
+            cx, cy, r_out = _polar_geom(fig_st, 144.0)
+            for bk in ("cpu", "wgpu"):
+                arr = _png_array(fig_st, dpi=144, backend=bk)
+                rm = _red_mask(arr)
+                ys, xs = np.nonzero(rm)
+                radii = np.hypot(xs + 0.5 - cx, ys + 0.5 - cy)
+                assert int((radii > r_out + 1.5).sum()) == 0
+                if lim is not None:
+                    h, w = arr.shape[:2]
+                    assert int(rm[h // 2 + 6 :, w // 2 + 6 :].sum()) == 0
+
+        # High-DPI 576 dpi fill-only control: 0 WGPU pixels past r_outer + 1.5 px.
+        fig_hi, ax_hi = plt.subplots(proj="polar", figwidth=4.0, figheight=4.0)
+        ax_hi.set_ylim(0.4, 1.0)
+        ax_hi.format(thetalim=(0.0, 270.0), r0=0.0)
+        ax_hi.fill(theta, np.full_like(theta, 1.3), color="red", alpha=0.5)
+        cx, cy, r_out = _polar_geom(fig_hi, 576.0)
+        arr_hi = _png_array(fig_hi, dpi=576, backend="wgpu")
+        rm_hi = _red_mask(arr_hi)
+        ys_hi, xs_hi = np.nonzero(rm_hi)
+        radii_hi = np.hypot(xs_hi + 0.5 - cx, ys_hi + 0.5 - cy)
+        assert int((radii_hi > r_out + 1.5).sum()) == 0
+
+    def test_3d_foreshortened_orthographic_and_compact_views_have_zero_tick_overlaps(
+        self,
+    ) -> None:
+        fitz = pytest.importorskip("fitz")
+        cases = (
+            (True, 3.0, 5.0, 10.0, 90.0),
+            (True, 4.0, 4.0, 89.0, 225.0),
+            (False, 3.0, 3.0, 0.0, 270.0),
+            (True, 3.0, 3.0, 0.0, 0.0),
+            (True, 3.0, 5.0, 60.0, 180.0),
+            (False, 3.0, 5.0, 80.0, 135.0),
+            (False, 4.0, 4.0, 89.0, 45.0),
+            (True, 3.0, 5.0, 25.0, 315.0),
+        )
+        for ortho, fw, fh, elev, azim in cases:
+            fig, ax = plt.subplots(proj="3d", figwidth=fw, figheight=fh)
+            ax.view_init(elev=elev, azim=azim, orthographic=ortho)
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+            ax.set_zlim(0.0, 1.0)
+            ax.set_xlabel("X metric")
+            ax.set_ylabel("Y metric")
+            ax.set_zlabel("Z metric")
+            ax.plot3d([0.0, 1.0], [0.0, 1.0], [0.0, 1.0], color="red")
+            doc = fitz.open(stream=fig.to_pdf(), filetype="pdf")
+            page = doc[0]
+            pw, ph = page.rect.width, page.rect.height
+            words = [
+                (
+                    "".join(sp["text"] for sp in ln.get("spans", [])).strip(),
+                    ln["bbox"],
+                )
+                for blk in page.get_text("dict")["blocks"]
+                for ln in blk.get("lines", [])
+                if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
+            ]
+            for txt, (x0, y0, x1, y1) in words:
+                assert (
+                    x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
+                ), f"{txt} out of page for {(ortho, fw, fh, elev, azim)}"
+            for i in range(len(words)):
+                for j in range(i + 1, len(words)):
+                    _, (ax0, ay0, ax1, ay1) = words[i]
+                    _, (bx0, by0, bx1, by1) = words[j]
+                    ox = min(ax1, bx1) - max(ax0, bx0)
+                    oy = min(ay1, by1) - max(ay0, by0)
+                    assert not (ox >= 0.2 and oy >= 0.2), (
+                        f"overlap {words[i][0]} vs {words[j][0]} for {(ortho, fw, fh, elev, azim)}"
+                    )
+
+    def test_tickline_mask_invalidation_and_per_tick_label_visibility(self) -> None:
+        fitz = pytest.importorskip("fitz")
+
+        # Stale tickline mask is cleared when tick locations change.
+        f1, a1 = plt.subplots(figwidth=4.0, figheight=3.0)
+        a1.set_xlim(0.0, 1.0)
+        a1.set_ylim(0.0, 1.0)
+        a1.set_xticks([0.2, 0.5, 0.8])
+        a1.set_yticks([0.2, 0.5, 0.8])
+        a1.get_xticklines()[2].set_visible(False)
+        a1.set_xticks([0.1, 0.3, 0.5, 0.7, 0.9])
+
+        f2, a2 = plt.subplots(figwidth=4.0, figheight=3.0)
+        a2.set_xlim(0.0, 1.0)
+        a2.set_ylim(0.0, 1.0)
+        a2.set_xticks([0.1, 0.3, 0.5, 0.7, 0.9])
+        a2.set_yticks([0.2, 0.5, 0.8])
+        for bk in ("cpu", "wgpu"):
+            assert (
+                int(
+                    np.any(
+                        _png_array(f1, dpi=120, backend=bk)
+                        != _png_array(f2, dpi=120, backend=bk),
+                        axis=-1,
+                    ).sum()
+                )
+                == 0
+            )
+        assert f1.to_svg() == f2.to_svg()
+
+        # Stale tickline mask is cleared when xtickloc switches to "both".
+        f3, a3 = plt.subplots(figwidth=4.0, figheight=3.0)
+        a3.set_xlim(0.0, 1.0)
+        a3.set_ylim(0.0, 1.0)
+        a3.set_xticks([0.2, 0.5, 0.8])
+        a3.set_yticks([0.2, 0.5, 0.8])
+        a3.get_xticklines()[2].set_visible(False)
+        a3.format(xtickloc="both")
+
+        f4, a4 = plt.subplots(figwidth=4.0, figheight=3.0)
+        a4.set_xlim(0.0, 1.0)
+        a4.set_ylim(0.0, 1.0)
+        a4.set_xticks([0.2, 0.5, 0.8])
+        a4.set_yticks([0.2, 0.5, 0.8])
+        a4.format(xtickloc="both")
+        for bk in ("cpu", "wgpu"):
+            assert (
+                int(
+                    np.any(
+                        _png_array(f3, dpi=120, backend=bk)
+                        != _png_array(f4, dpi=120, backend=bk),
+                        axis=-1,
+                    ).sum()
+                )
+                == 0
+            )
+
+        # Per-tick-label visibility persists in getters and hides ink across all four backends.
+        for axis_name in ("x", "y"):
+            fc, ac = plt.subplots(figwidth=4.0, figheight=3.0)
+            ac.set_xlim(0.0, 1.0)
+            ac.set_ylim(0.0, 1.0)
+            ac.set_xticks([0.2, 0.5, 0.8])
+            ac.set_yticks([0.2, 0.5, 0.8])
+            ref_cpu = _png_array(fc, dpi=120, backend="cpu")
+            ref_wgpu = _png_array(fc, dpi=120, backend="wgpu")
+            ref_svg = fc.to_svg()
+            ref_doc = fitz.open(stream=fc.to_pdf(), filetype="pdf")
+            ref_pix = ref_doc[0].get_pixmap(dpi=120, alpha=False)
+            ref_pdf = np.frombuffer(ref_pix.samples, dtype=np.uint8).reshape(
+                ref_pix.height, ref_pix.width, 3
+            )
+
+            ft, at = plt.subplots(figwidth=4.0, figheight=3.0)
+            at.set_xlim(0.0, 1.0)
+            at.set_ylim(0.0, 1.0)
+            at.set_xticks([0.2, 0.5, 0.8])
+            at.set_yticks([0.2, 0.5, 0.8])
+            lbls = at.get_xticklabels() if axis_name == "x" else at.get_yticklabels()
+            lbls[1].set_visible(False)
+            assert lbls[1].get_visible() is False
+            re_lbls = at.get_xticklabels() if axis_name == "x" else at.get_yticklabels()
+            assert re_lbls[1].get_visible() is False
+            assert re_lbls[0].get_visible() is True and re_lbls[2].get_visible() is True
+            assert (
+                int(
+                    np.any(
+                        _png_array(ft, dpi=120, backend="cpu") != ref_cpu, axis=-1
+                    ).sum()
+                )
+                > 50
+            )
+            assert (
+                int(
+                    np.any(
+                        _png_array(ft, dpi=120, backend="wgpu") != ref_wgpu, axis=-1
+                    ).sum()
+                )
+                > 50
+            )
+            assert ft.to_svg().count(">0.5<") == ref_svg.count(">0.5<") - 1
+            t_doc = fitz.open(stream=ft.to_pdf(), filetype="pdf")
+            t_pix = t_doc[0].get_pixmap(dpi=120, alpha=False)
+            t_pdf = np.frombuffer(t_pix.samples, dtype=np.uint8).reshape(
+                t_pix.height, t_pix.width, 3
+            )
+            assert int(np.any(t_pdf != ref_pdf, axis=-1).sum()) > 50
+
+            # Restoring visibility reproduces the control byte-for-byte.
+            re_lbls[1].set_visible(True)
+            assert (
+                int(
+                    np.any(
+                        _png_array(ft, dpi=120, backend="cpu") != ref_cpu, axis=-1
+                    ).sum()
+                )
+                == 0
+            )

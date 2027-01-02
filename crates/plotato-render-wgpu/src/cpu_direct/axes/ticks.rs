@@ -186,12 +186,13 @@ fn render_x_ticks_and_labels(
     }
 
     if x_lbls_bot || x_lbls_top {
-        for t in &al.x_ticks.major {
+        for (idx, t) in al.x_ticks.major.iter().enumerate() {
             let px_pt = mapper.map_x_pt(t.value);
             if !px_pt.is_finite()
                 || px_pt < geom.sx0 - 0.5
                 || px_pt > geom.sx1 + 0.5
                 || t.label.is_empty()
+                || !ax.config.xtick_label_is_visible(idx)
             {
                 continue;
             }
@@ -393,12 +394,13 @@ fn render_y_ticks_and_labels(
     }
 
     if y_lbls_left || y_lbls_right {
-        for t in &al.y_ticks.major {
+        for (idx, t) in al.y_ticks.major.iter().enumerate() {
             let py_pt = mapper.map_y_pt(t.value);
             if !py_pt.is_finite()
                 || py_pt < geom.sy0 - 0.5
                 || py_pt > geom.sy1 + 0.5
                 || t.label.is_empty()
+                || !ax.config.ytick_label_is_visible(idx)
             {
                 continue;
             }

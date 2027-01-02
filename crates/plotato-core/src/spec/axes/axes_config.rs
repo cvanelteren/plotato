@@ -236,6 +236,12 @@ pub struct AxesConfig {
     /// Optional per-tickline visibility mask (`[left_0, right_0, left_1, right_1, ...]`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ytick_visible: Option<Vec<bool>>,
+    /// Optional per-tick-label visibility mask (`[tick_0, tick_1, ...]`) for the x-axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xtick_label_visible: Option<Vec<bool>>,
+    /// Optional per-tick-label visibility mask (`[tick_0, tick_1, ...]`) for the y-axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ytick_label_visible: Option<Vec<bool>>,
     /// Optional vertical padding between the top spine and axes title in points.
     #[serde(default)]
     pub title_pad_pt: Option<f64>,
@@ -486,6 +492,8 @@ impl Default for AxesConfig {
             ytick_width_pt: None,
             xtick_visible: None,
             ytick_visible: None,
+            xtick_label_visible: None,
+            ytick_label_visible: None,
             title_pad_pt: None,
             title_above: true,
             title_border: false,
@@ -558,6 +566,24 @@ impl AxesConfig {
         self.ytick_visible
             .as_ref()
             .and_then(|mask| mask.get(major_idx * 2 + usize::from(is_right)).copied())
+            .unwrap_or(true)
+    }
+
+    /// Return whether major x-axis tick label `major_idx` is visible.
+    #[inline]
+    pub fn xtick_label_is_visible(&self, major_idx: usize) -> bool {
+        self.xtick_label_visible
+            .as_ref()
+            .and_then(|mask| mask.get(major_idx).copied())
+            .unwrap_or(true)
+    }
+
+    /// Return whether major y-axis tick label `major_idx` is visible.
+    #[inline]
+    pub fn ytick_label_is_visible(&self, major_idx: usize) -> bool {
+        self.ytick_label_visible
+            .as_ref()
+            .and_then(|mask| mask.get(major_idx).copied())
             .unwrap_or(true)
     }
 }

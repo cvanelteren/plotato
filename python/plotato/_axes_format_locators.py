@@ -486,6 +486,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_xt = [_mp_data.coerce_coord_scalar(v) for v in eff_xticks]
                 eff_xticks = coerced_xt
                 self._format_meta["xticks"] = coerced_xt
+                self._reset_tick_visibility("x")
             except (OverflowError, TypeError, ValueError) as _exc:
                 _LOGGER.debug(
                     "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
@@ -499,6 +500,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_yt = [_mp_data.coerce_coord_scalar(v) for v in eff_yticks]
                 eff_yticks = coerced_yt
                 self._format_meta["yticks"] = coerced_yt
+                self._reset_tick_visibility("y")
             except (OverflowError, TypeError, ValueError) as _exc:
                 _LOGGER.debug(
                     "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
@@ -507,8 +509,10 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 )
         if eff_xticklabels is not None:
             self._format_meta["xticklabels"] = list(eff_xticklabels)
+            self._reset_tick_visibility("x", lines=False)
         if eff_yticklabels is not None:
             self._format_meta["yticklabels"] = list(eff_yticklabels)
+            self._reset_tick_visibility("y", lines=False)
 
         # Handle scalar xticks/yticks (UltraPlot step shorthand like xticks=0.1)
         if isinstance(eff_xticks, (int, float, np.number)) and not isinstance(
@@ -579,12 +583,16 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 self._format_meta["title_align"] = "center"
         if xticklabelloc is not None:
             self._format_meta["xticklabelloc"] = xticklabelloc
+            self._reset_tick_visibility("x", lines=False)
         if yticklabelloc is not None:
             self._format_meta["yticklabelloc"] = yticklabelloc
+            self._reset_tick_visibility("y", lines=False)
         if xtickloc is not None:
             self._format_meta["xtickloc"] = xtickloc
+            self._reset_tick_visibility("x", labels=False)
         if ytickloc is not None:
             self._format_meta["ytickloc"] = ytickloc
+            self._reset_tick_visibility("y", labels=False)
         if extra_titles["ltitle"] is not None:
             self._format_meta["ltitle"] = str(extra_titles["ltitle"])
         if extra_titles["rtitle"] is not None:

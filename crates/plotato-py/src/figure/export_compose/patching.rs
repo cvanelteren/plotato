@@ -604,6 +604,26 @@ impl FigureHandle {
         Ok(())
     }
 
+    /// Set or clear per-tick-label visibility mask (`[tick0, tick1, ...]`) on an axes.
+    pub fn set_ticklabel_visibility(
+        &mut self,
+        axes_id: usize,
+        axis: &str,
+        visible: Option<Vec<bool>>,
+    ) -> PyResult<()> {
+        let ax = self.axes_mut(axes_id)?;
+        match axis {
+            "x" | "X" => ax.config.xtick_label_visible = visible,
+            "y" | "Y" => ax.config.ytick_label_visible = visible,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "set_ticklabel_visibility: expected 'x' or 'y', got {other:?}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub fn axes_has_labeled_mappable_or_panel(&self, axes_ids: Vec<usize>) -> bool {
         for aid in axes_ids {
             if let Some(ax) = self

@@ -35,11 +35,13 @@ class _TickLabelProxy:
         *,
         ax: Axes | None = None,
         axis: str | None = None,
+        index: int | None = None,
     ) -> None:
         self._text = str(text)
         self._visible = bool(visible)
         self._ax = ax
         self._axis = axis
+        self._index = index
         self._rotation: object = 0.0
         self._ha: str = "center"
         self._va: str = "baseline"
@@ -54,10 +56,32 @@ class _TickLabelProxy:
         self._text = str(s)
 
     def get_visible(self) -> bool:
+        if (
+            self._ax is not None
+            and self._axis in ("x", "y")
+            and self._index is not None
+        ):
+            attr = "_xticklabel_visible" if self._axis == "x" else "_yticklabel_visible"
+            vis_list = getattr(self._ax, attr, None)
+            if isinstance(vis_list, list) and 0 <= self._index < len(vis_list):
+                return bool(vis_list[self._index])
         return self._visible
 
     def set_visible(self, b: bool) -> None:
-        self._visible = bool(b)
+        vis = bool(b)
+        self._visible = vis
+        if (
+            self._ax is not None
+            and self._axis in ("x", "y")
+            and self._index is not None
+        ):
+            attr = "_xticklabel_visible" if self._axis == "x" else "_yticklabel_visible"
+            vis_list = getattr(self._ax, attr, None)
+            if isinstance(vis_list, list) and 0 <= self._index < len(vis_list):
+                vis_list[self._index] = vis
+                self._ax._handle.set_ticklabel_visibility(
+                    self._ax._id, self._axis, [bool(v) for v in vis_list]
+                )
 
     def get_children(self) -> list[object]:
         return []

@@ -88,6 +88,80 @@ class _AxesFormatGettersMixin(_MixinBase):
             _LOGGER.debug("Failed to read yticks from layout_json: %s", exc)
         return np.asarray([], dtype=np.float64)
 
+    def _reset_tick_visibility(
+        self, axis: str, *, lines: bool = True, labels: bool = True
+    ) -> None:
+        if lines:
+            setattr(
+                self,
+                "_xtickline_visible" if axis == "x" else "_ytickline_visible",
+                None,
+            )
+            len_attr = "_xticklen_pt" if axis == "x" else "_yticklen_pt"
+            saved_attr = "_xticklen_saved_pt" if axis == "x" else "_yticklen_saved_pt"
+            saved = getattr(self, saved_attr, None)
+            if saved is not None and float(getattr(self, len_attr, 4.0)) == 0.0:
+                setattr(self, len_attr, float(saved))
+                if axis == "x":
+                    self._handle.format_axes(self._id, xtick_len_pt=float(saved))
+                else:
+                    self._handle.format_axes(self._id, ytick_len_pt=float(saved))
+        if labels:
+            setattr(
+                self,
+                "_xticklabel_visible" if axis == "x" else "_yticklabel_visible",
+                None,
+            )
+
+    def _get_tick_labels_for_axis(
+        self, axis: str, *, minor: bool = False
+    ) -> list[_TickLabelProxy]:
+        loc_key = "xticklabelloc" if axis == "x" else "yticklabelloc"
+        lbl_key = "xticklabels" if axis == "x" else "yticklabels"
+        lay_key = "x_ticks" if axis == "x" else "y_ticks"
+        vis_attr = "_xticklabel_visible" if axis == "x" else "_yticklabel_visible"
+        vis = self._format_meta.get(loc_key) not in (False, "none", "neither")
+        labels_raw: list[str] | None = None
+        if not minor and lbl_key in self._format_meta:
+            labels_raw = [str(s) for s in self._format_meta[lbl_key]]
+        else:
+            try:
+                layout = json.loads(self._handle.layout_json())
+                ax_lay = _find_axes_layout_entry(layout, self._id)
+                if ax_lay is not None:
+                    key = "minor" if minor else "major"
+                    ticks = ((ax_lay.get(lay_key) or {}).get(key)) or []
+                    labels_raw = [str(t.get("label", "")) for t in ticks]
+            except (
+                AttributeError,
+                KeyError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOGGER.debug("Failed to read %s from layout_json: %s", lbl_key, exc)
+        if not labels_raw:
+            return []
+        if minor:
+            return [
+                _TickLabelProxy(s, visible=vis, ax=cast("Axes", self), axis=axis)
+                for s in labels_raw
+            ]
+        vis_list = getattr(self, vis_attr, None)
+        if not isinstance(vis_list, list) or len(vis_list) != len(labels_raw):
+            vis_list = [vis] * len(labels_raw)
+            setattr(self, vis_attr, vis_list)
+        return [
+            _TickLabelProxy(
+                s,
+                visible=bool(vis_list[idx]),
+                ax=cast("Axes", self),
+                axis=axis,
+                index=idx,
+            )
+            for idx, s in enumerate(labels_raw)
+        ]
+
     def get_xticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
         """Return live tick label proxies for the x-axis.
 
@@ -101,30 +175,7 @@ class _AxesFormatGettersMixin(_MixinBase):
         list of _TickLabelProxy
             Ordered tick label proxies exposing ``get_text()`` and styling methods.
         """
-        vis = self._format_meta.get("xticklabelloc") not in (False, "none", "neither")
-        if not minor and "xticklabels" in self._format_meta:
-            return [
-                _TickLabelProxy(str(s), visible=vis, ax=cast("Axes", self), axis="x")
-                for s in self._format_meta["xticklabels"]
-            ]
-        try:
-            layout = json.loads(self._handle.layout_json())
-            ax_lay = _find_axes_layout_entry(layout, self._id)
-            if ax_lay is not None:
-                key = "minor" if minor else "major"
-                ticks = ((ax_lay.get("x_ticks") or {}).get(key)) or []
-                return [
-                    _TickLabelProxy(
-                        str(t.get("label", "")),
-                        visible=vis,
-                        ax=cast("Axes", self),
-                        axis="x",
-                    )
-                    for t in ticks
-                ]
-        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
-            _LOGGER.debug("Failed to read xticklabels from layout_json: %s", exc)
-        return []
+        return self._get_tick_labels_for_axis("x", minor=minor)
 
     def get_yticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
         """Return live tick label proxies for the y-axis.
@@ -139,49 +190,43 @@ class _AxesFormatGettersMixin(_MixinBase):
         list of _TickLabelProxy
             Ordered tick label proxies exposing ``get_text()`` and styling methods.
         """
-        vis = self._format_meta.get("yticklabelloc") not in (False, "none", "neither")
-        if not minor and "yticklabels" in self._format_meta:
-            return [
-                _TickLabelProxy(str(s), visible=vis, ax=cast("Axes", self), axis="y")
-                for s in self._format_meta["yticklabels"]
-            ]
-        try:
-            layout = json.loads(self._handle.layout_json())
-            ax_lay = _find_axes_layout_entry(layout, self._id)
-            if ax_lay is not None:
-                key = "minor" if minor else "major"
-                ticks = ((ax_lay.get("y_ticks") or {}).get(key)) or []
-                return [
-                    _TickLabelProxy(
-                        str(t.get("label", "")),
-                        visible=vis,
-                        ax=cast("Axes", self),
-                        axis="y",
-                    )
-                    for t in ticks
-                ]
-        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
-            _LOGGER.debug("Failed to read yticklabels from layout_json: %s", exc)
-        return []
+        return self._get_tick_labels_for_axis("y", minor=minor)
 
     def _active_tick_sides(self, axis: str) -> tuple[bool, bool]:
-        if axis == "x":
-            loc = self._format_meta.get("xtickloc")
-            if loc in (False, "none", "neither"):
-                return (False, False)
-            if loc == "both":
-                return (True, True)
-            if loc == "top":
-                return (False, True)
-            return (True, False)
-        loc = self._format_meta.get("ytickloc")
+        loc = self._format_meta.get("xtickloc" if axis == "x" else "ytickloc")
         if loc in (False, "none", "neither"):
             return (False, False)
         if loc == "both":
             return (True, True)
-        if loc == "right":
+        if loc == ("top" if axis == "x" else "right"):
             return (False, True)
         return (True, False)
+
+    def _get_tick_lines_for_axis(
+        self, axis: str, *, minor: bool = False
+    ) -> list[_TickLineProxy]:
+        ticks = (
+            self.get_xticks(minor=minor)
+            if axis == "x"
+            else self.get_yticks(minor=minor)
+        )
+        count = max(1, int(len(ticks))) * 2
+        len_attr = "_xticklen_pt" if axis == "x" else "_yticklen_pt"
+        vis_attr = "_xtickline_visible" if axis == "x" else "_ytickline_visible"
+        default_vis = float(getattr(self, len_attr, 4.0)) > 0.0
+        vis_list = getattr(self, vis_attr, None)
+        if not isinstance(vis_list, list) or len(vis_list) != count:
+            s0, s1 = self._active_tick_sides(axis)
+            vis_list = [
+                (s0 if (idx % 2 == 0) else s1) and default_vis for idx in range(count)
+            ]
+            setattr(self, vis_attr, vis_list)
+        return [
+            _TickLineProxy(
+                cast("Axes", self), axis, visible=bool(vis_list[idx]), index=idx
+            )
+            for idx in range(count)
+        ]
 
     def get_xticklines(self, *, minor: bool = False) -> list[_TickLineProxy]:
         """Return Matplotlib-compatible tick line proxies for the x-axis.
@@ -197,23 +242,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             Tick line proxies supporting ``set_visible()``, ``set_color()``,
             ``set_linewidth()``, and ``set_markersize()``.
         """
-        ticks = self.get_xticks(minor=minor)
-        n_ticks = max(1, int(len(ticks)))
-        count = n_ticks * 2
-        default_vis = float(getattr(self, "_xticklen_pt", 4.0)) > 0.0
-        vis_list = getattr(self, "_xtickline_visible", None)
-        if not isinstance(vis_list, list) or len(vis_list) != count:
-            s0, s1 = self._active_tick_sides("x")
-            vis_list = [
-                (s0 if (idx % 2 == 0) else s1) and default_vis for idx in range(count)
-            ]
-            setattr(self, "_xtickline_visible", vis_list)
-        return [
-            _TickLineProxy(
-                cast("Axes", self), "x", visible=bool(vis_list[idx]), index=idx
-            )
-            for idx in range(count)
-        ]
+        return self._get_tick_lines_for_axis("x", minor=minor)
 
     def get_yticklines(self, *, minor: bool = False) -> list[_TickLineProxy]:
         """Return Matplotlib-compatible tick line proxies for the y-axis.
@@ -229,23 +258,7 @@ class _AxesFormatGettersMixin(_MixinBase):
             Tick line proxies supporting ``set_visible()``, ``set_color()``,
             ``set_linewidth()``, and ``set_markersize()``.
         """
-        ticks = self.get_yticks(minor=minor)
-        n_ticks = max(1, int(len(ticks)))
-        count = n_ticks * 2
-        default_vis = float(getattr(self, "_yticklen_pt", 4.0)) > 0.0
-        vis_list = getattr(self, "_ytickline_visible", None)
-        if not isinstance(vis_list, list) or len(vis_list) != count:
-            s0, s1 = self._active_tick_sides("y")
-            vis_list = [
-                (s0 if (idx % 2 == 0) else s1) and default_vis for idx in range(count)
-            ]
-            setattr(self, "_ytickline_visible", vis_list)
-        return [
-            _TickLineProxy(
-                cast("Axes", self), "y", visible=bool(vis_list[idx]), index=idx
-            )
-            for idx in range(count)
-        ]
+        return self._get_tick_lines_for_axis("y", minor=minor)
 
     def set_zlim(self, bottom: object = None, top: float | None = None) -> Axes:
         """Set the depth z-axis view limits on a 3D axes.

@@ -118,7 +118,10 @@ pub(super) fn render_ticks(
                 chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
-        if (x_lbls_bot || x_lbls_top) && !t.label.is_empty() {
+        if (x_lbls_bot || x_lbls_top)
+            && !t.label.is_empty()
+            && ax.config.xtick_label_is_visible(idx)
+        {
             if x_lbls_bot {
                 let out_off = if x_ticks_bot { xm.tick_out } else { 0.0 };
                 let (ay, aln, rot) = place_x_tick_label(
@@ -234,7 +237,10 @@ pub(super) fn render_ticks(
                 chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
-        if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
+        if (y_lbls_left || y_lbls_right)
+            && !t.label.is_empty()
+            && ax.config.ytick_label_is_visible(idx)
+        {
             if y_lbls_left {
                 let out_off = if y_ticks_left { ym.tick_out } else { 0.0 };
                 let (label_x, align, rot_y) = place_y_tick_label(

@@ -53,6 +53,9 @@ class _AxesFormatTicksMixin(_MixinBase):
             else None
         )
         lbl_list = [str(s) for s in labels] if labels is not None else None
+        self._reset_tick_visibility("x")
+        self._handle.set_tickline_visibility(self._id, "x", None)
+        self._handle.set_ticklabel_visibility(self._id, "x", None)
         if tick_list is not None:
             self._format_meta["xticks"] = tick_list
             if lbl_list is not None:
@@ -111,6 +114,9 @@ class _AxesFormatTicksMixin(_MixinBase):
             else None
         )
         lbl_list = [str(s) for s in labels] if labels is not None else None
+        self._reset_tick_visibility("y")
+        self._handle.set_tickline_visibility(self._id, "y", None)
+        self._handle.set_ticklabel_visibility(self._id, "y", None)
         if tick_list is not None:
             self._format_meta["yticks"] = tick_list
             if lbl_list is not None:
@@ -167,6 +173,8 @@ class _AxesFormatTicksMixin(_MixinBase):
         """
         str_labels = [str(s) for s in labels]
         self._format_meta["xticklabels"] = str_labels
+        setattr(self, "_xticklabel_visible", None)
+        self._handle.set_ticklabel_visibility(self._id, "x", None)
         rot_val = (
             (
                 90.0
@@ -229,6 +237,8 @@ class _AxesFormatTicksMixin(_MixinBase):
         """
         str_labels = [str(s) for s in labels]
         self._format_meta["yticklabels"] = str_labels
+        setattr(self, "_yticklabel_visible", None)
+        self._handle.set_ticklabel_visibility(self._id, "y", None)
         rot_val = (
             (
                 90.0

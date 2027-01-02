@@ -57,37 +57,6 @@ fn clip_poly_half_plane(
     out
 }
 
-/// Clip a line segment `(a, b)` against a directed half-plane `dot((nx, ny), p - o) >= 0`.
-fn clip_segment_half_plane(
-    a: (f64, f64),
-    b: (f64, f64),
-    ox: f64,
-    oy: f64,
-    nx: f64,
-    ny: f64,
-) -> Option<((f64, f64), (f64, f64))> {
-    let da = (a.0 - ox) * nx + (a.1 - oy) * ny;
-    let db = (b.0 - ox) * nx + (b.1 - oy) * ny;
-    if da < 0.0 && db < 0.0 {
-        return None;
-    }
-    if da >= 0.0 && db >= 0.0 {
-        return Some((a, b));
-    }
-    let denom = da - db;
-    let t = if denom.abs() > 1e-12 {
-        (da / denom).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let mid = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-    if da >= 0.0 {
-        Some((a, mid))
-    } else {
-        Some((mid, b))
-    }
-}
-
 /// Angular slice half-planes describing one convex wedge of a polar disc / sector / annulus.
 fn polar_wedge_slices(frame: &PolarFrame) -> Vec<(f64, f64)> {
     let (a0, a1) = if !frame.is_full_circle
@@ -101,8 +70,9 @@ fn polar_wedge_slices(frame: &PolarFrame) -> Vec<(f64, f64)> {
     if sweep <= 1e-9 {
         return Vec::new();
     }
-    // Use <= 10 deg convex wedges so curved outer and inner arcs stay sub-pixel accurate.
-    let n_slices = (sweep / (10.0_f64.to_radians())).ceil().clamp(1.0, 72.0) as usize;
+    // Use <= 2 deg convex wedges with inscribed outer chords so zero pixels can ever exceed
+    // `frame.radius` at any DPI while keeping chord sagitta < 0.15 px even at 576 dpi.
+    let n_slices = (sweep / (2.0_f64.to_radians())).ceil().clamp(1.0, 360.0) as usize;
     let step = (a1 - a0) / (n_slices as f64);
     (0..n_slices)
         .map(|k| (a0 + step * (k as f64), a0 + step * ((k + 1) as f64)))
@@ -127,41 +97,57 @@ fn clip_poly_to_wedge(
         return Vec::new();
     }
     let am = 0.5 * (ang0 + ang1);
+    let half_d = 0.5 * (ang1 - ang0).abs();
     let (sm, cm) = am.sin_cos();
-    let r_out = frame.radius;
-    poly = clip_poly_half_plane(&poly, frame.cx + r_out * cm, frame.cy - r_out * sm, -cm, sm);
+    // Inscribed chord at `r_out * cos(half_d)` guarantees every clipped vertex stays <= `r_out`.
+    let r_chord = frame.radius * half_d.cos();
+    poly = clip_poly_half_plane(
+        &poly,
+        frame.cx + r_chord * cm,
+        frame.cy - r_chord * sm,
+        -cm,
+        sm,
+    );
     if poly.len() < 3 {
         return Vec::new();
     }
     if frame.inner_r > 1e-6 {
+        // Tangent plane at `r_in` guarantees every clipped vertex stays >= `r_in`.
         let r_in = frame.inner_r;
         poly = clip_poly_half_plane(&poly, frame.cx + r_in * cm, frame.cy - r_in * sm, cm, -sm);
     }
     poly
 }
 
-/// Clip a 2D line segment to one convex annular wedge `[ang0, ang1]` in `[r_inner, r_outer]`.
-fn clip_segment_to_wedge(
-    a: (f64, f64),
-    b: (f64, f64),
+/// Push an expanded stroke quad (and optional join cap) clipped strictly to the polar frame wedges.
+fn push_clipped_stroke_quad(
+    sb: &mut SceneBuilder<'_>,
     frame: &PolarFrame,
-    ang0: f64,
-    ang1: f64,
-) -> Option<((f64, f64), (f64, f64))> {
-    let (s0, c0) = ang0.sin_cos();
-    let (s1, c1) = ang1.sin_cos();
-    let (a, b) = clip_segment_half_plane(a, b, frame.cx, frame.cy, -s0, -c0)?;
-    let (a, b) = clip_segment_half_plane(a, b, frame.cx, frame.cy, s1, c1)?;
-    let am = 0.5 * (ang0 + ang1);
-    let (sm, cm) = am.sin_cos();
-    let r_out = frame.radius;
-    let (a, b) =
-        clip_segment_half_plane(a, b, frame.cx + r_out * cm, frame.cy - r_out * sm, -cm, sm)?;
-    if frame.inner_r > 1e-6 {
-        let r_in = frame.inner_r;
-        clip_segment_half_plane(a, b, frame.cx + r_in * cm, frame.cy - r_in * sm, cm, -sm)
-    } else {
-        Some((a, b))
+    slices: &[(f64, f64)],
+    p0: (f64, f64),
+    p1: (f64, f64),
+    half_w: f64,
+    col: [f32; 4],
+) {
+    let dx = p1.0 - p0.0;
+    let dy = p1.1 - p0.1;
+    let len = dx.hypot(dy);
+    if len <= 1e-9 || half_w <= 0.0 {
+        return;
+    }
+    let nx = -dy / len * half_w;
+    let ny = dx / len * half_w;
+    let quad = [
+        (p0.0 + nx, p0.1 + ny),
+        (p1.0 + nx, p1.1 + ny),
+        (p1.0 - nx, p1.1 - ny),
+        (p0.0 - nx, p0.1 - ny),
+    ];
+    for &(ang0, ang1) in slices {
+        let clipped = clip_poly_to_wedge(&quad, frame, ang0, ang1);
+        if clipped.len() >= 3 {
+            push_polygon_ear_clip(&mut sb.b2, &clipped, col);
+        }
     }
 }
 
@@ -183,52 +169,49 @@ fn fill_stroke_polar_poly(
         .map(|ec| color_to_arr(ec, alpha))
         .filter(|arr| arr[3] > 0.0);
 
-    // Fast path: full disc without inner annulus and all vertices already inside outer disc.
-    let r2 = (frame.radius + 1e-4) * (frame.radius + 1e-4);
-    let all_in_disc = frame.is_full_circle
-        && frame.inner_r <= 1e-6
-        && pts.iter().all(|&(x, y)| {
-            let dx = x - frame.cx;
-            let dy = y - frame.cy;
-            dx * dx + dy * dy <= r2
-        });
-    if all_in_disc {
-        if fill_col[3] > 0.0 {
+    let max_r = pts
+        .iter()
+        .map(|&(x, y)| (x - frame.cx).hypot(y - frame.cy))
+        .fold(0.0_f64, f64::max);
+    let fill_in_disc = frame.is_full_circle && frame.inner_r <= 1e-6 && max_r <= frame.radius;
+    let half_w = 0.5 * edgewidth;
+    let stroke_strictly_in_disc =
+        frame.is_full_circle && frame.inner_r <= 1e-6 && max_r + half_w + 0.25 <= frame.radius;
+
+    let need_slices =
+        (fill_col[3] > 0.0 && !fill_in_disc) || (ec_arr.is_some() && !stroke_strictly_in_disc);
+    let slices = if need_slices {
+        polar_wedge_slices(frame)
+    } else {
+        Vec::new()
+    };
+
+    if fill_col[3] > 0.0 {
+        if fill_in_disc {
             push_polygon_ear_clip(&mut sb.b2, pts, fill_col);
+        } else {
+            for &(ang0, ang1) in &slices {
+                let clipped = clip_poly_to_wedge(pts, frame, ang0, ang1);
+                if clipped.len() >= 3 {
+                    push_polygon_ear_clip(&mut sb.b2, &clipped, fill_col);
+                }
+            }
         }
-        if let Some(arr) = ec_arr {
-            let n = pts.len();
+    }
+    if let Some(arr) = ec_arr {
+        let n = pts.len();
+        if stroke_strictly_in_disc {
             for i in 0..n {
                 let p0 = pts[i];
                 let p1 = pts[(i + 1) % n];
                 sb.b2
                     .push_line_segment(p0.0, p0.1, p1.0, p1.1, edgewidth, arr);
             }
-        }
-        return;
-    }
-
-    // General path: decompose visible polar domain (full disc, arbitrary concave sector such as
-    // 270 deg, and/or inner annulus hole) into convex <= 10 deg wedges and clip fill + edges.
-    let slices = polar_wedge_slices(frame);
-    if fill_col[3] > 0.0 {
-        for &(ang0, ang1) in &slices {
-            let clipped = clip_poly_to_wedge(pts, frame, ang0, ang1);
-            if clipped.len() >= 3 {
-                push_polygon_ear_clip(&mut sb.b2, &clipped, fill_col);
-            }
-        }
-    }
-    if let Some(arr) = ec_arr {
-        let n = pts.len();
-        for i in 0..n {
-            let p0 = pts[i];
-            let p1 = pts[(i + 1) % n];
-            for &(ang0, ang1) in &slices {
-                if let Some((c0, c1)) = clip_segment_to_wedge(p0, p1, frame, ang0, ang1) {
-                    sb.b2
-                        .push_line_segment(c0.0, c0.1, c1.0, c1.1, edgewidth, arr);
-                }
+        } else {
+            for i in 0..n {
+                let p0 = pts[i];
+                let p1 = pts[(i + 1) % n];
+                push_clipped_stroke_quad(sb, frame, &slices, p0, p1, half_w, arr);
             }
         }
     }

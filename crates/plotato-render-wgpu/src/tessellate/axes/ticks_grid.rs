@@ -401,7 +401,10 @@ pub(crate) fn tessellate_cartesian_ticks(
             }
         }
 
-        if (x_lbls_bot || x_lbls_top) && !t.label.is_empty() {
+        if (x_lbls_bot || x_lbls_top)
+            && !t.label.is_empty()
+            && ax.config.xtick_label_is_visible(idx)
+        {
             let (_, th) = estimate_text_size(&t.label, fs_x, tick_bold_x);
             let rot = if tick_rotation_x.is_finite() {
                 -tick_rotation_x
@@ -513,7 +516,10 @@ pub(crate) fn tessellate_cartesian_ticks(
             }
         }
 
-        if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
+        if (y_lbls_left || y_lbls_right)
+            && !t.label.is_empty()
+            && ax.config.ytick_label_is_visible(idx)
+        {
             let rot = if tick_rotation_y.is_finite() {
                 -tick_rotation_y
             } else {

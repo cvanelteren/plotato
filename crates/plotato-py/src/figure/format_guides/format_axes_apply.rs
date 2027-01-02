@@ -278,15 +278,21 @@ fn apply_ticks(cfg: &mut AxesConfig, tk: FormatTicks) -> PyResult<()> {
     let has_explicit_yticklabels = tk.yticklabels.is_some();
     if let Some(xt) = tk.xticks {
         cfg.xticks = Some(xt);
+        cfg.xtick_visible = None;
+        cfg.xtick_label_visible = None;
     }
     if let Some(yt) = tk.yticks {
         cfg.yticks = Some(yt);
+        cfg.ytick_visible = None;
+        cfg.ytick_label_visible = None;
     }
     if let Some(xtl) = tk.xticklabels {
         cfg.xticklabels = Some(xtl);
+        cfg.xtick_label_visible = None;
     }
     if let Some(ytl) = tk.yticklabels {
         cfg.yticklabels = Some(ytl);
+        cfg.ytick_label_visible = None;
     }
     if let Some(rot) = tk.tick_rotation_x {
         cfg.tick_rotation_x = rot;
@@ -296,12 +302,15 @@ fn apply_ticks(cfg: &mut AxesConfig, tk: FormatTicks) -> PyResult<()> {
     }
     if let Some(xtl) = tk.x_tick_loc {
         cfg.x_tick_loc = Some(xtl);
+        cfg.xtick_visible = None;
     }
     if let Some(ytl) = tk.y_tick_loc {
         cfg.y_tick_loc = Some(ytl);
+        cfg.ytick_visible = None;
     }
     if let Some(tl) = tk.xtick_loc {
         cfg.xtick_loc = Some(tl);
+        cfg.xtick_visible = None;
         match tl {
             TickLoc::Top => cfg.x_tick_loc = Some(Side::Top),
             TickLoc::Bottom => cfg.x_tick_loc = Some(Side::Bottom),
@@ -310,6 +319,7 @@ fn apply_ticks(cfg: &mut AxesConfig, tk: FormatTicks) -> PyResult<()> {
     }
     if let Some(tl) = tk.ytick_loc {
         cfg.ytick_loc = Some(tl);
+        cfg.ytick_visible = None;
         match tl {
             TickLoc::Right => cfg.y_tick_loc = Some(Side::Right),
             TickLoc::Left => cfg.y_tick_loc = Some(Side::Left),
@@ -318,9 +328,11 @@ fn apply_ticks(cfg: &mut AxesConfig, tk: FormatTicks) -> PyResult<()> {
     }
     if let Some(tl) = tk.xtick_label_loc {
         cfg.xtick_label_loc = Some(tl);
+        cfg.xtick_label_visible = None;
     }
     if let Some(tl) = tk.ytick_label_loc {
         cfg.ytick_label_loc = Some(tl);
+        cfg.ytick_label_visible = None;
     }
     if let Some(w) = tk.tick_label_weight_x {
         cfg.tick_label_weight_x = Some(w);
@@ -342,6 +354,8 @@ fn apply_ticks(cfg: &mut AxesConfig, tk: FormatTicks) -> PyResult<()> {
     }
     if let Some(xl) = tk.x_locator {
         cfg.x_locator = Some(xl);
+        cfg.xtick_visible = None;
+        cfg.xtick_label_visible = None;
         if !has_explicit_xticks {
             cfg.xticks = None;
             if !has_explicit_xticklabels {
@@ -351,6 +365,8 @@ fn apply_ticks(cfg: &mut AxesConfig, tk: FormatTicks) -> PyResult<()> {
     }
     if let Some(yl) = tk.y_locator {
         cfg.y_locator = Some(yl);
+        cfg.ytick_visible = None;
+        cfg.ytick_label_visible = None;
         if !has_explicit_yticks {
             cfg.yticks = None;
             if !has_explicit_yticklabels {
@@ -360,12 +376,14 @@ fn apply_ticks(cfg: &mut AxesConfig, tk: FormatTicks) -> PyResult<()> {
     }
     if let Some(xf) = tk.x_formatter {
         cfg.x_formatter = Some(xf);
+        cfg.xtick_label_visible = None;
         if !has_explicit_xticklabels {
             cfg.xticklabels = None;
         }
     }
     if let Some(yf) = tk.y_formatter {
         cfg.y_formatter = Some(yf);
+        cfg.ytick_label_visible = None;
         if !has_explicit_yticklabels {
             cfg.yticklabels = None;
         }
