@@ -92,14 +92,9 @@ class _AxesFormatGettersMixin(_MixinBase):
         self, axis: str, *, lines: bool = True, labels: bool = True
     ) -> None:
         if lines:
-            setattr(
-                self,
-                "_xtickline_visible" if axis == "x" else "_ytickline_visible",
-                None,
-            )
-            len_attr = "_xticklen_pt" if axis == "x" else "_yticklen_pt"
-            saved_attr = "_xticklen_saved_pt" if axis == "x" else "_yticklen_saved_pt"
-            saved = getattr(self, saved_attr, None)
+            setattr(self, f"_{axis}tickline_visible", None)
+            len_attr = f"_{axis}ticklen_pt"
+            saved = getattr(self, f"_{axis}ticklen_saved_pt", None)
             if saved is not None and float(getattr(self, len_attr, 4.0)) == 0.0:
                 setattr(self, len_attr, float(saved))
                 if axis == "x":
@@ -107,11 +102,7 @@ class _AxesFormatGettersMixin(_MixinBase):
                 else:
                     self._handle.format_axes(self._id, ytick_len_pt=float(saved))
         if labels:
-            setattr(
-                self,
-                "_xticklabel_visible" if axis == "x" else "_yticklabel_visible",
-                None,
-            )
+            setattr(self, f"_{axis}ticklabel_visible", None)
 
     def _get_tick_labels_for_axis(
         self, axis: str, *, minor: bool = False

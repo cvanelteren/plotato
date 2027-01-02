@@ -37,6 +37,9 @@ fn pdf_3d_axis_off_and_axes_fraction_annotation() {
         label: None,
         color: Color::from_hex("#1e4e79").unwrap(),
         linewidth: 1.5,
+        linestyle: LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
         alpha: 1.0,
     });
     fig.axes[0].config.xlabel = Some("X3D".into());

@@ -3044,6 +3044,9 @@ class FigureHandle:
         grid_dash_offset_x: float | None = None,
         grid_dash_pattern_y: Sequence[float] | None = None,
         grid_dash_offset_y: float | None = None,
+        xlabel_loc: str | None = None,
+        ylabel_loc: str | None = None,
+        abc_literal: bool | None = None,
     ) -> None: ...
     def format_axes_basic(
         self,

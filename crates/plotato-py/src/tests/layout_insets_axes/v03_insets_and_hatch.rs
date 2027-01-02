@@ -207,6 +207,9 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(h.spec.axes[0].insets.len(), 1);

@@ -239,6 +239,9 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         let cfg = &h.spec.axes[0].config;
@@ -561,6 +564,9 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(0.45),
             Some("#aa0000"),
             Some("#0000aa"),
+            None,
+            None,
+            None,
             None,
             None,
             None,
