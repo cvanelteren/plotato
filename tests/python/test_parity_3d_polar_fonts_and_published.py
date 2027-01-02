@@ -642,12 +642,51 @@ class TestRound2ReviewRegressions:
         assert abs(int(ys_r.max()) - int(ys_b.max())) < 25
 
     def test_axes_get_figure_and_full_networkx_draw(self) -> None:
-        fig, ax = plt.subplots(figwidth=3.5, figheight=3.5)
+        fig_s, ax_s = plt.subplots(figwidth=3.5, figheight=3.5)
+        ax_s.set_xlim(0.0, 1.0)
+        ax_s.set_ylim(0.0, 1.0)
+        ax_s.scatter([0.25, 0.75], [0.3, 0.7], c="red", alpha=None, s=160)
+        for bk in ("cpu", "wgpu"):
+            arr_s = _png_array(fig_s, dpi=120, backend=bk)
+            red_s = (
+                (arr_s[:, :, 0] > 180) & (arr_s[:, :, 1] < 80) & (arr_s[:, :, 2] < 80)
+            )
+            assert int(red_s.sum()) > 100
+
+        fig, ax = plt.subplots(figwidth=4.0, figheight=4.0)
         assert ax.get_figure() is fig
         nx = pytest.importorskip("networkx")
         graph = nx.cycle_graph(5)
-        nx.draw(graph, pos=nx.circular_layout(graph), ax=ax)
-        assert _png_array(fig, dpi=90).shape[0] > 0
+        nx.draw(
+            graph,
+            pos=nx.circular_layout(graph),
+            ax=ax,
+            node_size=400,
+            node_color="red",
+            edge_color="blue",
+        )
+        for bk in ("cpu", "wgpu"):
+            arr = _png_array(fig, dpi=144, backend=bk)
+            red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
+            blue = (arr[:, :, 2] > 170) & (arr[:, :, 0] < 90) & (arr[:, :, 1] < 120)
+            assert int(red.sum()) > 1000
+            assert int(blue.sum()) > 500
+        fitz = pytest.importorskip("fitz")
+        doc = fitz.open(stream=fig.to_pdf(), filetype="pdf")
+        pix = doc[0].get_pixmap(dpi=144, alpha=False)
+        pdf_arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+            pix.height, pix.width, 3
+        )
+        pdf_red = (
+            (pdf_arr[:, :, 0] > 180) & (pdf_arr[:, :, 1] < 80) & (pdf_arr[:, :, 2] < 80)
+        )
+        pdf_blue = (
+            (pdf_arr[:, :, 2] > 170)
+            & (pdf_arr[:, :, 0] < 90)
+            & (pdf_arr[:, :, 1] < 120)
+        )
+        assert int(pdf_red.sum()) > 1000
+        assert int(pdf_blue.sum()) > 500
 
     def test_update_datalim_unions_with_plotted_native_data(self) -> None:
         fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
@@ -659,6 +698,34 @@ class TestRound2ReviewRegressions:
         assert lay["x_bounds"][1] == pytest.approx(14.7, abs=0.05)
         assert lay["y_bounds"][0] == pytest.approx(-0.7, abs=0.05)
         assert lay["y_bounds"][1] == pytest.approx(14.7, abs=0.05)
+
+        fig_im, ax_im = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax_im.imshow(np.arange(16).reshape(4, 4))
+        ax_im.update_datalim([(12.0, 12.0), (14.0, 14.0)])
+        ax_im.autoscale_view()
+        assert ax_im.get_xlim()[0] < -0.5 and ax_im.get_xlim()[1] > 14.0
+        assert ax_im.get_ylim()[0] > 14.0 and ax_im.get_ylim()[1] < -0.5
+        for bk in ("cpu", "wgpu"):
+            arr_im = _png_array(fig_im, dpi=120, backend=bk)
+            colored = (
+                np.max(arr_im[:, :, :3], axis=-1).astype(int)
+                - np.min(arr_im[:, :, :3], axis=-1).astype(int)
+            ) > 25
+            assert int(colored.sum()) > 1000
+
+        fig_bar, ax_bar = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax_bar.bar([0.0, 10.0], [3.0, 4.0], bottom=10.0, color="red")
+        ax_bar.update_datalim([(1.0, 1.0), (2.0, 2.0)])
+        ax_bar.autoscale_view()
+        assert ax_bar.get_xlim()[0] <= -0.4 and ax_bar.get_xlim()[1] >= 10.4
+        assert ax_bar.get_ylim()[0] <= 1.0 and ax_bar.get_ylim()[1] >= 14.0
+
+        fig_barh, ax_barh = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax_barh.barh([0.0, 10.0], [3.0, 4.0], color="red")
+        ax_barh.update_datalim([(12.0, 12.0), (14.0, 14.0)])
+        ax_barh.autoscale_view()
+        assert ax_barh.get_ylim()[0] <= -0.4 and ax_barh.get_ylim()[1] >= 10.4
+        assert ax_barh.get_xlim()[0] <= 0.0 and ax_barh.get_xlim()[1] >= 14.0
 
     def test_abc_sequence_clears_when_switching_modes_or_shortening(self) -> None:
         fig, axs = plt.subplots(
@@ -682,18 +749,302 @@ class TestRound2ReviewRegressions:
         assert seq_lbls == ["a.", "b.", "c.", "d."]
 
     def test_tickline_visibility_state_and_transparent_patch_with_alpha(self) -> None:
-        fig, ax = plt.subplots(facecolor="#ffee00", figwidth=4.0, figheight=3.0)
-        ax.set_xticks([0.2, 0.5, 0.8])
-        ax.get_xticklines()[0].set_visible(False)
-        vis_after_one = [tl.get_visible() for tl in ax.get_xticklines()]
-        assert vis_after_one[0] is False
-        assert all(vis_after_one[1:])
+        fitz = pytest.importorskip("fitz")
+        for axis_name in ("x", "y"):
+            fig_ref, ax_ref = plt.subplots(figwidth=4.0, figheight=3.0)
+            ax_ref.set_xlim(0.0, 1.0)
+            ax_ref.set_ylim(0.0, 1.0)
+            ax_ref.set_xticks([0.2, 0.5, 0.8])
+            ax_ref.set_yticks([0.2, 0.5, 0.8])
+            ref_cpu = _png_array(fig_ref, dpi=120, backend="cpu")
+            ref_wgpu = _png_array(fig_ref, dpi=120, backend="wgpu")
+            ref_svg = fig_ref.to_svg()
+            ref_doc = fitz.open(stream=fig_ref.to_pdf(), filetype="pdf")
+            ref_pix = ref_doc[0].get_pixmap(dpi=120, alpha=False)
+            ref_pdf = np.frombuffer(ref_pix.samples, dtype=np.uint8).reshape(
+                ref_pix.height, ref_pix.width, 3
+            )
+            for idx in (0, 2):
+                fig_t, ax_t = plt.subplots(figwidth=4.0, figheight=3.0)
+                ax_t.set_xlim(0.0, 1.0)
+                ax_t.set_ylim(0.0, 1.0)
+                ax_t.set_xticks([0.2, 0.5, 0.8])
+                ax_t.set_yticks([0.2, 0.5, 0.8])
+                lines = (
+                    ax_t.get_xticklines() if axis_name == "x" else ax_t.get_yticklines()
+                )
+                lines[idx].set_visible(False)
+                vis = [
+                    tl.get_visible()
+                    for tl in (
+                        ax_t.get_xticklines()
+                        if axis_name == "x"
+                        else ax_t.get_yticklines()
+                    )
+                ]
+                assert vis[idx] is False
+                assert vis[4] is True
+                assert (
+                    int(
+                        np.any(
+                            _png_array(fig_t, dpi=120, backend="cpu") != ref_cpu,
+                            axis=-1,
+                        ).sum()
+                    )
+                    > 5
+                )
+                assert (
+                    int(
+                        np.any(
+                            _png_array(fig_t, dpi=120, backend="wgpu") != ref_wgpu,
+                            axis=-1,
+                        ).sum()
+                    )
+                    > 5
+                )
+                assert fig_t.to_svg() != ref_svg
+                t_doc = fitz.open(stream=fig_t.to_pdf(), filetype="pdf")
+                t_pix = t_doc[0].get_pixmap(dpi=120, alpha=False)
+                t_pdf = np.frombuffer(t_pix.samples, dtype=np.uint8).reshape(
+                    t_pix.height, t_pix.width, 3
+                )
+                assert int(np.any(t_pdf != ref_pdf, axis=-1).sum()) > 5
 
+        fig, ax = plt.subplots(facecolor="#ffee00", figwidth=4.0, figheight=3.0)
         ax.patch.set_alpha(0.5)
         ax.patch.set_facecolor("none")
         arr = _png_array(fig, dpi=100, backend="cpu")
         h, w, _ = arr.shape
         assert arr[h // 2, w // 2].tolist() == [255, 238, 0]
+
+    def test_3d_cube_corner_data_and_azimuth_label_overlaps_all_backends(self) -> None:
+        fitz = pytest.importorskip("fitz")
+        fig, ax = plt.subplots(projection="3d", figwidth=4.0, figheight=4.0)
+        ax.scatter3d(
+            [0.01, 0.99, 0.5], [0.99, 0.01, 0.5], [0.99, 0.99, 0.5], c="red", s=60
+        )
+        ax.format(
+            xlim=(0.0, 1.0),
+            ylim=(0.0, 1.0),
+            zlim=(0.0, 1.0),
+            xlabel="X",
+            ylabel="Y",
+            zlabel="Z",
+        )
+        for bk in ("cpu", "wgpu"):
+            arr = _png_array(fig, dpi=144, backend=bk)
+            red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
+            ys, xs = np.nonzero(red)
+            clusters: list[list[tuple[int, int]]] = []
+            for x_i, y_i in zip(xs.tolist(), ys.tolist()):
+                for cl in clusters:
+                    if abs(x_i - cl[0][0]) < 20 and abs(y_i - cl[0][1]) < 20:
+                        cl.append((x_i, y_i))
+                        break
+                else:
+                    clusters.append([(x_i, y_i)])
+            assert len(clusters) == 3
+
+        fig_surf, ax_surf = plt.subplots(projection="3d", figwidth=4.0, figheight=4.0)
+        u, v = np.meshgrid(np.linspace(0.01, 0.035, 4), np.linspace(0.965, 0.99, 4))
+        ax_surf.plot_surface(u, v, np.full_like(u, 0.98), cmap="viridis")
+        ax_surf.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), zlim=(0.0, 1.0))
+        for bk in ("cpu", "wgpu"):
+            arr_s = _png_array(fig_surf, dpi=144, backend=bk)
+            colored = (
+                np.max(arr_s[:, :, :3], axis=-1).astype(int)
+                - np.min(arr_s[:, :, :3], axis=-1).astype(int)
+            ) > 25
+            assert int(colored.sum()) > 0
+
+        for fw, lims, az in (
+            (4.0, (0.0, 1.0), 0.0),
+            (4.0, (0.0, 1.0), 90.0),
+            (4.0, (1000.0, 2000.0), 45.0),
+            (4.0, (0.0, 1.0), 60.0),
+            (4.0, (0.0, 1.0), 150.0),
+            (4.0, (0.0, 1.0), 240.0),
+            (3.0, (0.0, 1.0), -55.0),
+        ):
+            fig_v, ax_v = plt.subplots(projection="3d", figwidth=fw, figheight=fw)
+            ax_v.plot3d([lims[0], lims[1]], [lims[0], lims[1]], [lims[0], lims[1]])
+            ax_v.view_init(elev=25.0, azim=az)
+            ax_v.format(
+                xlim=lims,
+                ylim=lims,
+                zlim=lims,
+                xlabel="X axis",
+                ylabel="Y axis",
+                zlabel="Z metric",
+            )
+            doc = fitz.open(stream=fig_v.to_pdf(), filetype="pdf")
+            page = doc[0]
+            pw, ph = page.rect.width, page.rect.height
+            words = [
+                (
+                    "".join(sp["text"] for sp in ln.get("spans", [])).strip(),
+                    ln["bbox"],
+                )
+                for blk in page.get_text("dict")["blocks"]
+                for ln in blk.get("lines", [])
+                if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
+            ]
+            for txt, (x0, y0, x1, y1) in words:
+                assert (
+                    x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
+                ), f"{txt} out of page at az={az}: {(x0, y0, x1, y1)} vs {(pw, ph)}"
+            for i in range(len(words)):
+                for j in range(i + 1, len(words)):
+                    _, (ax0, ay0, ax1, ay1) = words[i]
+                    _, (bx0, by0, bx1, by1) = words[j]
+                    ox = min(ax1, bx1) - max(ax0, bx0)
+                    oy = min(ay1, by1) - max(ay0, by0)
+                    assert not (ox > 0.2 and oy > 0.2), (
+                        f"overlap at az={az}: {words[i][0]} vs {words[j][0]}"
+                    )
+
+    def test_polar_wgpu_sector_annulus_clipping_and_pdf_partial_sector_parity(
+        self,
+    ) -> None:
+        fitz = pytest.importorskip("fitz")
+        theta = np.linspace(0.0, 2.0 * np.pi, 180)
+        fig_s, ax_s = plt.subplots(projection="polar", figwidth=4.0, figheight=4.0)
+        ax_s.fill(theta, 2.0 * (0.55 + 0.35 * np.cos(theta)), color="red", alpha=0.8)
+        ax_s.set_ylim(0.0, 1.0)
+        ax_s.format(thetalim=(0.0, 270.0))
+        for bk in ("cpu", "wgpu"):
+            arr = _png_array(fig_s, dpi=120, backend=bk)
+            h, w = arr.shape[:2]
+            red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
+            assert int(red.sum()) > 10000
+            assert int(red[h // 2 + 6 :, w // 2 + 6 :].sum()) == 0
+
+        fig_a, ax_a = plt.subplots(projection="polar", figwidth=4.0, figheight=4.0)
+        ax_a.fill(theta, np.full_like(theta, 0.8), color="red", alpha=0.8)
+        ax_a.set_ylim(0.4, 1.0)
+        ax_a.format(r0=0.0)
+        for bk in ("cpu", "wgpu"):
+            arr = _png_array(fig_a, dpi=120, backend=bk)
+            h, w = arr.shape[:2]
+            red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
+            assert int(red.sum()) > 10000
+            assert int(red[h // 2 - 8 : h // 2 + 8, w // 2 - 8 : w // 2 + 8].sum()) == 0
+
+        for lim in ((0.0, 90.0), (0.0, 180.0)):
+            fig_p, ax_p = plt.subplots(projection="polar", figwidth=4.0, figheight=4.0)
+            ax_p.fill(theta, np.full_like(theta, 0.9), color="red", alpha=0.8)
+            ax_p.set_ylim(0.0, 1.0)
+            ax_p.format(thetalim=lim)
+            cpu_arr = _png_array(fig_p, dpi=120, backend="cpu")
+            wgpu_arr = _png_array(fig_p, dpi=120, backend="wgpu")
+            doc = fitz.open(stream=fig_p.to_pdf(), filetype="pdf")
+            pix = doc[0].get_pixmap(dpi=120, alpha=False)
+            pdf_arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+                pix.height, pix.width, 3
+            )
+            boxes = []
+            for arr in (cpu_arr, wgpu_arr, pdf_arr):
+                red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
+                ys, xs = np.nonzero(red)
+                boxes.append(
+                    (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+                )
+            for other in boxes[1:]:
+                for c0, c1 in zip(boxes[0], other):
+                    assert abs(c0 - c1) <= 2
+
+    def test_cross_axes_annotate_text_sync_and_connection_patch(self) -> None:
+        from matplotlib.patches import ConnectionPatch
+
+        fig1, (l1, r1) = plt.subplots(ncols=2, figwidth=6.0, figheight=3.0)
+        l1.set_xlim(0.0, 1.0)
+        l1.set_ylim(0.0, 1.0)
+        r1.set_xlim(0.0, 1.0)
+        r1.set_ylim(0.0, 1.0)
+        r1.annotate(
+            "Start",
+            (0.75, 0.8),
+            xycoords=r1.transData,
+            xytext=(0.2, 0.3),
+            textcoords=l1.transData,
+            arrowprops={"arrowstyle": "->", "color": "red", "lw": 2.0},
+            annotation_clip=False,
+        )
+        l1.set_xlim(0.0, 0.5)
+        r1.set_ylim(0.0, 2.0)
+
+        fig2, (l2, r2) = plt.subplots(ncols=2, figwidth=6.0, figheight=3.0)
+        l2.set_xlim(0.0, 0.5)
+        l2.set_ylim(0.0, 1.0)
+        r2.set_xlim(0.0, 1.0)
+        r2.set_ylim(0.0, 2.0)
+        r2.annotate(
+            "Start",
+            (0.75, 0.8),
+            xycoords=r2.transData,
+            xytext=(0.2, 0.3),
+            textcoords=l2.transData,
+            arrowprops={"arrowstyle": "->", "color": "red", "lw": 2.0},
+            annotation_clip=False,
+        )
+        for bk in ("cpu", "wgpu"):
+            a1 = _png_array(fig1, dpi=120, backend=bk)
+            a2 = _png_array(fig2, dpi=120, backend=bk)
+            assert int(np.any(a1 != a2, axis=-1).sum()) == 0
+
+        fc1, (lc1, rc1) = plt.subplots(ncols=2, figwidth=6.0, figheight=3.0)
+        lc1.set_xlim(0.0, 1.0)
+        lc1.set_ylim(0.0, 1.0)
+        rc1.set_xlim(0.0, 1.0)
+        rc1.set_ylim(0.0, 1.0)
+        lc1.scatter([0.2], [0.3], c="blue", s=80)
+        rc1.scatter([0.75], [0.8], c="blue", s=80)
+        fc1.add_artist(
+            ConnectionPatch(
+                (0.2, 0.3),
+                (0.75, 0.8),
+                coordsA="data",
+                coordsB="data",
+                axesA=lc1,
+                axesB=rc1,
+                arrowstyle="->",
+                color="red",
+                lw=2.0,
+            )
+        )
+        lc1.set_xlim(0.0, 0.5)
+        rc1.set_ylim(0.0, 2.0)
+
+        fc2, (lc2, rc2) = plt.subplots(ncols=2, figwidth=6.0, figheight=3.0)
+        lc2.set_xlim(0.0, 0.5)
+        lc2.set_ylim(0.0, 1.0)
+        rc2.set_xlim(0.0, 1.0)
+        rc2.set_ylim(0.0, 2.0)
+        lc2.scatter([0.2], [0.3], c="blue", s=80)
+        rc2.scatter([0.75], [0.8], c="blue", s=80)
+        fc2.add_artist(
+            ConnectionPatch(
+                (0.2, 0.3),
+                (0.75, 0.8),
+                coordsA="data",
+                coordsB="data",
+                axesA=lc2,
+                axesB=rc2,
+                arrowstyle="->",
+                color="red",
+                lw=2.0,
+            )
+        )
+        for bk in ("cpu", "wgpu"):
+            c1 = _png_array(fc1, dpi=120, backend=bk)
+            c2 = _png_array(fc2, dpi=120, backend=bk)
+            assert int(np.any(c1 != c2, axis=-1).sum()) == 0
+            red = (c1[:, :, 0] > 180) & (c1[:, :, 1] < 80) & (c1[:, :, 2] < 80)
+            blue = (c1[:, :, 2] > 170) & (c1[:, :, 0] < 90) & (c1[:, :, 1] < 120)
+            _, rx = np.nonzero(red)
+            _, bx = np.nonzero(blue)
+            assert abs(int(rx.min()) - int(bx.min())) < 20
+            assert abs(int(rx.max()) - int(bx.max())) < 20
 
     def test_text_stroke_halo_thickness_matches_half_linewidth_radius(self) -> None:
         from matplotlib import patheffects as pe

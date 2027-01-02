@@ -275,21 +275,25 @@ pub fn compute_3d_ticks_and_labels(
     };
 
     let mut tick_meta: Vec<(u8, f64, f64)> = Vec::new();
+    let x_out_dir;
+    let y_out_dir;
+    let mut z_out_x = 1.0_f64;
 
     {
         let p_in = frame.project_pt(Vec3::new(0.0, by, bz));
         let p_out = frame.project_pt(Vec3::new(0.0, fy, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
+        x_out_dir = (ox, oy);
         let align = align_from_dir(ox);
         let dist = tick_len + theme.tick_major_pad + 3.0;
         if inputs.show_x {
+            let mut x_cand: Vec<(TickMark3D, AxisLabel3D)> = Vec::new();
             for &(val, label) in inputs.x_ticks {
                 if let Some(nx) = frame.norm_x(val)
                     && (-0.501..=0.501).contains(&nx)
                 {
                     let p = frame.project_pt(Vec3::new(nx, fy, bz));
-                    tick_meta.push((0, ox, oy));
-                    out.ticks.push((
+                    x_cand.push((
                         TickMark3D {
                             a: [p[0], p[1]],
                             b: [p[0] + ox * tick_len, p[1] + oy * tick_len],
@@ -305,6 +309,10 @@ pub fn compute_3d_ticks_and_labels(
                         },
                     ));
                 }
+            }
+            for item in thin_axis_ticks_3d(x_cand) {
+                tick_meta.push((0, ox, oy));
+                out.ticks.push(item);
             }
         }
         if let Some(xlabel) = inputs.xlabel.map(str::trim).filter(|s| !s.is_empty()) {
@@ -337,16 +345,17 @@ pub fn compute_3d_ticks_and_labels(
         let p_in = frame.project_pt(Vec3::new(bx, 0.0, bz));
         let p_out = frame.project_pt(Vec3::new(fx, 0.0, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
+        y_out_dir = (ox, oy);
         let align = align_from_dir(ox);
         let dist = tick_len + theme.tick_major_pad + 3.0;
         if inputs.show_y {
+            let mut y_cand: Vec<(TickMark3D, AxisLabel3D)> = Vec::new();
             for &(val, label) in inputs.y_ticks {
                 if let Some(ny) = frame.norm_y(val)
                     && (-0.501..=0.501).contains(&ny)
                 {
                     let p = frame.project_pt(Vec3::new(fx, ny, bz));
-                    tick_meta.push((1, ox, oy));
-                    out.ticks.push((
+                    y_cand.push((
                         TickMark3D {
                             a: [p[0], p[1]],
                             b: [p[0] + ox * tick_len, p[1] + oy * tick_len],
@@ -362,6 +371,10 @@ pub fn compute_3d_ticks_and_labels(
                         },
                     ));
                 }
+            }
+            for item in thin_axis_ticks_3d(y_cand) {
+                tick_meta.push((1, ox, oy));
+                out.ticks.push(item);
             }
         }
         if let Some(ylabel) = inputs.ylabel.map(str::trim).filter(|s| !s.is_empty()) {
@@ -401,6 +414,7 @@ pub fn compute_3d_ticks_and_labels(
         };
         let edge_pt = frame.project_pt(Vec3::new(zx, zy, 0.0));
         let ox = if edge_pt[0] >= center[0] { 1.0 } else { -1.0 };
+        z_out_x = ox;
         let align = if ox > 0.0 {
             TextAlign::Left
         } else {
@@ -408,6 +422,7 @@ pub fn compute_3d_ticks_and_labels(
         };
         let dist = tick_len + theme.tick_major_pad + 2.0;
         let mut max_z_tick_w = 0.0_f64;
+        let mut z_cand: Vec<(TickMark3D, AxisLabel3D)> = Vec::new();
         for &(val, label) in zt {
             if let Some(nz) = frame.norm_z(val)
                 && (-0.501..=0.501).contains(&nz)
@@ -416,8 +431,7 @@ pub fn compute_3d_ticks_and_labels(
                     plotato_style::estimate_text_size(label, theme.tick_label_size, false);
                 max_z_tick_w = max_z_tick_w.max(tw);
                 let p = frame.project_pt(Vec3::new(zx, zy, nz));
-                tick_meta.push((2, ox, 0.0));
-                out.ticks.push((
+                z_cand.push((
                     TickMark3D {
                         a: [p[0], p[1]],
                         b: [p[0] + ox * tick_len, p[1]],
@@ -434,13 +448,18 @@ pub fn compute_3d_ticks_and_labels(
                 ));
             }
         }
+        for item in thin_axis_ticks_3d(z_cand) {
+            tick_meta.push((2, ox, 0.0));
+            out.ticks.push(item);
+        }
         if let Some(zlabel) = inputs.zlabel.map(str::trim).filter(|s| !s.is_empty()) {
             let p_mid = frame.project_pt(Vec3::new(zx, zy, 0.0));
-            let label_offset = dist + max_z_tick_w + 0.65 * theme.label_size + 6.0;
+            let label_offset = dist + max_z_tick_w * 1.12 + 0.65 * theme.label_size + 7.0;
             let raw_x = p_mid[0] + ox * label_offset;
-            // Clamp rotated z-axis label inside the available gutter surrounding `plot_rect_pt`.
-            let left_gutter_lim = (0.5 * theme.label_size + 3.0).max(frame.plot_rect_pt.x - 32.0);
-            let right_gutter_lim = frame.plot_rect_pt.x + frame.plot_rect_pt.width + 30.0;
+            let gutter_reach = (label_offset + 4.0).max(34.0);
+            let left_gutter_lim =
+                (0.5 * theme.label_size + 3.0).max(frame.plot_rect_pt.x - gutter_reach);
+            let right_gutter_lim = frame.plot_rect_pt.x + frame.plot_rect_pt.width + gutter_reach;
             let clamped_x = raw_x.clamp(left_gutter_lim, right_gutter_lim);
             out.z_axis_label = Some(AxisLabel3D {
                 text: zlabel.to_string(),
@@ -455,8 +474,149 @@ pub fn compute_3d_ticks_and_labels(
     }
 
     resolve_3d_tick_label_overlaps(&mut out.ticks, &tick_meta);
+    resolve_3d_axis_label_overlaps(
+        &out.ticks,
+        &mut out.x_axis_label,
+        &mut out.y_axis_label,
+        &mut out.z_axis_label,
+        x_out_dir,
+        y_out_dir,
+        z_out_x,
+    );
 
     out
+}
+
+/// Conservative screen-space bounding box `(x0, y0, x1, y1)` of a 3D label (supports `-90 deg`).
+fn label_bbox_3d(lbl: &AxisLabel3D) -> (f64, f64, f64, f64) {
+    let (raw_w, h) = plotato_style::estimate_text_size(&lbl.text, lbl.font_size_pt, false);
+    // 1.10x width safety factor accounts for wider sans-serif glyphs across PDF/SVG/PNG backends.
+    let w = raw_w * 1.10;
+    if (lbl.rotation_deg.abs() - 90.0).abs() < 15.0 {
+        (
+            lbl.x_pt - 0.55 * h,
+            lbl.y_pt - 0.5 * w,
+            lbl.x_pt + 0.55 * h,
+            lbl.y_pt + 0.5 * w,
+        )
+    } else {
+        let (x0, x1) = match lbl.align {
+            TextAlign::Left => (lbl.x_pt, lbl.x_pt + w),
+            TextAlign::Right => (lbl.x_pt - w, lbl.x_pt),
+            TextAlign::Center => (lbl.x_pt - 0.5 * w, lbl.x_pt + 0.5 * w),
+        };
+        (x0, lbl.y_pt - 0.55 * h, x1, lbl.y_pt + 0.55 * h)
+    }
+}
+
+/// Thin ticks along a single 3D axis if adjacent tick label boxes would collide.
+fn thin_axis_ticks_3d(ticks: Vec<(TickMark3D, AxisLabel3D)>) -> Vec<(TickMark3D, AxisLabel3D)> {
+    let n = ticks.len();
+    if n <= 2 {
+        return ticks;
+    }
+    let pad = 2.0_f64;
+    let boxes: Vec<(f64, f64, f64, f64)> = ticks.iter().map(|(_, l)| label_bbox_3d(l)).collect();
+    let has_overlap = |indices: &[usize]| -> bool {
+        for a in 0..indices.len() {
+            let (ax0, ay0, ax1, ay1) = boxes[indices[a]];
+            for &ib in &indices[(a + 1)..] {
+                let (bx0, by0, bx1, by1) = boxes[ib];
+                if (ax1 + pad).min(bx1 + pad) > (ax0 - pad).max(bx0 - pad)
+                    && (ay1 + pad).min(by1 + pad) > (ay0 - pad).max(by0 - pad)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+    let all_idx: Vec<usize> = (0..n).collect();
+    if !has_overlap(&all_idx) {
+        return ticks;
+    }
+    for step in 2..=n {
+        let kept: Vec<usize> = (0..n).step_by(step).collect();
+        if kept.len() <= 2 || !has_overlap(&kept) {
+            return kept.into_iter().map(|i| ticks[i].clone()).collect();
+        }
+    }
+    vec![ticks[0].clone(), ticks[n - 1].clone()]
+}
+
+/// Push X/Y/Z axis labels outward if their bounding boxes collide with any tick label or each other.
+fn resolve_3d_axis_label_overlaps(
+    ticks: &[(TickMark3D, AxisLabel3D)],
+    x_label: &mut Option<AxisLabel3D>,
+    y_label: &mut Option<AxisLabel3D>,
+    z_label: &mut Option<AxisLabel3D>,
+    x_dir: (f64, f64),
+    y_dir: (f64, f64),
+    z_ox: f64,
+) {
+    let tick_boxes: Vec<(f64, f64, f64, f64)> =
+        ticks.iter().map(|(_, l)| label_bbox_3d(l)).collect();
+    let pad = 2.5_f64;
+    let overlaps = |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| -> bool {
+        (a.2 + pad).min(b.2 + pad) > (a.0 - pad).max(b.0 - pad)
+            && (a.3 + pad).min(b.3 + pad) > (a.1 - pad).max(b.1 - pad)
+    };
+
+    let push_xy = |lbl: &mut AxisLabel3D, dir: (f64, f64)| {
+        // Favor downward-outward displacement when the edge normal is nearly horizontal so
+        // labels clear foreshortened edges cleanly without flying off left/right margins.
+        let (dx, dy) = if dir.1.abs() < 0.25 {
+            (dir.0 * 0.4, 0.92)
+        } else {
+            dir
+        };
+        let norm = dx.hypot(dy).max(1e-6);
+        let (ux, uy) = (dx / norm, dy / norm);
+        for _ in 0..24 {
+            let lb = label_bbox_3d(lbl);
+            if !tick_boxes.iter().any(|&tb| overlaps(lb, tb)) {
+                break;
+            }
+            lbl.x_pt += ux * 3.0;
+            lbl.y_pt += uy * 3.0;
+        }
+    };
+
+    if let Some(xl) = x_label.as_mut() {
+        push_xy(xl, x_dir);
+    }
+    if let Some(yl) = y_label.as_mut() {
+        push_xy(yl, y_dir);
+    }
+    if let (Some(xl), Some(yl)) = (x_label.as_mut(), y_label.as_mut()) {
+        for _ in 0..16 {
+            let xb = label_bbox_3d(xl);
+            let yb = label_bbox_3d(yl);
+            if !overlaps(xb, yb) {
+                break;
+            }
+            let xcx = 0.5 * (xb.0 + xb.2);
+            let ycx = 0.5 * (yb.0 + yb.2);
+            if (xcx - ycx).abs() > 12.0 {
+                let s = if xcx <= ycx { -1.0 } else { 1.0 };
+                xl.x_pt += s * 2.5;
+                yl.x_pt -= s * 2.5;
+            } else if xl.y_pt <= yl.y_pt {
+                yl.y_pt += 3.0;
+            } else {
+                xl.y_pt += 3.0;
+            }
+        }
+    }
+    if let Some(zl) = z_label.as_mut() {
+        for _ in 0..24 {
+            let zb = label_bbox_3d(zl);
+            if !tick_boxes.iter().any(|&tb| overlaps(zb, tb)) {
+                break;
+            }
+            zl.x_pt += z_ox * 2.5;
+        }
+    }
 }
 
 /// Separate colliding 3D tick labels (typically shared-corner zero ticks where X, Y, or Z meet).
@@ -468,25 +628,16 @@ fn resolve_3d_tick_label_overlaps(
     if n < 2 {
         return;
     }
-    let bbox_of = |lbl: &AxisLabel3D| -> (f64, f64, f64, f64) {
-        let (w, h) = plotato_style::estimate_text_size(&lbl.text, lbl.font_size_pt, false);
-        let (x0, x1) = match lbl.align {
-            TextAlign::Left => (lbl.x_pt, lbl.x_pt + w),
-            TextAlign::Right => (lbl.x_pt - w, lbl.x_pt),
-            TextAlign::Center => (lbl.x_pt - 0.5 * w, lbl.x_pt + 0.5 * w),
-        };
-        (x0, lbl.y_pt - 0.5 * h, x1, lbl.y_pt + 0.5 * h)
-    };
-    let pad = 1.6_f64;
-    for _pass in 0..8 {
+    let pad = 2.0_f64;
+    for _pass in 0..10 {
         let mut any_moved = false;
         for i in 0..n {
             for j in (i + 1)..n {
                 if meta[i].0 == meta[j].0 {
                     continue;
                 }
-                let (ax0, ay0, ax1, ay1) = bbox_of(&ticks[i].1);
-                let (bx0, by0, bx1, by1) = bbox_of(&ticks[j].1);
+                let (ax0, ay0, ax1, ay1) = label_bbox_3d(&ticks[i].1);
+                let (bx0, by0, bx1, by1) = label_bbox_3d(&ticks[j].1);
                 let ov_x = (ax1 + pad).min(bx1 + pad) - (ax0 - pad).max(bx0 - pad);
                 let ov_y = (ay1 + pad).min(by1 + pad) - (ay0 - pad).max(by0 - pad);
                 if ov_x <= 0.0 || ov_y <= 0.0 {
@@ -494,8 +645,6 @@ fn resolve_3d_tick_label_overlaps(
                 }
                 any_moved = true;
                 if meta[i].0 == 2 || meta[j].0 == 2 {
-                    // Z-axis corner tick meets X/Y corner tick: lift Z tick slightly upward and
-                    // nudge the X/Y tick slightly downward so neither crosses the cube corner.
                     let (z_idx, xy_idx) = if meta[i].0 == 2 { (i, j) } else { (j, i) };
                     ticks[z_idx].1.y_pt -= 0.55 * ov_y;
                     ticks[xy_idx].1.y_pt += 0.55 * ov_y;

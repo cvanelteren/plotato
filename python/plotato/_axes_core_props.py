@@ -400,39 +400,14 @@ def _axes_update_datalim(
 def _collect_native_series_extents(
     self: Axes | _AxesMixinHost,
 ) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
-    """Return finite ``(xmin, xmax), (ymin, ymax)`` extents across native plotted series."""
-    import json
-    import numpy as np
-
+    """Return finite ``(xmin, xmax), (ymin, ymax)`` extents from the Rust bounds collector."""
     try:
-        doc = json.loads(self._handle.to_json())
-    except (AttributeError, RuntimeError, TypeError, ValueError):
+        native_x, native_y, _has_tight = self._handle.native_data_bounds(self._id)
+        xb = (float(native_x[0]), float(native_x[1])) if native_x is not None else None
+        yb = (float(native_y[0]), float(native_y[1])) if native_y is not None else None
+        return xb, yb
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
         return None, None
-    ax_spec = self._find_ax_spec_in_doc(doc, self._id)
-    if not isinstance(ax_spec, dict):
-        return None, None
-    xs: list[float] = []
-    ys: list[float] = []
-
-    def _extend_num(dest: list[float], vals: object) -> None:
-        if isinstance(vals, (list, tuple)):
-            for v in vals:
-                if isinstance(v, (int, float)) and np.isfinite(v):
-                    dest.append(float(v))
-
-    for s_entry in ax_spec.get("series") or ():
-        if not isinstance(s_entry, dict) or not s_entry:
-            continue
-        body = next(iter(s_entry.values()))
-        if not isinstance(body, dict):
-            continue
-        for xk in ("x", "positions", "edges", "x_edges", "x0", "x1"):
-            _extend_num(xs, body.get(xk))
-        for yk in ("y", "y1", "y2", "heights", "bottoms", "y_edges", "y0"):
-            _extend_num(ys, body.get(yk))
-    xb = (min(xs), max(xs)) if xs else None
-    yb = (min(ys), max(ys)) if ys else None
-    return xb, yb
 
 
 def _axes_autoscale_view(

@@ -31,6 +31,7 @@ pub(in super::super) struct AxesMetricsInput<'a> {
     pub(in super::super) est_h: f64,
     pub(in super::super) x_ticks: &'a TickResult,
     pub(in super::super) y_ticks: &'a TickResult,
+    pub(in super::super) z_ticks: Option<&'a TickResult>,
     pub(in super::super) twin_x_ticks: Option<&'a TickResult>,
     pub(in super::super) twin_y_ticks: Option<&'a TickResult>,
     pub(in super::super) extra_twin_ticks: &'a [(TwinKind, TickResult)],
@@ -53,6 +54,7 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
         est_h,
         x_ticks,
         y_ticks,
+        z_ticks,
         twin_x_ticks,
         twin_y_ticks,
         extra_twin_ticks,
@@ -283,13 +285,20 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
             .as_deref()
             .map(str::trim)
             .is_some_and(|s| !s.is_empty());
+        let mut max_z_tick_w = 18.0_f64;
+        if let Some(zt) = z_ticks {
+            for t in &zt.major {
+                let (tw, _) = measure_text(&t.label, theme.tick_label_size, false, theme);
+                max_z_tick_w = max_z_tick_w.max(tw);
+            }
+        }
         let side_gutter = tick_mark
             + theme.tick_major_pad
-            + 20.0
+            + max_z_tick_w
             + if has_zlabel {
-                theme.label_size + 12.0
+                theme.label_size + 14.0
             } else {
-                0.0
+                4.0
             };
         m.extra_pad.left = m.extra_pad.left.max(side_gutter);
         m.extra_pad.right = m.extra_pad.right.max(side_gutter);
@@ -309,7 +318,7 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
             + theme.tick_major_pad
             + theme.tick_label_size
             + if has_xy_label {
-                theme.label_size + 12.0
+                theme.label_size + 18.0
             } else {
                 6.0
             };

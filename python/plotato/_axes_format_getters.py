@@ -164,6 +164,25 @@ class _AxesFormatGettersMixin(_MixinBase):
             _LOGGER.debug("Failed to read yticklabels from layout_json: %s", exc)
         return []
 
+    def _active_tick_sides(self, axis: str) -> tuple[bool, bool]:
+        if axis == "x":
+            loc = self._format_meta.get("xtickloc")
+            if loc in (False, "none", "neither"):
+                return (False, False)
+            if loc == "both":
+                return (True, True)
+            if loc == "top":
+                return (False, True)
+            return (True, False)
+        loc = self._format_meta.get("ytickloc")
+        if loc in (False, "none", "neither"):
+            return (False, False)
+        if loc == "both":
+            return (True, True)
+        if loc == "right":
+            return (False, True)
+        return (True, False)
+
     def get_xticklines(self, *, minor: bool = False) -> list[_TickLineProxy]:
         """Return Matplotlib-compatible tick line proxies for the x-axis.
 
@@ -179,11 +198,15 @@ class _AxesFormatGettersMixin(_MixinBase):
             ``set_linewidth()``, and ``set_markersize()``.
         """
         ticks = self.get_xticks(minor=minor)
-        count = max(1, int(len(ticks))) * 2
+        n_ticks = max(1, int(len(ticks)))
+        count = n_ticks * 2
         default_vis = float(getattr(self, "_xticklen_pt", 4.0)) > 0.0
         vis_list = getattr(self, "_xtickline_visible", None)
         if not isinstance(vis_list, list) or len(vis_list) != count:
-            vis_list = [default_vis] * count
+            s0, s1 = self._active_tick_sides("x")
+            vis_list = [
+                (s0 if (idx % 2 == 0) else s1) and default_vis for idx in range(count)
+            ]
             setattr(self, "_xtickline_visible", vis_list)
         return [
             _TickLineProxy(
@@ -207,11 +230,15 @@ class _AxesFormatGettersMixin(_MixinBase):
             ``set_linewidth()``, and ``set_markersize()``.
         """
         ticks = self.get_yticks(minor=minor)
-        count = max(1, int(len(ticks))) * 2
+        n_ticks = max(1, int(len(ticks)))
+        count = n_ticks * 2
         default_vis = float(getattr(self, "_yticklen_pt", 4.0)) > 0.0
         vis_list = getattr(self, "_ytickline_visible", None)
         if not isinstance(vis_list, list) or len(vis_list) != count:
-            vis_list = [default_vis] * count
+            s0, s1 = self._active_tick_sides("y")
+            vis_list = [
+                (s0 if (idx % 2 == 0) else s1) and default_vis for idx in range(count)
+            ]
             setattr(self, "_ytickline_visible", vis_list)
         return [
             _TickLineProxy(

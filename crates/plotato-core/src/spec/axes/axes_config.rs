@@ -230,6 +230,12 @@ pub struct AxesConfig {
     /// Optional y-axis tick stroke width in points.
     #[serde(default)]
     pub ytick_width_pt: Option<f64>,
+    /// Optional per-tickline visibility mask (`[bottom_0, top_0, bottom_1, top_1, ...]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xtick_visible: Option<Vec<bool>>,
+    /// Optional per-tickline visibility mask (`[left_0, right_0, left_1, right_1, ...]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ytick_visible: Option<Vec<bool>>,
     /// Optional vertical padding between the top spine and axes title in points.
     #[serde(default)]
     pub title_pad_pt: Option<f64>,
@@ -478,6 +484,8 @@ impl Default for AxesConfig {
             ytick_minor_len_pt: None,
             xtick_width_pt: None,
             ytick_width_pt: None,
+            xtick_visible: None,
+            ytick_visible: None,
             title_pad_pt: None,
             title_above: true,
             title_border: false,
@@ -531,6 +539,26 @@ impl Default for AxesConfig {
             internal_backing_canvas: false,
             scene3d: None,
         }
+    }
+}
+
+impl AxesConfig {
+    /// Return whether major x-axis tick `major_idx` on side `is_top` is visible.
+    #[inline]
+    pub fn xtick_line_visible(&self, major_idx: usize, is_top: bool) -> bool {
+        self.xtick_visible
+            .as_ref()
+            .and_then(|mask| mask.get(major_idx * 2 + usize::from(is_top)).copied())
+            .unwrap_or(true)
+    }
+
+    /// Return whether major y-axis tick `major_idx` on side `is_right` is visible.
+    #[inline]
+    pub fn ytick_line_visible(&self, major_idx: usize, is_right: bool) -> bool {
+        self.ytick_visible
+            .as_ref()
+            .and_then(|mask| mask.get(major_idx * 2 + usize::from(is_right)).copied())
+            .unwrap_or(true)
     }
 }
 

@@ -178,6 +178,14 @@ class FigureBridge:
             int(axes_id), int(patch_index), *args, **kwargs
         )
 
+    def patch_annotation_pos(
+        self, axes_id: int, ann_idx: int, x: float, y: float
+    ) -> None:
+        """Patch an annotation anchor position ``(x, y)`` in place on ``axes_id``."""
+        return self._resolve_handle().patch_annotation_pos(
+            int(axes_id), int(ann_idx), float(x), float(y)
+        )
+
     def remove_axes_annotations_at(self, axes_id: int, indices: Sequence[int]) -> int:
         """Remove specific annotation indices from ``axes_id``."""
         for ax in getattr(self._figure, "_axes", ()) or ():

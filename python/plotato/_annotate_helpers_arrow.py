@@ -408,10 +408,36 @@ def draw_styled_arrow(
             start_patch_idx = patch_count_before
             patch_count_before += 1
 
+    ann_idx: int | None = None
+    if text_str is not None:
+        try:
+            cur_spec = bridge.spec_meta()
+            ax_entry = _find_axes_spec_entry(cur_spec, int(ax._id))
+            if ax_entry is not None and isinstance(ax_entry.get("annotations"), list):
+                ann_idx = len(ax_entry["annotations"])
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug(
+                "Failed to inspect axes annotations before arrow emit: %s", exc
+            )
+        bridge.add_annotation(
+            text_str,
+            tx_start,
+            ty_start,
+            color=text_color,
+            font_size=eff_fs,
+            align=eff_custom_align,
+            valign=eff_custom_va,
+            font_weight=font_weight,
+            linespacing=linespacing,
+            in_axes_fraction=False,
+            **norm_bbox,
+        )
+
     if hasattr(ax, "_custom_arrows") and (
         shaft_series_idx is not None
         or end_patch_idx is not None
         or start_patch_idx is not None
+        or ann_idx is not None
     ):
         _register_custom_arrow_record(
             ax,
@@ -429,23 +455,9 @@ def draw_styled_arrow(
                 "series_idx": shaft_series_idx,
                 "end_patch_idx": end_patch_idx,
                 "start_patch_idx": start_patch_idx,
+                "ann_idx": ann_idx,
                 "geom_args": geom_args,
             },
-        )
-
-    if text_str is not None:
-        bridge.add_annotation(
-            text_str,
-            tx_start,
-            ty_start,
-            color=text_color,
-            font_size=eff_fs,
-            align=eff_custom_align,
-            valign=eff_custom_va,
-            font_weight=font_weight,
-            linespacing=linespacing,
-            in_axes_fraction=False,
-            **norm_bbox,
         )
 
     return ax

@@ -128,20 +128,62 @@ fn render_x_ticks_and_labels(
     };
     let x_top_y = geom.top_spine_y;
     let sides = [(x_ticks_bot, x_bot_y, true), (x_ticks_top, x_top_y, false)];
-
-    stroke_axis_ticks(
-        pixmap,
-        TickStrokeSpec {
-            vertical_marks: true,
-            sides,
-            tick_len: xm.major_len,
-            tick_dir: xm.dir,
-            col: geom.x_tick_col,
-            width_pt: xm.major_w,
-        },
-        &x_major_pt,
-        ctx,
-    );
+    if ax.config.xtick_visible.is_some() {
+        let mut bot_pts = Vec::new();
+        let mut top_pts = Vec::new();
+        for (idx, t) in al.x_ticks.major.iter().enumerate() {
+            let px = mapper.map_x_pt(t.value);
+            if !px.is_finite() || px < geom.sx0 - 0.5 || px > geom.sx1 + 0.5 {
+                continue;
+            }
+            if x_ticks_bot && ax.config.xtick_line_visible(idx, false) {
+                bot_pts.push(px);
+            }
+            if x_ticks_top && ax.config.xtick_line_visible(idx, true) {
+                top_pts.push(px);
+            }
+        }
+        stroke_axis_ticks(
+            pixmap,
+            TickStrokeSpec {
+                vertical_marks: true,
+                sides: [(x_ticks_bot, x_bot_y, true), (false, x_top_y, false)],
+                tick_len: xm.major_len,
+                tick_dir: xm.dir,
+                col: geom.x_tick_col,
+                width_pt: xm.major_w,
+            },
+            &bot_pts,
+            ctx,
+        );
+        stroke_axis_ticks(
+            pixmap,
+            TickStrokeSpec {
+                vertical_marks: true,
+                sides: [(false, x_bot_y, true), (x_ticks_top, x_top_y, false)],
+                tick_len: xm.major_len,
+                tick_dir: xm.dir,
+                col: geom.x_tick_col,
+                width_pt: xm.major_w,
+            },
+            &top_pts,
+            ctx,
+        );
+    } else {
+        stroke_axis_ticks(
+            pixmap,
+            TickStrokeSpec {
+                vertical_marks: true,
+                sides,
+                tick_len: xm.major_len,
+                tick_dir: xm.dir,
+                col: geom.x_tick_col,
+                width_pt: xm.major_w,
+            },
+            &x_major_pt,
+            ctx,
+        );
+    }
 
     if x_lbls_bot || x_lbls_top {
         for t in &al.x_ticks.major {
@@ -293,20 +335,62 @@ fn render_y_ticks_and_labels(
         (y_ticks_left, y_left_x, false),
         (y_ticks_right, y_right_x, true),
     ];
-
-    stroke_axis_ticks(
-        pixmap,
-        TickStrokeSpec {
-            vertical_marks: false,
-            sides,
-            tick_len: ym.major_len,
-            tick_dir: ym.dir,
-            col: geom.y_tick_col,
-            width_pt: ym.major_w,
-        },
-        &y_major_pt,
-        ctx,
-    );
+    if ax.config.ytick_visible.is_some() {
+        let mut left_pts = Vec::new();
+        let mut right_pts = Vec::new();
+        for (idx, t) in al.y_ticks.major.iter().enumerate() {
+            let py = mapper.map_y_pt(t.value);
+            if !py.is_finite() || py < geom.sy0 - 0.5 || py > geom.sy1 + 0.5 {
+                continue;
+            }
+            if y_ticks_left && ax.config.ytick_line_visible(idx, false) {
+                left_pts.push(py);
+            }
+            if y_ticks_right && ax.config.ytick_line_visible(idx, true) {
+                right_pts.push(py);
+            }
+        }
+        stroke_axis_ticks(
+            pixmap,
+            TickStrokeSpec {
+                vertical_marks: false,
+                sides: [(y_ticks_left, y_left_x, false), (false, y_right_x, true)],
+                tick_len: ym.major_len,
+                tick_dir: ym.dir,
+                col: geom.y_tick_col,
+                width_pt: ym.major_w,
+            },
+            &left_pts,
+            ctx,
+        );
+        stroke_axis_ticks(
+            pixmap,
+            TickStrokeSpec {
+                vertical_marks: false,
+                sides: [(false, y_left_x, false), (y_ticks_right, y_right_x, true)],
+                tick_len: ym.major_len,
+                tick_dir: ym.dir,
+                col: geom.y_tick_col,
+                width_pt: ym.major_w,
+            },
+            &right_pts,
+            ctx,
+        );
+    } else {
+        stroke_axis_ticks(
+            pixmap,
+            TickStrokeSpec {
+                vertical_marks: false,
+                sides,
+                tick_len: ym.major_len,
+                tick_dir: ym.dir,
+                col: geom.y_tick_col,
+                width_pt: ym.major_w,
+            },
+            &y_major_pt,
+            ctx,
+        );
+    }
 
     if y_lbls_left || y_lbls_right {
         for t in &al.y_ticks.major {

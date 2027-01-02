@@ -48,8 +48,12 @@ class _TickLineProxy:
         if isinstance(vis_list, list) and 0 <= self._index < len(vis_list):
             vis_list[self._index] = vis
             any_visible = any(vis_list)
+            self._ax._handle.set_tickline_visibility(
+                self._ax._id, self._axis, [bool(v) for v in vis_list]
+            )
         else:
             any_visible = vis
+            self._ax._handle.set_tickline_visibility(self._ax._id, self._axis, None)
         cur_len = float(getattr(self._ax, len_attr, 4.0))
         if cur_len > 0.0:
             setattr(self._ax, saved_attr, cur_len)

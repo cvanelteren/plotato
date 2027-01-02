@@ -218,7 +218,6 @@ impl PolarFrame {
         let [px, py, pw, ph] = plot_box;
         let polar = &ax.config.polar;
         let ang = resolve_angles(polar, 1e-6, false);
-        let to_canvas = |th: f64| ang.theta0_rad + ang.theta_dir * th;
 
         let r_bound_min = y_bounds.0;
         let mut r_max = y_bounds.1;
@@ -266,48 +265,11 @@ impl PolarFrame {
             (pw - 2.0 * inset).max(8.0),
             (ph - 2.0 * inset - bot_extra).max(8.0),
         ];
-        let (avail_cx, avail_cy) = (avail[0] + 0.5 * avail[2], avail[1] + 0.5 * avail[3]);
-
-        let (cx, cy, r_outer) = if ang.is_full_circle {
-            (avail_cx, avail_cy, 0.5 * avail[2].min(avail[3]).max(16.0))
-        } else {
-            let init = if r_inner_frac <= 1e-6 {
-                0.0
-            } else {
-                f64::INFINITY
-            };
-            let (mut ux_min, mut ux_max) = (
-                init,
-                if r_inner_frac <= 1e-6 {
-                    0.0
-                } else {
-                    f64::NEG_INFINITY
-                },
-            );
-            let (mut vy_min, mut vy_max) = (ux_min, ux_max);
-            for k in 0..=72usize {
-                let deg = ang.th_lo_deg + (ang.th_hi_deg - ang.th_lo_deg) * (k as f64 / 72.0);
-                let (sa, ca) = to_canvas(deg.to_radians()).sin_cos();
-                ux_min = ux_min.min(ca);
-                ux_max = ux_max.max(ca);
-                vy_min = vy_min.min(-sa);
-                vy_max = vy_max.max(-sa);
-                if r_inner_frac > 1e-6 {
-                    ux_min = ux_min.min(r_inner_frac * ca);
-                    ux_max = ux_max.max(r_inner_frac * ca);
-                    vy_min = vy_min.min(-r_inner_frac * sa);
-                    vy_max = vy_max.max(-r_inner_frac * sa);
-                }
-            }
-            let r = (avail[2] / (ux_max - ux_min).max(0.15))
-                .min(avail[3] / (vy_max - vy_min).max(0.15))
-                .max(8.0);
-            (
-                avail_cx - 0.5 * (ux_min + ux_max) * r,
-                avail_cy - 0.5 * (vy_min + vy_max) * r,
-                r,
-            )
-        };
+        // Match SVG / CPU / WGPU centered polar disc radius and sector placement so full
+        // circles and partial sectors (e.g. 90-degree, 180-degree, 270-degree) align identically.
+        let min_dim = pw.min(ph);
+        let r_outer = (0.5 * min_dim - (min_dim * 0.14).clamp(12.0, 20.0)).max(8.0);
+        let (cx, cy) = (px + 0.5 * pw, py + 0.5 * ph);
         let r_span = (r_max - r_origin).abs().max(1e-12);
         Self::assemble(
             (cx, cy),

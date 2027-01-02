@@ -385,17 +385,17 @@ pub(crate) fn tessellate_cartesian_ticks(
     let x_bot_y = x_spine_y;
     let x_top_y = resolve_spine_coord(pb, Side::Top, &ax.config.spine_offsets);
 
-    for t in &x_ticks.major {
+    for (idx, t) in x_ticks.major.iter().enumerate() {
         let px = mapper.map_x(t.value);
         if !px.is_finite() || px < sx_span.0 - 0.5 || px > sx_span.1 + 0.5 {
             continue;
         }
         if major_len_x > 0.0 && major_w_x > 0.0 {
-            if x_ticks_bot {
+            if x_ticks_bot && ax.config.xtick_line_visible(idx, false) {
                 let (y1, y2) = tick_endpoints(x_bot_y, major_len_x, dir_x, true);
                 b2.push_line_segment(px, y1, px, y2, major_w_x, tick_col_x);
             }
-            if x_ticks_top {
+            if x_ticks_top && ax.config.xtick_line_visible(idx, true) {
                 let (y1, y2) = tick_endpoints(x_top_y, major_len_x, dir_x, false);
                 b2.push_line_segment(px, y1, px, y2, major_w_x, tick_col_x);
             }
@@ -497,17 +497,17 @@ pub(crate) fn tessellate_cartesian_ticks(
     let y_left_x = y_spine_x;
     let y_right_x = resolve_spine_coord(pb, Side::Right, &ax.config.spine_offsets);
 
-    for t in &y_ticks.major {
+    for (idx, t) in y_ticks.major.iter().enumerate() {
         let py = mapper.map_y(t.value);
         if !py.is_finite() || py < sy_span.0 - 0.5 || py > sy_span.1 + 0.5 {
             continue;
         }
         if major_len_y > 0.0 && major_w_y > 0.0 {
-            if y_ticks_left {
+            if y_ticks_left && ax.config.ytick_line_visible(idx, false) {
                 let (x1, x2) = tick_endpoints(y_left_x, major_len_y, dir_y, false);
                 b2.push_line_segment(x1, py, x2, py, major_w_y, tick_col_y);
             }
-            if y_ticks_right {
+            if y_ticks_right && ax.config.ytick_line_visible(idx, true) {
                 let (x1, x2) = tick_endpoints(y_right_x, major_len_y, dir_y, true);
                 b2.push_line_segment(x1, py, x2, py, major_w_y, tick_col_y);
             }

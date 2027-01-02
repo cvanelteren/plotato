@@ -382,6 +382,7 @@ def sync_custom_arrows_in_spec(fig: Figure, spec_doc: Mapping[str, object]) -> b
             continue
         series_list = ax_spec.get("series")
         patches_list = ax_spec.get("patches")
+        anns_list = ax_spec.get("annotations")
 
         for rec in records:
             resolved = _resolve_sync_geom_args(rec, cur_key, active_ff, active_tm)
@@ -399,6 +400,19 @@ def sync_custom_arrows_in_spec(fig: Figure, spec_doc: Mapping[str, object]) -> b
                     **sync_geom_args,
                 )
             )
+            ann_idx = rec.get("ann_idx")
+            if (
+                isinstance(ann_idx, int)
+                and isinstance(anns_list, list)
+                and 0 <= ann_idx < len(anns_list)
+                and isinstance(anns_list[ann_idx], dict)
+            ):
+                new_ax = float(sync_geom_args["tx_start"])
+                new_ay = float(sync_geom_args["ty_start"])
+                if math.isfinite(new_ax) and math.isfinite(new_ay):
+                    anns_list[ann_idx]["x"] = new_ax
+                    anns_list[ann_idx]["y"] = new_ay
+                    dirty = True
             s_idx = rec.get("series_idx")
             if (
                 s_idx is not None
@@ -511,6 +525,7 @@ def sync_custom_arrows_in_handle(
             continue
         series_list = ax_spec.get("series")
         patches_list = ax_spec.get("patches")
+        anns_list = ax_spec.get("annotations")
 
         for rec in records:
             resolved = _resolve_sync_geom_args(rec, cur_key, active_ff, active_tm)
@@ -528,6 +543,18 @@ def sync_custom_arrows_in_handle(
                     **sync_geom_args,
                 )
             )
+            ann_idx = rec.get("ann_idx")
+            if (
+                isinstance(ann_idx, int)
+                and isinstance(anns_list, list)
+                and 0 <= ann_idx < len(anns_list)
+                and isinstance(anns_list[ann_idx], dict)
+            ):
+                new_ax = float(sync_geom_args["tx_start"])
+                new_ay = float(sync_geom_args["ty_start"])
+                if math.isfinite(new_ax) and math.isfinite(new_ay):
+                    fig_bridge.patch_annotation_pos(ax_id, int(ann_idx), new_ax, new_ay)
+                    dirty = True
             s_idx = rec.get("series_idx")
             if (
                 s_idx is not None

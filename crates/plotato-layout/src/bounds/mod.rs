@@ -7,6 +7,17 @@ mod tests;
 pub(crate) use resolve::{cells_overlap_cols, cells_overlap_rows, resolve_all_bounds_with_theme};
 pub use resolve::{resolve_all_bounds, resolve_single_axes_bounds};
 
+/// Raw native finite `(x_bounds, y_bounds, has_tight_series)` tuple for an axes.
+pub type NativeRawXyBounds = (Option<(f64, f64)>, Option<(f64, f64)>, bool);
+
+/// Collect raw native finite data bounds `(x_bounds, y_bounds, has_tight_series)` for an axes
+/// using the exact same series/patch accumulator as layout resolution (covering images, bars,
+/// horizontal bars, lines, scatter, histograms, boxplots, quadmeshes, contours, etc.).
+pub fn native_raw_xy_bounds(ax: &AxesSpec) -> NativeRawXyBounds {
+    let raw = collect::collect_axes_raw(ax);
+    (raw.x_raw, raw.y_raw, raw.has_tight_series)
+}
+
 use plotato_core::{AxesProjection, AxesSpec, ScaleKind, SeriesSpec, TickResult, TwinKind};
 
 #[derive(Debug, Clone)]
