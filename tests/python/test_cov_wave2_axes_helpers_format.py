@@ -128,7 +128,7 @@ def test_axes_coercion_helpers_hatch_color_ticks_slice_and_bilinear() -> None:
     assert _normalize_hatch(None) is None
     assert _normalize_hatch("none") is None
     assert _normalize_hatch("//") == "//"
-    assert _normalize_hatch("***") == "+"
+    assert _normalize_hatch("***") == "+++"
     assert _normalize_hatch("z/") == "/"
     assert _normalize_hatch("???") == "/"
 

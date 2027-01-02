@@ -302,7 +302,8 @@ impl FigureHandle {
         label_color = None,
         label_offset = 0.045,
         origin = None,
-        zorder = 15
+        zorder = 15,
+        marker_sizes = None
     ))]
     pub fn add_poincare_nodes(
         &mut self,
@@ -325,6 +326,7 @@ impl FigureHandle {
         label_offset: f64,
         origin: Option<(f64, f64)>,
         zorder: i32,
+        marker_sizes: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<()> {
         self.sci_add_poincare_nodes(
             axes_id,
@@ -346,6 +348,7 @@ impl FigureHandle {
             label_offset,
             origin,
             zorder,
+            marker_sizes,
         )
     }
 

@@ -328,6 +328,8 @@ pub fn apply_ramachandran(
             alpha: 0.65,
             label: None,
             zorder: Some(z - 1),
+            dash_pattern: None,
+            dash_offset: None,
         });
         bio_push_hline(ax, 0.0, muted, 0.9, LineStyle::Dashed, 0.65, z - 1);
     }

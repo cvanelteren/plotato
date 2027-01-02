@@ -176,6 +176,9 @@ fn compiles_polar_pie_3d_twin_and_arrow_labels_with_typst() {
         linewidth: 1.5,
         alpha: 1.0,
         label: None,
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let typst_src = render_typst(&fig).expect("render_typst multi-projection should succeed");

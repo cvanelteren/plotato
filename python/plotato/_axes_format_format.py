@@ -664,7 +664,64 @@ class _AxesFormatPublicMixin(_MixinBase):
         _kw = locals()
         _kw.pop("self")
         _extra = _kw.pop("extra_format_kwargs")
-        return self._format_execute(_extra, **_kw)
+        res = self._format_execute(_extra, **_kw)
+        _propagate_shared_format(self, {k: v for k, v in _kw.items() if v is not None})
+        return res
+
+
+_SHARED_X_FORMAT_KEYS: frozenset[str] = frozenset(
+    {
+        "xlim",
+        "xmin",
+        "xmax",
+        "xreverse",
+        "invert_x",
+        "xscale",
+        "xticks",
+        "xticklabels",
+        "xlocator",
+        "xformatter",
+    }
+)
+_SHARED_Y_FORMAT_KEYS: frozenset[str] = frozenset(
+    {
+        "ylim",
+        "ymin",
+        "ymax",
+        "yreverse",
+        "invert_y",
+        "yscale",
+        "yticks",
+        "yticklabels",
+        "ylocator",
+        "yformatter",
+    }
+)
+
+
+def _propagate_shared_format(ax: object, active_kw: dict[str, object]) -> None:
+    """Propagate x/y axis formatting kwargs to scoped ``sharex``/``sharey`` peers."""
+    if not active_kw:
+        return
+    for axis, keys in (("x", _SHARED_X_FORMAT_KEYS), ("y", _SHARED_Y_FORMAT_KEYS)):
+        grp = getattr(ax, f"_share{axis}_group", None)
+        flag = f"_syncing_shared_{axis}"
+        if not grp or getattr(ax, flag, False):
+            continue
+        sub_kw = {k: v for k, v in active_kw.items() if k in keys}
+        if not sub_kw:
+            continue
+        setattr(ax, flag, True)
+        try:
+            for peer in grp:
+                if peer is not ax and not getattr(peer, flag, False):
+                    setattr(peer, flag, True)
+                    try:
+                        peer.format(**sub_kw)
+                    finally:
+                        setattr(peer, flag, False)
+        finally:
+            setattr(ax, flag, False)
 
 
 if not TYPE_CHECKING:
@@ -681,6 +738,7 @@ if not TYPE_CHECKING:
         if not kwargs:
             return self
         if kwargs.keys() <= _FAST_FORMAT_KEYS and self._format_fast_apply(kwargs):  # type: ignore[attr-defined]
+            _propagate_shared_format(self, kwargs)
             return self
         named: dict[str, object] = {}
         extra: dict[str, object] = {}
@@ -690,7 +748,9 @@ if not TYPE_CHECKING:
                 named[k] = v
             else:
                 extra[k] = v
-        return self._format_execute(extra, **named)  # type: ignore[attr-defined]
+        res = self._format_execute(extra, **named)  # type: ignore[attr-defined]
+        _propagate_shared_format(self, named)
+        return res
 
     _fast_axes_format.__signature__ = _AXES_FORMAT_SIG  # type: ignore[attr-defined]
     _AxesFormatPublicMixin.format = _fast_axes_format  # type: ignore[method-assign]

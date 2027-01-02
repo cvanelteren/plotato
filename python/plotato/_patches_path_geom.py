@@ -52,15 +52,15 @@ def _extract_path_vertices_codes(
     return (verts, codes)
 
 
-def _sample_path_subpaths(
+def _sample_path_subpaths_with_closed(
     verts: Sequence[tuple[float, float]],
     codes: Sequence[int] | None,
     *,
     linear_subdiv: int = 2,
     quad_steps: int = 64,
     cubic_steps: int = 72,
-) -> list[list[tuple[float, float]]]:
-    """Sample a ``(vertices, codes)`` path into finite polylines, splitting on MOVETO and NaN gaps."""
+) -> list[tuple[list[tuple[float, float]], bool]]:
+    """Sample a ``(vertices, codes)`` path into ``(polyline, is_closed)`` subpaths."""
     n = len(verts)
     if n < 2:
         return []
@@ -68,18 +68,20 @@ def _sample_path_subpaths(
         [_CODE_MOVETO] + [_CODE_LINETO] * (n - 1) if codes is None else list(codes)
     )
 
-    subpaths: list[list[tuple[float, float]]] = []
+    subpaths: list[tuple[list[tuple[float, float]], bool]] = []
     cur_sub: list[tuple[float, float]] = []
     sub_start: tuple[float, float] | None = None
     cur_pt: tuple[float, float] | None = None
+    cur_closed = False
 
     def _flush_sub() -> None:
-        nonlocal cur_sub, sub_start, cur_pt
+        nonlocal cur_sub, sub_start, cur_pt, cur_closed
         if len(cur_sub) >= 2:
-            subpaths.append(cur_sub)
+            subpaths.append((cur_sub, cur_closed))
         cur_sub = []
         sub_start = None
         cur_pt = None
+        cur_closed = False
 
     def _push_pt(pt: tuple[float, float]) -> None:
         if not cur_sub:
@@ -183,6 +185,7 @@ def _sample_path_subpaths(
             i += 3
             continue
         if code == _CODE_CLOSEPOLY:
+            cur_closed = True
             if cur_pt is not None and sub_start is not None:
                 p0 = cur_pt
                 p1 = sub_start
@@ -203,6 +206,27 @@ def _sample_path_subpaths(
 
     _flush_sub()
     return subpaths
+
+
+def _sample_path_subpaths(
+    verts: Sequence[tuple[float, float]],
+    codes: Sequence[int] | None,
+    *,
+    linear_subdiv: int = 2,
+    quad_steps: int = 64,
+    cubic_steps: int = 72,
+) -> list[list[tuple[float, float]]]:
+    """Sample a ``(vertices, codes)`` path into finite polylines, splitting on MOVETO and NaN gaps."""
+    return [
+        pts
+        for pts, _ in _sample_path_subpaths_with_closed(
+            verts,
+            codes,
+            linear_subdiv=linear_subdiv,
+            quad_steps=quad_steps,
+            cubic_steps=cubic_steps,
+        )
+    ]
 
 
 def _interp_polyline_pt(

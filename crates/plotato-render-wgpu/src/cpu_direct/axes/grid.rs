@@ -6,7 +6,7 @@ use plotato_style::{Color, LineStyle, Theme};
 use resvg::tiny_skia::{LineCap, LineJoin, Mask, PathBuilder, Pixmap, Transform};
 
 use crate::cpu_direct::RenderCtx;
-use crate::cpu_direct::primitives::{DirectMapper, make_stroke, solid_paint};
+use crate::cpu_direct::primitives::{DashSpec, DirectMapper, make_stroke_custom, solid_paint};
 
 pub(super) struct GridSpec {
     pub(super) show_x: bool,
@@ -14,10 +14,14 @@ pub(super) struct GridSpec {
     pub(super) show_minor_x: bool,
     pub(super) show_minor_y: bool,
     ls_x: LineStyle,
+    dash_x: Option<Vec<f64>>,
+    dash_off_x: Option<f64>,
     lw_x: f64,
     alpha_x: f32,
     color_x: Color,
     ls_y: LineStyle,
+    dash_y: Option<Vec<f64>>,
+    dash_off_y: Option<f64>,
     lw_y: f64,
     alpha_y: f32,
     color_y: Color,
@@ -57,6 +61,12 @@ pub(super) fn resolve_grid_spec(ax: &AxesSpec, al: &AxesLayout, theme: &Theme) -
             .grid_linestyle_x
             .or(ax.config.grid_linestyle_x)
             .unwrap_or(eff_ls),
+        dash_x: ax
+            .config
+            .grid_dash_pattern_x
+            .clone()
+            .or_else(|| ax.config.grid_dash_pattern.clone()),
+        dash_off_x: ax.config.grid_dash_offset_x.or(ax.config.grid_dash_offset),
         lw_x: al
             .grid_linewidth_x
             .or(ax.config.grid_linewidth_x)
@@ -76,6 +86,12 @@ pub(super) fn resolve_grid_spec(ax: &AxesSpec, al: &AxesLayout, theme: &Theme) -
             .grid_linestyle_y
             .or(ax.config.grid_linestyle_y)
             .unwrap_or(eff_ls),
+        dash_y: ax
+            .config
+            .grid_dash_pattern_y
+            .clone()
+            .or_else(|| ax.config.grid_dash_pattern.clone()),
+        dash_off_y: ax.config.grid_dash_offset_y.or(ax.config.grid_dash_offset),
         lw_y: al
             .grid_linewidth_y
             .or(ax.config.grid_linewidth_y)
@@ -95,17 +111,19 @@ pub(super) fn resolve_grid_spec(ax: &AxesSpec, al: &AxesLayout, theme: &Theme) -
 }
 
 #[derive(Clone, Copy)]
-struct GridLineStyle {
+struct GridLineStyle<'a> {
     color: Color,
     alpha: f32,
     lw_pt: f64,
     ls: LineStyle,
+    dash_pattern: Option<&'a [f64]>,
+    dash_offset: Option<f64>,
 }
 
 fn stroke_grid_lines(
     pixmap: &mut Pixmap,
     pb: PathBuilder,
-    style: GridLineStyle,
+    style: GridLineStyle<'_>,
     scale: f32,
     clip_mask: &Mask,
 ) {
@@ -113,12 +131,16 @@ fn stroke_grid_lines(
         let mut gc = style.color;
         gc.a = style.alpha;
         let paint = solid_paint(gc, 1.0, true);
-        let stroke = make_stroke(
+        let stroke = make_stroke_custom(
             (style.lw_pt as f32) * scale,
             LineCap::Butt,
             LineJoin::Miter,
-            style.ls,
-            style.lw_pt,
+            DashSpec {
+                linestyle: style.ls,
+                linewidth_pt: style.lw_pt,
+                pattern: style.dash_pattern,
+                offset: style.dash_offset,
+            },
             scale,
         );
         pixmap.stroke_path(
@@ -145,7 +167,11 @@ pub(super) fn draw_axes_grid(
     let pb_w_px = (pb.width * ctx.sx) as f32;
     let pb_h_px = (pb.height * ctx.sy) as f32;
 
-    if grid.show_minor_x && grid.ls_x != LineStyle::None && grid.alpha_x > 0.0 && grid.lw_x > 0.0 {
+    if grid.show_minor_x
+        && (grid.ls_x != LineStyle::None || grid.dash_x.is_some())
+        && grid.alpha_x > 0.0
+        && grid.lw_x > 0.0
+    {
         let grid_alpha = (grid.color_x.a * grid.alpha_x).clamp(0.0, 1.0);
         let minor_alpha = (grid_alpha * 0.45).clamp(0.0, 1.0);
         let minor_lw = (grid.lw_x * 0.75).max(0.25);
@@ -170,6 +196,8 @@ pub(super) fn draw_axes_grid(
                         alpha: minor_alpha,
                         lw_pt: minor_lw,
                         ls: grid.ls_x,
+                        dash_pattern: grid.dash_x.as_deref(),
+                        dash_offset: grid.dash_off_x,
                     },
                     ctx.scale,
                     clip_mask,
@@ -178,7 +206,11 @@ pub(super) fn draw_axes_grid(
         }
     }
 
-    if grid.show_minor_y && grid.ls_y != LineStyle::None && grid.alpha_y > 0.0 && grid.lw_y > 0.0 {
+    if grid.show_minor_y
+        && (grid.ls_y != LineStyle::None || grid.dash_y.is_some())
+        && grid.alpha_y > 0.0
+        && grid.lw_y > 0.0
+    {
         let grid_alpha = (grid.color_y.a * grid.alpha_y).clamp(0.0, 1.0);
         let minor_alpha = (grid_alpha * 0.45).clamp(0.0, 1.0);
         let minor_lw = (grid.lw_y * 0.75).max(0.25);
@@ -203,6 +235,8 @@ pub(super) fn draw_axes_grid(
                         alpha: minor_alpha,
                         lw_pt: minor_lw,
                         ls: grid.ls_y,
+                        dash_pattern: grid.dash_y.as_deref(),
+                        dash_offset: grid.dash_off_y,
                     },
                     ctx.scale,
                     clip_mask,
@@ -211,7 +245,11 @@ pub(super) fn draw_axes_grid(
         }
     }
 
-    if grid.show_x && grid.ls_x != LineStyle::None && grid.alpha_x > 0.0 && grid.lw_x > 0.0 {
+    if grid.show_x
+        && (grid.ls_x != LineStyle::None || grid.dash_x.is_some())
+        && grid.alpha_x > 0.0
+        && grid.lw_x > 0.0
+    {
         let grid_alpha = (grid.color_x.a * grid.alpha_x).clamp(0.0, 1.0);
         if grid_alpha > 0.0 {
             let mut gpb = PathBuilder::new();
@@ -234,6 +272,8 @@ pub(super) fn draw_axes_grid(
                         alpha: grid_alpha,
                         lw_pt: grid.lw_x,
                         ls: grid.ls_x,
+                        dash_pattern: grid.dash_x.as_deref(),
+                        dash_offset: grid.dash_off_x,
                     },
                     ctx.scale,
                     clip_mask,
@@ -242,7 +282,11 @@ pub(super) fn draw_axes_grid(
         }
     }
 
-    if grid.show_y && grid.ls_y != LineStyle::None && grid.alpha_y > 0.0 && grid.lw_y > 0.0 {
+    if grid.show_y
+        && (grid.ls_y != LineStyle::None || grid.dash_y.is_some())
+        && grid.alpha_y > 0.0
+        && grid.lw_y > 0.0
+    {
         let grid_alpha = (grid.color_y.a * grid.alpha_y).clamp(0.0, 1.0);
         if grid_alpha > 0.0 {
             let mut gpb = PathBuilder::new();
@@ -265,6 +309,8 @@ pub(super) fn draw_axes_grid(
                         alpha: grid_alpha,
                         lw_pt: grid.lw_y,
                         ls: grid.ls_y,
+                        dash_pattern: grid.dash_y.as_deref(),
+                        dash_offset: grid.dash_off_y,
                     },
                     ctx.scale,
                     clip_mask,

@@ -15,7 +15,9 @@ impl FigureHandle {
         linestyle = None,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        dash_pattern = None,
+        dash_offset = None
     ))]
     pub fn add_hline(
         &mut self,
@@ -29,6 +31,8 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        dash_pattern: Option<Vec<f64>>,
+        dash_offset: Option<f64>,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -56,6 +60,8 @@ impl FigureHandle {
             alpha,
             label,
             zorder,
+            dash_pattern,
+            dash_offset,
         });
         Ok(())
     }
@@ -70,7 +76,9 @@ impl FigureHandle {
         linestyle = None,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        dash_pattern = None,
+        dash_offset = None
     ))]
     pub fn add_vline(
         &mut self,
@@ -84,6 +92,8 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        dash_pattern: Option<Vec<f64>>,
+        dash_offset: Option<f64>,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -111,6 +121,8 @@ impl FigureHandle {
             alpha,
             label,
             zorder,
+            dash_pattern,
+            dash_offset,
         });
         Ok(())
     }

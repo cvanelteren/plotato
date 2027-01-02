@@ -305,6 +305,9 @@ fn build_rich_transition_spec(shift: f64, alpha_scale: f32) -> FigureSpec {
             linewidth: 1.5,
             alpha: alpha_scale,
             label: Some("L3".to_string()),
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.series.push(SeriesSpec::Surface3D {
             x: vec![0.0, 1.0],

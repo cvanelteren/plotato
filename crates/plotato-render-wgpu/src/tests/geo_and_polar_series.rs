@@ -213,6 +213,7 @@ fn geo_series_parity_barbs_streamplot_fillbetween_tricontour_tricolor_hexbin_wgp
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
     let stream_scene = SceneCache::build(&stream_fig, &solve_layout(&stream_fig).unwrap()).unwrap();
@@ -245,6 +246,7 @@ fn geo_series_parity_barbs_streamplot_fillbetween_tricontour_tricolor_hexbin_wgp
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
     let stream_ortho_img = render_rgba(&stream_ortho, 72.0).unwrap();

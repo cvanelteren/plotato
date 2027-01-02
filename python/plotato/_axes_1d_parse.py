@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING, Any
 from ._typing import (
+    ColorLike,
+    ColorSequence,
     CycleLike,
     DataContainer,
     DataKeyOrArray,
@@ -33,6 +35,138 @@ if TYPE_CHECKING:
 def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
     """Resolve ``_parse_mpl_fmt`` via the ``_axes_1d`` facade so monkeypatching works."""
     return sys.modules[f"{__package__}._axes_1d"]._parse_mpl_fmt(fmt)
+
+
+def _resolve_markevery_indices(
+    x_arr: np.ndarray,
+    y_arr: np.ndarray,
+    markevery: object,
+) -> np.ndarray:
+    """Resolve a Matplotlib ``markevery`` spec into 1D integer point indices."""
+    n = min(x_arr.size, y_arr.size)
+    if n == 0 or markevery is None:
+        return np.arange(n, dtype=np.int64)
+    if isinstance(markevery, (int, np.integer)) and not isinstance(markevery, bool):
+        step = int(markevery)
+        if step <= 0:
+            raise ValueError(f"markevery int must be > 0, got {step}")
+        return np.arange(0, n, step, dtype=np.int64)
+    if isinstance(markevery, slice):
+        return np.arange(n, dtype=np.int64)[markevery]
+    if isinstance(markevery, (float, np.floating)):
+        dist = float(markevery)
+        if not np.isfinite(dist) or dist <= 0.0:
+            raise ValueError(f"markevery float must be finite and > 0, got {dist}")
+        return _markevery_by_arclength(x_arr[:n], y_arr[:n], 0.0, dist)
+    if isinstance(markevery, tuple) and len(markevery) == 2:
+        a, b = markevery
+        if (
+            isinstance(a, (int, np.integer))
+            and not isinstance(a, bool)
+            and isinstance(b, (int, np.integer))
+            and not isinstance(b, bool)
+        ):
+            step = int(b)
+            if step <= 0:
+                raise ValueError(f"markevery step must be > 0, got {step}")
+            return np.arange(int(a), n, step, dtype=np.int64)
+        if isinstance(a, (int, float, np.number)) and isinstance(
+            b, (int, float, np.number)
+        ):
+            return _markevery_by_arclength(x_arr[:n], y_arr[:n], float(a), float(b))
+    arr = np.asarray(markevery)
+    if arr.dtype == bool:
+        if arr.size != n:
+            raise ValueError(
+                f"markevery boolean mask length ({arr.size}) != data length ({n})"
+            )
+        return np.flatnonzero(arr.ravel()).astype(np.int64)
+    idxs = np.asarray(arr, dtype=np.int64).ravel()
+    idxs = np.where(idxs < 0, idxs + n, idxs)
+    return idxs[(idxs >= 0) & (idxs < n)]
+
+
+def _markevery_by_arclength(
+    x_arr: np.ndarray,
+    y_arr: np.ndarray,
+    start_frac: float,
+    step_frac: float,
+) -> np.ndarray:
+    """Select indices spaced by fraction ``step_frac`` of the normalized data-path arc length.
+
+    Unlike Matplotlib (which measures float ``markevery`` as a fraction of the
+    axes bounding-box diagonal in display coordinates), Plotato normalizes each
+    curve by its own finite ``(x, y)`` data span and total arc length so marker
+    spacing remains invariant to plot-box aspect changes.
+    """
+    n = x_arr.size
+    if n == 0:
+        return np.empty(0, dtype=np.int64)
+    if n == 1:
+        return np.array([0], dtype=np.int64)
+    finite = np.isfinite(x_arr) & np.isfinite(y_arr)
+    if not np.any(finite):
+        return np.empty(0, dtype=np.int64)
+    x_span = max(float(np.nanmax(x_arr) - np.nanmin(x_arr)), 1e-12)
+    y_span = max(float(np.nanmax(y_arr) - np.nanmin(y_arr)), 1e-12)
+    dx = np.diff(x_arr) / x_span
+    dy = np.diff(y_arr) / y_span
+    seg = np.where(np.isfinite(dx) & np.isfinite(dy), np.hypot(dx, dy), 0.0)
+    cum = np.concatenate(([0.0], np.cumsum(seg)))
+    total = float(cum[-1])
+    if total <= 1e-15:
+        return np.array([0], dtype=np.int64)
+    norm_s = cum / total
+    chosen: list[int] = []
+    next_s = max(0.0, float(start_frac))
+    step = max(1e-9, float(step_frac))
+    for i in range(n):
+        if finite[i] and float(norm_s[i]) >= next_s - 1e-12:
+            chosen.append(i)
+            next_s = float(norm_s[i]) + step
+    return np.asarray(chosen, dtype=np.int64)
+
+
+def _emit_line_with_markevery(
+    ax: Any,
+    x_num: np.ndarray,
+    y_num: np.ndarray,
+    *,
+    markevery: object,
+    marker: str,
+    **line_kw: Any,
+) -> int:
+    """Emit a continuous line without markers plus a marker-only series at ``markevery`` indices."""
+    from ._axes_helpers import _to_float_array
+
+    x_m = _to_float_array(x_num).ravel()
+    y_m = _to_float_array(y_num).ravel()
+    eff_col = (
+        line_kw["color"]
+        if line_kw.get("color") is not None
+        else ax._handle.next_cycle_color(ax._id)
+    )
+    kw_line = dict(line_kw, color=eff_col, marker=None, markevery=None)
+    line_idx = int(ax._emit_line_or_negpos(x_m, y_m, **kw_line))
+    idxs = _resolve_markevery_indices(x_m, y_m, markevery)
+    if idxs.size > 0:
+        ax._handle.add_line(
+            ax._id,
+            x_m[idxs],
+            y_m[idxs],
+            label=None,
+            color=eff_col,
+            linewidth=0.0,
+            linestyle="none",
+            marker=marker,
+            markersize=line_kw.get("markersize"),
+            markerfacecolor=line_kw.get("markerfacecolor"),
+            markeredgecolor=line_kw.get("markeredgecolor"),
+            markeredgewidth=line_kw.get("markeredgewidth"),
+            alpha=line_kw["alpha"],
+            zorder=line_kw.get("zorder"),
+        )
+    return line_idx
 
 
 if TYPE_CHECKING:
@@ -471,3 +605,118 @@ class _Axes1DParseMixin(_MixinBase):
                 )
                 return _ArtistList(self, [handle])
         return None
+
+
+def _try_dispatch_plot_3d(
+    ax: Any,
+    args: tuple[object, ...],
+    x: object,
+    y: object,
+    extra_kwargs: dict[str, object],
+    style_3d: tuple[
+        ColorLike | ColorSequence | None,
+        ColorLike | ColorSequence | None,
+        float | None,
+        float | None,
+        object,
+        object,
+        object,
+        float,
+        object,
+    ],
+    guides: tuple[object, object, object, object],
+) -> _ArtistList | None:
+    """Dispatch 3D ``ax.plot(x, y, z[, fmt])`` calls to ``plot3d``."""
+    color, c, linewidth, lw, linestyle, ls, marker, alpha, eff_label = style_3d
+    colorbar, colorbar_kw, legend, legend_kw = guides
+    xs_kw = extra_kwargs.pop("xs", None)
+    ys_kw = extra_kwargs.pop("ys", None)
+    zs_kw = extra_kwargs.pop("zs", extra_kwargs.pop("z", None))
+    x3: object = None
+    y3: object = None
+    z3: object = None
+    fmt3: str | None = None
+    if xs_kw is not None or ys_kw is not None or zs_kw is not None:
+        x3 = (
+            xs_kw
+            if xs_kw is not None
+            else (x if x is not None else (args[0] if len(args) >= 1 else None))
+        )
+        y3 = (
+            ys_kw
+            if ys_kw is not None
+            else (y if y is not None else (args[1] if len(args) >= 2 else None))
+        )
+        z3 = (
+            zs_kw
+            if zs_kw is not None
+            else (args[2] if len(args) >= 3 and not isinstance(args[2], str) else None)
+        )
+        if len(args) >= 3 and isinstance(args[2], str):
+            fmt3 = args[2]
+        elif len(args) >= 4 and isinstance(args[3], str):
+            fmt3 = args[3]
+    elif len(args) == 3 and not isinstance(args[2], str):
+        x3, y3, z3 = args[0], args[1], args[2]
+    elif len(args) == 4 and not isinstance(args[2], str) and isinstance(args[3], str):
+        x3, y3, z3, fmt3 = args[0], args[1], args[2], args[3]
+    if x3 is None or y3 is None or z3 is None:
+        return None
+    fmt_col, fmt_mk, fmt_ls = (
+        _parse_mpl_fmt(fmt3) if fmt3 is not None else (None, None, None)
+    )
+    raw_col: ColorLike | ColorSequence | None = (
+        color if color is not None else (c if c is not None else fmt_col)
+    )
+    col_str = _coerce_single_color(raw_col) if raw_col is not None else None
+    eff_lw = linewidth if linewidth is not None else lw
+    raw_ls = linestyle if linestyle is not None else (ls if ls is not None else fmt_ls)
+    eff_dashes = extra_kwargs.get("dashes")
+    eff_ls_str, _, _ = _normalize_linestyle_and_dashes(raw_ls, dashes=eff_dashes)
+    eff_mk = marker if marker is not None else fmt_mk
+    lbl_str = (
+        eff_label
+        if (eff_label is None or isinstance(eff_label, str))
+        else str(eff_label)
+    )
+    if eff_ls_str != "none" or eff_mk is None:
+        ax.plot3d(
+            x3,
+            y3,
+            z3,
+            color=col_str,
+            linewidth=eff_lw,
+            linestyle=raw_ls,
+            dashes=eff_dashes,
+            alpha=alpha,
+            label=lbl_str,
+        )
+    if eff_mk is not None and str(eff_mk).strip().lower() not in ("", "none"):
+        ax.scatter3d(
+            x3,
+            y3,
+            z3,
+            color=col_str,
+            marker=str(eff_mk),
+            alpha=alpha,
+            label=lbl_str if eff_ls_str == "none" else None,
+        )
+    ax._maybe_add_guides(
+        None,
+        colorbar=colorbar,
+        colorbar_kw=colorbar_kw,
+        legend=legend,
+        legend_kw=legend_kw,
+    )
+    h3 = _ArtistHandle(
+        ax,
+        kind="line",
+        label=lbl_str,
+        color=col_str,
+        linewidth=eff_lw,
+        linestyle=eff_ls_str,
+        marker=str(eff_mk) if eff_mk is not None else None,
+        alpha=alpha,
+    )
+    ax.lines.append(h3)
+    return _ArtistList(ax, [h3])

@@ -474,6 +474,9 @@ fn figure_spec_validation_rejects_malformed_grids_guides_and_all_series_variants
                 linewidth: 1.0,
                 alpha: 1.0,
                 label: None,
+                linestyle: plotato_style::LineStyle::Solid,
+                dash_pattern: None,
+                dash_offset: None,
             });
         },
         "Line3D z mismatch",

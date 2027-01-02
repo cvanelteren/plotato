@@ -86,6 +86,7 @@ pub(super) fn assert_v02_series_patches_and_rgba(
         None,
         None,
         None,
+        None,
     )
     .unwrap();
 
@@ -101,6 +102,8 @@ pub(super) fn assert_v02_series_patches_and_rgba(
         0.8,
         Some("HL".into()),
         None,
+        None,
+        None,
     )
     .unwrap();
     h.add_vline(
@@ -112,6 +115,8 @@ pub(super) fn assert_v02_series_patches_and_rgba(
         Some(1.0),
         Some(":"),
         0.8,
+        None,
+        None,
         None,
         None,
     )

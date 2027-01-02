@@ -201,6 +201,12 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(h.spec.axes[0].insets.len(), 1);
@@ -348,7 +354,7 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
         assert!(matches!(
             h.spec.axes[1].series[0],
             SeriesSpec::Bar {
-                hatch: HatchPattern::Slash,
+                hatch: HatchPattern::Custom { slash: 2, .. },
                 ..
             }
         ));

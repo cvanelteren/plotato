@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Sequence
 from typing import Any, cast
 
@@ -195,14 +196,32 @@ class FuncFormatter(BaseFormatter):
 _CallableFormatter = FuncFormatter
 
 
+_BRACE_PERCENT_RE = re.compile(r"^\{(?:x|0)?:(?:\.(\d+))?%\}$")
+
+
 class _TemplateFormatter(BaseFormatter):
     def __init__(self, template: str) -> None:
         self.template = template
 
+    def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        match = _BRACE_PERCENT_RE.match(self.template)
+        if match is not None:
+            dec_str = match.group(1)
+            decimals = int(dec_str) if dec_str is not None else 6
+            return {
+                "kind": "percent",
+                "xmax": 1.0,
+                "decimals": decimals,
+                "symbol": "%",
+            }
+        return None
+
     def format_data(self, val: float, pos: int | None = None) -> str:
+        if "{" in self.template and "}" in self.template:
+            return self.template.format(val, x=val, pos=pos)
         if "%" in self.template:
             return self.template % val
-        return self.template.format(val, pos=pos)
+        return self.template.format(val, x=val, pos=pos)
 
 
 _FORMATTER_KEYS = frozenset(
@@ -369,6 +388,8 @@ def Formatter(spec: object, *args: object, **kwargs: object) -> BaseFormatter:
             return _construct_formatter(CFDatetimeFormatter, *args, **kwargs)
         if key in ("%", "percent", "pct"):
             return _construct_formatter(PercentFormatter, *args, **kwargs)
+        if "{" in spec and "}" in spec:
+            return _TemplateFormatter(spec)
         if _is_strftime_format(spec):
             return _construct_formatter(DateFormatter, spec, *args, **kwargs)
         if "%" in spec or "{" in spec:

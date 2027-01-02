@@ -201,6 +201,7 @@ fn build_kitchen_sink_spec() -> FigureSpec {
                 vmin: None,
                 vmax: None,
                 linewidth_range: Some((0.6, 2.0)),
+                density_y: None,
                 linewidth_field: None,
             });
     }
@@ -364,6 +365,8 @@ fn build_kitchen_sink_spec() -> FigureSpec {
             alpha: 0.8,
             label: None,
             zorder: Some(1),
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.patches.push(PatchSpec::VLine {
             x: 2.0,
@@ -375,6 +378,8 @@ fn build_kitchen_sink_spec() -> FigureSpec {
             alpha: 0.8,
             label: None,
             zorder: Some(1),
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.patches.push(PatchSpec::HSpan {
             ymin: 0.5,
@@ -696,6 +701,9 @@ fn build_kitchen_sink_spec() -> FigureSpec {
             linewidth: 1.4,
             alpha: 1.0,
             label: None,
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.series.push(SeriesSpec::Mesh3D {
             vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1.0, 0.5]],

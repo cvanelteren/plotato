@@ -188,6 +188,16 @@ fn apply_limits_and_grid(cfg: &mut AxesConfig, lg: FormatLimitsGrid) -> PyResult
     }
     if let Some(gls) = lg.grid_linestyle {
         cfg.grid_linestyle = Some(gls);
+        if lg.grid_dash_pattern.is_none() {
+            cfg.grid_dash_pattern = None;
+            cfg.grid_dash_offset = None;
+        }
+    }
+    if let Some(pat) = lg.grid_dash_pattern {
+        cfg.grid_dash_pattern = Some(pat);
+    }
+    if let Some(off) = lg.grid_dash_offset {
+        cfg.grid_dash_offset = Some(off);
     }
     if let Some(v) = lg.grid_linewidth {
         ensure_non_negative_finite(v, "grid_linewidth")?;
@@ -199,9 +209,29 @@ fn apply_limits_and_grid(cfg: &mut AxesConfig, lg: FormatLimitsGrid) -> PyResult
     }
     if let Some(gls) = lg.grid_linestyle_x {
         cfg.grid_linestyle_x = Some(gls);
+        if lg.grid_dash_pattern_x.is_none() {
+            cfg.grid_dash_pattern_x = None;
+            cfg.grid_dash_offset_x = None;
+        }
+    }
+    if let Some(pat) = lg.grid_dash_pattern_x {
+        cfg.grid_dash_pattern_x = Some(pat);
+    }
+    if let Some(off) = lg.grid_dash_offset_x {
+        cfg.grid_dash_offset_x = Some(off);
     }
     if let Some(gls) = lg.grid_linestyle_y {
         cfg.grid_linestyle_y = Some(gls);
+        if lg.grid_dash_pattern_y.is_none() {
+            cfg.grid_dash_pattern_y = None;
+            cfg.grid_dash_offset_y = None;
+        }
+    }
+    if let Some(pat) = lg.grid_dash_pattern_y {
+        cfg.grid_dash_pattern_y = Some(pat);
+    }
+    if let Some(off) = lg.grid_dash_offset_y {
+        cfg.grid_dash_offset_y = Some(off);
     }
     if let Some(v) = lg.grid_linewidth_x {
         ensure_non_negative_finite(v, "grid_linewidth_x")?;

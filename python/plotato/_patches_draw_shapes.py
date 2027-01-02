@@ -64,7 +64,9 @@ def _draw_rectangle(ax: Axes | _AxesMixinHost, patch: Any) -> None:
             edgecolor=ec,
             edgewidth=lw,
             alpha=alpha,
-            hatch=_normalize_hatch(patch._hatch) if patch._hatch is not None else None,
+            hatch=_normalize_hatch(patch._hatch, strict=True)
+            if patch._hatch is not None
+            else None,
             zorder=zorder,
         )
         return

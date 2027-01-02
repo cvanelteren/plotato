@@ -8,8 +8,8 @@ use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch_color};
 use crate::markers::{MarkerStyle, push_marker};
 use crate::util::{
-    DataMapper2D, SvgTextStyle, push_dash_attr, push_opacity_attr, push_svg_cmd_xy,
-    push_svg_point_pair, push_text,
+    DataMapper2D, SvgTextStyle, push_custom_dash_attr, push_dash_attr, push_opacity_attr,
+    push_svg_cmd_xy, push_svg_point_pair, push_text,
 };
 use plotato_core::marks::{
     ContourLineStyle, GeoRasterMark, ImageMark, Ink, LineMark, MarkSink, QuadMeshMark, Role,
@@ -344,8 +344,21 @@ impl MarkSink for SvgSink<'_, '_> {
     }
 
     fn ref_line(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink, style: LineStyle) {
+        self.ref_line_custom(a, b, ink, style, None, None);
+    }
+
+    fn ref_line_custom(
+        &mut self,
+        a: (f64, f64),
+        b: (f64, f64),
+        ink: Ink,
+        style: LineStyle,
+        dash_pattern: Option<&[f64]>,
+        dash_offset: Option<f64>,
+    ) {
         let sa = eff(ink.color, ink.alpha);
-        if style == LineStyle::None || ink.width_pt <= 0.0 || sa <= 0.0 {
+        if (style == LineStyle::None && dash_pattern.is_none()) || ink.width_pt <= 0.0 || sa <= 0.0
+        {
             return;
         }
         let _ = write!(
@@ -359,7 +372,11 @@ impl MarkSink for SvgSink<'_, '_> {
             ink.width_pt
         );
         push_opacity_attr(self.out, "stroke-opacity", sa);
-        push_dash_attr(self.out, style, ink.width_pt);
+        if dash_pattern.is_some() || dash_offset.is_some() {
+            push_custom_dash_attr(self.out, style, ink.width_pt, dash_pattern, dash_offset);
+        } else {
+            push_dash_attr(self.out, style, ink.width_pt);
+        }
         self.out.push_str("/>\n");
     }
 

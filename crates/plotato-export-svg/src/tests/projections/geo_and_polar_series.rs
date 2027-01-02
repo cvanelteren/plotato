@@ -89,6 +89,7 @@ fn geo_streamplot_renders_uniform_and_colormapped_streamlines() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
 
@@ -122,6 +123,7 @@ fn geo_streamplot_renders_uniform_and_colormapped_streamlines() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
 

@@ -43,7 +43,7 @@ def graph(
     node_kw: Mapping[str, Any] | None = None,
     edge_kw: Mapping[str, Any] | None = None,
     layout_kw: Mapping[str, Any] | None = None,
-    rescale: bool = True,
+    rescale: bool | None = None,
 ) -> tuple[_GraphOffsetProxy, _GraphOffsetProxy, dict[object, object] | bool]:
     r"""Plot a network graph from an edge list, adjacency matrix, or NetworkX-like graph.
 
@@ -103,9 +103,11 @@ def graph(
         ``edge_width``, ``edge_color``).
     layout_kw : mapping of str to Any, optional
         Extra keyword arguments forwarded to the layout solver.
-    rescale : bool, default True
+    rescale : bool or None, optional
         If ``True``, normalize computed node positions into ``[0.05, 0.95]``
-        and apply clean ``[-0.05, 1.05]`` square framing.
+        and apply clean ``[-0.05, 1.05]`` square framing. Defaults to ``True``
+        when computing a layout (``pos is None``) and ``False`` when explicit
+        ``pos`` coordinates are supplied.
 
     Returns
     -------
@@ -184,7 +186,8 @@ def graph(
             layout_kw=layout_kw,
         )
 
-    if rescale:
+    eff_rescale = (pos is None) if rescale is None else bool(rescale)
+    if eff_rescale:
         coords = _rescale_graph_coords(coords, 0.05, 0.95)
 
     # Draw edges first so nodes sit crisply on top.
@@ -325,7 +328,7 @@ def graph(
             lbl_dict[nd] = t_handle
         labels_out = lbl_dict
 
-    if rescale:
+    if eff_rescale:
         ax.format(
             xlim=(-0.05, 1.05),
             ylim=(-0.05, 1.05),

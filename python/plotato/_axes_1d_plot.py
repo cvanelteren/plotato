@@ -6,8 +6,10 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 import numpy as np
 from ._axes_1d_emit import _plot_fast_1d_numpy
+from ._axes_1d_parse import _parse_mpl_fmt, _try_dispatch_plot_3d
 from ._axes_helpers import (
     Mappable,
+    _coerce_single_color,
     _coerce_zorder,
     _ArtistHandle,
     _ArtistList,
@@ -71,6 +73,7 @@ class _Axes1DPlotMixin(_MixinBase):
         markerfacecolor: ColorLike | None = None,
         mew: float | None = None,
         markeredgewidth: float | None = None,
+        markevery: object = None,
         alpha: float = 1.0,
         step: StepWhere | str | None = None,
         drawstyle: str | None = None,
@@ -169,6 +172,10 @@ class _Axes1DPlotMixin(_MixinBase):
             Short alias for ``markeredgewidth`` in points.
         markeredgewidth : float or None, optional
             Outline stroke width in points for vertex markers.
+        markevery : int, float, slice, tuple, sequence of int, or None, optional
+            Subsample specification selecting which vertices receive markers
+            (e.g. ``5``, ``[0, 2, 4]``, ``slice(1, None, 3)``, or arc-length
+            fraction ``0.1``).
         alpha : float, default 1.0
             Opacity of lines and markers in ``[0, 1]``.
         step : {'pre', 'post', 'mid'} or None, optional
@@ -282,6 +289,19 @@ class _Axes1DPlotMixin(_MixinBase):
             bool(rc.get("autoformat", True)) if autoformat is None else bool(autoformat)
         )
         eff_label = labels if labels is not None else label
+        if self._is_3d and data is None:
+            res_3d = _try_dispatch_plot_3d(
+                self,
+                args,
+                x,
+                y,
+                extra_kwargs,
+                (color, c, linewidth, lw, linestyle, ls, marker, alpha, eff_label),
+                (colorbar, colorbar_kw, legend, legend_kw),
+            )
+            if res_3d is not None:
+                return res_3d
+
         eff_means = bool(means or mean)
         eff_medians = bool(medians or median)
 
@@ -340,6 +360,7 @@ class _Axes1DPlotMixin(_MixinBase):
                 markerfacecolor=markerfacecolor,
                 mew=mew,
                 markeredgewidth=markeredgewidth,
+                markevery=markevery,
                 alpha=alpha,
                 step=step,
                 drawstyle=drawstyle,
@@ -404,6 +425,7 @@ class _Axes1DPlotMixin(_MixinBase):
                     markerfacecolor=markerfacecolor,
                     mew=mew,
                     markeredgewidth=markeredgewidth,
+                    markevery=markevery,
                     alpha=alpha,
                     step=step,
                     drawstyle=drawstyle,
@@ -537,6 +559,7 @@ class _Axes1DPlotMixin(_MixinBase):
                     style=style,
                     dashes=dashes,
                     eff_label=eff_label,
+                    markevery=markevery,
                     alpha=alpha,
                     zorder=zorder,
                     negpos=negpos,
@@ -614,6 +637,7 @@ class _Axes1DPlotMixin(_MixinBase):
                 markerfacecolor=style["resolved_mfc"],
                 markeredgecolor=style["resolved_mec"],
                 markeredgewidth=style["resolved_mew"],
+                markevery=markevery,
                 dash_pattern=grp_dp,
                 dash_offset=grp_do,
                 capstyle=style["resolved_capstyle"],

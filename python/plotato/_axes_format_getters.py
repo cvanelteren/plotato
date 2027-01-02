@@ -318,7 +318,11 @@ class _AxesFormatGettersMixin(_MixinBase):
         raw_lw = kwargs.get("linewidth", kwargs.get("lw"))
         raw_alpha = kwargs.get("alpha")
         raw_color = kwargs.get("color", kwargs.get("c"))
-        ls_str = str(raw_ls) if raw_ls is not None else None
+        from ._axes_helpers import _normalize_linestyle_and_dashes
+
+        ls_str, grid_dp, grid_do = _normalize_linestyle_and_dashes(
+            raw_ls, dashes=kwargs.get("dashes")
+        )
         lw_val = float(raw_lw) if raw_lw is not None else None
         alpha_val = float(raw_alpha) if raw_alpha is not None else None
         col_str = (
@@ -336,6 +340,10 @@ class _AxesFormatGettersMixin(_MixinBase):
         if ax_norm in ("both", "x"):
             if ls_str is not None:
                 fmt_kw["grid_linestyle_x"] = ls_str
+            if grid_dp is not None:
+                fmt_kw["grid_dash_pattern_x"] = grid_dp
+            if grid_do is not None:
+                fmt_kw["grid_dash_offset_x"] = grid_do
             if lw_val is not None:
                 fmt_kw["grid_linewidth_x"] = lw_val
             if alpha_val is not None:
@@ -345,6 +353,10 @@ class _AxesFormatGettersMixin(_MixinBase):
         if ax_norm in ("both", "y"):
             if ls_str is not None:
                 fmt_kw["grid_linestyle_y"] = ls_str
+            if grid_dp is not None:
+                fmt_kw["grid_dash_pattern_y"] = grid_dp
+            if grid_do is not None:
+                fmt_kw["grid_dash_offset_y"] = grid_do
             if lw_val is not None:
                 fmt_kw["grid_linewidth_y"] = lw_val
             if alpha_val is not None:

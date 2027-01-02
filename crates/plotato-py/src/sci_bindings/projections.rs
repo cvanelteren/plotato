@@ -297,6 +297,7 @@ impl FigureHandle {
             edgewidth: f64, alpha: f32, label: Option<String>, show_labels: bool,
             label_fontsize: f64, @color label_color, label_offset: f64,
             origin: Option<(f64, f64)> => origin.map(|(x, y)| [x, y]), zorder: i32,
+            @1d_opt marker_sizes,
         ]
         |ax, cfg, theme| { apply_poincare_nodes(ax, &pts, &lbls, &cfg, &theme); Ok(()) }
     }

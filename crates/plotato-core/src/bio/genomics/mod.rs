@@ -255,6 +255,8 @@ fn push_hline(
         alpha,
         label: None,
         zorder: Some(zorder),
+        dash_pattern: None,
+        dash_offset: None,
     });
     &mut ax.patches[idx]
 }

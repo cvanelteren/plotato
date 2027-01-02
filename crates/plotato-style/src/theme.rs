@@ -29,8 +29,9 @@ impl LineCap {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LineStyle {
+    #[default]
     Solid,
     Dashed,
     Dotted,
@@ -162,46 +163,7 @@ impl MarkerShape {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum HatchPattern {
-    #[default]
-    None,
-    Slash,      // "/"
-    BackSlash,  // "\\"
-    Cross,      // "x" / "X"
-    Plus,       // "+"
-    Horizontal, // "-"
-    Vertical,   // "|"
-    Dots,       // "." / "o"
-}
-
-impl HatchPattern {
-    pub fn from_str_spec(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "" | "none" => Some(Self::None),
-            "/" | "//" => Some(Self::Slash),
-            "\\" | "\\\\" => Some(Self::BackSlash),
-            "x" | "xx" => Some(Self::Cross),
-            "+" | "++" => Some(Self::Plus),
-            "-" | "--" => Some(Self::Horizontal),
-            "|" | "||" => Some(Self::Vertical),
-            "." | "o" => Some(Self::Dots),
-            // Serialized variant names (round-tripped `FigureSpec` JSON).
-            "slash" => Some(Self::Slash),
-            "backslash" => Some(Self::BackSlash),
-            "cross" => Some(Self::Cross),
-            "plus" => Some(Self::Plus),
-            "horizontal" => Some(Self::Horizontal),
-            "vertical" => Some(Self::Vertical),
-            "dots" => Some(Self::Dots),
-            _ => None,
-        }
-    }
-
-    pub fn is_none(self) -> bool {
-        matches!(self, Self::None)
-    }
-}
+pub use crate::hatch::{HatchCounts, HatchPattern};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FontWeight {
@@ -799,27 +761,86 @@ mod tests {
             Some(HatchPattern::None)
         );
         assert_eq!(HatchPattern::from_str_spec("/"), Some(HatchPattern::Slash));
-        assert_eq!(HatchPattern::from_str_spec("//"), Some(HatchPattern::Slash));
+        assert_eq!(
+            HatchPattern::from_str_spec("//"),
+            Some(HatchPattern::Custom {
+                slash: 2,
+                backslash: 0,
+                horizontal: 0,
+                vertical: 0,
+                dots: 0,
+            })
+        );
+        assert_eq!(
+            HatchPattern::from_str_spec("////"),
+            Some(HatchPattern::Custom {
+                slash: 4,
+                backslash: 0,
+                horizontal: 0,
+                vertical: 0,
+                dots: 0,
+            })
+        );
         assert_eq!(
             HatchPattern::from_str_spec("\\"),
             Some(HatchPattern::BackSlash)
         );
         assert_eq!(
             HatchPattern::from_str_spec("\\\\"),
-            Some(HatchPattern::BackSlash)
+            Some(HatchPattern::Custom {
+                slash: 0,
+                backslash: 2,
+                horizontal: 0,
+                vertical: 0,
+                dots: 0,
+            })
         );
         assert_eq!(HatchPattern::from_str_spec("x"), Some(HatchPattern::Cross));
         assert_eq!(HatchPattern::from_str_spec("X"), Some(HatchPattern::Cross));
-        assert_eq!(HatchPattern::from_str_spec("xx"), Some(HatchPattern::Cross));
+        assert_eq!(
+            HatchPattern::from_str_spec("xx"),
+            Some(HatchPattern::Custom {
+                slash: 2,
+                backslash: 2,
+                horizontal: 0,
+                vertical: 0,
+                dots: 0,
+            })
+        );
+        assert_eq!(
+            HatchPattern::from_str_spec("//xx"),
+            Some(HatchPattern::Custom {
+                slash: 4,
+                backslash: 2,
+                horizontal: 0,
+                vertical: 0,
+                dots: 0,
+            })
+        );
         assert_eq!(HatchPattern::from_str_spec("+"), Some(HatchPattern::Plus));
-        assert_eq!(HatchPattern::from_str_spec("++"), Some(HatchPattern::Plus));
+        assert_eq!(
+            HatchPattern::from_str_spec("++"),
+            Some(HatchPattern::Custom {
+                slash: 0,
+                backslash: 0,
+                horizontal: 2,
+                vertical: 2,
+                dots: 0,
+            })
+        );
         assert_eq!(
             HatchPattern::from_str_spec("-"),
             Some(HatchPattern::Horizontal)
         );
         assert_eq!(
             HatchPattern::from_str_spec("--"),
-            Some(HatchPattern::Horizontal)
+            Some(HatchPattern::Custom {
+                slash: 0,
+                backslash: 0,
+                horizontal: 2,
+                vertical: 0,
+                dots: 0,
+            })
         );
         assert_eq!(
             HatchPattern::from_str_spec("|"),
@@ -827,9 +848,25 @@ mod tests {
         );
         assert_eq!(
             HatchPattern::from_str_spec("||"),
-            Some(HatchPattern::Vertical)
+            Some(HatchPattern::Custom {
+                slash: 0,
+                backslash: 0,
+                horizontal: 0,
+                vertical: 2,
+                dots: 0,
+            })
         );
         assert_eq!(HatchPattern::from_str_spec("."), Some(HatchPattern::Dots));
+        assert_eq!(
+            HatchPattern::from_str_spec(".."),
+            Some(HatchPattern::Custom {
+                slash: 0,
+                backslash: 0,
+                horizontal: 0,
+                vertical: 0,
+                dots: 2,
+            })
+        );
         assert_eq!(HatchPattern::from_str_spec("o"), Some(HatchPattern::Dots));
         assert_eq!(HatchPattern::from_str_spec("O"), Some(HatchPattern::Dots));
         assert_eq!(

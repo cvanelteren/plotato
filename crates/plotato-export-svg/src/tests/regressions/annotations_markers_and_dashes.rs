@@ -383,6 +383,8 @@ fn custom_line_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quad
         alpha: 1.0,
         label: None,
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
     fig.axes[1].series.push(SeriesSpec::Contour {
         x: vec![0.0, 1.0, 2.0],

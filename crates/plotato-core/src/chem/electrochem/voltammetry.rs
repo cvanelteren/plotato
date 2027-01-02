@@ -627,6 +627,8 @@ pub fn apply_cyclic_voltammetry(
                 alpha: 0.55,
                 label: None,
                 zorder: Some(base_z - 1),
+                dash_pattern: None,
+                dash_offset: None,
             });
         }
 

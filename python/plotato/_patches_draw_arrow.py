@@ -99,9 +99,45 @@ def _fallback_cartesian_state(
     }
 
 
+def _resolve_connection_patch_endpoints(
+    ax: Axes | _AxesMixinHost, patch: Any
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Resolve ``ConnectionPatch`` ``(xy1, coords1, axesA)`` & ``(xy2, coords2, axesB)`` into ``ax`` data coords."""
+    if not (
+        type(patch).__name__ == "ConnectionPatch"
+        or (
+            hasattr(patch, "xy1")
+            and hasattr(patch, "xy2")
+            and hasattr(patch, "coords1")
+            and hasattr(patch, "coords2")
+        )
+    ):
+        return None
+    from ._annotate_helpers_coords import resolve_coord
+
+    def _resolve_end(xy: Any, coords: Any, owner_ax: Any) -> tuple[float, float]:
+        eff_coords = coords
+        if isinstance(coords, str) and owner_ax is not None and owner_ax is not ax:
+            low = coords.strip().lower().replace("_", " ")
+            if low == "data" and hasattr(owner_ax, "transData"):
+                eff_coords = owner_ax.transData
+            elif low in ("axes fraction", "axes") and hasattr(owner_ax, "transAxes"):
+                eff_coords = owner_ax.transAxes
+        return resolve_coord(ax, (float(xy[0]), float(xy[1])), eff_coords)
+
+    pt_a = _resolve_end(patch.xy1, patch.coords1, getattr(patch, "axesA", None))
+    pt_b = _resolve_end(patch.xy2, patch.coords2, getattr(patch, "axesB", None))
+    return (pt_a, pt_b)
+
+
 def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     style = _extract_patch_style(patch)
-    pair = getattr(patch, "_posA_posB", None)
+    conn_pair = _resolve_connection_patch_endpoints(ax, patch)
+    if conn_pair is not None:
+        pair: Any = conn_pair
+        style["transform"] = None
+    else:
+        pair = getattr(patch, "_posA_posB", None)
     if pair is None or len(pair) < 2 or pair[0] is None or pair[1] is None:
         raw_path = getattr(patch, "_path_original", None)
         if raw_path is None:
@@ -117,8 +153,9 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
         return
     raw_a = (float(pair[0][0]), float(pair[0][1]))
     raw_b = (float(pair[1][0]), float(pair[1][1]))
-    is_axes_tf = _is_axes_transform(ax, style["transform"])
-    needs_tf = is_axes_tf or _needs_point_transform(ax, style["transform"])
+    tf = style["transform"]
+    is_axes_tf = tf is not None and _is_axes_transform(ax, tf)
+    needs_tf = is_axes_tf or (tf is not None and _needs_point_transform(ax, tf))
 
     if not needs_tf and math.hypot(raw_b[0] - raw_a[0], raw_b[1] - raw_a[1]) <= 1e-12:
         return
@@ -303,7 +340,11 @@ def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
     if geom is None:
         # Placeholder geometry when coordinates are outside current default limits (e.g. log
         # scale or limits set after add_patch); sync_fancy_arrows_in_spec will recompute on render.
-        sa_fb, sb_fb = _transform_points(ax, [raw_a, raw_b], style["transform"])
+        sa_fb, sb_fb = (
+            _transform_points(ax, [raw_a, raw_b], tf)
+            if tf is not None
+            else (raw_a, raw_b)
+        )
         geom = {
             "sa_data": sa_fb,
             "sb_data": sb_fb,

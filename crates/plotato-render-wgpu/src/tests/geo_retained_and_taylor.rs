@@ -221,6 +221,9 @@ fn retained_gpu_scene_2d_pan_zoom_and_3d_orbit() {
         linewidth: 2.0,
         alpha: 1.0,
         label: None,
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let layout = solve_layout(&fig).unwrap();

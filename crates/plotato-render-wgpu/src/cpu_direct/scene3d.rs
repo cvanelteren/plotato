@@ -389,6 +389,10 @@ impl Scene3dSink for CpuScene3dSink<'_> {
         }
     }
 
+    fn line_cap_radius_pt(&self, linewidth: f64) -> f64 {
+        0.5 * linewidth.max(0.0)
+    }
+
     fn line_segment(&mut self, a: Vec3, b: Vec3, color: Color, linewidth: f64, alpha: f32) {
         let col = [color.r, color.g, color.b, (color.a * alpha).clamp(0.0, 1.0)];
         let lw_px = (linewidth as f32) * self.scale;

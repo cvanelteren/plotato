@@ -328,11 +328,17 @@ pub fn apply_poincare_nodes(
         let Some(p) = maybe_translate(pt, cfg.origin) else {
             continue;
         };
+        let node_base_size = cfg
+            .marker_sizes
+            .as_deref()
+            .and_then(|v| v.get(idx).copied())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(base_size);
         let size = if cfg.scale_by_conformal_factor {
             let cf = (1.0 - c_norm2(p).min(1.0)).max(0.0);
-            (base_size * cf * cf).max(min_size)
+            (node_base_size * cf * cf).max(min_size.min(node_base_size))
         } else {
-            base_size
+            node_base_size
         };
         valid_indices.push(idx);
         xs.push(p[0]);

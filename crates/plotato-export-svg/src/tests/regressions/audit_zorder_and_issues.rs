@@ -80,6 +80,8 @@ fn audit_fixes_asymmetric_errorbar_odd_dash_zorder_cap_per_spine_grid_and_unshar
         alpha: 1.0,
         label: None,
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let svg = render_svg(&fig).unwrap();

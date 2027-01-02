@@ -146,6 +146,7 @@ fn pdf_renders_all_2d_geo_and_3d_series_types_and_mathtext() {
                 vmin: None,
                 vmax: None,
                 linewidth_range: Some((0.5, 2.0)),
+                density_y: None,
                 linewidth_field: None,
             });
     }
@@ -479,6 +480,9 @@ fn pdf_renders_all_2d_geo_and_3d_series_types_and_mathtext() {
             linewidth: 1.5,
             alpha: 1.0,
             label: Some("Line3D".into()),
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
     }
 

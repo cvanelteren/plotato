@@ -142,6 +142,9 @@ mod tests {
             linewidth: 1.5,
             alpha: 1.0,
             label: None,
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
 
         fig.axes[1].projection = AxesProjection::Globe3D {

@@ -315,7 +315,14 @@ class _FigureCoreFormatMixin(_MixinBase):
                 )
             gls = axes_kwargs.get("gridlinestyle")
             if gls is not None:
-                theme_ov["grid_linestyle"] = str(gls)
+                if isinstance(gls, str):
+                    theme_ov["grid_linestyle"] = gls
+                else:
+                    from ._patches_coerce import _normalize_linestyle
+
+                    norm_gls = _normalize_linestyle(gls)
+                    if norm_gls is not None:
+                        theme_ov["grid_linestyle"] = norm_gls
         if theme_ov:
             self._handle.set_theme_override(theme_ov)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
 from ._typing import LocatorLike
 from ._typing import (
@@ -236,7 +237,7 @@ class _Axes2DHexbinMixin(_MixinBase):
         y: ArrayLike | None = None,
         u: ArrayLike | None = None,
         v: ArrayLike | None = None,
-        density: float = 1.0,
+        density: float | Sequence[float] = 1.0,
         linewidth: float | tuple[float, float] | Any = None,
         lw: float | tuple[float, float] | Any = None,
         vary_linewidth: bool = False,
@@ -290,8 +291,9 @@ class _Axes2DHexbinMixin(_MixinBase):
             Horizontal velocity component ``u(y, x)``.
         v : 2D array-like or None, optional
             Vertical velocity component ``v(y, x)`` matching ``u.shape``.
-        density : float, default 1.0
-            Streamline seeding density multiplier controlling curve spacing.
+        density : float or sequence of (float, float), default 1.0
+            Streamline seeding density multiplier (scalar or ``(dx, dy)`` pair)
+            controlling horizontal and vertical curve spacing.
         linewidth : float, tuple of (float, float), or 2D array-like, optional
             Uniform stroke width in points, ``(min_lw, max_lw)`` range scaled
             by speed, or 2D array matching ``u.shape``.
@@ -482,13 +484,28 @@ class _Axes2DHexbinMixin(_MixinBase):
         else:
             resolved_cmap = None
 
+        density_y: float | None = None
+        if isinstance(density, (int, float, np.number)):
+            density_x = float(density)
+        else:
+            d_arr = np.asarray(density, dtype=np.float64).ravel()
+            if d_arr.size == 1:
+                density_x = float(d_arr[0])
+            elif d_arr.size == 2:
+                density_x = float(d_arr[0])
+                density_y = float(d_arr[1])
+            else:
+                raise ValueError(
+                    f"streamplot() density must be a scalar or 2-element (dx, dy) sequence, got shape {d_arr.shape}"
+                )
+
         self._handle.add_streamplot(
             self._id,
             x_arr,
             y_arr,
             u_arr,
             v_arr,
-            density=float(density),
+            density=density_x,
             color=resolved_color,
             colormap=resolved_cmap,
             linewidth=resolved_lw,
@@ -500,6 +517,7 @@ class _Axes2DHexbinMixin(_MixinBase):
             vmax=float(mappable.vmax) if mappable is not None else vmax,
             linewidth_range=resolved_lw_range,
             linewidth_field=resolved_lw_field,
+            density_y=density_y,
         )
         self._maybe_add_guides(
             mappable,

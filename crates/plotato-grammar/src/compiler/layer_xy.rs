@@ -41,6 +41,8 @@ pub(super) fn compile_xy_layer(
                 alpha: alpha.unwrap_or(0.85),
                 label: layer.label.clone(),
                 zorder: Some(base_zorder),
+                dash_pattern: None,
+                dash_offset: None,
             });
             Ok(Some(LegendSwatchKind::Line {
                 linewidth: lw,
@@ -73,6 +75,8 @@ pub(super) fn compile_xy_layer(
                 alpha: alpha.unwrap_or(0.85),
                 label: layer.label.clone(),
                 zorder: Some(base_zorder),
+                dash_pattern: None,
+                dash_offset: None,
             });
             Ok(Some(LegendSwatchKind::Line {
                 linewidth: lw,

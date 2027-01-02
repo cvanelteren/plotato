@@ -38,7 +38,7 @@ class _AxesStatsDistMixin(_MixinBase):
         kind: str,
         dataset: ArrayLike | DataContainer,
         positions: DataKeyOrArray,
-        width: float,
+        width: Any,
         horizontal: bool,
         data: ArrayLike | DataContainer,
         x: DataKeyOrArray,
@@ -119,7 +119,7 @@ class _AxesStatsDistMixin(_MixinBase):
                         grouped_extra["split"] = bool(grouped_only_split)
                     if "hatch" in grouped_extra:
                         grouped_extra["hatch"] = _normalize_hatch(
-                            grouped_extra["hatch"]
+                            grouped_extra["hatch"], strict=True
                         )
                     native_grouped(
                         self._id,
@@ -332,8 +332,26 @@ class _AxesStatsDistMixin(_MixinBase):
             if positions is not None
             else [float(i) for i in range(len(raw_groups))]
         )
-        eff_dist_w = float(width)
-        if len(pos_list) >= 2 and auto_width:
+        vec_widths: list[float] | None = None
+        if isinstance(width, (list, tuple, np.ndarray)):
+            w_arr = np.asarray(width, dtype=np.float64).ravel()
+            if w_arr.size == 0:
+                eff_dist_w = 0.5
+            elif w_arr.size == 1:
+                eff_dist_w = float(w_arr[0])
+            else:
+                if w_arr.size != len(raw_groups):
+                    raise ValueError(
+                        f"widths length ({w_arr.size}) != number of groups ({len(raw_groups)})"
+                    )
+                if bool(np.allclose(w_arr, w_arr[0], rtol=0.0, atol=1e-12)):
+                    eff_dist_w = float(w_arr[0])
+                else:
+                    eff_dist_w = float(np.nanmean(w_arr))
+                    vec_widths = [float(v) for v in w_arr.tolist()]
+        else:
+            eff_dist_w = float(width)
+        if len(pos_list) >= 2 and auto_width and vec_widths is None:
             pos_diffs = np.diff(np.sort(np.asarray(pos_list, dtype=np.float64)))
             pos_diffs = pos_diffs[pos_diffs > 1e-12]
             if pos_diffs.size > 0:
@@ -363,6 +381,7 @@ class _AxesStatsDistMixin(_MixinBase):
             or cycle_each_item
             or vec_alphas is not None
             or vec_hatches is not None
+            or vec_widths is not None
         ):
             for idx, (arr, p_i) in enumerate(zip(raw_groups, pos_list)):
                 glbl = (
@@ -380,6 +399,7 @@ class _AxesStatsDistMixin(_MixinBase):
                     if vec_alphas is not None
                     else float(alpha)
                 )
+                item_w = vec_widths[idx] if vec_widths is not None else eff_dist_w
                 item_extra = dict(clean_extra)
                 if vec_hatches is not None and kind == "box":
                     item_extra["hatch"] = _normalize_hatch(
@@ -391,7 +411,7 @@ class _AxesStatsDistMixin(_MixinBase):
                     self._id,
                     [arr],
                     positions=[p_i],
-                    width=eff_dist_w,
+                    width=item_w,
                     horizontal=horizontal,
                     color=item_col,
                     edgecolor=edgecolor,

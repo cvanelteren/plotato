@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, TYPE_CHECKING
 
 from ._typing import ArrayLike, ColorLike, ColorSequence, LevelsLike
@@ -30,15 +30,40 @@ def _format_bar_value(val: float, fmt: object) -> str:
         from .tickers import SimpleFormatter
 
         return SimpleFormatter(precision=2, zerotrim=True)(clean)
+    if isinstance(fmt, Mapping):
+        if val in fmt:
+            return str(fmt[val])
+        if clean in fmt:
+            return str(fmt[clean])
+        for k, v in fmt.items():
+            if isinstance(k, bool):
+                continue
+            if isinstance(k, (int, float, np.number)):
+                kf = float(k)
+            elif isinstance(k, str):
+                try:
+                    kf = float(k)
+                except ValueError as exc:
+                    _LOGGER.debug("Ignoring non-numeric fmt key %r: %s", k, exc)
+                    continue
+            else:
+                continue
+            if math.isclose(kf, clean, rel_tol=1e-6, abs_tol=1e-9):
+                return str(v)
+        from .tickers import SimpleFormatter
+
+        return SimpleFormatter(precision=2, zerotrim=True)(clean)
     if callable(fmt):
         return str(fmt(clean))
     if isinstance(fmt, str):
-        if "{" in fmt:
-            return fmt.format(clean)
+        if "{" in fmt and "}" in fmt:
+            return fmt.format(clean, x=clean)
         if "%" in fmt:
             return fmt % clean
         return format(clean, fmt)
-    raise TypeError(f"fmt must be None, str, or callable, got {type(fmt).__name__}")
+    raise TypeError(
+        f"fmt must be None, str, mapping, or callable, got {type(fmt).__name__}"
+    )
 
 
 def bar_label(
@@ -71,8 +96,9 @@ def bar_label(
         Value formatter: a Python format string (``'{:.1f}'`` or ``'%.1f'``), a
         callable ``(val) -> str``, or ``None`` for adaptive compact formatting.
     padding : float or None, optional
-        Data-unit gap between each bar tip and its label text. Automatically
-        scaled to the data span when ``None``.
+        Gap in typographic points between each bar tip and its label text
+        (matching Matplotlib's ``Axes.bar_label``). Automatically scaled when
+        ``None``.
     fontsize : float, default 7.5
         Font size in points for bar annotations.
     color : str or None, optional
@@ -115,8 +141,48 @@ def bar_label(
     span = max(float(np.ptp(finite_h)), 0.5 * max_abs)
     if span <= 1e-12:
         span = max(1.0, max_abs)
-    eff_pad = (0.03 if horizontal else 0.055) if padding is None else float(padding)
-    offset = eff_pad * span
+    from ._annotate_helpers_coords import _get_axes_scale_and_inversion
+    from ._annotate_helpers_sync import _register_blended_annotation_record
+
+    xscale, yscale, _, _ = _get_axes_scale_and_inversion(ax)
+    val_scale = xscale if horizontal else yscale
+    if isinstance(val_scale, str):
+        is_log_val = val_scale.strip().lower() in ("log", "symlog", "logit", "logicle")
+    elif isinstance(val_scale, Mapping):
+        is_log_val = any(
+            str(k).strip().lower() in ("log", "symlog", "logit", "logicle")
+            for k in val_scale
+        )
+    else:
+        is_log_val = False
+
+    # Pad value axis limit FIRST (when not user-fixed and linear) so autoscaled bounds settle
+    min_h = float(np.min(finite_h))
+    max_h = float(np.max(finite_h))
+    if not is_log_val:
+        if horizontal:
+            if not getattr(ax, "_user_xlim", False):
+                cur_lo = min(0.0, min_h)
+                cur_hi = max(0.0, max_h)
+                pad_lo = cur_lo - (0.18 * span if min_h < 0.0 else 0.0)
+                pad_hi = cur_hi + (0.18 * span if max_h > 0.0 else 0.0)
+                if pad_hi > pad_lo:
+                    axes_bridge(ax).format(xlim=(pad_lo, pad_hi))
+        else:
+            if not getattr(ax, "_user_ylim", False):
+                cur_lo = min(0.0, min_h)
+                cur_hi = max(0.0, max_h)
+                pad_lo = cur_lo - (0.15 * span if min_h < 0.0 else 0.0)
+                pad_hi = cur_hi + (0.15 * span if max_h > 0.0 else 0.0)
+                if pad_hi > pad_lo:
+                    axes_bridge(ax).format(ylim=(pad_lo, pad_hi))
+
+    if padding is None:
+        offset = (0.03 if horizontal else 0.055) * span
+        pad_pt: float | None = None
+    else:
+        pad_pt = float(padding)
+        offset = 0.0
     txt_col = str(color) if color is not None else "#22252A"
     fs = float(fontsize)
 
@@ -127,43 +193,55 @@ def bar_label(
         lbl = _format_bar_value(hf, fmt)
         sign = 1.0 if hf >= 0.0 else -1.0
         if horizontal:
-            ax.text(
+            proxy = ax.text(
                 hf + sign * offset,
                 pf,
                 lbl,
                 fontsize=fs,
                 color=txt_col,
                 ha="left" if sign > 0.0 else "right",
+                va="center",
             )
+            if pad_pt is not None and proxy._bind_ann_idx is not None:
+                rec: dict[str, object] = {
+                    "owner_handle": getattr(ax, "_handle", None),
+                    "kind": "offset_points",
+                    "ann_idx": proxy._bind_ann_idx,
+                    "ref_x": hf,
+                    "ref_y": pf,
+                    "raw_x": sign * pad_pt,
+                    "raw_y": pf,
+                    "x_coord": "offset points",
+                    "y_coord": "data",
+                    "layout_key": None,
+                }
+                proxy._bind_blended_record = rec
+                _register_blended_annotation_record(ax, rec)
         else:
-            ax.text(
+            proxy = ax.text(
                 pf,
                 hf + sign * offset,
                 lbl,
                 fontsize=fs,
                 color=txt_col,
                 ha="center",
+                va="bottom" if sign > 0.0 else "top",
             )
-
-    # Pad value axis limit so outer bar labels never clip against the spine
-    min_h = float(np.min(finite_h))
-    max_h = float(np.max(finite_h))
-    if horizontal:
-        if not getattr(ax, "_user_xlim", False):
-            cur_lo = min(0.0, min_h)
-            cur_hi = max(0.0, max_h)
-            pad_lo = cur_lo - (0.18 * span if min_h < 0.0 else 0.0)
-            pad_hi = cur_hi + (0.18 * span if max_h > 0.0 else 0.0)
-            if pad_hi > pad_lo:
-                axes_bridge(ax).format(xlim=(pad_lo, pad_hi))
-    else:
-        if not getattr(ax, "_user_ylim", False):
-            cur_lo = min(0.0, min_h)
-            cur_hi = max(0.0, max_h)
-            pad_lo = cur_lo - (0.15 * span if min_h < 0.0 else 0.0)
-            pad_hi = cur_hi + (0.15 * span if max_h > 0.0 else 0.0)
-            if pad_hi > pad_lo:
-                axes_bridge(ax).format(ylim=(pad_lo, pad_hi))
+            if pad_pt is not None and proxy._bind_ann_idx is not None:
+                rec = {
+                    "owner_handle": getattr(ax, "_handle", None),
+                    "kind": "offset_points",
+                    "ann_idx": proxy._bind_ann_idx,
+                    "ref_x": pf,
+                    "ref_y": hf,
+                    "raw_x": pf,
+                    "raw_y": sign * pad_pt,
+                    "x_coord": "data",
+                    "y_coord": "offset points",
+                    "layout_key": None,
+                }
+                proxy._bind_blended_record = rec
+                _register_blended_annotation_record(ax, rec)
     return ax
 
 
@@ -363,6 +441,7 @@ def clabel(
     inline: bool = True,
     inline_spacing: float = 5.0,
     border: bool | None = None,
+    manual: bool | Sequence[Sequence[float]] = False,
 ) -> Any:
     r"""Place crisp haloed inline contour labels along computed contour isolines.
 
@@ -381,9 +460,10 @@ def clabel(
     levels : sequence of float or None, optional
         Subset of contour level values to annotate; defaults to all levels on
         the contour mappable.
-    fmt : str, callable, or None, optional
+    fmt : str, mapping, callable, or None, optional
         Label formatter: a format string (e.g. ``'{:.1f}'`` or ``'%.2f'``), a
-        callable ``(level) -> str``, or ``None`` for compact numeric display.
+        dict mapping contour level values to label strings, a callable
+        ``(level) -> str``, or ``None`` for compact numeric display.
     fontsize : float or str, default 7.5
         Font size in points or named size string (e.g. ``'small'``).
     size : float or str or None, optional
@@ -403,6 +483,9 @@ def clabel(
     border : bool or None, optional
         Whether to draw a crisp background halo around each contour label for
         legibility over contour lines and fills. Defaults to ``bool(inline)``.
+    manual : bool or sequence of (float, float), default False
+        Optional sequence of ``(x, y)`` data coordinates specifying manual
+        label locations; each coordinate snaps to the nearest contour isoline.
 
     Returns
     -------
@@ -464,19 +547,7 @@ def clabel(
                     for lvl in lvl_seq:
                         idx_near = int(np.argmin(np.abs(tz - lvl)))
                         if np.isfinite(tx[idx_near]) and np.isfinite(ty[idx_near]):
-                            txt = (
-                                fmt(lvl)
-                                if callable(fmt)
-                                else (
-                                    fmt % lvl
-                                    if isinstance(fmt, str) and "%" in fmt
-                                    else (
-                                        fmt.format(lvl)
-                                        if isinstance(fmt, str) and "{" in fmt
-                                        else f"{lvl:g}"
-                                    )
-                                )
-                            )
+                            txt = _format_bar_value(lvl, fmt)
                             ax.text(
                                 float(tx[idx_near]),
                                 float(ty[idx_near]),
@@ -572,6 +643,63 @@ def clabel(
         fixed_color = colors
     elif _is_color_sequence(colors):
         color_seq = [str(c) for c in colors]
+
+    if not isinstance(manual, bool) and manual is not None:
+        all_candidates: list[tuple[int, float, np.ndarray]] = []
+        for idx, lvl in enumerate(lvl_list):
+            for poly in _contour_polylines(x_1d, y_1d, z_2d, float(lvl)):
+                if poly.shape[0] >= 2:
+                    all_candidates.append((idx, float(lvl), poly))
+        for pt_raw in manual:
+            if len(pt_raw) < 2 or not all_candidates:
+                continue
+            mx, my = float(pt_raw[0]), float(pt_raw[1])
+            best_dist = float("inf")
+            best_hit: tuple[int, float, float, float, float] | None = None
+            for idx, lvl, poly in all_candidates:
+                for si in range(poly.shape[0] - 1):
+                    x0, y0 = float(poly[si, 0]), float(poly[si, 1])
+                    x1, y1 = float(poly[si + 1, 0]), float(poly[si + 1, 1])
+                    vx, vy = (x1 - x0) * sx, (y1 - y0) * sy
+                    wx, wy = (mx - x0) * sx, (my - y0) * sy
+                    seg_d2 = vx * vx + vy * vy
+                    t = (
+                        max(0.0, min(1.0, (wx * vx + wy * vy) / seg_d2))
+                        if seg_d2 > 1e-18
+                        else 0.0
+                    )
+                    cx, cy = x0 + t * (x1 - x0), y0 + t * (y1 - y0)
+                    dist = math.hypot((cx - mx) * sx, (cy - my) * sy)
+                    if dist < best_dist:
+                        best_dist = dist
+                        ang = math.degrees(math.atan2(-vy, vx))
+                        if ang > 90.0:
+                            ang -= 180.0
+                        elif ang < -90.0:
+                            ang += 180.0
+                        best_hit = (idx, lvl, cx, cy, ang)
+            if best_hit is not None:
+                h_idx, h_lvl, h_px, h_py, h_ang = best_hit
+                lbl_str = _format_bar_value(h_lvl, fmt)
+                if fixed_color is not None:
+                    col = fixed_color
+                elif color_seq is not None and color_seq:
+                    col = color_seq[h_idx % len(color_seq)]
+                else:
+                    col = "#1E2025"
+                _emit_curved_text_item(
+                    ax,
+                    h_px,
+                    h_py,
+                    lbl_str,
+                    eff_fontsize,
+                    col,
+                    h_ang,
+                    eff_border,
+                    "#FFFFFF",
+                    eff_halo_pt,
+                )
+        return ax
 
     for idx, lvl in enumerate(lvl_list):
         polylines = _contour_polylines(x_1d, y_1d, z_2d, float(lvl))

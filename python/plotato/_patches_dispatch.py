@@ -9,9 +9,18 @@ if TYPE_CHECKING:
 
 import numpy as np
 
+from ._bridge import axes_bridge
 from ._patches_base import Patch, Rectangle
-from ._patches_coerce import _needs_point_transform, _transform_points
+from ._patches_coerce import (
+    _is_none_color,
+    _needs_point_transform,
+    _transform_points,
+)
 from ._patches_draw_arrow import _draw_fancy_arrow, _draw_line2d
+from ._patches_path_geom import (
+    _extract_path_vertices_codes,
+    _sample_path_subpaths_with_closed,
+)
 from ._patches_draw_shapes import (
     _draw_arc,
     _draw_circle,
@@ -51,6 +60,74 @@ _NATIVE_PATCH_DISPATCH = {
 }
 
 
+def _draw_path_patch(ax: Axes, patch: Any) -> None:
+    """Tessellate a Matplotlib/duck-typed ``PathPatch`` (including ``CURVE3``/``CURVE4``).
+
+    Preserves open subpaths as stroked polylines (without closing chords or
+    dropping collinear strokes) and closed subpaths as filled/stroked polygons.
+    """
+    get_path = getattr(patch, "get_path", None)
+    raw_path = get_path() if callable(get_path) else getattr(patch, "path", None)
+    extracted = _extract_path_vertices_codes(raw_path)
+    if extracted is None:
+        return
+    style = _extract_patch_style(patch)
+    subpaths = _sample_path_subpaths_with_closed(
+        extracted[0], extracted[1], linear_subdiv=1, quad_steps=64, cubic_steps=72
+    )
+    if not subpaths:
+        return
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    fc = style["facecolor"]
+    ec = style["edgecolor"]
+    lw = style["linewidth"]
+    ls = style["linestyle"]
+    alpha = style["alpha"]
+    hatch = style["hatch"]
+    has_fill = (not _is_none_color(fc)) or (hatch is not None)
+    has_stroke = (
+        ec is not None
+        and not _is_none_color(ec)
+        and ls != "none"
+        and (lw is None or lw > 0.0)
+    )
+    bridge = axes_bridge(ax)
+    for raw_pts, is_closed in subpaths:
+        pts = _transform_points(ax, raw_pts, style["transform"])
+        if len(pts) < 2:
+            continue
+        if is_closed and len(pts) >= 3:
+            _emit_closed_polygon(
+                ax,
+                pts,
+                style,
+                raw_pts=raw_pts if needs_tf else None,
+                exclude_from_bounds=needs_tf,
+            )
+        else:
+            if has_fill and len(pts) >= 3:
+                fill_style = dict(style, edgecolor="none", linewidth=0.0)
+                _emit_closed_polygon(
+                    ax,
+                    pts,
+                    fill_style,
+                    raw_pts=raw_pts if needs_tf else None,
+                    exclude_from_bounds=needs_tf,
+                )
+            if has_stroke:
+                xs = np.asarray([p[0] for p in pts], dtype=np.float64)
+                ys = np.asarray([p[1] for p in pts], dtype=np.float64)
+                bridge.add_line(
+                    xs,
+                    ys,
+                    color=ec,
+                    linewidth=lw if lw is not None else 1.0,
+                    linestyle=ls if ls is not None else "-",
+                    alpha=alpha,
+                    zorder=style["zorder"],
+                )
+
+
 def draw_patch(ax: Axes, patch: Any) -> Any:
     """Render a Plotato ``Patch`` or duck-typed ``matplotlib.patches.*`` object onto ``ax``.
 
@@ -75,7 +152,7 @@ def draw_patch(ax: Axes, patch: Any) -> Any:
     _record_label(ax, patch)
     is_fancy_arrow = (
         isinstance(patch, FancyArrowPatch)
-        or type(patch).__name__ == "FancyArrowPatch"
+        or type(patch).__name__ in ("FancyArrowPatch", "ConnectionPatch")
         or hasattr(patch, "_posA_posB")
         or hasattr(patch, "_path_original")
     )
@@ -119,8 +196,11 @@ def draw_patch(ax: Axes, patch: Any) -> Any:
     # Exact class-name dispatch first (prevents Matplotlib 3.8+ Rectangle, which defines
     # `get_center()`/`get_width()`/`get_height()`, from falling into structural Ellipse checks).
     cls_name = type(patch).__name__
-    if cls_name == "FancyArrowPatch":
+    if cls_name in ("FancyArrowPatch", "ConnectionPatch"):
         _draw_fancy_arrow(ax, patch)
+        return patch
+    if cls_name == "PathPatch":
+        _draw_path_patch(ax, patch)
         return patch
     if cls_name == "FancyBboxPatch":
         _draw_fancy_bbox(ax, patch)
@@ -257,6 +337,8 @@ def draw_artist(ax: Axes, artist: object) -> object:
             "Arc",
             "FancyBboxPatch",
             "FancyArrowPatch",
+            "ConnectionPatch",
+            "PathPatch",
             "Patch",
         }
         or callable(getattr(artist, "get_facecolor", None))

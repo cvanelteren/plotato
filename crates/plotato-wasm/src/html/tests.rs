@@ -495,6 +495,9 @@ fn embed_html_3d_scene_payload_hud_events_and_zero_2d_overhead() {
         linewidth: 1.5,
         alpha: 1.0,
         label: Some("Curve".to_string()),
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let html3d = render_embed_html_impl(&fig3d).expect("3d embed");
@@ -632,6 +635,9 @@ fn dense_mesh3d_preserves_area_line3d_preserves_nan_break_and_2d_preserves_sourc
         linewidth: 1.5,
         alpha: 1.0,
         label: None,
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
     let html_line = render_embed_html_with_options_impl(
         &fig_line,

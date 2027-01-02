@@ -3,10 +3,123 @@
 
 use crate::CoreError;
 use crate::norm::ColorNorm;
+use crate::render_math::resolve_dashes_pt;
 use crate::scene3d::Frame3D;
 use crate::spec::{FigureSpec, LayerSpec, SeriesSpec};
 use glam::Vec3;
-use plotato_style::{Color, Colormap, Theme};
+use plotato_style::{Color, Colormap, LineStyle, Theme};
+
+/// Subdivide a continuous 3D unit-cube polyline into dashed segments measured in
+/// projected 2D screen points via `frame`. Returns solid segments unchanged when undashed.
+pub(crate) fn dash_3d_polyline_projected(
+    pts: &[Vec3],
+    frame: &Frame3D,
+    linestyle: LineStyle,
+    linewidth_pt: f64,
+    dash_pattern: Option<&[f64]>,
+    dash_offset: Option<f64>,
+    cap_trim_pt: f64,
+) -> Vec<[Vec3; 2]> {
+    if pts.len() < 2 || (linestyle == LineStyle::None && dash_pattern.is_none()) {
+        return Vec::new();
+    }
+    let (dashes, _) = resolve_dashes_pt(linestyle, linewidth_pt, dash_pattern);
+    if dashes.is_empty() {
+        return pts.windows(2).map(|w| [w[0], w[1]]).collect();
+    }
+    let cycle: f64 = dashes.iter().sum();
+    if cycle <= 0.0 {
+        return pts.windows(2).map(|w| [w[0], w[1]]).collect();
+    }
+    let vp = frame.view_proj();
+    let mut cum: Vec<f64> = Vec::with_capacity(pts.len());
+    cum.push(0.0);
+    let mut prev_s = frame.project_pt_with_vp(vp, pts[0]);
+    for &p in &pts[1..] {
+        let cur_s = frame.project_pt_with_vp(vp, p);
+        let d = (cur_s[0] - prev_s[0]).hypot(cur_s[1] - prev_s[1]);
+        let next = cum[cum.len() - 1] + if d.is_finite() { d } else { 0.0 };
+        cum.push(next);
+        prev_s = cur_s;
+    }
+    let total_pt = cum[cum.len() - 1];
+    if !total_pt.is_finite() || total_pt <= 1e-6 {
+        return Vec::new();
+    }
+
+    let sample_at = |dist: f64| -> Vec3 {
+        if dist <= 0.0 {
+            return pts[0];
+        }
+        if dist >= total_pt {
+            return pts[pts.len() - 1];
+        }
+        let idx = cum.partition_point(|&c| c <= dist).saturating_sub(1);
+        let k = idx.min(pts.len() - 2);
+        let seg_span = cum[k + 1] - cum[k];
+        let t = if seg_span > 1e-9 {
+            ((dist - cum[k]) / seg_span).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        pts[k].lerp(pts[k + 1], t as f32)
+    };
+
+    let raw_off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
+    let mut phase = raw_off.rem_euclid(cycle);
+    let mut dash_idx = 0usize;
+    let mut drawing = true;
+    while phase >= dashes[dash_idx] {
+        phase -= dashes[dash_idx];
+        dash_idx = (dash_idx + 1) % dashes.len();
+        drawing = !drawing;
+    }
+    let mut rem_in_dash = dashes[dash_idx] - phase;
+    let mut pos = 0.0_f64;
+    let mut out = Vec::new();
+    let trim = cap_trim_pt.max(0.0);
+
+    while pos < total_pt - 1e-6 {
+        let step = rem_in_dash.min(total_pt - pos);
+        let next_pos = pos + step;
+        if drawing && step > 1e-5 {
+            let trim_s = if pos > 1e-6 {
+                trim.min(0.42 * step)
+            } else {
+                0.0
+            };
+            let trim_e = if next_pos < total_pt - 1e-6 {
+                trim.min(0.42 * step)
+            } else {
+                0.0
+            };
+            let a_dist = pos + trim_s;
+            let b_dist = next_pos - trim_e;
+            if b_dist > a_dist + 1e-5 {
+                let mut cur_p = sample_at(a_dist);
+                let first_k = cum.partition_point(|&c| c <= a_dist + 1e-6);
+                let mut k = first_k;
+                while k < pts.len() && cum[k] < b_dist - 1e-6 {
+                    out.push([cur_p, pts[k]]);
+                    cur_p = pts[k];
+                    k += 1;
+                }
+                let end_p = sample_at(b_dist);
+                if (end_p - cur_p).length_squared() > 1e-12 {
+                    out.push([cur_p, end_p]);
+                }
+            }
+        }
+        pos = next_pos;
+        rem_in_dash -= step;
+        if rem_in_dash <= 1e-7 {
+            dash_idx = (dash_idx + 1) % dashes.len();
+            drawing = !drawing;
+            rem_in_dash = dashes[dash_idx];
+        }
+    }
+    out
+}
 
 /// Lowered 3D surface grid in normalized unit-cube space `[-0.5, 0.5]^3`.
 #[derive(Debug, Clone)]
@@ -58,6 +171,12 @@ pub trait Scene3dSink {
 
     /// Emit lowered `Scatter3D` points `(unit_pos, area_pt2, color)` with raw input count and `alpha`.
     fn scatter_points(&mut self, points: Vec<(Vec3, f64, Color)>, raw_count: usize, alpha: f32);
+
+    /// Radius (in pt) added past each endpoint by line caps (e.g. `0.5 * linewidth` for round
+    /// capsules) so dashed 3D segments trim cleanly and preserve gap width.
+    fn line_cap_radius_pt(&self, _linewidth: f64) -> f64 {
+        0.0
+    }
 
     /// Emit a `Line3D` segment in unit-cube space.
     fn line_segment(&mut self, a: Vec3, b: Vec3, color: Color, linewidth: f64, alpha: f32);
@@ -381,20 +500,41 @@ pub fn try_lower_3d_line_series(
             color,
             linewidth,
             alpha,
+            linestyle,
+            dash_pattern,
+            dash_offset,
             ..
         } => {
+            if *linestyle == LineStyle::None && dash_pattern.is_none() {
+                return true;
+            }
             let n = x.len().min(y.len()).min(z.len());
-            let mut prev: Option<Vec3> = None;
+            let mut run: Vec<Vec3> = Vec::with_capacity(n);
+            let flush = |pts: &mut Vec<Vec3>, sink: &mut dyn Scene3dSink| {
+                if pts.len() >= 2 {
+                    let cap_trim = sink.line_cap_radius_pt(*linewidth);
+                    for [p0, p1] in dash_3d_polyline_projected(
+                        pts,
+                        frame,
+                        *linestyle,
+                        *linewidth,
+                        dash_pattern.as_deref(),
+                        *dash_offset,
+                        cap_trim,
+                    ) {
+                        sink.line_segment(p0, p1, *color, *linewidth, *alpha);
+                    }
+                }
+                pts.clear();
+            };
             for i in 0..n {
                 if let Some(cur) = frame.to_unit([x[i], y[i], z[i]]) {
-                    if let Some(p0) = prev {
-                        sink.line_segment(p0, cur, *color, *linewidth, *alpha);
-                    }
-                    prev = Some(cur);
+                    run.push(cur);
                 } else {
-                    prev = None;
+                    flush(&mut run, sink);
                 }
             }
+            flush(&mut run, sink);
             true
         }
         SeriesSpec::Surface3D {

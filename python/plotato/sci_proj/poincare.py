@@ -8,9 +8,10 @@ Polars, PyArrow, and Python sequences.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from .._typing import GuidePlacement
 
+import numpy as np
 import numpy.typing as npt
 
 from .._bridge import axes_bridge
@@ -331,17 +332,19 @@ def poincare_nodes(
     points: Points2DLike,
     labels: LabelsLike | None = None,
     *,
-    color: ColorLike | None = None,
+    color: ColorLike | ColorSequenceLike | None = None,
     colors: ColorSequenceLike | None = None,
     marker: str = "o",
     marker_size: float = 42.0,
-    s: float | None = None,
+    s: float | Sequence[float] | np.ndarray | None = None,
     scale_by_conformal_factor: bool = False,
     min_marker_size: float = 6.0,
     edgecolor: ColorLike | None = None,
     ec: ColorLike | None = None,
     edgewidth: float = 0.8,
     ew: float | None = None,
+    linewidth: float | None = None,
+    lw: float | None = None,
     alpha: float = 0.95,
     label: str | None = None,
     show_labels: bool = True,
@@ -373,8 +376,9 @@ def poincare_nodes(
     labels : sequence of str, str, or None, optional
         Optional per-node text labels (sequence of length ``N``, or a column
         name in a tabular ``points`` container).
-    color : str, sequence of float, or None, optional
-        Uniform node fill color (hex string, named color, or RGB/RGBA tuple).
+    color : str, sequence of float, sequence of colors, or None, optional
+        Uniform node fill color (hex string, named color, or RGB/RGBA tuple) or
+        per-node color sequence (forwarded to ``colors`` when ``colors`` is ``None``).
     colors : sequence of colors, Colormap, str, or None, optional
         Per-node colors (sequence, RGB/RGBA array, :class:`Colormap`, or a
         column name in a tabular ``points`` container).
@@ -382,8 +386,9 @@ def poincare_nodes(
         Scatter marker glyph (e.g. ``'o'``, ``'s'``, ``'D'``).
     marker_size : float, default 42.0
         Base marker area in points^2 at the disk origin.
-    s : float or None, optional
-        Short alias for ``marker_size``; takes precedence when provided.
+    s : float, sequence of float, or None, optional
+        Short alias for ``marker_size`` accepting a scalar or per-node sequence
+        of marker areas in points^2; takes precedence when provided.
     scale_by_conformal_factor : bool, default False
         When ``True``, scale each node's visual area by the Poincare conformal
         factor ``(1 - r^2)^2`` (clamped below by ``min_marker_size``) so
@@ -398,6 +403,10 @@ def poincare_nodes(
         Node marker outline stroke width in points.
     ew : float or None, optional
         Short alias for ``edgewidth``; takes precedence when provided.
+    linewidth : float or None, optional
+        Matplotlib-compatible alias for ``edgewidth`` in points.
+    lw : float or None, optional
+        Short Matplotlib-compatible alias for ``edgewidth`` in points.
     alpha : float, default 0.95
         Node marker opacity in ``[0, 1]``.
     label : str or None, optional
@@ -452,18 +461,51 @@ def poincare_nodes(
     if pts.shape[0] == 0:
         return target
 
+    eff_color_single = color
+    eff_colors_seq = colors
+    if eff_colors_seq is None and isinstance(color, (list, tuple, np.ndarray)):
+        is_single_rgba = (
+            (not isinstance(color, np.ndarray) or color.ndim == 1)
+            and len(color) in (3, 4)
+            and all(isinstance(v, (int, float, np.number)) for v in color)
+        )
+        if not is_single_rgba:
+            eff_colors_seq = color
+            eff_color_single = None
+
+    eff_marker_size = float(marker_size)
+    eff_marker_sizes: np.ndarray | None = None
+    if s is not None:
+        if isinstance(s, (int, float, np.number)):
+            eff_marker_size = float(s)
+        else:
+            s_arr = np.asarray(s, dtype=np.float64).ravel()
+            if s_arr.size == 1:
+                eff_marker_size = float(s_arr[0])
+            elif s_arr.size == pts.shape[0]:
+                eff_marker_sizes = s_arr
+                finite_s = s_arr[np.isfinite(s_arr)]
+                if finite_s.size > 0:
+                    eff_marker_size = float(np.mean(finite_s))
+            else:
+                raise ValueError(
+                    f"poincare_nodes() s length ({s_arr.size}) != number of points ({pts.shape[0]})"
+                )
+
     axes_bridge(target).call_axes(
         "add_poincare_nodes",
         pts,
         labels=_coerce_labels(labels, source=points),
-        color=_coerce_color(color),
-        colors=_coerce_color_sequence(colors, count=pts.shape[0], source=points),
+        color=_coerce_color(cast("ColorLike | None", eff_color_single)),
+        colors=_coerce_color_sequence(
+            eff_colors_seq, count=pts.shape[0], source=points
+        ),
         marker=str(marker),
-        marker_size=float(first_not_none(s, marker_size)),
+        marker_size=eff_marker_size,
         scale_by_conformal_factor=bool(scale_by_conformal_factor),
         min_marker_size=float(min_marker_size),
         edgecolor=_coerce_color(first_not_none(ec, edgecolor)),
-        edgewidth=float(first_not_none(ew, edgewidth)),
+        edgewidth=float(first_not_none(ew, linewidth, lw, edgewidth)),
         alpha=float(alpha),
         label=str(label) if label is not None else None,
         show_labels=bool(show_labels),
@@ -472,6 +514,7 @@ def poincare_nodes(
         label_offset=float(label_offset),
         origin=_coerce_origin(origin),
         zorder=int(zorder),
+        marker_sizes=eff_marker_sizes,
     )
 
     if legend is not None and legend is not False:

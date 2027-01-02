@@ -128,20 +128,11 @@ pub(super) fn ensure_geo_hatch_pattern(
     if hatch.is_none() {
         return None;
     }
+    let slug = crate::hatch::hatch_pattern_slug(hatch)?;
     let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
     if eff_alpha <= 0.0 {
         return None;
     }
-    let slug = match hatch {
-        HatchPattern::None => return None,
-        HatchPattern::Slash => "slash",
-        HatchPattern::BackSlash => "backslash",
-        HatchPattern::Cross => "cross",
-        HatchPattern::Plus => "plus",
-        HatchPattern::Horizontal => "horiz",
-        HatchPattern::Vertical => "vert",
-        HatchPattern::Dots => "dots",
-    };
     let [r8, g8, b8, _] = color.to_rgba8();
     let a8 = (eff_alpha * 255.0).round() as u8;
     let id = format!("{clip_id}-gh-{slug}-{r8:02x}{g8:02x}{b8:02x}-{a8:02x}");
@@ -162,51 +153,13 @@ pub(super) fn ensure_geo_hatch_pattern(
             out,
             "<defs><pattern id=\"{id}\" width=\"6.00\" height=\"6.00\" patternUnits=\"userSpaceOnUse\">"
         );
-        match hatch {
-            HatchPattern::None => {}
-            HatchPattern::Slash => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::BackSlash => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Cross => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50 M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Horizontal => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M 0.00,3.00 L 6.00,3.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Vertical => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Plus => {
-                let _ = writeln!(
-                    out,
-                    "  <path d=\"M 0.00,3.00 L 6.00,3.00 M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
-                );
-            }
-            HatchPattern::Dots => {
-                let _ = writeln!(
-                    out,
-                    "  <circle cx=\"1.50\" cy=\"1.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/><circle cx=\"4.50\" cy=\"4.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/>"
-                );
-            }
-        }
+        crate::hatch::write_svg_hatch_pattern_body(
+            out,
+            hatch,
+            &rgb,
+            &opacity_attr,
+            &fill_opacity_attr,
+        );
         out.push_str("</pattern></defs>\n");
     }
 

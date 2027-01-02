@@ -9,6 +9,7 @@ from ._typing import (
     ColorSequence,
     GuidePlacement,
     LabelLike,
+    LineStyleLike,
     NumericScalar,
 )
 import numpy as np
@@ -18,6 +19,7 @@ from ._axes_helpers import (
     Mappable,
     _ArtistHandle,
     _coerce_zorder,
+    _normalize_linestyle_and_dashes,
 )
 from ._typing import StepWhere
 from .colors import Colormap, rgba_to_hex
@@ -45,8 +47,8 @@ class _Axes1DRefsMixin(_MixinBase):
         c: str | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        linestyle: str | None = None,
-        ls: str | None = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: float | None = None,
@@ -111,7 +113,10 @@ class _Axes1DRefsMixin(_MixinBase):
             self._is_datetime_y = True
         eff_col = color if color is not None else c
         eff_lw = linewidth if linewidth is not None else lw
-        eff_ls = linestyle if linestyle is not None else ls
+        eff_ls_raw = linestyle if linestyle is not None else ls
+        eff_ls, eff_dp, eff_do = _normalize_linestyle_and_dashes(
+            eff_ls_raw, dashes=extra_kwargs.get("dashes")
+        )
         self._handle.add_hline(
             self._id,
             _mp_data.coerce_coord_scalar(y),
@@ -123,6 +128,8 @@ class _Axes1DRefsMixin(_MixinBase):
             alpha=float(alpha),
             label=label,
             zorder=_coerce_zorder(zorder),
+            dash_pattern=eff_dp,
+            dash_offset=eff_do,
         )
         self.lines.append(
             _ArtistHandle(
@@ -147,8 +154,8 @@ class _Axes1DRefsMixin(_MixinBase):
         c: str | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        linestyle: str | None = None,
-        ls: str | None = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: float | None = None,
@@ -213,7 +220,10 @@ class _Axes1DRefsMixin(_MixinBase):
             self._is_datetime_x = True
         eff_col = color if color is not None else c
         eff_lw = linewidth if linewidth is not None else lw
-        eff_ls = linestyle if linestyle is not None else ls
+        eff_ls_raw = linestyle if linestyle is not None else ls
+        eff_ls, eff_dp, eff_do = _normalize_linestyle_and_dashes(
+            eff_ls_raw, dashes=extra_kwargs.get("dashes")
+        )
         self._handle.add_vline(
             self._id,
             _mp_data.coerce_coord_scalar(x),
@@ -225,6 +235,8 @@ class _Axes1DRefsMixin(_MixinBase):
             alpha=float(alpha),
             label=label,
             zorder=_coerce_zorder(zorder),
+            dash_pattern=eff_dp,
+            dash_offset=eff_do,
         )
         self.lines.append(
             _ArtistHandle(

@@ -85,6 +85,8 @@ fn v02_projections_patches_twins_and_series_round_trip() {
         alpha: 0.8,
         label: Some("Threshold".to_string()),
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
     fig.axes[0].add_patch(PatchSpec::VLine {
         x: 0.5,
@@ -96,6 +98,8 @@ fn v02_projections_patches_twins_and_series_round_trip() {
         alpha: 0.8,
         label: None,
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
     fig.axes[0].add_patch(PatchSpec::HSpan {
         ymin: 0.2,
@@ -271,6 +275,7 @@ fn v02_projections_patches_twins_and_series_round_trip() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
 
@@ -355,6 +360,7 @@ fn v02_series_validation_errors() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
     assert!(matches!(

@@ -215,6 +215,8 @@ pub fn apply_parallel_coords(
             alpha: 0.78,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
 
         if cfg.show_bounds {

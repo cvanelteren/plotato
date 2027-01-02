@@ -3,9 +3,9 @@
 use super::contour_par::ContourBandBatch;
 use super::hatch::{fill_path_with_hatch, fill_rect_with_hatch, resolve_hatch_color};
 use super::primitives::{
-    DirectMapper, MarkerStamp, MarkerStyle, RectPaint, TintedColorMap, TintedMarkerStamp,
+    DashSpec, DirectMapper, MarkerStamp, MarkerStyle, RectPaint, TintedColorMap, TintedMarkerStamp,
     blit_stamped_markers, blit_tinted_markers, build_ellipse_path, draw_marker_px,
-    fill_and_stroke_rect_px, make_stroke, solid_paint, stroke_segment,
+    fill_and_stroke_rect_px, make_stroke, make_stroke_custom, solid_paint, stroke_segment,
 };
 use super::series_1d::{LineStroke, render_line_stroke};
 use super::series_2d::{
@@ -371,16 +371,33 @@ impl MarkSink for CpuSink<'_, '_> {
     }
 
     fn ref_line(&mut self, a: (f32, f32), b: (f32, f32), ink: Ink, style: LineStyle) {
+        self.ref_line_custom(a, b, ink, style, None, None);
+    }
+
+    fn ref_line_custom(
+        &mut self,
+        a: (f32, f32),
+        b: (f32, f32),
+        ink: Ink,
+        style: LineStyle,
+        dash_pattern: Option<&[f64]>,
+        dash_offset: Option<f64>,
+    ) {
         let sa = (ink.color.a * ink.alpha).clamp(0.0, 1.0);
-        if style == LineStyle::None || ink.width_pt <= 0.0 || sa <= 0.0 {
+        if (style == LineStyle::None && dash_pattern.is_none()) || ink.width_pt <= 0.0 || sa <= 0.0
+        {
             return;
         }
-        let stroke = make_stroke(
+        let stroke = make_stroke_custom(
             self.len(ink.width_pt),
             LineCap::Butt,
             LineJoin::Miter,
-            style,
-            ink.width_pt,
+            DashSpec {
+                linestyle: style,
+                linewidth_pt: ink.width_pt,
+                pattern: dash_pattern,
+                offset: dash_offset,
+            },
             self.ctx.scale,
         );
         stroke_segment(

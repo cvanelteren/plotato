@@ -223,6 +223,9 @@ pub(super) fn strip_series_2d_3d(ser: &SeriesSpec) -> SeriesSpec {
             linewidth,
             alpha,
             label,
+            linestyle,
+            dash_pattern,
+            dash_offset,
             ..
         } => SeriesSpec::Line3D {
             x: Vec::new(),
@@ -232,6 +235,9 @@ pub(super) fn strip_series_2d_3d(ser: &SeriesSpec) -> SeriesSpec {
             linewidth: *linewidth,
             alpha: *alpha,
             label: label.clone(),
+            linestyle: *linestyle,
+            dash_pattern: dash_pattern.clone(),
+            dash_offset: *dash_offset,
         },
         SeriesSpec::Mesh3D {
             face_color,
@@ -312,6 +318,7 @@ pub(super) fn strip_series_2d_3d(ser: &SeriesSpec) -> SeriesSpec {
             nrows,
             ncols,
             density,
+            density_y,
             color,
             colormap,
             linewidth,
@@ -331,6 +338,7 @@ pub(super) fn strip_series_2d_3d(ser: &SeriesSpec) -> SeriesSpec {
             nrows: *nrows,
             ncols: *ncols,
             density: *density,
+            density_y: *density_y,
             color: *color,
             colormap: colormap.clone(),
             linewidth: *linewidth,

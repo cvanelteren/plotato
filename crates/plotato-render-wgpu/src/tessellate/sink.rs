@@ -323,10 +323,24 @@ impl MarkSink for MeshSink<'_, '_, '_> {
     }
 
     fn ref_line(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink, style: LineStyle) {
-        self.sb.b2.push_polyline(
+        self.ref_line_custom(a, b, ink, style, None, None);
+    }
+
+    fn ref_line_custom(
+        &mut self,
+        a: (f64, f64),
+        b: (f64, f64),
+        ink: Ink,
+        style: LineStyle,
+        dash_pattern: Option<&[f64]>,
+        dash_offset: Option<f64>,
+    ) {
+        self.sb.b2.push_polyline_styled(
             &[a, b],
             ink.width_pt,
             style,
+            (dash_pattern, dash_offset),
+            Some(plotato_style::LineCap::Butt),
             color_to_arr(ink.color, ink.alpha),
         );
     }

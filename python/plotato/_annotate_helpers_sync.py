@@ -21,6 +21,7 @@ from ._annotate_helpers_coords import (
     _find_axes_layout,
     _frac_to_data_coord,
     _get_axes_bounds,
+    _resolve_axis_coord,
 )
 from ._annotate_helpers_style import (
     _active_font_family_for_axes,
@@ -212,6 +213,41 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
                 )
                 if math.isfinite(new_x):
                     ann["x"] = float(new_x)
+                    dirty = True
+                    coord_updated = True
+            elif kind == "offset_points" and state is not None:
+                width_pt = float(state["width_pt"])
+                height_pt = float(state["height_pt"])
+                dpi = float(getattr(fig, "_dpi", 150.0))
+                lo_x = x1 if inv_x else x0
+                hi_x = x0 if inv_x else x1
+                lo_y = y1 if inv_y else y0
+                hi_y = y0 if inv_y else y1
+                new_x = _resolve_axis_coord(
+                    float(rec["raw_x"]),
+                    str(rec.get("x_coord", "offset points")),
+                    lo_x,
+                    hi_x,
+                    width_pt,
+                    dpi,
+                    float(rec["ref_x"]),
+                    scale_spec=xscale,
+                    inverted=inv_x,
+                )
+                new_y = _resolve_axis_coord(
+                    float(rec["raw_y"]),
+                    str(rec.get("y_coord", "offset points")),
+                    lo_y,
+                    hi_y,
+                    height_pt,
+                    dpi,
+                    float(rec["ref_y"]),
+                    scale_spec=yscale,
+                    inverted=inv_y,
+                )
+                if math.isfinite(new_x) and math.isfinite(new_y):
+                    ann["x"] = float(new_x)
+                    ann["y"] = float(new_y)
                     dirty = True
                     coord_updated = True
             if coord_updated:

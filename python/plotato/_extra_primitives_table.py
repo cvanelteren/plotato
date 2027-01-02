@@ -24,16 +24,27 @@ def arrow(
     dy: float,
     *,
     color: str | None = None,
+    facecolor: str | None = None,
+    fc: str | None = None,
+    edgecolor: str | None = None,
+    ec: str | None = None,
     width: float | None = None,
+    linewidth: float | None = None,
+    lw: float | None = None,
     head_width: float | None = None,
     head_length: float | None = None,
+    length_includes_head: bool = False,
     alpha: float = 1.0,
     label: str | None = None,
+    zorder: int | float | None = None,
 ) -> Any:
     r"""Draw a vector arrow from ``(x, y)`` to ``(x + dx, y + dy)``.
 
     Adds a native Plotato arrow annotation starting at ``(x, y)`` and pointing
-    by displacement ``(dx, dy)`` in data coordinates.
+    by displacement ``(dx, dy)`` in data coordinates. Explicit ``head_width``
+    and ``head_length`` values are interpreted in data units (matching
+    Matplotlib's ``Axes.arrow``) and converted into display points using the
+    axes layout metrics.
 
     Parameters
     ----------
@@ -50,16 +61,37 @@ def arrow(
     color : str or None, optional
         Stroke and arrowhead fill color; defaults to the first color in the
         active cycle.
+    facecolor : str or None, optional
+        Optional fill color override when ``color`` is omitted.
+    fc : str or None, optional
+        Short alias for ``facecolor``.
+    edgecolor : str or None, optional
+        Optional stroke color fallback when ``color`` and ``facecolor`` are
+        omitted.
+    ec : str or None, optional
+        Short alias for ``edgecolor``.
     width : float or None, optional
         Arrow shaft width in points (defaults to ``1.5``).
+    linewidth : float or None, optional
+        Matplotlib-compatible shaft stroke width in points (overrides ``width``
+        when explicitly provided).
+    lw : float or None, optional
+        Short alias for ``linewidth`` in points.
     head_width : float or None, optional
-        Arrowhead base width in points (defaults to ``4.5``).
+        Arrowhead base width in data units (defaults to a crisp 4.5 pt head
+        when omitted).
     head_length : float or None, optional
-        Arrowhead length in points (defaults to ``6.5``).
+        Arrowhead length in data units (defaults to ``1.5 * head_width`` when
+        ``head_width`` is set, or 6.5 pt when both are omitted).
+    length_includes_head : bool, default False
+        If ``True``, treat ``(dx, dy)`` as including the arrowhead length
+        (accepted for Matplotlib API compatibility).
     alpha : float, default 1.0
         Opacity in ``[0, 1]`` applied when registering an optional legend entry.
     label : str or None, optional
         Optional legend label for the arrow.
+    zorder : int, float, or None, optional
+        Optional drawing order for the arrow.
 
     Returns
     -------
@@ -79,12 +111,100 @@ def arrow(
     >>> ax.legend(loc="ll")
     >>> fig.save("arrow_force_vectors.svg")
     """
+    import math
+
+    from ._axes_helpers import _coerce_single_color, _coerce_zorder
+
     x0, y0 = float(x), float(y)
-    x1, y1 = x0 + float(dx), y0 + float(dy)
-    col = str(color) if color is not None else _pick_colors(1)[0]
-    lw = float(width) if width is not None else 1.5
-    hw = float(head_width) if head_width is not None else 4.5
-    hl = float(head_length) if head_length is not None else 6.5
+    dx_f, dy_f = float(dx), float(dy)
+    x1, y1 = x0 + dx_f, y0 + dy_f
+    raw_col = (
+        color
+        if color is not None
+        else (
+            facecolor
+            if facecolor is not None
+            else (
+                fc if fc is not None else (edgecolor if edgecolor is not None else ec)
+            )
+        )
+    )
+    col = (
+        (_coerce_single_color(raw_col) or str(raw_col))
+        if raw_col is not None
+        else _pick_colors(1)[0]
+    )
+    raw_fc = facecolor if facecolor is not None else fc
+    fc_col = (
+        (_coerce_single_color(raw_fc) or str(raw_fc)) if raw_fc is not None else col
+    )
+    raw_ec = edgecolor if edgecolor is not None else ec
+    ec_col = (
+        (_coerce_single_color(raw_ec) or str(raw_ec)) if raw_ec is not None else None
+    )
+    eff_lw_raw = (
+        lw if lw is not None else (linewidth if linewidth is not None else width)
+    )
+    eff_lw = float(eff_lw_raw) if eff_lw_raw is not None else 1.5
+    z_ord = _coerce_zorder(zorder)
+    eff_alpha = float(alpha)
+
+    if head_width is not None or head_length is not None:
+        hw_data = (
+            float(head_width)
+            if head_width is not None
+            else (float(head_length) / 1.5 if head_length is not None else 0.0)
+        )
+        hl_data = float(head_length) if head_length is not None else 1.5 * hw_data
+        dlen = math.hypot(dx_f, dy_f)
+        if dlen > 1e-12:
+            ux, uy = dx_f / dlen, dy_f / dlen
+            px, py = -uy, ux
+            if length_includes_head:
+                tip_x, tip_y = x1, y1
+                base_len = max(0.0, dlen - max(0.0, hl_data))
+                base_x, base_y = x0 + ux * base_len, y0 + uy * base_len
+            else:
+                base_x, base_y = x1, y1
+                tip_x = x1 + ux * max(0.0, hl_data)
+                tip_y = y1 + uy * max(0.0, hl_data)
+            if eff_lw > 0.0 and math.hypot(base_x - x0, base_y - y0) > 1e-12:
+                axes_bridge(ax).call_axes(
+                    "add_line",
+                    np.array([x0, base_x], dtype=np.float64),
+                    np.array([y0, base_y], dtype=np.float64),
+                    color=ec_col if ec_col is not None else col,
+                    linewidth=eff_lw,
+                    linestyle="-",
+                    alpha=eff_alpha,
+                    label=str(label) if label is not None else None,
+                    zorder=z_ord,
+                )
+            elif label is not None:
+                ax.plot(
+                    [x0, tip_x],
+                    [y0, tip_y],
+                    color=col,
+                    linewidth=eff_lw,
+                    alpha=eff_alpha,
+                    label=str(label),
+                )
+            if hw_data > 0.0 and hl_data > 0.0:
+                half_w = 0.5 * hw_data
+                tri = [
+                    [tip_x, tip_y],
+                    [base_x - px * half_w, base_y - py * half_w],
+                    [base_x + px * half_w, base_y + py * half_w],
+                ]
+                axes_bridge(ax).add_polygon(
+                    tri,
+                    facecolor=fc_col,
+                    edgecolor=ec_col,
+                    edgewidth=eff_lw if ec_col is not None else 0.0,
+                    alpha=eff_alpha,
+                    zorder=z_ord,
+                )
+        return ax
 
     axes_bridge(ax).add_arrow(
         x1,
@@ -92,18 +212,19 @@ def arrow(
         [x0, y0],
         text=None,
         color=col,
-        linewidth=lw,
-        head_length=hl,
-        head_width=hw,
+        linewidth=eff_lw,
+        head_length=6.5,
+        head_width=4.5,
         font_size=None,
+        zorder=z_ord,
     )
     if label is not None:
         ax.plot(
             [x0, x1],
             [y0, y1],
             color=col,
-            linewidth=lw,
-            alpha=float(alpha),
+            linewidth=eff_lw,
+            alpha=eff_alpha,
             label=str(label),
         )
     return ax

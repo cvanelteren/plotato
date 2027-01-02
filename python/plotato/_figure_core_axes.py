@@ -35,6 +35,63 @@ else:
 _LOGGER = logging.getLogger("plotato")
 
 
+def _link_shared_axes_pair(parent: object, child: Axes, axis: str) -> None:
+    """Link ``child`` and ``parent`` into a scoped bidirectional share group for ``axis``."""
+    setattr(child, f"_share{axis}", parent)
+    if not hasattr(parent, "_id") or parent is child:
+        return
+    group_attr = f"_share{axis}_group"
+    p_grp = getattr(parent, group_attr, None)
+    c_grp = getattr(child, group_attr, None)
+    merged: list[Any] = []
+    for item in (p_grp or [parent]) + (c_grp or [child]):
+        if not any(existing is item for existing in merged):
+            merged.append(item)
+    for member in merged:
+        setattr(member, group_attr, merged)
+    sync_flag = f"_syncing_shared_{axis}"
+    if axis == "x":
+        if getattr(parent, "_user_xlim", False):
+            setattr(child, sync_flag, True)
+            try:
+                child.set_xlim(*cast("Axes", parent).get_xlim())
+            finally:
+                setattr(child, sync_flag, False)
+        p_meta = getattr(parent, "_format_meta", None)
+        if isinstance(p_meta, dict):
+            sync_kw: dict[str, Any] = {}
+            if "xticks" in p_meta:
+                sync_kw["xticks"] = p_meta["xticks"]
+            if "xticklabels" in p_meta:
+                sync_kw["xticklabels"] = p_meta["xticklabels"]
+            if sync_kw:
+                setattr(child, sync_flag, True)
+                try:
+                    child.format(**sync_kw)
+                finally:
+                    setattr(child, sync_flag, False)
+    else:
+        if getattr(parent, "_user_ylim", False):
+            setattr(child, sync_flag, True)
+            try:
+                child.set_ylim(*cast("Axes", parent).get_ylim())
+            finally:
+                setattr(child, sync_flag, False)
+        p_meta = getattr(parent, "_format_meta", None)
+        if isinstance(p_meta, dict):
+            sync_kw = {}
+            if "yticks" in p_meta:
+                sync_kw["yticks"] = p_meta["yticks"]
+            if "yticklabels" in p_meta:
+                sync_kw["yticklabels"] = p_meta["yticklabels"]
+            if sync_kw:
+                setattr(child, sync_flag, True)
+                try:
+                    child.format(**sync_kw)
+                finally:
+                    setattr(child, sync_flag, False)
+
+
 class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
     """Sizing, journal presets, clearing, `add_subplot`, `add_patch`, `add_artist`, and `add_axes`."""
 
@@ -238,6 +295,8 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
         map_projection = kwargs.pop("map_projection", None)
         kwargs.pop("basemap", None)
         extent = kwargs.pop("extent", None)
+        sharex = kwargs.pop("sharex", None)
+        sharey = kwargs.pop("sharey", None)
         if map_projection is not None and (
             proj is None or (isinstance(proj, str) and proj.strip().lower() == "geo")
         ):
@@ -392,6 +451,10 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
                     type(_exc).__name__,
                     _exc,
                 )
+        if sharex is not None and sharex is not False:
+            _link_shared_axes_pair(sharex, ax, "x")
+        if sharey is not None and sharey is not False:
+            _link_shared_axes_pair(sharey, ax, "y")
         if kwargs:
             ax.format(**kwargs)
         if (
@@ -637,6 +700,8 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
         zoom = kwargs.pop("indicate_zoom", kwargs.pop("zoom", False))
         transform = kwargs.pop("transform", "figure")
         frameon = kwargs.pop("frameon", kwargs.pop("frame_on", None))
+        sharex = kwargs.pop("sharex", None)
+        sharey = kwargs.pop("sharey", None)
         rect_vals = [float(v) for v in rect]
         host = self._axes[0]
         ax = host.inset_axes(
@@ -650,6 +715,10 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
             _apply_axes_projection(
                 ax, self._handle, proj, proj_kw, None, None, None, None, None
             )
+        if sharex is not None and sharex is not False:
+            _link_shared_axes_pair(sharex, ax, "x")
+        if sharey is not None and sharey is not False:
+            _link_shared_axes_pair(sharey, ax, "y")
         if kwargs:
             ax.format(**kwargs)
         if frameon is not None:

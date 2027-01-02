@@ -545,7 +545,7 @@ class _Axes2DPcolormeshMixin(_MixinBase):
             negative=negative,
             nozero=nozero,
             extend=extend,
-            default_discrete=True,
+            default_discrete=(norm is None),
         )
         if auto_cbar_label_pm is not None:
             mappable.cbar_label = auto_cbar_label_pm

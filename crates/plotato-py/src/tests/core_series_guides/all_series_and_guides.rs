@@ -160,6 +160,12 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -204,6 +210,12 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             Some(&sp_tup),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -581,6 +593,9 @@ fn pyo3_all_series_format_axes_and_guides() {
             Some(1.5),
             1.0,
             Some("L3D".into()),
+            None,
+            None,
+            None,
         )
         .unwrap();
 

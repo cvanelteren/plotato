@@ -427,6 +427,9 @@ mod tests {
             linewidth: 1.8,
             alpha: 1.0,
             label: Some("Path".to_string()),
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
         let spec_json = fig.to_json().unwrap();
 
@@ -659,6 +662,7 @@ mod tests {
             vmin: None,
             vmax: None,
             linewidth_range: None,
+            density_y: None,
             linewidth_field: None,
         });
 
@@ -839,6 +843,8 @@ mod tests {
             alpha: 0.8,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
 
         let mut tx = AxesSpec::new(101, ax.cell);

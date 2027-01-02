@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 import numpy as np
+from ._axes_1d_scatter_group import (
+    _parse_scatter_edgecolors,
+    _try_dispatch_scatter_3d,
+)
 from ._axes_helpers import (
     Mappable,
     _coerce_zorder,
@@ -353,6 +357,39 @@ class _Axes1DScatterMixin(_MixinBase):
                 extra_kwargs=extra_kwargs,
             )
 
+        if self._is_3d and data is None:
+            res3 = _try_dispatch_scatter_3d(
+                self,
+                args,
+                x=x,
+                y=y,
+                s=s,
+                c=c,
+                size=size,
+                sizes=sizes,
+                ms=ms,
+                markersize=markersize,
+                color=color,
+                fc=fc,
+                facecolor=facecolor,
+                facecolors=facecolors,
+                cmap=cmap,
+                colormap=colormap,
+                vmin=vmin,
+                vmax=vmax,
+                alpha=alpha,
+                label=label,
+                labels=labels,
+                marker=marker,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                legend=legend,
+                legend_kw=legend_kw,
+                extra_kwargs=extra_kwargs,
+            )
+            if res3 is not None:
+                return res3
+
         x, y, s, c, auto_x_from_1arg = self._scatter_parse_positional_args(
             args, data=data, x=x, y=y, s=s, c=c
         )
@@ -363,12 +400,7 @@ class _Axes1DScatterMixin(_MixinBase):
             if edgecolor is not None
             else (edgecolors if edgecolors is not None else ec)
         )
-        eff_ec_coerced = _coerce_single_color(eff_ec)
-        resolved_ec = (
-            None
-            if (eff_ec_coerced is None or str(eff_ec_coerced).strip().lower() == "none")
-            else str(eff_ec_coerced)
-        )
+        resolved_ec, per_point_edgecolors = _parse_scatter_edgecolors(eff_ec)
         resolved_ew = (
             edgewidth
             if edgewidth is not None
@@ -564,6 +596,7 @@ class _Axes1DScatterMixin(_MixinBase):
             c_values=c_values,
             eff_s=eff_s,
             per_point_str_colors=per_point_str_colors,
+            per_point_edgecolors=per_point_edgecolors,
             resolved_color=resolved_color,
             resolved_ec=resolved_ec,
             resolved_ew=resolved_ew,

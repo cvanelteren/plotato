@@ -79,31 +79,56 @@ pub(crate) fn tessellate_cartesian_grid(b2: &mut MeshBuilder2D, params: &Cartesi
         .unwrap_or(eff_grid_alpha_base);
     let grid_color_y = ax.config.grid_color_y.unwrap_or(eff_grid_color_base);
 
+    let grid_dash_x = ax
+        .config
+        .grid_dash_pattern_x
+        .as_deref()
+        .or(ax.config.grid_dash_pattern.as_deref());
+    let grid_dash_off_x = ax.config.grid_dash_offset_x.or(ax.config.grid_dash_offset);
+    let grid_dash_y = ax
+        .config
+        .grid_dash_pattern_y
+        .as_deref()
+        .or(ax.config.grid_dash_pattern.as_deref());
+    let grid_dash_off_y = ax.config.grid_dash_offset_y.or(ax.config.grid_dash_offset);
+
     let show_grid_x = ax.config.grid_x.unwrap_or(theme.axes_grid);
     let show_grid_y = ax.config.grid_y.unwrap_or(theme.axes_grid);
-    if show_grid_x && grid_ls_x != LineStyle::None && grid_lw_x > 0.0 && grid_alpha_x > 0.0 {
+    if show_grid_x
+        && (grid_ls_x != LineStyle::None || grid_dash_x.is_some())
+        && grid_lw_x > 0.0
+        && grid_alpha_x > 0.0
+    {
         let grid_col = color_to_arr(grid_color_x, grid_alpha_x);
         for t in &x_ticks.major {
             let px = mapper.map_x(t.value);
             if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
-                b2.push_polyline(
+                b2.push_polyline_styled(
                     &[(px, pb.y), (px, pb.bottom())],
                     grid_lw_x,
                     grid_ls_x,
+                    (grid_dash_x, grid_dash_off_x),
+                    Some(plotato_style::LineCap::Butt),
                     grid_col,
                 );
             }
         }
     }
-    if show_grid_y && grid_ls_y != LineStyle::None && grid_lw_y > 0.0 && grid_alpha_y > 0.0 {
+    if show_grid_y
+        && (grid_ls_y != LineStyle::None || grid_dash_y.is_some())
+        && grid_lw_y > 0.0
+        && grid_alpha_y > 0.0
+    {
         let grid_col = color_to_arr(grid_color_y, grid_alpha_y);
         for t in &y_ticks.major {
             let py = mapper.map_y(t.value);
             if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
-                b2.push_polyline(
+                b2.push_polyline_styled(
                     &[(pb.x, py), (pb.right(), py)],
                     grid_lw_y,
                     grid_ls_y,
+                    (grid_dash_y, grid_dash_off_y),
+                    Some(plotato_style::LineCap::Butt),
                     grid_col,
                 );
             }
@@ -112,15 +137,21 @@ pub(crate) fn tessellate_cartesian_grid(b2: &mut MeshBuilder2D, params: &Cartesi
 
     let minor_alpha_x = minor_alpha_override.unwrap_or(grid_alpha_x * 0.55);
     let minor_lw_x = grid_lw_x * 0.75;
-    if grid_minor_x && grid_ls_x != LineStyle::None && minor_alpha_x > 0.0 && minor_lw_x > 0.0 {
+    if grid_minor_x
+        && (grid_ls_x != LineStyle::None || grid_dash_x.is_some())
+        && minor_alpha_x > 0.0
+        && minor_lw_x > 0.0
+    {
         let minor_col = color_to_arr(grid_color_x, minor_alpha_x);
         for &mv in &x_ticks.minor {
             let px = mapper.map_x(mv);
             if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
-                b2.push_polyline(
+                b2.push_polyline_styled(
                     &[(px, pb.y), (px, pb.bottom())],
                     minor_lw_x,
                     grid_ls_x,
+                    (grid_dash_x, grid_dash_off_x),
+                    Some(plotato_style::LineCap::Butt),
                     minor_col,
                 );
             }
@@ -128,15 +159,21 @@ pub(crate) fn tessellate_cartesian_grid(b2: &mut MeshBuilder2D, params: &Cartesi
     }
     let minor_alpha_y = minor_alpha_override.unwrap_or(grid_alpha_y * 0.55);
     let minor_lw_y = grid_lw_y * 0.75;
-    if grid_minor_y && grid_ls_y != LineStyle::None && minor_alpha_y > 0.0 && minor_lw_y > 0.0 {
+    if grid_minor_y
+        && (grid_ls_y != LineStyle::None || grid_dash_y.is_some())
+        && minor_alpha_y > 0.0
+        && minor_lw_y > 0.0
+    {
         let minor_col = color_to_arr(grid_color_y, minor_alpha_y);
         for &mv in &y_ticks.minor {
             let py = mapper.map_y(mv);
             if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
-                b2.push_polyline(
+                b2.push_polyline_styled(
                     &[(pb.x, py), (pb.right(), py)],
                     minor_lw_y,
                     grid_ls_y,
+                    (grid_dash_y, grid_dash_off_y),
+                    Some(plotato_style::LineCap::Butt),
                     minor_col,
                 );
             }

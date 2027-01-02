@@ -400,6 +400,8 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         eff_y_locator: Any = None
         eff_x_formatter: Any = None
         eff_y_formatter: Any = None
+        deferred_x_formatter: Any = None
+        deferred_y_formatter: Any = None
         loc_x_obj: Any = None
         loc_y_obj: Any = None
 
@@ -438,6 +440,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
             if eff_x_formatter is None and fmt_x_obj is not None:
                 if eff_xticks is not None:
                     x_vals = [float(v) for v in eff_xticks]
+                    eff_xticklabels = fmt_x_obj.format_ticks(x_vals)
                 elif loc_x_obj is not None:
                     if eff_xlim is not None:
                         lo_x, hi_x = eff_xlim
@@ -450,17 +453,16 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                         )
                         lo_x, hi_x = float(bx[0]), float(bx[1])
                     x_vals = [float(v) for v in loc_x_obj.tick_values(lo_x, hi_x)]
+                    eff_xticklabels = fmt_x_obj.format_ticks(x_vals)
                 else:
-                    ax_lay = get_ax_layout()
-                    maj = ((ax_lay or {}).get("x_ticks") or {}).get("major") or []
-                    x_vals = [float(t["value"]) for t in maj]
-                eff_xticklabels = fmt_x_obj.format_ticks(x_vals)
+                    deferred_x_formatter = fmt_x_obj
 
         if eff_yticklabels is None and yformatter is not None:
             eff_y_formatter, fmt_y_obj = _extract_formatter_spec(yformatter)
             if eff_y_formatter is None and fmt_y_obj is not None:
                 if eff_yticks is not None:
                     y_vals = [float(v) for v in eff_yticks]
+                    eff_yticklabels = fmt_y_obj.format_ticks(y_vals)
                 elif loc_y_obj is not None:
                     if eff_ylim is not None:
                         lo_y, hi_y = eff_ylim
@@ -473,11 +475,9 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                         )
                         lo_y, hi_y = float(by[0]), float(by[1])
                     y_vals = [float(v) for v in loc_y_obj.tick_values(lo_y, hi_y)]
+                    eff_yticklabels = fmt_y_obj.format_ticks(y_vals)
                 else:
-                    ax_lay = get_ax_layout()
-                    maj = ((ax_lay or {}).get("y_ticks") or {}).get("major") or []
-                    y_vals = [float(t["value"]) for t in maj]
-                eff_yticklabels = fmt_y_obj.format_ticks(y_vals)
+                    deferred_y_formatter = fmt_y_obj
 
         if eff_xticks is not None and not isinstance(
             eff_xticks, (int, float, np.number)
@@ -540,6 +540,8 @@ class _AxesFormatLocatorsMixin(_MixinBase):
             "eff_y_locator": eff_y_locator,
             "eff_x_formatter": eff_x_formatter,
             "eff_y_formatter": eff_y_formatter,
+            "deferred_x_formatter": deferred_x_formatter,
+            "deferred_y_formatter": deferred_y_formatter,
         }
 
     def _format_cache_meta_and_normalize_limits(

@@ -47,6 +47,8 @@ fn make_publication_benchmark_figure() -> FigureSpec {
             alpha: 0.85,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::VSpan {
             xmin: 2.0,

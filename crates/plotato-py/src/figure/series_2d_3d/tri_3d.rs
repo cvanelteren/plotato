@@ -278,8 +278,12 @@ impl FigureHandle {
         color = None,
         linewidth = None,
         alpha = 1.0,
-        label = None
+        label = None,
+        linestyle = None,
+        dash_pattern = None,
+        dash_offset = None
     ))]
+    #[allow(clippy::too_many_arguments)]
     pub fn add_line3d(
         &mut self,
         axes_id: usize,
@@ -290,6 +294,9 @@ impl FigureHandle {
         linewidth: Option<f64>,
         alpha: f32,
         label: Option<String>,
+        linestyle: Option<&str>,
+        dash_pattern: Option<Vec<f64>>,
+        dash_offset: Option<f64>,
     ) -> PyResult<()> {
         let xv = extract_1d_f64(x)?;
         let yv = extract_1d_f64(y)?;
@@ -304,6 +311,10 @@ impl FigureHandle {
         }
         let col = self.resolve_axes_color(axes_id, color)?;
         let lw = linewidth.unwrap_or(self.spec.theme.line_width);
+        let ls = linestyle
+            .map(parse_linestyle)
+            .transpose()?
+            .unwrap_or(LineStyle::Solid);
 
         self.ensure_3d_axes(axes_id)?;
         let ax = self.axes_mut(axes_id)?;
@@ -315,6 +326,9 @@ impl FigureHandle {
             linewidth: lw,
             alpha,
             label,
+            linestyle: ls,
+            dash_pattern,
+            dash_offset,
         });
         Ok(())
     }
@@ -479,7 +493,8 @@ impl FigureHandle {
         vmin = None,
         vmax = None,
         linewidth_range = None,
-        linewidth_field = None
+        linewidth_field = None,
+        density_y = None
     ))]
     pub fn add_streamplot(
         &mut self,
@@ -500,6 +515,7 @@ impl FigureHandle {
         vmax: Option<f64>,
         linewidth_range: Option<(f64, f64)>,
         linewidth_field: Option<&Bound<'_, PyAny>>,
+        density_y: Option<f64>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -552,6 +568,7 @@ impl FigureHandle {
             nrows,
             ncols,
             density,
+            density_y,
             color: col,
             colormap,
             linewidth: lw,

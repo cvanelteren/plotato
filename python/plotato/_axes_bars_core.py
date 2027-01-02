@@ -86,6 +86,7 @@ class _AxesBarsCoreMixin(_MixinBase):
             if isinstance(hatch, (list, tuple, np.ndarray))
             else [scalar_hatch] * n_bars
         )
+        h_seq_norm = [_normalize_hatch(hi, strict=True) for hi in h_seq]
         bot_arr = (
             None
             if bottom is None
@@ -115,8 +116,7 @@ class _AxesBarsCoreMixin(_MixinBase):
                 ci = str(ci)
             eci = ec_seq[i % len(ec_seq)]
             eci_str = None if eci is None else str(eci)
-            hi = h_seq[i % len(h_seq)]
-            hi_str = _normalize_hatch(hi)
+            hi_str = h_seq_norm[i % len(h_seq_norm)]
             self._handle.add_bar(
                 self._id,
                 pos_arr[i : i + 1],
@@ -279,7 +279,7 @@ class _AxesBarsCoreMixin(_MixinBase):
             edgecolor if (edgecolor is None or isinstance(edgecolor, str)) else None
         )
         scalar_hatch = (
-            _normalize_hatch(hatch)
+            _normalize_hatch(hatch, strict=True)
             if (hatch is None or isinstance(hatch, str))
             else None
         )

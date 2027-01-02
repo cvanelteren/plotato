@@ -526,6 +526,7 @@ impl<'a> AxesHandle<'a> {
             nrows,
             ncols,
             density: cfg.density,
+            density_y: None,
             color: col,
             colormap: cfg.colormap.clone(),
             linewidth: lw,

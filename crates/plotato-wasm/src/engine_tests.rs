@@ -373,6 +373,9 @@ fn three_d_adaptive_embed_and_stateful_orbit() {
         linewidth: 1.5,
         alpha: 1.0,
         label: Some("Orbit Path".into()),
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     // Adaptive embed enabled for 3D and exposes __plotatoSetCamera3d hook

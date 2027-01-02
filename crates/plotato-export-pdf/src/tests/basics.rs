@@ -385,6 +385,9 @@ fn multi_subplot_scientific_figure_with_3d_renders_cleanly() {
             linewidth: 1.8,
             alpha: 1.0,
             label: None,
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
     }
 

@@ -392,6 +392,8 @@ pub fn apply_bland_altman(
         alpha: 0.92,
         label: Some("Mean bias".to_string()),
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
     ax.patches.push(PatchSpec::HLine {
         y: upper_loa,
@@ -403,6 +405,8 @@ pub fn apply_bland_altman(
         alpha: 0.85,
         label: Some(format!("±{:.2} SD", cfg.loa_sd)),
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
     ax.patches.push(PatchSpec::HLine {
         y: lower_loa,
@@ -414,6 +418,8 @@ pub fn apply_bland_altman(
         alpha: 0.85,
         label: None,
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let x_min = means.iter().copied().fold(f64::INFINITY, f64::min);

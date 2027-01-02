@@ -9,6 +9,7 @@ pub mod fmt_fast;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod font_metrics;
 pub mod fonts;
+pub mod hatch;
 pub(crate) mod heros_metrics;
 pub mod hypsometric;
 pub mod journal;
@@ -17,7 +18,7 @@ pub mod mathtext_layout;
 pub mod mhchem;
 pub mod palettes;
 mod text_cache;
-pub mod theme;
+mod theme;
 pub mod typst_metrics;
 
 pub use color::{Color, StyleError, parse_color, parse_color_with_cycle};
@@ -54,7 +55,7 @@ pub use palettes::{
     lookup_palette,
 };
 pub use theme::{
-    DEFAULT_LINESPACING, FontWeight, HatchPattern, LineCap, LineStyle, MarkerShape,
+    DEFAULT_LINESPACING, FontWeight, HatchCounts, HatchPattern, LineCap, LineStyle, MarkerShape,
     SpineVisibility, TextAlign, TextVAlign, Theme, TickDirection, normalize_dash_pattern,
     valign_center_y, valign_center_y_with_linespacing,
 };

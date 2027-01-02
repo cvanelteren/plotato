@@ -1238,6 +1238,8 @@ class FigureHandle:
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
+        dash_pattern: Sequence[float] | None = None,
+        dash_offset: float | None = None,
     ) -> None: ...
     def add_hspan(
         self,
@@ -1412,6 +1414,9 @@ class FigureHandle:
         linewidth: float | None = None,
         alpha: float = 1.0,
         label: str | None = None,
+        linestyle: str | None = None,
+        dash_pattern: Sequence[float] | None = None,
+        dash_offset: float | None = None,
     ) -> None: ...
     def add_line_split(
         self,
@@ -1762,6 +1767,7 @@ class FigureHandle:
         label_offset: float = 0.045,
         origin: tuple[float, float] | None = None,
         zorder: int = 15,
+        marker_sizes: Any = None,
     ) -> None: ...
     def add_polygon(
         self,
@@ -2381,6 +2387,7 @@ class FigureHandle:
         vmax: float | None = None,
         linewidth_range: tuple[float, float] | None = None,
         linewidth_field: Any = None,
+        density_y: float | None = None,
     ) -> None: ...
     def add_surface3d(
         self,
@@ -2621,6 +2628,8 @@ class FigureHandle:
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
+        dash_pattern: Sequence[float] | None = None,
+        dash_offset: float | None = None,
     ) -> None: ...
     def add_volcano(
         self,
@@ -3029,6 +3038,12 @@ class FigureHandle:
         tick_minor_color_y: str | None = None,
         tick_label_color_x: str | None = None,
         tick_label_color_y: str | None = None,
+        grid_dash_pattern: Sequence[float] | None = None,
+        grid_dash_offset: float | None = None,
+        grid_dash_pattern_x: Sequence[float] | None = None,
+        grid_dash_offset_x: float | None = None,
+        grid_dash_pattern_y: Sequence[float] | None = None,
+        grid_dash_offset_y: float | None = None,
     ) -> None: ...
     def format_axes_basic(
         self,
@@ -3159,6 +3174,12 @@ class FigureHandle:
         from_axes_id: int,
         to_axes_id: int,
     ) -> list[int]: ...
+    def reset_axes_ticks(
+        self,
+        axes_id: int,
+        reset_x: bool = False,
+        reset_y: bool = False,
+    ) -> None: ...
     def restore_from_handle(self, other: Any) -> None: ...
     def restore_from_json(self, json: str) -> None: ...
     def set_abc(self, style: str | None = ..., loc: str | None = None) -> None: ...

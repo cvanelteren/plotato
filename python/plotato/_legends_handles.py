@@ -254,6 +254,17 @@ def _series_variant_to_entry(
         # Serialized specs carry `HatchPattern` variant names ("Cross"); entry dicts use
         # Matplotlib hatch symbols ("x").
         entry["hatch"] = _HATCH_NAME_TO_SYMBOL.get(ht.strip().lower(), ht)
+    elif isinstance(ht, Mapping) and isinstance(ht.get("Custom"), Mapping):
+        hc = ht["Custom"]
+        sym = (
+            "/" * int(hc.get("slash", 0))
+            + "\\" * int(hc.get("backslash", 0))
+            + "-" * int(hc.get("horizontal", 0))
+            + "|" * int(hc.get("vertical", 0))
+            + "." * int(hc.get("dots", 0))
+        )
+        if sym:
+            entry["hatch"] = sym
     al = inner.get("alpha")
     if isinstance(al, (int, float, np.number)):
         entry["alpha"] = float(al)

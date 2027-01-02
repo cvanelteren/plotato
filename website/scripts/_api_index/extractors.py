@@ -784,6 +784,17 @@ def build_entry(
 
         doc_primary = inspect.getdoc(obj) or ""
         doc_resolved = inspect.getdoc(resolved) or "" if resolved is not obj else ""
+        # Normalize CPython version differences in types.UnionType.__doc__
+        # (Python 3.10–3.12 / 3.13.18 use "Represent a PEP 604 union type",
+        # while Python 3.13.0 uses "Represent a union type").
+        if doc_primary.startswith("Represent a union type"):
+            doc_primary = doc_primary.replace(
+                "Represent a union type", "Represent a PEP 604 union type", 1
+            )
+        if doc_resolved.startswith("Represent a union type"):
+            doc_resolved = doc_resolved.replace(
+                "Represent a union type", "Represent a PEP 604 union type", 1
+            )
         rich_primary = parse_doc_rich(doc_primary)
         rich_resolved = (
             parse_doc_rich(doc_resolved) if doc_resolved else parse_doc_rich("")

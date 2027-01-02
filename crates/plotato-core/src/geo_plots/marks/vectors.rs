@@ -350,6 +350,9 @@ pub fn lower_geo_streamplot<S: GeoSink>(
                         smax,
                         color_norm,
                     );
+                    if seg_lw <= 0.0 {
+                        continue;
+                    }
                     let col = if let Some(ref cm) = cmap {
                         cm.sample(color_norm.normalize(sp, smin, smax))
                     } else {
@@ -374,6 +377,9 @@ pub fn lower_geo_streamplot<S: GeoSink>(
                         smax,
                         color_norm,
                     );
+                    if seg_lw <= 0.0 {
+                        continue;
+                    }
                     let scale_h = if vary_lw {
                         (seg_lw / base_lw.max(0.5)).sqrt().clamp(0.75, 1.45)
                     } else {

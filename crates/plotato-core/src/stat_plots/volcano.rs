@@ -261,6 +261,8 @@ pub fn apply_volcano(
             alpha: 0.72,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         if cfg.fc_thresh > 0.0 {
             ax.patches.push(PatchSpec::VLine {
@@ -273,6 +275,8 @@ pub fn apply_volcano(
                 alpha: 0.72,
                 label: None,
                 zorder: None,
+                dash_pattern: None,
+                dash_offset: None,
             });
             ax.patches.push(PatchSpec::VLine {
                 x: cfg.fc_thresh,
@@ -284,6 +288,8 @@ pub fn apply_volcano(
                 alpha: 0.72,
                 label: None,
                 zorder: None,
+                dash_pattern: None,
+                dash_offset: None,
             });
         }
     }

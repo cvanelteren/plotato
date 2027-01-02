@@ -278,6 +278,8 @@ pub(crate) fn make_hline(
         alpha,
         label: None,
         zorder: Some(zorder),
+        dash_pattern: None,
+        dash_offset: None,
     }
 }
 
