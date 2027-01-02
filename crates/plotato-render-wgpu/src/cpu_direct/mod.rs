@@ -22,6 +22,7 @@ mod guides;
 mod hatch;
 mod patches;
 mod polar;
+mod polar_patches;
 mod primitives;
 mod scene3d;
 mod scene3d_layers;
@@ -318,7 +319,7 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
                 if ax.twin_x.is_some()
                     || ax.twin_y.is_some()
                     || !ax.extra_twins.is_empty()
-                    || !ax.patches.is_empty()
+                    || !ax.patches.iter().all(is_patch_supported)
                     || !ax.annotations.is_empty()
                 {
                     return false;
@@ -353,7 +354,7 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
                     || ax.twin_y.is_some()
                     || !ax.extra_twins.is_empty()
                     || !ax.patches.is_empty()
-                    || !ax.annotations.is_empty()
+                    || ax.annotations.iter().any(|a| !a.in_axes_fraction)
                 {
                     return false;
                 }

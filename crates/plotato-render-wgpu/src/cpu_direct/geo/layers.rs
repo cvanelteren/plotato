@@ -751,6 +751,7 @@ pub(super) fn render_geo_edge_labels(
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         });
     }
 }

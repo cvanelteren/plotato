@@ -108,6 +108,7 @@ fn push_styled_positioned_label_direct(
         bbox: None,
         linespacing: None,
         italic: false,
+        font_family: None,
     });
     Ok(())
 }

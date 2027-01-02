@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import sys
 from typing import TYPE_CHECKING, Any
 from ._typing import (
@@ -173,6 +174,88 @@ if TYPE_CHECKING:
     from ._typing_protocols import _AxesMixinHost as _MixinBase
 else:
     _MixinBase = object
+
+
+def _emit_plot_stroke_underlays(
+    ax: Any,
+    args: tuple[Any, ...],
+    path_effects: Sequence[Any],
+    base_kw: dict[str, Any],
+    base_alpha: float,
+) -> bool:
+    """Emit wider underlay line passes for ``Stroke`` path effects; return True if Normal pass should be skipped."""
+    strokes: list[tuple[float, str, float]] = []
+    has_normal = False
+    for eff in path_effects:
+        ename = type(eff).__name__
+        if ename == "Normal":
+            has_normal = True
+        elif ename == "Stroke" or hasattr(eff, "_gc"):
+            gc = getattr(eff, "_gc", {}) or {}
+            fg = gc.get("foreground", gc.get("color"))
+            sw = gc.get("linewidth", gc.get("lw"))
+            sa = gc.get("alpha", 1.0)
+            if fg is not None and sw is not None:
+                strokes.append(
+                    (float(sw), str(fg), float(sa) if sa is not None else 1.0)
+                )
+    for sw, fg, sa in strokes:
+        ax.plot(
+            *args,
+            **base_kw,
+            label=None,
+            color=fg,
+            linewidth=sw,
+            mec=fg,
+            mfc=fg,
+            mew=sw,
+            alpha=base_alpha * sa,
+            autoformat=False,
+        )
+    return bool(strokes and not has_normal)
+
+
+def _extract_fast_1d_numpy_pair(
+    ax: Any,
+    args: tuple[Any, ...],
+    extra_kwargs: dict[str, Any],
+    checks: tuple[object, ...],
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Return ``(x, y)`` when ``plot(x, y)`` qualifies for the 1D NumPy fast path, else ``None``."""
+    if (
+        len(args) != 2
+        or ax._is_ternary
+        or ax._wcs_frame is not None
+        or extra_kwargs
+        or any(v is not None and v is not False for v in checks)
+    ):
+        return None
+    a0, a1 = args[0], args[1]
+    if (
+        type(a0) is np.ndarray
+        and type(a1) is np.ndarray
+        and a0.ndim == 1
+        and a1.ndim == 1
+        and a0.dtype.kind in "fiu"
+        and a1.dtype.kind in "fiu"
+    ):
+        return (a0, a1)
+    return None
+
+
+def _project_ternary_plot_args(
+    ax: Any, args: tuple[Any, ...], data: object, x: object, y: object
+) -> tuple[Any, ...]:
+    """Project barycentric ``(t, l, r[, fmt])`` positional args on ternary axes."""
+    if not ax._is_ternary or data is not None or x is not None or y is not None:
+        return args
+    if len(args) == 3 and not isinstance(args[2], str):
+        tx, ty = ax._project_ternary(args[0], args[1], args[2])
+        return (tx, ty)
+    if len(args) == 4 and isinstance(args[3], str):
+        tx, ty = ax._project_ternary(args[0], args[1], args[2])
+        return (tx, ty, args[3])
+    return args
 
 
 class _Axes1DParseMixin(_MixinBase):
@@ -613,45 +696,25 @@ def _try_dispatch_plot_3d(
     x: object,
     y: object,
     extra_kwargs: dict[str, object],
-    style_3d: tuple[
-        ColorLike | ColorSequence | None,
-        ColorLike | ColorSequence | None,
-        float | None,
-        float | None,
-        object,
-        object,
-        object,
-        float,
-        object,
-    ],
+    style_3d: tuple[Any, ...],
     guides: tuple[object, object, object, object],
 ) -> _ArtistList | None:
     """Dispatch 3D ``ax.plot(x, y, z[, fmt])`` calls to ``plot3d``."""
     color, c, linewidth, lw, linestyle, ls, marker, alpha, eff_label = style_3d
     colorbar, colorbar_kw, legend, legend_kw = guides
-    xs_kw = extra_kwargs.pop("xs", None)
-    ys_kw = extra_kwargs.pop("ys", None)
+    xs_kw, ys_kw = extra_kwargs.pop("xs", None), extra_kwargs.pop("ys", None)
     zs_kw = extra_kwargs.pop("zs", extra_kwargs.pop("z", None))
     x3: object = None
     y3: object = None
     z3: object = None
     fmt3: str | None = None
     if xs_kw is not None or ys_kw is not None or zs_kw is not None:
-        x3 = (
-            xs_kw
-            if xs_kw is not None
-            else (x if x is not None else (args[0] if len(args) >= 1 else None))
-        )
-        y3 = (
-            ys_kw
-            if ys_kw is not None
-            else (y if y is not None else (args[1] if len(args) >= 2 else None))
-        )
-        z3 = (
-            zs_kw
-            if zs_kw is not None
-            else (args[2] if len(args) >= 3 and not isinstance(args[2], str) else None)
-        )
+        a0 = args[0] if len(args) >= 1 else None
+        a1 = args[1] if len(args) >= 2 else None
+        a2 = args[2] if len(args) >= 3 and not isinstance(args[2], str) else None
+        x3 = xs_kw if xs_kw is not None else (x if x is not None else a0)
+        y3 = ys_kw if ys_kw is not None else (y if y is not None else a1)
+        z3 = zs_kw if zs_kw is not None else a2
         if len(args) >= 3 and isinstance(args[2], str):
             fmt3 = args[2]
         elif len(args) >= 4 and isinstance(args[3], str):
@@ -665,20 +728,14 @@ def _try_dispatch_plot_3d(
     fmt_col, fmt_mk, fmt_ls = (
         _parse_mpl_fmt(fmt3) if fmt3 is not None else (None, None, None)
     )
-    raw_col: ColorLike | ColorSequence | None = (
-        color if color is not None else (c if c is not None else fmt_col)
-    )
+    raw_col = color if color is not None else (c if c is not None else fmt_col)
     col_str = _coerce_single_color(raw_col) if raw_col is not None else None
     eff_lw = linewidth if linewidth is not None else lw
     raw_ls = linestyle if linestyle is not None else (ls if ls is not None else fmt_ls)
     eff_dashes = extra_kwargs.get("dashes")
     eff_ls_str, _, _ = _normalize_linestyle_and_dashes(raw_ls, dashes=eff_dashes)
     eff_mk = marker if marker is not None else fmt_mk
-    lbl_str = (
-        eff_label
-        if (eff_label is None or isinstance(eff_label, str))
-        else str(eff_label)
-    )
+    lbl_str = str(eff_label) if eff_label is not None else None
     if eff_ls_str != "none" or eff_mk is None:
         ax.plot3d(
             x3,

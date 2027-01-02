@@ -97,6 +97,8 @@ pub struct SceneCache {
     pub indices_3d: Vec<u32>,
     pub items: Vec<SceneItem>,
     pub labels: Vec<TextLabel>,
+    pub pre_overlay_label_end: usize,
+    pub overlay_occluders: Vec<(Rect, f32)>,
     pub tick_label_ranges: Vec<(usize, Range<usize>)>,
     pub font_family: String,
     pub text_mode: plotato_core::TextMode,

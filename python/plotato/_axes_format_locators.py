@@ -486,6 +486,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_xt = [_mp_data.coerce_coord_scalar(v) for v in eff_xticks]
                 eff_xticks = coerced_xt
                 self._format_meta["xticks"] = coerced_xt
+                self._reset_tick_visibility("x")
             except (OverflowError, TypeError, ValueError) as _exc:
                 _LOGGER.debug(
                     "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
@@ -499,6 +500,7 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 coerced_yt = [_mp_data.coerce_coord_scalar(v) for v in eff_yticks]
                 eff_yticks = coerced_yt
                 self._format_meta["yticks"] = coerced_yt
+                self._reset_tick_visibility("y")
             except (OverflowError, TypeError, ValueError) as _exc:
                 _LOGGER.debug(
                     "_axes_format_locators._format_resolve_ticks_locators_formatters: suppressed %s: %s",
@@ -507,8 +509,10 @@ class _AxesFormatLocatorsMixin(_MixinBase):
                 )
         if eff_xticklabels is not None:
             self._format_meta["xticklabels"] = list(eff_xticklabels)
+            self._reset_tick_visibility("x", lines=False)
         if eff_yticklabels is not None:
             self._format_meta["yticklabels"] = list(eff_yticklabels)
+            self._reset_tick_visibility("y", lines=False)
 
         # Handle scalar xticks/yticks (UltraPlot step shorthand like xticks=0.1)
         if isinstance(eff_xticks, (int, float, np.number)) and not isinstance(
@@ -571,28 +575,34 @@ class _AxesFormatLocatorsMixin(_MixinBase):
             self._format_meta["title"] = str(eff_title)
         if eff_title_align is not None:
             ta = str(eff_title_align).strip().lower()
-            if ta in ("l", "left"):
-                self._format_meta["title_align"] = "left"
-            elif ta in ("r", "right"):
-                self._format_meta["title_align"] = "right"
-            elif ta in ("c", "center"):
-                self._format_meta["title_align"] = "center"
-        if xticklabelloc is not None:
-            self._format_meta["xticklabelloc"] = xticklabelloc
-        if yticklabelloc is not None:
-            self._format_meta["yticklabelloc"] = yticklabelloc
-        if xtickloc is not None:
-            self._format_meta["xtickloc"] = xtickloc
-        if ytickloc is not None:
-            self._format_meta["ytickloc"] = ytickloc
-        if extra_titles["ltitle"] is not None:
-            self._format_meta["ltitle"] = str(extra_titles["ltitle"])
-        if extra_titles["rtitle"] is not None:
-            self._format_meta["rtitle"] = str(extra_titles["rtitle"])
-        if xlabel is not None:
-            self._format_meta["xlabel"] = str(xlabel)
-        if ylabel is not None:
-            self._format_meta["ylabel"] = str(ylabel)
+            ta_val = (
+                "left"
+                if ta in ("l", "left")
+                else (
+                    "right"
+                    if ta in ("r", "right")
+                    else ("center" if ta in ("c", "center") else None)
+                )
+            )
+            if ta_val is not None:
+                self._format_meta["title_align"] = ta_val
+        for axis, key, val, rl in (
+            ("x", "xticklabelloc", xticklabelloc, False),
+            ("y", "yticklabelloc", yticklabelloc, False),
+            ("x", "xtickloc", xtickloc, True),
+            ("y", "ytickloc", ytickloc, True),
+        ):
+            if val is not None:
+                self._format_meta[key] = val
+                self._reset_tick_visibility(axis, lines=rl, labels=not rl)
+        for key, txt in (
+            ("ltitle", extra_titles["ltitle"]),
+            ("rtitle", extra_titles["rtitle"]),
+            ("xlabel", xlabel),
+            ("ylabel", ylabel),
+        ):
+            if txt is not None:
+                self._format_meta[key] = str(txt)
 
         if eff_xlim is not None:
             lo_x_lim, hi_x_lim = eff_xlim
@@ -732,24 +742,18 @@ class _AxesFormatLocatorsMixin(_MixinBase):
         )
 
         ax_theme_ov: dict[str, object] = {}
-        if extra_format_kwargs.get("titlesize") is not None:
-            ts_pt = _coerce_fontsize_pt(extra_format_kwargs.get("titlesize"))
-            if ts_pt is not None:
-                ax_theme_ov["title_size"] = ts_pt
-        if extra_format_kwargs.get("abcweight") is not None:
-            ax_theme_ov["abc_weight"] = str(extra_format_kwargs.get("abcweight"))
-        if extra_format_kwargs.get("suptitlesize") is not None:
-            sts_pt = _coerce_fontsize_pt(extra_format_kwargs.get("suptitlesize"))
-            if sts_pt is not None:
-                ax_theme_ov["suptitle_size"] = sts_pt
-        if extra_format_kwargs.get("suptitleweight") is not None:
-            ax_theme_ov["suptitle_weight"] = str(
-                extra_format_kwargs.get("suptitleweight")
-            )
-        if extra_format_kwargs.get("suptitlepad") is not None:
-            stp_pt = _coerce_unit_pt(extra_format_kwargs.get("suptitlepad"))
-            if stp_pt is not None:
-                ax_theme_ov["suptitle_pad"] = stp_pt
+        for kw, tk, fn in (
+            ("titlesize", "title_size", _coerce_fontsize_pt),
+            ("abcweight", "abc_weight", str),
+            ("suptitlesize", "suptitle_size", _coerce_fontsize_pt),
+            ("suptitleweight", "suptitle_weight", str),
+            ("suptitlepad", "suptitle_pad", _coerce_unit_pt),
+        ):
+            raw_v = extra_format_kwargs.get(kw)
+            if raw_v is not None:
+                val = fn(raw_v)
+                if val is not None:
+                    ax_theme_ov[tk] = val
         if ax_theme_ov:
             self._handle.set_theme_override(ax_theme_ov)
 

@@ -7,7 +7,7 @@ pub struct Camera3D {
     pub elev_deg: f64,
     /// Azimuth angle in degrees (default `-55.0`).
     pub azim_deg: f64,
-    /// Distance from origin in normalized cube units (default `2.6`).
+    /// Distance from origin in normalized cube units (default `2.85`).
     pub distance: f64,
     /// Vertical field-of-view in degrees (default `38.0`).
     pub fov_deg: f64,
@@ -19,7 +19,7 @@ impl Default for Camera3D {
         Self {
             elev_deg: 28.0,
             azim_deg: -55.0,
-            distance: 2.6,
+            distance: 2.85,
             fov_deg: 38.0,
             orthographic: false,
         }
@@ -65,10 +65,15 @@ impl Camera3D {
         let far = 50.0_f32;
         if self.orthographic {
             let s = 1.05_f32;
-            let r = s * aspect;
-            let l = -r;
-            let t = s;
-            let b = -s;
+            let (rx, ry) = if aspect >= 1.0 {
+                (s * aspect, s)
+            } else {
+                (s, s / aspect)
+            };
+            let r = rx;
+            let l = -rx;
+            let t = ry;
+            let b = -ry;
             Mat4::from_cols(
                 Vec4::new(2.0 / (r - l), 0.0, 0.0, 0.0),
                 Vec4::new(0.0, 2.0 / (t - b), 0.0, 0.0),
@@ -83,9 +88,14 @@ impl Camera3D {
         } else {
             let fov = (self.fov_deg as f32).to_radians().clamp(0.1, 2.8);
             let f = 1.0 / (0.5 * fov).tan();
+            let (sx, sy) = if aspect >= 1.0 {
+                (f / aspect, f)
+            } else {
+                (f, f * aspect)
+            };
             Mat4::from_cols(
-                Vec4::new(f / aspect, 0.0, 0.0, 0.0),
-                Vec4::new(0.0, f, 0.0, 0.0),
+                Vec4::new(sx, 0.0, 0.0, 0.0),
+                Vec4::new(0.0, sy, 0.0, 0.0),
                 Vec4::new(0.0, 0.0, far / (near - far), -1.0),
                 Vec4::new(0.0, 0.0, (far * near) / (near - far), 0.0),
             )
@@ -220,6 +230,35 @@ mod tests {
             let vp = cam.view_proj(1.5);
             assert!(v.to_cols_array().iter().all(|x| x.is_finite()));
             assert!(vp.to_cols_array().iter().all(|x| x.is_finite()));
+        }
+    }
+
+    #[test]
+    fn default_camera_fits_unit_cube_for_all_views_and_aspects() {
+        for &elev in &[-45.0, 0.0, 25.0, 28.0, 45.0, 75.0] {
+            for &azim in &[
+                -60.0, 0.0, 45.0, 60.0, 90.0, 135.0, 150.0, 225.0, 240.0, 315.0,
+            ] {
+                let cam = Camera3D {
+                    elev_deg: elev,
+                    azim_deg: azim,
+                    ..Camera3D::default()
+                };
+                for &(w, h) in &[(180.0, 240.0), (200.0, 200.0), (300.0, 200.0)] {
+                    for &x in &[-0.5_f32, 0.5] {
+                        for &y in &[-0.5_f32, 0.5] {
+                            for &z in &[-0.5_f32, 0.5] {
+                                let [sx, sy, _] =
+                                    cam.project_normalized(Vec3::new(x, y, z), 0.0, 0.0, w, h);
+                                assert!(
+                                    sx >= 0.0 && sx <= w && sy >= 0.0 && sy <= h,
+                                    "corner ({x},{y},{z}) projected outside viewport ({w}x{h}) at elev={elev} azim={azim}: ({sx},{sy})"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

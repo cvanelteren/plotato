@@ -150,6 +150,7 @@ fn push_simple_label(
         bbox: None,
         linespacing: None,
         italic: false,
+        font_family: None,
     });
 }
 

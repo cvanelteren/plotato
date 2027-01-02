@@ -367,6 +367,9 @@ fmt_obj = CustomFmt()
             None,
             None,
             None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(

@@ -435,6 +435,7 @@ impl MarkSink for CpuSink<'_, '_> {
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         };
         let w = self.pixmap.width();
         let h = self.pixmap.height();

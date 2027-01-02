@@ -88,6 +88,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         }
         if let Some(lbl) = &sec.label {

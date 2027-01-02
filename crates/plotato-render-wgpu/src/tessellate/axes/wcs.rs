@@ -377,5 +377,6 @@ pub(super) fn tessellate_wcs_scalebar(
         bbox: None,
         linespacing: None,
         italic: false,
+        font_family: None,
     });
 }

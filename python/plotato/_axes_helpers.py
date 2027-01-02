@@ -107,6 +107,10 @@ from ._axes_helpers_axis_proxy import (
     _ExternalContext,
     _AxisProxy,
 )
+from ._axes_helpers_patch_proxy import (
+    _AxesPatchProxy,
+    _TickLineProxy,
+)
 
 __all__ = [
     "_VALID_EXTEND",
@@ -184,6 +188,8 @@ __all__ = [
     "_GeoModuleProxy",
     "_ExternalContext",
     "_AxisProxy",
+    "_AxesPatchProxy",
+    "_TickLineProxy",
     "_normalize_spine_loc_for_rust",
     "_normalize_tick_side_for_rust",
     "_normalize_tick_loc_for_rust",

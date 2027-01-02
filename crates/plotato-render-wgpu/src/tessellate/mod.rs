@@ -226,9 +226,15 @@ pub(crate) fn build_scene(
     // in global monotonic creation order (`inset.axes.id`).
     tessellate_all_figure_insets(&mut sb, spec, layout)?;
 
-    // Colorbars & Legends (unclipped)
+    // Colorbars & Legends (unclipped); record label boundary and opaque frame rects so
+    // pre-legend labels (e.g. 3D ticks) are occluded behind framed legends/colorbars.
+    let pre_overlay_label_end = sb.labels.len();
+    let mut overlay_occluders: Vec<(Rect, f32)> = Vec::new();
     sb.begin_2d(None);
     for cb in &layout.colorbars {
+        if let Some(frame_rect) = cb.frame_rect {
+            overlay_occluders.push((frame_rect, 1.0));
+        }
         tessellate_colorbar(
             &mut sb.b2,
             &mut sb.labels,
@@ -240,6 +246,12 @@ pub(crate) fn build_scene(
         )?;
     }
     for leg in &layout.legends {
+        if leg.frameon && (!leg.items.is_empty() || leg.title.is_some()) {
+            let eff_a = (leg.facecolor.a * leg.framealpha).clamp(0.0, 1.0);
+            if eff_a > 0.0 {
+                overlay_occluders.push((leg.box_rect, eff_a));
+            }
+        }
         tessellate_legend(&mut sb.b2, &mut sb.labels, leg, sb.theme);
     }
     sb.flush_2d();
@@ -269,6 +281,8 @@ pub(crate) fn build_scene(
         indices_3d: sb.b3.indices,
         items: sb.items,
         labels: sb.labels,
+        pre_overlay_label_end,
+        overlay_occluders,
         tick_label_ranges: sb.tick_label_ranges,
         text_mode: crate::native_fallback_text_mode(spec.text_mode),
     })
@@ -392,13 +406,16 @@ fn tessellate_axes_recursive(
                 bbox: text_bbox,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         };
-    if let Some(xl) = &al.xlabel {
-        push_positioned_label(&mut sb.labels, xl);
-    }
-    if let Some(yl) = &al.ylabel {
-        push_positioned_label(&mut sb.labels, yl);
+    if !matches!(ax.projection, AxesProjection::ThreeD(_)) {
+        if let Some(xl) = &al.xlabel {
+            push_positioned_label(&mut sb.labels, xl);
+        }
+        if let Some(yl) = &al.ylabel {
+            push_positioned_label(&mut sb.labels, yl);
+        }
     }
     // Outer titles and outer abc first
     if let Some(t) = &al.title

@@ -129,6 +129,7 @@ fn push_polar_label(labels: &mut Vec<TextLabel>, item: PolarTextItem) {
         bbox: None,
         linespacing: None,
         italic: false,
+        font_family: None,
     });
 }
 
@@ -239,6 +240,9 @@ pub(crate) fn tessellate_axes_polar(
         for idx in order {
             let _ = try_lower_polar_series(spec, &ax.series[idx], &mut sink);
         }
+    }
+    if !ax.patches.is_empty() {
+        super::polar_patches::tessellate_polar_patches(sb, &ax.patches, &pm, theme);
     }
     sb.flush_2d();
 

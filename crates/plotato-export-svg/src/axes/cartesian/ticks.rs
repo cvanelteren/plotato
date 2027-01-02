@@ -99,26 +99,29 @@ pub(super) fn render_ticks(
     };
     let x_top_y = geom.top_spine_y;
 
-    for t in &al.x_ticks.major {
+    for (idx, t) in al.x_ticks.major.iter().enumerate() {
         let px = mapper.map_x(t.value);
         if !px.is_finite() || px < geom.sx0 - 0.5 || px > geom.sx1 + 0.5 {
             continue;
         }
         if xm.major_len > 0.0 && xm.major_w > 0.0 {
-            if x_ticks_bot {
+            if x_ticks_bot && ax.config.xtick_line_visible(idx, false) {
                 let (y1, y2) = tick_endpoints(x_bot_y, xm.major_len, xm.dir, true);
                 let cm = chrome_mark(out, chrome.x_ticks);
                 push_tick_line(out, px, y1, px, y2, geom.x_tick_col, xm.major_w);
                 chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
-            if x_ticks_top {
+            if x_ticks_top && ax.config.xtick_line_visible(idx, true) {
                 let (y1, y2) = tick_endpoints(x_top_y, xm.major_len, xm.dir, false);
                 let cm = chrome_mark(out, chrome.x_ticks_top);
                 push_tick_line(out, px, y1, px, y2, geom.x_tick_col, xm.major_w);
                 chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
-        if (x_lbls_bot || x_lbls_top) && !t.label.is_empty() {
+        if (x_lbls_bot || x_lbls_top)
+            && !t.label.is_empty()
+            && ax.config.xtick_label_is_visible(idx)
+        {
             if x_lbls_bot {
                 let out_off = if x_ticks_bot { xm.tick_out } else { 0.0 };
                 let (ay, aln, rot) = place_x_tick_label(
@@ -215,26 +218,29 @@ pub(super) fn render_ticks(
     };
     let y_right_x = geom.right_spine_x;
 
-    for t in &al.y_ticks.major {
+    for (idx, t) in al.y_ticks.major.iter().enumerate() {
         let py = mapper.map_y(t.value);
         if !py.is_finite() || py < geom.sy0 - 0.5 || py > geom.sy1 + 0.5 {
             continue;
         }
         if ym.major_len > 0.0 && ym.major_w > 0.0 {
-            if y_ticks_left {
+            if y_ticks_left && ax.config.ytick_line_visible(idx, false) {
                 let (x1, x2) = tick_endpoints(y_left_x, ym.major_len, ym.dir, false);
                 let cm = chrome_mark(out, chrome.y_ticks);
                 push_tick_line(out, x1, py, x2, py, geom.y_tick_col, ym.major_w);
                 chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
-            if y_ticks_right {
+            if y_ticks_right && ax.config.ytick_line_visible(idx, true) {
                 let (x1, x2) = tick_endpoints(y_right_x, ym.major_len, ym.dir, true);
                 let cm = chrome_mark(out, chrome.y_ticks_right);
                 push_tick_line(out, x1, py, x2, py, geom.y_tick_col, ym.major_w);
                 chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
-        if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
+        if (y_lbls_left || y_lbls_right)
+            && !t.label.is_empty()
+            && ax.config.ytick_label_is_visible(idx)
+        {
             if y_lbls_left {
                 let out_off = if y_ticks_left { ym.tick_out } else { 0.0 };
                 let (label_x, align, rot_y) = place_y_tick_label(

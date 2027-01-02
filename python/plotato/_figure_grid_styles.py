@@ -162,6 +162,24 @@ def _load_style_json(path: Path) -> Mapping[str, object]:
     return payload
 
 
+_BUILTIN_THEMES: frozenset[str] = frozenset(
+    {
+        "ultraplot",
+        "default",
+        "nature_minimal",
+        "minimal",
+        "dark",
+        "dark_background",
+        "publication",
+        "nature",
+    }
+)
+
+_STYLE_THEME_ALIASES: dict[str, str] = {
+    "dark_background": "dark",
+}
+
+
 def _apply_style_entry(
     style: str | os.PathLike[str] | Mapping[str, Any] | Sequence[Any],
 ) -> str:
@@ -182,7 +200,16 @@ def _apply_style_entry(
     if style_path is not None:
         rc.update(_load_style_json(style_path))
         return str(rc["theme"])
-    rc["theme"] = str(style)
+    raw_name = str(style).strip()
+    norm_name = raw_name.lower()
+    if norm_name not in _BUILTIN_THEMES:
+        valid = ", ".join(sorted(_BUILTIN_THEMES))
+        raise ValueError(
+            f"unknown style or theme {raw_name!r}; expected a style file path, rc mapping, "
+            f"or built-in theme ({valid})"
+        )
+    resolved_theme = _STYLE_THEME_ALIASES.get(norm_name, norm_name)
+    rc["theme"] = resolved_theme
     return str(rc["theme"])
 
 

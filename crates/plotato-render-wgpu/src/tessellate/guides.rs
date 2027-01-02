@@ -254,6 +254,7 @@ pub(super) fn tessellate_colorbar(
                         bbox: None,
                         linespacing: None,
                         italic: false,
+                        font_family: None,
                     });
                 }
             }
@@ -281,6 +282,7 @@ pub(super) fn tessellate_colorbar(
                         bbox: None,
                         linespacing: None,
                         italic: false,
+                        font_family: None,
                     });
                 }
             }
@@ -308,6 +310,7 @@ pub(super) fn tessellate_colorbar(
                         bbox: None,
                         linespacing: None,
                         italic: false,
+                        font_family: None,
                     });
                 }
             }
@@ -335,6 +338,7 @@ pub(super) fn tessellate_colorbar(
                         bbox: None,
                         linespacing: None,
                         italic: false,
+                        font_family: None,
                     });
                 }
             }
@@ -593,6 +597,7 @@ pub(super) fn tessellate_legend(
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         }
     }

@@ -5,6 +5,9 @@ use crate::CoreError;
 use crate::norm::ColorNorm;
 use crate::render_math::resolve_dashes_pt;
 use crate::scene3d::Frame3D;
+use crate::scene3d::clip::{
+    ClipVert3d, clip_polygon_to_unit_cube, clip_segment_to_unit_cube, is_in_unit_cube,
+};
 use crate::spec::{FigureSpec, LayerSpec, SeriesSpec};
 use glam::Vec3;
 use plotato_style::{Color, Colormap, LineStyle, Theme};
@@ -420,7 +423,35 @@ pub fn try_lower_3d_solid_series(
                 } else {
                     [*face_color, *face_color, *face_color]
                 };
-                sink.mesh_triangle([n0, n1, n2], normal, colors, *alpha);
+                if is_in_unit_cube(n0) && is_in_unit_cube(n1) && is_in_unit_cube(n2) {
+                    sink.mesh_triangle([n0, n1, n2], normal, colors, *alpha);
+                } else {
+                    let poly = clip_polygon_to_unit_cube(&[
+                        ClipVert3d {
+                            pos: n0,
+                            normal,
+                            color: colors[0],
+                        },
+                        ClipVert3d {
+                            pos: n1,
+                            normal,
+                            color: colors[1],
+                        },
+                        ClipVert3d {
+                            pos: n2,
+                            normal,
+                            color: colors[2],
+                        },
+                    ]);
+                    for k in 1..poly.len().saturating_sub(1) {
+                        sink.mesh_triangle(
+                            [poly[0].pos, poly[k].pos, poly[k + 1].pos],
+                            normal,
+                            [poly[0].color, poly[k].color, poly[k + 1].color],
+                            *alpha,
+                        );
+                    }
+                }
             }
             Ok(true)
         }
@@ -457,6 +488,9 @@ pub fn try_lower_3d_solid_series(
                 let Some(center) = frame.to_unit([x[i], y[i], z[i]]) else {
                     continue;
                 };
+                if !is_in_unit_cube(center) {
+                    continue;
+                }
                 let area = if sizes.is_empty() {
                     default_area
                 } else if sizes.len() == 1 {
@@ -527,11 +561,27 @@ pub fn try_lower_3d_line_series(
                 }
                 pts.clear();
             };
+            let mut prev: Option<Vec3> = None;
             for i in 0..n {
                 if let Some(cur) = frame.to_unit([x[i], y[i], z[i]]) {
-                    run.push(cur);
+                    if let Some(p0) = prev {
+                        if let Some((ca, cb)) = clip_segment_to_unit_cube(p0, cur) {
+                            if run
+                                .last()
+                                .is_none_or(|last| (*last - ca).length_squared() > 1e-10)
+                            {
+                                flush(&mut run, sink);
+                                run.push(ca);
+                            }
+                            run.push(cb);
+                        } else {
+                            flush(&mut run, sink);
+                        }
+                    }
+                    prev = Some(cur);
                 } else {
                     flush(&mut run, sink);
+                    prev = None;
                 }
             }
             flush(&mut run, sink);
@@ -576,13 +626,15 @@ pub fn try_lower_3d_line_series(
                     };
                     if ci + 1 < col_idx.len()
                         && let Some(pr) = get_p(r, col_idx[ci + 1])
+                        && let Some((ca, cb)) = clip_segment_to_unit_cube(p - nudge, pr - nudge)
                     {
-                        sink.wireframe_segment(p, pr, *alpha);
+                        sink.wireframe_segment(ca + nudge, cb + nudge, *alpha);
                     }
                     if ri + 1 < row_idx.len()
                         && let Some(pd) = get_p(row_idx[ri + 1], c)
+                        && let Some((ca, cb)) = clip_segment_to_unit_cube(p - nudge, pd - nudge)
                     {
-                        sink.wireframe_segment(p, pd, *alpha);
+                        sink.wireframe_segment(ca + nudge, cb + nudge, *alpha);
                     }
                 }
             }

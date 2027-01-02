@@ -72,6 +72,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
         clip_on: bool | None = None,
+        annotation_clip: bool | None = None,
         **extra_kwargs: object,
     ) -> Axes:
         """Annotate a data or axes point ``xy`` with text and an optional styled arrow.
@@ -153,6 +154,9 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
             Padding in points around the annotation text inside its box.
         clip_on : bool, optional
             Clip annotation rendering to the axes plot box when ``True``.
+        annotation_clip : bool, optional
+            Matplotlib alias for controlling whether annotations (including
+            cross-axes arrows) are clipped to the axes plot box.
         **extra_kwargs : Any
             Additional Matplotlib compatibility options.
 
@@ -200,6 +204,138 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
         ):
             eff_xycoords = transform
         eff_textcoords = textcoords if textcoords is not None else eff_xycoords
+        eff_clip = (
+            bool(annotation_clip)
+            if annotation_clip is not None
+            else (bool(clip_on) if clip_on is not None else None)
+        )
+
+        def _is_foreign_or_figure_coord(spec: Any) -> bool:
+            if isinstance(spec, str):
+                norm_s = " ".join(spec.strip().lower().replace("_", " ").split())
+                return norm_s in (
+                    "figure fraction",
+                    "figure",
+                    "figure points",
+                    "figure pixels",
+                )
+            if isinstance(spec, (tuple, list)):
+                return any(_is_foreign_or_figure_coord(s) for s in spec)
+            ck, co = _classify_transform(spec, target_ax=self, target_fig=self._figure)
+            if ck == "figure":
+                return True
+            if co is not None and co is not self:
+                return True
+            return False
+
+        use_figure_overlay_arrow = (
+            arrowprops is not None
+            and not _is_wcs_transform(transform)
+            and self._figure is not None
+            and (
+                eff_clip is False
+                or _is_foreign_or_figure_coord(eff_xycoords)
+                or _is_foreign_or_figure_coord(eff_textcoords)
+            )
+        )
+
+        if (
+            use_figure_overlay_arrow
+            and arrowprops is not None
+            and self._figure is not None
+        ):
+            from .annotate_helpers import (
+                _data_to_axes_frac,
+                _get_axes_bounds,
+                _get_axes_scale_and_inversion,
+                _get_layout_metrics_pt,
+            )
+
+            def _point_to_fig_frac(
+                pt_val: Any,
+                coord_spec: Any,
+                ref_data_xy: tuple[float, float] | None = None,
+            ) -> tuple[float, float]:
+                dx, dy = _resolve_coord(
+                    self,
+                    pt_val,
+                    "axes fraction"
+                    if (coord_spec == "data" and eff_in_axes_frac)
+                    else coord_spec,
+                    ref_xy=ref_data_xy,
+                )
+                b_left, b_bot, b_w, b_h, f_w, f_h, _ = _get_layout_metrics_pt(self)
+                (x0, x1), (y0, y1) = _get_axes_bounds(self)
+                xs, ys, ix, iy = _get_axes_scale_and_inversion(self)
+                u = _data_to_axes_frac(dx, x0, x1, xs, ix)
+                v = _data_to_axes_frac(dy, y0, y1, ys, iy)
+                return ((b_left + u * b_w) / f_w, (b_bot + v * b_h) / f_h)
+
+            xy_ref_data = _resolve_coord(
+                self,
+                xy,
+                "axes fraction"
+                if (eff_xycoords == "data" and eff_in_axes_frac)
+                else eff_xycoords,
+            )
+            xy_fig = _point_to_fig_frac(xy, eff_xycoords)
+            xytext_fig = (
+                _point_to_fig_frac(xytext, eff_textcoords, ref_data_xy=xy_ref_data)
+                if xytext is not None
+                else xy_fig
+            )
+            overlay_ax = self._figure._ensure_figure_overlay_axes()
+            style_kw = _resolve_text_style(
+                rotation=rotation,
+                rotation_deg=rotation_deg,
+                fontstyle=fontstyle,
+                style=style,
+                border=border,
+                bordercolor=bordercolor,
+                borderwidth=borderwidth,
+                bbox=bbox,
+                bboxcolor=bboxcolor,
+                bboxalpha=bboxalpha,
+                bboxpad=bboxpad,
+                fontsize=fs,
+            )
+            props = dict(arrowprops)
+            arrow_lw = (
+                linewidth
+                if linewidth is not None
+                else (lw if lw is not None else props.get("lw", props.get("linewidth")))
+            )
+            props.setdefault("head_length", props.get("headlength", head_length))
+            props.setdefault("head_width", props.get("headwidth", head_width))
+            _draw_styled_arrow(
+                overlay_ax,
+                xy_fig,
+                xytext_fig,
+                props,
+                text=str(text) if text else None,
+                color=color,
+                fontsize=float(fs) if fs is not None else None,
+                linewidth=float(arrow_lw) if arrow_lw is not None else None,
+                ha=eff_ha,
+                va=eff_va,
+                font_weight=eff_weight,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                bbox_kw=style_kw if style_kw else None,
+                force_custom=True,
+            )
+            if hasattr(overlay_ax, "_custom_arrows") and overlay_ax._custom_arrows:
+                overlay_ax._custom_arrows[-1]["cross_source"] = {
+                    "host_ax": self,
+                    "xy": tuple(xy),
+                    "xycoords": "axes fraction"
+                    if (eff_xycoords == "data" and eff_in_axes_frac)
+                    else eff_xycoords,
+                    "xytext": tuple(xytext) if xytext is not None else None,
+                    "textcoords": "axes fraction"
+                    if (eff_textcoords == "data" and eff_in_axes_frac)
+                    else eff_textcoords,
+                }
+            return cast("Axes", self)
 
         direct_fig_ann = False
         direct_target_ax = self

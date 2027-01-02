@@ -1,5 +1,6 @@
 //! Unified 3D scene lowering, coordinate frame, studio material, transfer table, and flattening.
 
+pub mod clip;
 pub(crate) mod codec;
 pub mod content;
 pub mod flatten;
@@ -9,6 +10,7 @@ pub mod lower;
 pub mod material;
 pub mod painter_3d;
 pub mod painter_profile;
+pub mod pdf_frame;
 pub mod series_lower;
 #[cfg(test)]
 mod tests;

@@ -78,5 +78,6 @@ fn make_polar_fig() -> FigureSpec {
 
 mod basics;
 mod geo_polar_styling;
+mod parity_3d_fonts;
 mod series_features;
 mod waves_parity;

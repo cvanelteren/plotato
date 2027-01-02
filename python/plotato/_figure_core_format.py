@@ -56,7 +56,7 @@ class _FigureCoreFormatMixin(_MixinBase):
         suptitleweight: object = None,
         suptitlepad: object = None,
         suptitlecolor: ColorLike | None = None,
-        abc: bool | int | str | None = None,
+        abc: bool | int | str | Sequence[str | bool | None] | None = None,
         abcloc: str | None = None,
         abc_loc: str | None = None,
         abcborder: object = None,
@@ -118,9 +118,10 @@ class _FigureCoreFormatMixin(_MixinBase):
             Padding between the suptitle and top subplot edge in points or unit string.
         suptitlecolor : str or RGBA tuple, optional
             Color override for the figure suptitle text.
-        abc : bool, int, or str, optional
-            Enable subplot panel labels (e.g. ``True``, ``"a."``, ``"(a)"``, ``"A)"``)
-            or disable them with ``False`` / ``0``.
+        abc : bool, int, str, or sequence of str, optional
+            Enable subplot panel labels (e.g. ``True``, ``"a."``, ``"(a)"``, ``"A)"``),
+            assign explicit per-subplot literal labels via a sequence of strings
+            (e.g. ``["C.", "D.", "A.", "B."]``), or disable them with ``False`` / ``0``.
         abcloc : str, optional
             Anchor corner or edge for panel labels (e.g. ``"ul"``, ``"ur"``, ``"l"``).
         abc_loc : str, optional
@@ -227,22 +228,59 @@ class _FigureCoreFormatMixin(_MixinBase):
             self._handle.set_suptitle(str(eff_suptitle))
         eff_abcloc = abcloc if abcloc is not None else abc_loc
         if abc is not None:
-            if abc is False or (isinstance(abc, (int, np.integer)) and int(abc) == 0):
+            if isinstance(abc, (Sequence, np.ndarray)) and not isinstance(
+                abc, (str, bytes)
+            ):
+                abc_seq = list(abc)
+                loc_str = (
+                    str(eff_abcloc)
+                    if eff_abcloc is not None
+                    else (str(rc["abcloc"]) if rc.is_explicit("abcloc") else None)
+                )
                 self._handle.set_abc(None, None)
-            elif abc is True or (isinstance(abc, (int, np.integer)) and int(abc) == 1):
-                self._handle.set_abc(
-                    "a",
-                    str(eff_abcloc)
-                    if eff_abcloc is not None
-                    else (str(rc["abcloc"]) if rc.is_explicit("abcloc") else None),
-                )
+                for idx_ax, ax_item in enumerate(self._axes):
+                    if idx_ax < len(abc_seq):
+                        lbl = abc_seq[idx_ax]
+                        lbl_str = "" if (lbl is None or lbl is False) else str(lbl)
+                        self._handle.format_axes(
+                            ax_item._id,
+                            abc=lbl_str,
+                            abcloc=loc_str,
+                            abc_literal=bool(lbl_str),
+                        )
+                    else:
+                        self._handle.format_axes(
+                            ax_item._id,
+                            abc="",
+                            abc_literal=False,
+                        )
             else:
-                self._handle.set_abc(
-                    str(abc),
-                    str(eff_abcloc)
-                    if eff_abcloc is not None
-                    else (str(rc["abcloc"]) if rc.is_explicit("abcloc") else None),
-                )
+                for ax_item in self._axes:
+                    self._handle.format_axes(
+                        ax_item._id,
+                        abc="",
+                        abc_literal=False,
+                    )
+                if abc is False or (
+                    isinstance(abc, (int, np.integer)) and int(abc) == 0
+                ):
+                    self._handle.set_abc(None, None)
+                elif abc is True or (
+                    isinstance(abc, (int, np.integer)) and int(abc) == 1
+                ):
+                    self._handle.set_abc(
+                        "a",
+                        str(eff_abcloc)
+                        if eff_abcloc is not None
+                        else (str(rc["abcloc"]) if rc.is_explicit("abcloc") else None),
+                    )
+                else:
+                    self._handle.set_abc(
+                        str(abc),
+                        str(eff_abcloc)
+                        if eff_abcloc is not None
+                        else (str(rc["abcloc"]) if rc.is_explicit("abcloc") else None),
+                    )
         elif eff_abcloc is not None:
             existing_abc = json.loads(self._handle.spec_meta_json()).get("abc")
             if isinstance(existing_abc, dict) and existing_abc.get("style"):

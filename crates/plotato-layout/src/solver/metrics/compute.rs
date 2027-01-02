@@ -31,6 +31,7 @@ pub(in super::super) struct AxesMetricsInput<'a> {
     pub(in super::super) est_h: f64,
     pub(in super::super) x_ticks: &'a TickResult,
     pub(in super::super) y_ticks: &'a TickResult,
+    pub(in super::super) z_ticks: Option<&'a TickResult>,
     pub(in super::super) twin_x_ticks: Option<&'a TickResult>,
     pub(in super::super) twin_y_ticks: Option<&'a TickResult>,
     pub(in super::super) extra_twin_ticks: &'a [(TwinKind, TickResult)],
@@ -53,6 +54,7 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
         est_h,
         x_ticks,
         y_ticks,
+        z_ticks,
         twin_x_ticks,
         twin_y_ticks,
         extra_twin_ticks,
@@ -257,6 +259,7 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
 
     if keep_ylabel
         && ax.config.axis_on
+        && !matches!(ax.projection, AxesProjection::ThreeD(_))
         && let Some(lbl) = ax
             .config
             .ylabel
@@ -273,6 +276,55 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
         let (rot_w, _) = rotated_label_extents(w, h, effective_ylabel_rotation(ax));
         m.ylabel_h = rot_w;
         m.ylabel_space = effective_label_pad_y(ax, theme) + rot_w;
+    }
+
+    if matches!(ax.projection, AxesProjection::ThreeD(_)) && ax.config.axis_on {
+        let has_zlabel = ax
+            .config
+            .zlabel
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
+        let mut max_z_tick_w = 18.0_f64;
+        if let Some(zt) = z_ticks {
+            for t in &zt.major {
+                let (tw, _) = measure_text(&t.label, theme.tick_label_size, false, theme);
+                max_z_tick_w = max_z_tick_w.max(tw);
+            }
+        }
+        let side_gutter = tick_mark
+            + theme.tick_major_pad
+            + max_z_tick_w
+            + if has_zlabel {
+                theme.label_size + 14.0
+            } else {
+                4.0
+            };
+        m.extra_pad.left = m.extra_pad.left.max(side_gutter);
+        m.extra_pad.right = m.extra_pad.right.max(side_gutter);
+        let has_xy_label = ax
+            .config
+            .xlabel
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+            || ax
+                .config
+                .ylabel
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty());
+        let bot_gutter = tick_mark
+            + theme.tick_major_pad
+            + theme.tick_label_size
+            + if has_xy_label {
+                theme.label_size + 18.0
+            } else {
+                6.0
+            };
+        m.extra_pad.bottom = m.extra_pad.bottom.max(bot_gutter);
+        m.xlabel_space = 0.0;
+        m.ylabel_space = 0.0;
     }
 
     let is_bold_title = effective_title_weight(ax, theme) == FontWeight::Bold;
@@ -315,7 +367,7 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
         };
         let gap = compute_panel_gap_pt(panel, ax, &m, theme);
         let extra = panel_outer_extra_pt(panel, theme);
-        m.panels.add(panel.side, gap + w + extra);
+        m.panels.add(panel.side, (gap + w + extra).max(0.0));
     }
 
     for sec in &ax.config.secondary_axes {

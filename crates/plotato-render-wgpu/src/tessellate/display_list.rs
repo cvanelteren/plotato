@@ -653,6 +653,7 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
             bbox: None,
             linespacing: None,
             italic: t.style.italic,
+            font_family: None,
         });
         Ok(())
     }

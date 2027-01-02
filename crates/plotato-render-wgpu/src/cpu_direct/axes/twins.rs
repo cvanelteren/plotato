@@ -205,6 +205,7 @@ fn render_twin_x_chrome(
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         });
     }
 
@@ -323,6 +324,7 @@ fn render_twin_y_chrome(
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         });
     }
 

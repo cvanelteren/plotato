@@ -456,11 +456,19 @@ class _Axes1DScatterMixin(_MixinBase):
             smax=smax,
             sc_call_entries=sc_call_entries,
         )
-        if isinstance(alpha, (list, tuple, np.ndarray)):
-            a_arr = np.asarray(alpha, dtype=np.float64).ravel()
-            eff_alpha = float(np.nanmean(a_arr)) if a_arr.size > 0 else 1.0
+        if alpha is None:
+            eff_alpha = 1.0
+        elif isinstance(alpha, (list, tuple, np.ndarray)):
+            a_vals = [
+                float(v)
+                for v in np.asarray(alpha, dtype=object).ravel()
+                if v is not None and np.isfinite(float(v))
+            ]
+            eff_alpha = float(np.mean(a_vals)) if a_vals else 1.0
         else:
             eff_alpha = float(np.asarray(alpha, dtype=np.float64))
+            if not np.isfinite(eff_alpha):
+                eff_alpha = 1.0
 
         resolved_color, c_values, per_point_str_colors = self._scatter_resolve_colors(
             data=data, c=c, color=color, eff_fc=eff_fc

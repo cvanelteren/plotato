@@ -108,6 +108,10 @@ pub(super) fn solve_grid_dimensions(
         mut col_right_pad,
         mut row_top_pad,
         mut row_bottom_pad,
+        mut col_left_attach,
+        mut col_right_attach,
+        mut row_top_attach,
+        mut row_bottom_attach,
     } = reservations;
 
     // 8. Outer figure margins (suptitle, span labels, grid super-labels, figure-level guides, outer_pad_pt)
@@ -246,20 +250,67 @@ pub(super) fn solve_grid_dimensions(
         + fig_guides_res.bottom
         + bottom_pad;
 
-    let mut inter_col_gaps: f64 = if has_explicit_wspace {
-        (ncols.saturating_sub(1) as f64) * wspace
-    } else {
-        (0..ncols.saturating_sub(1))
-            .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
-            .sum()
+    let col_gap_at = |c: usize,
+                      ws: f64,
+                      cr_pad: &[f64],
+                      cl_pad: &[f64],
+                      cr_att: &[f64],
+                      cl_att: &[f64]|
+     -> f64 {
+        if has_explicit_wspace {
+            let att = cr_att[c] + cl_att[c + 1];
+            if att > 0.0 {
+                att + ws.max(cl_pad[c + 1] - cl_att[c + 1] + inner_pad)
+            } else {
+                ws
+            }
+        } else {
+            cr_pad[c] + ws + cl_pad[c + 1]
+        }
     };
-    let mut inter_row_gaps: f64 = if has_explicit_hspace {
-        (nrows.saturating_sub(1) as f64) * hspace
-    } else {
-        (0..nrows.saturating_sub(1))
-            .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
-            .sum()
+    let row_gap_at = |r: usize,
+                      hs: f64,
+                      rb_pad: &[f64],
+                      rt_pad: &[f64],
+                      rb_att: &[f64],
+                      rt_att: &[f64]|
+     -> f64 {
+        if has_explicit_hspace {
+            let att = rb_att[r] + rt_att[r + 1];
+            if att > 0.0 {
+                att + hs.max(rt_pad[r + 1] - rt_att[r + 1] + inner_pad)
+            } else {
+                hs
+            }
+        } else {
+            rb_pad[r] + hs + rt_pad[r + 1]
+        }
     };
+
+    let mut inter_col_gaps: f64 = (0..ncols.saturating_sub(1))
+        .map(|c| {
+            col_gap_at(
+                c,
+                wspace,
+                &col_right_pad,
+                &col_left_pad,
+                &col_right_attach,
+                &col_left_attach,
+            )
+        })
+        .sum();
+    let mut inter_row_gaps: f64 = (0..nrows.saturating_sub(1))
+        .map(|r| {
+            row_gap_at(
+                r,
+                hspace,
+                &row_bottom_pad,
+                &row_top_pad,
+                &row_bottom_attach,
+                &row_top_attach,
+            )
+        })
+        .sum();
 
     let mut chrome_sx = 1.0_f64;
     let mut chrome_sy = 1.0_f64;
@@ -342,6 +393,12 @@ pub(super) fn solve_grid_dimensions(
                 for v in &mut col_right_axes_pad {
                     *v *= chrome_sx;
                 }
+                for v in &mut col_left_attach {
+                    *v *= chrome_sx;
+                }
+                for v in &mut col_right_attach {
+                    *v *= chrome_sx;
+                }
                 left_labels_band *= chrome_sx;
                 right_labels_band *= chrome_sx;
                 span_y_band *= chrome_sx;
@@ -352,13 +409,18 @@ pub(super) fn solve_grid_dimensions(
                 left_pad + fig_guides_res.left + left_labels_band + span_y_band + col_left_pad[0];
             fig_right =
                 col_right_pad[ncols - 1] + right_labels_band + fig_guides_res.right + right_pad;
-            inter_col_gaps = if has_explicit_wspace {
-                (ncols.saturating_sub(1) as f64) * wspace
-            } else {
-                (0..ncols.saturating_sub(1))
-                    .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
-                    .sum()
-            };
+            inter_col_gaps = (0..ncols.saturating_sub(1))
+                .map(|c| {
+                    col_gap_at(
+                        c,
+                        wspace,
+                        &col_right_pad,
+                        &col_left_pad,
+                        &col_right_attach,
+                        &col_left_attach,
+                    )
+                })
+                .sum();
         }
 
         if pad_sy < 1.0 || chrome_sy < 1.0 {
@@ -378,6 +440,12 @@ pub(super) fn solve_grid_dimensions(
                 for v in &mut row_bottom_axes_pad {
                     *v *= chrome_sy;
                 }
+                for v in &mut row_top_attach {
+                    *v *= chrome_sy;
+                }
+                for v in &mut row_bottom_attach {
+                    *v *= chrome_sy;
+                }
                 suptitle_band *= chrome_sy;
                 top_labels_band *= chrome_sy;
                 bottom_labels_band *= chrome_sy;
@@ -392,13 +460,18 @@ pub(super) fn solve_grid_dimensions(
                 + bottom_labels_band
                 + fig_guides_res.bottom
                 + bottom_pad;
-            inter_row_gaps = if has_explicit_hspace {
-                (nrows.saturating_sub(1) as f64) * hspace
-            } else {
-                (0..nrows.saturating_sub(1))
-                    .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
-                    .sum()
-            };
+            inter_row_gaps = (0..nrows.saturating_sub(1))
+                .map(|r| {
+                    row_gap_at(
+                        r,
+                        hspace,
+                        &row_bottom_pad,
+                        &row_top_pad,
+                        &row_bottom_attach,
+                        &row_top_attach,
+                    )
+                })
+                .sum();
         }
 
         let avail_w = (fw - fig_left - inter_col_gaps - fig_right).max(0.0);
@@ -443,29 +516,35 @@ pub(super) fn solve_grid_dimensions(
     // 10. Compute exact col_x and row_y
     let mut col_x = Vec::with_capacity(ncols);
     let mut cur_x = fig_left;
-    for c in 0..ncols {
+    for (c, &w) in col_w.iter().enumerate() {
         col_x.push(cur_x);
-        cur_x += col_w[c];
+        cur_x += w;
         if c + 1 < ncols {
-            cur_x += if has_explicit_wspace {
-                wspace
-            } else {
-                col_right_pad[c] + wspace + col_left_pad[c + 1]
-            };
+            cur_x += col_gap_at(
+                c,
+                wspace,
+                &col_right_pad,
+                &col_left_pad,
+                &col_right_attach,
+                &col_left_attach,
+            );
         }
     }
 
     let mut row_y = Vec::with_capacity(nrows);
     let mut cur_y = fig_top;
-    for r in 0..nrows {
+    for (r, &h) in row_h.iter().enumerate() {
         row_y.push(cur_y);
-        cur_y += row_h[r];
+        cur_y += h;
         if r + 1 < nrows {
-            cur_y += if has_explicit_hspace {
-                hspace
-            } else {
-                row_bottom_pad[r] + hspace + row_top_pad[r + 1]
-            };
+            cur_y += row_gap_at(
+                r,
+                hspace,
+                &row_bottom_pad,
+                &row_top_pad,
+                &row_bottom_attach,
+                &row_top_attach,
+            );
         }
     }
 

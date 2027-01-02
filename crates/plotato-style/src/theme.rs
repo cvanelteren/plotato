@@ -582,7 +582,7 @@ impl Theme {
         match name.trim().to_ascii_lowercase().as_str() {
             "ultraplot" | "default" => Some(Self::ultraplot()),
             "nature_minimal" | "minimal" => Some(Self::nature_minimal()),
-            "dark" => Some(Self::dark()),
+            "dark" | "dark_background" => Some(Self::dark()),
             "publication" => Some(Self::publication()),
             "nature" => Some(Self::nature()),
             _ => None,

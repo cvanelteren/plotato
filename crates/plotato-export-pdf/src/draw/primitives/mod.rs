@@ -582,9 +582,16 @@ pub(super) fn draw_annotation(
     y: f64,
     theme: &Theme,
 ) {
+    let active_fonts = ann
+        .font_family
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|fam| crate::font::load_fonts_for_family(fam).ok())
+        .unwrap_or(fonts);
     draw_annotation_styled(
         surface,
-        fonts,
+        active_fonts,
         &StyledAnnotation {
             text: &ann.text,
             pos: [x, y],

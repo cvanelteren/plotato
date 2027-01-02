@@ -49,6 +49,7 @@ from ._axes_core_props import (
     _axes_set,
     _axes_set_autoscale_on,
     _axes_set_external,
+    _axes_update_datalim,
 )
 from ._axes_core_sync import (
     _axes_color_to_spec_rgba,
@@ -72,6 +73,7 @@ from ._axes_helpers import (
     Mappable,
     _Affine2D,
     _ArtistHandle,
+    _AxesPatchProxy,
     _AxesTransformProxy,
     _AxisProxy,
     _Bbox,
@@ -200,6 +202,9 @@ class Axes(
         _cmap_counter: int
         _registered_cmaps: dict[str, Colormap]
         _facecolor: str | None
+        _patch_proxy: _AxesPatchProxy | None
+        _datalim_x: tuple[float, float] | None
+        _datalim_y: tuple[float, float] | None
         _spines_proxy: dict[str, _SpineProxy] | None
         _xaxis_proxy: _AxisProxy | None
         _yaxis_proxy: _AxisProxy | None
@@ -260,6 +265,7 @@ class Axes(
     get_legend_handles_labels = _axes_get_legend_handles_labels
     get_legend = _axes_get_legend
     autoscale_view = _axes_autoscale_view
+    update_datalim = _axes_update_datalim
     relim = _axes_relim
     set_autoscale_on = _axes_set_autoscale_on
     get_autoscale_on = _axes_get_autoscale_on
@@ -301,8 +307,39 @@ class Axes(
     embed_matplotlib = _axes_embed_matplotlib
 
     @property
+    def patch(self) -> _AxesPatchProxy:
+        """Matplotlib-compatible background rectangle patch proxy for this axes."""
+        if self._patch_proxy is None:
+            self._patch_proxy = _AxesPatchProxy(self)
+        return self._patch_proxy
+
+    @property
     def figure(self) -> Figure | None:
         """Parent :class:`Figure` owning this subplot axes."""
+        return self._figure
+
+    def get_figure(self, root: bool = False) -> Figure | None:
+        """Return the owning :class:`Figure` instance for Matplotlib compatibility.
+
+        Parameters
+        ----------
+        root : bool, default False
+            Matplotlib compatibility flag; Plotato figures are flat, so this
+            always returns the owning :class:`Figure`.
+
+        Returns
+        -------
+        Figure or None
+            Parent :class:`Figure` owning this subplot axes, or ``None`` if
+            detached.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> assert ax.get_figure() is fig
+        """
+        _ = root
         return self._figure
 
     @property

@@ -161,7 +161,8 @@ impl PolarFrame {
     pub fn from_axes_wgpu(plot_box: [f64; 4], y_bounds: (f64, f64), ax: &AxesSpec) -> Self {
         let [px, py, pw, ph] = plot_box;
         let polar = &ax.config.polar;
-        let outer_r = 0.5 * pw.min(ph) * 0.80;
+        let min_dim = pw.min(ph);
+        let outer_r = (0.5 * min_dim - (min_dim * 0.14).clamp(12.0, 20.0)).max(8.0);
         let (mut r_min, r_max) = y_bounds;
         let r_scale_log = polar.r_scale_log || matches!(ax.config.yscale, ScaleKind::Log { .. });
         if r_scale_log && r_min <= 0.0 {
@@ -188,7 +189,7 @@ impl PolarFrame {
             } else {
                 (r_min - r_origin) / r_span
             };
-            frac.clamp(0.0, 0.92) * outer_r
+            (frac * outer_r).clamp(0.0, (outer_r - 1.0).max(0.0))
         } else {
             0.0
         };
@@ -217,7 +218,6 @@ impl PolarFrame {
         let [px, py, pw, ph] = plot_box;
         let polar = &ax.config.polar;
         let ang = resolve_angles(polar, 1e-6, false);
-        let to_canvas = |th: f64| ang.theta0_rad + ang.theta_dir * th;
 
         let r_bound_min = y_bounds.0;
         let mut r_max = y_bounds.1;
@@ -240,14 +240,6 @@ impl PolarFrame {
         if polar.r_scale_log && (!r_max.is_finite() || r_max <= r_origin) {
             r_max = r_origin * 10.0;
         }
-        let r_inner_frac = if r_origin < r_bound_min {
-            pdf_r_frac(r_bound_min, r_origin, r_max, polar.r_scale_log)
-                .unwrap_or(0.0)
-                .clamp(0.0, 0.92)
-        } else {
-            0.0
-        };
-
         let inset = (theme.tick_label_size * 2.5).min(0.18 * pw.min(ph));
         let has_theta_label = polar
             .theta_label
@@ -265,52 +257,26 @@ impl PolarFrame {
             (pw - 2.0 * inset).max(8.0),
             (ph - 2.0 * inset - bot_extra).max(8.0),
         ];
-        let (avail_cx, avail_cy) = (avail[0] + 0.5 * avail[2], avail[1] + 0.5 * avail[3]);
-
-        let (cx, cy, r_outer) = if ang.is_full_circle {
-            (avail_cx, avail_cy, 0.5 * avail[2].min(avail[3]).max(16.0))
+        // Match SVG / CPU / WGPU centered polar disc radius and sector placement so full
+        // circles and partial sectors (e.g. 90-degree, 180-degree, 270-degree) align identically.
+        let min_dim = pw.min(ph);
+        let r_outer = (0.5 * min_dim - (min_dim * 0.14).clamp(12.0, 20.0)).max(8.0);
+        let inner_r = if r_origin < r_bound_min {
+            (pdf_r_frac(r_bound_min, r_origin, r_max, polar.r_scale_log).unwrap_or(0.0) * r_outer)
+                .clamp(0.0, (r_outer - 1.0).max(0.0))
         } else {
-            let init = if r_inner_frac <= 1e-6 {
-                0.0
-            } else {
-                f64::INFINITY
-            };
-            let (mut ux_min, mut ux_max) = (
-                init,
-                if r_inner_frac <= 1e-6 {
-                    0.0
-                } else {
-                    f64::NEG_INFINITY
-                },
-            );
-            let (mut vy_min, mut vy_max) = (ux_min, ux_max);
-            for k in 0..=72usize {
-                let deg = ang.th_lo_deg + (ang.th_hi_deg - ang.th_lo_deg) * (k as f64 / 72.0);
-                let (sa, ca) = to_canvas(deg.to_radians()).sin_cos();
-                ux_min = ux_min.min(ca);
-                ux_max = ux_max.max(ca);
-                vy_min = vy_min.min(-sa);
-                vy_max = vy_max.max(-sa);
-                if r_inner_frac > 1e-6 {
-                    ux_min = ux_min.min(r_inner_frac * ca);
-                    ux_max = ux_max.max(r_inner_frac * ca);
-                    vy_min = vy_min.min(-r_inner_frac * sa);
-                    vy_max = vy_max.max(-r_inner_frac * sa);
-                }
-            }
-            let r = (avail[2] / (ux_max - ux_min).max(0.15))
-                .min(avail[3] / (vy_max - vy_min).max(0.15))
-                .max(8.0);
-            (
-                avail_cx - 0.5 * (ux_min + ux_max) * r,
-                avail_cy - 0.5 * (vy_min + vy_max) * r,
-                r,
-            )
+            0.0
         };
+        let r_inner_frac = if r_outer > 0.0 {
+            inner_r / r_outer
+        } else {
+            0.0
+        };
+        let (cx, cy) = (px + 0.5 * pw, py + 0.5 * ph);
         let r_span = (r_max - r_origin).abs().max(1e-12);
         Self::assemble(
             (cx, cy),
-            (r_outer, r_inner_frac * r_outer, r_inner_frac),
+            (r_outer, inner_r, r_inner_frac),
             (r_bound_min, r_max, r_origin, r_span, polar.r_scale_log),
             ang,
             avail,
@@ -403,6 +369,20 @@ impl PolarFrame {
             self.th_lo_deg.to_radians(),
             self.th_hi_deg.to_radians(),
         )
+    }
+
+    /// Sample `steps + 1` screen-space `(px, py)` points along a constant-radius arc spanning
+    /// `[th_lo_deg, th_hi_deg]`.
+    pub fn sample_arc_pts(&self, r_px: f64, steps: usize) -> Vec<(f64, f64)> {
+        let n = steps.max(8);
+        let mut pts = Vec::with_capacity(n + 1);
+        let a0 = self.th_lo_deg.to_radians();
+        let a1 = self.th_hi_deg.to_radians();
+        for k in 0..=n {
+            let ang = self.screen_angle(a0 + (a1 - a0) * (k as f64 / n as f64));
+            pts.push((self.cx + r_px * ang.cos(), self.cy - r_px * ang.sin()));
+        }
+        pts
     }
 
     /// Fallback baseline radius when a whisker or stem baseline falls outside the radial domain.

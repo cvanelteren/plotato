@@ -392,23 +392,50 @@ impl AxesMetrics {
         } else {
             0.0
         };
+        let ylabel_on_right = ax.config.ylabel_loc == Some(Side::Right);
+        let xlabel_on_top = ax.config.xlabel_loc == Some(Side::Top);
+        let ylabel_left = if ylabel_on_right {
+            0.0
+        } else {
+            self.ylabel_space
+        };
+        let ylabel_right = if ylabel_on_right {
+            self.ylabel_space
+        } else {
+            0.0
+        };
+        let xlabel_bottom = if xlabel_on_top {
+            0.0
+        } else {
+            self.xlabel_space
+        };
+        let xlabel_top = if xlabel_on_top {
+            self.xlabel_space
+        } else {
+            0.0
+        };
         SideReservation {
-            left: (self.main_spine_out.left + ytick_left + self.extra_pad.left + self.ylabel_space)
+            left: (self.main_spine_out.left + ytick_left + self.extra_pad.left + ylabel_left)
                 .max(self.twin_side_space.left)
                 .max(self.inset_overhang.left),
             right: (self.main_spine_out.right
                 + ytick_right
                 + self.extra_pad.right
-                + self.twin_x_space)
+                + self.twin_x_space
+                + ylabel_right)
                 .max(self.twin_side_space.right)
                 .max(self.inset_overhang.right),
-            top: (self.main_spine_out.top + xtick_top + self.extra_pad.top + self.twin_y_space)
+            top: (self.main_spine_out.top
+                + xtick_top
+                + self.extra_pad.top
+                + self.twin_y_space
+                + xlabel_top)
                 .max(self.twin_side_space.top)
                 .max(self.inset_overhang.top),
             bottom: (self.main_spine_out.bottom
                 + xtick_bottom
                 + self.extra_pad.bottom
-                + self.xlabel_space)
+                + xlabel_bottom)
                 .max(self.twin_side_space.bottom)
                 .max(self.inset_overhang.bottom),
         }

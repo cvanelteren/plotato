@@ -108,7 +108,10 @@ fn render_host_x_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
         };
         if major_len_x > 0.0 {
             let mut pb_maj = PathBuilder::new();
-            for tick in &ax_layout.x_ticks.major {
+            for (idx, tick) in ax_layout.x_ticks.major.iter().enumerate() {
+                if !ax.config.xtick_line_visible(idx, is_top) {
+                    continue;
+                }
                 if let Some(cx) = ctx.mapper.map_x(tick.value)
                     && cx >= g.sx0 - 0.5
                     && cx <= g.sx1 + 0.5
@@ -155,8 +158,8 @@ fn render_host_x_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
             0.0
         };
         let cos_t = rot.to_radians().cos().abs();
-        for tick in &ax_layout.x_ticks.major {
-            if tick.label.is_empty() {
+        for (idx, tick) in ax_layout.x_ticks.major.iter().enumerate() {
+            if tick.label.is_empty() || !ax.config.xtick_label_is_visible(idx) {
                 continue;
             }
             if let Some(cx) = ctx.mapper.map_x(tick.value)
@@ -296,7 +299,10 @@ fn render_host_y_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
         };
         if major_len_y > 0.0 {
             let mut pb_maj = PathBuilder::new();
-            for tick in &ax_layout.y_ticks.major {
+            for (idx, tick) in ax_layout.y_ticks.major.iter().enumerate() {
+                if !ax.config.ytick_line_visible(idx, is_right) {
+                    continue;
+                }
                 if let Some(cy) = ctx.mapper.map_y(tick.value)
                     && cy >= g.sy0 - 0.5
                     && cy <= g.sy1 + 0.5
@@ -342,8 +348,8 @@ fn render_host_y_ticks(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>, g: &Spine
         let theta_y = rot_y.to_radians().abs();
         let cos_y = theta_y.cos();
         let sin_y = theta_y.sin();
-        for tick in &ax_layout.y_ticks.major {
-            if tick.label.is_empty() {
+        for (idx, tick) in ax_layout.y_ticks.major.iter().enumerate() {
+            if tick.label.is_empty() || !ax.config.ytick_label_is_visible(idx) {
                 continue;
             }
             if let Some(cy) = ctx.mapper.map_y(tick.value)

@@ -474,9 +474,15 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             None,
             None,
             None,
+            Some("top"),
+            Some("right"),
+            Some(true),
         )
         .unwrap();
         let cfg = &h.spec.axes[0].config;
+        assert_eq!(cfg.xlabel_loc, Some(Side::Top));
+        assert_eq!(cfg.ylabel_loc, Some(Side::Right));
+        assert!(cfg.abc_literal);
         assert_eq!(cfg.x_color.unwrap().to_hex(), "#aa1122");
         assert_eq!(cfg.y_color.unwrap().to_hex(), "#2233bb");
         assert_eq!(cfg.grid_minor_x, Some(true));

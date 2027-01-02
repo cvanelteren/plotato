@@ -233,20 +233,32 @@ pub(crate) fn render_axes_polar(
         }
     }
 
-    // 3. Polar-transformed series inside clip path
-    if !ax.series.is_empty() {
+    // 3. Polar-transformed series and patches inside clip path
+    if !ax.series.is_empty() || !ax.patches.is_empty() {
         let _ = writeln!(out, "<g clip-path=\"url(#{polar_clip_id})\">");
-        let mut sink = SvgPolarSink {
-            out,
-            frame: &frame,
-            ax,
-            theme,
-            hatches,
-            active_hatch: None,
-            band_paths: Vec::new(),
-        };
-        for &idx in series_order {
-            try_lower_polar_series(spec, &ax.series[idx], &mut sink)?;
+        if !ax.series.is_empty() {
+            let mut sink = SvgPolarSink {
+                out,
+                frame: &frame,
+                ax,
+                theme,
+                hatches,
+                active_hatch: None,
+                band_paths: Vec::new(),
+            };
+            for &idx in series_order {
+                try_lower_polar_series(spec, &ax.series[idx], &mut sink)?;
+            }
+        }
+        if !ax.patches.is_empty() {
+            crate::polar_patches::render_polar_patches_svg(
+                out,
+                &ax.patches,
+                &frame,
+                theme,
+                ax.config.hatch,
+                hatches,
+            );
         }
         out.push_str("</g>\n");
     }

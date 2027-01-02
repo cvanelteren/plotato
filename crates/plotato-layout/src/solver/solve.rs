@@ -50,6 +50,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 est_h: solved_ticks.est_axes_dims[i].1,
                 x_ticks: &solved_ticks.x_ticks_all[i],
                 y_ticks: &solved_ticks.y_ticks_all[i],
+                z_ticks: solved_ticks.z_ticks_all[i].as_ref(),
                 twin_x_ticks: solved_ticks.twin_x_ticks_all[i].as_ref(),
                 twin_y_ticks: solved_ticks.twin_y_ticks_all[i].as_ref(),
                 extra_twin_ticks: &solved_ticks.extra_twin_ticks_all[i],
@@ -267,7 +268,7 @@ fn resolve_abc_labels(spec: &FigureSpec) -> (Vec<Option<String>>, Vec<Option<Abc
             let trimmed = ov.trim();
             abc_texts[i] = if trimmed.is_empty() {
                 None
-            } else if is_abc_style_template(trimmed) {
+            } else if !ax.config.abc_literal && is_abc_style_template(trimmed) {
                 Some(format_abc_label(trimmed, seq_idx_of[i]))
             } else {
                 Some(trimmed.to_string())

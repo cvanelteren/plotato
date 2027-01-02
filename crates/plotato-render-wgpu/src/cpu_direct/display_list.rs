@@ -432,6 +432,7 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
             bbox: None,
             linespacing: None,
             italic: t.style.italic,
+            font_family: None,
         };
         let mask_data =
             active_mask(&self.clip_stack, self.base_clip_mask, &self.group_stack).map(|m| m.data());

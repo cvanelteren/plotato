@@ -2,15 +2,15 @@
   "counts": {
     "python_top": 459,
     "python_figure": 87,
-    "python_axes": 334,
+    "python_axes": 339,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1061,
+    "python_total": 1066,
     "rust": 454,
     "julia": 189,
     "r": 177,
     "c_abi": 159,
-    "all": 2040
+    "all": 2045
   },
   "python": {
     "top_level": [
@@ -30263,9 +30263,9 @@
           },
           {
             "name": "abc",
-            "type": "bool | int | str | None",
+            "type": "bool | int | str | Sequence[str | bool | None] | None",
             "default": "None",
-            "desc": "Enable subplot panel labels (e.g. `True`, `\"a.\"`, `\"(a)\"`, `\"A)\"`) or disable them with `False` / `0`."
+            "desc": "Enable subplot panel labels (e.g. `True`, `\"a.\"`, `\"(a)\"`, `\"A)\"`), assign explicit per-subplot literal labels via a sequence of strings (e.g. `[\"C.\", \"D.\", \"A.\", \"B.\"]`), or disable them with `False` / `0`."
           },
           {
             "name": "abcloc",
@@ -34194,7 +34194,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fon, ...)",
-        "full_signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=False, linewidth=None, lw=None, head_length=6.0, head_width=4.0, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
+        "full_signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=False, linewidth=None, lw=None, head_length=6.0, head_width=4.0, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, annotation_clip=None, **extra_kwargs)",
         "desc": "Annotate a data or axes point `xy` with text and an optional styled arrow.",
         "full_desc": "Annotate a data or axes point `xy` with text and an optional styled arrow.",
         "params": [
@@ -34413,6 +34413,12 @@
             "type": "bool | None",
             "default": "None",
             "desc": "Clip annotation rendering to the axes plot box when `True`."
+          },
+          {
+            "name": "annotation_clip",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Matplotlib alias for controlling whether annotations (including cross-axes arrows) are clipped to the axes plot box."
           },
           {
             "name": "**extra_kwargs",
@@ -35172,22 +35178,28 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.autoscale_view(*args, **kwargs)",
-        "full_signature": "ax.autoscale_view(*args, **kwargs)",
-        "desc": "No-op Matplotlib compatibility method (Plotato autoscales data bounds automatically).",
-        "full_desc": "No-op Matplotlib compatibility method (Plotato autoscales data bounds automatically).",
+        "signature": "ax.autoscale_view(tight=None, scalex=True, scaley=True)",
+        "full_signature": "ax.autoscale_view(tight=None, scalex=True, scaley=True)",
+        "desc": "Apply tracked data limits from `update_datalim()` unioned with native data extents.",
+        "full_desc": "Apply tracked data limits from `update_datalim()` unioned with native data extents.",
         "params": [
           {
-            "name": "*args",
-            "type": "Any",
-            "default": "",
-            "desc": "Ignored positional Matplotlib compatibility arguments."
+            "name": "tight",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "When `True`, omit automatic margins around tracked data limits."
           },
           {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Ignored keyword Matplotlib compatibility arguments (`tight`, `scalex`, `scaley`)."
+            "name": "scalex",
+            "type": "bool",
+            "default": "True",
+            "desc": "Whether to autoscale the x-axis."
+          },
+          {
+            "name": "scaley",
+            "type": "bool",
+            "default": "True",
+            "desc": "Whether to autoscale the y-axis."
           }
         ],
         "returns": "None",
@@ -47808,6 +47820,30 @@
         "icon": ""
       },
       {
+        "slug": "ax-get_figure",
+        "symbol": "ax.get_figure",
+        "name": "get_figure",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.get_figure(root=False)",
+        "full_signature": "ax.get_figure(root=False)",
+        "desc": "Return the owning `Figure` instance for Matplotlib compatibility.",
+        "full_desc": "Return the owning `Figure` instance for Matplotlib compatibility.",
+        "params": [
+          {
+            "name": "root",
+            "type": "bool",
+            "default": "False",
+            "desc": "Matplotlib compatibility flag; Plotato figures are flat, so this always returns the owning `Figure`."
+          }
+        ],
+        "returns": "Figure or None Parent `Figure` owning this subplot axes, or `None` if detached.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.get_figure()\nfig.save(\"get_figure.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-get_frame_on",
         "symbol": "ax.get_frame_on",
         "name": "get_frame_on",
@@ -48032,6 +48068,30 @@
         "icon": ""
       },
       {
+        "slug": "ax-get_xticklines",
+        "symbol": "ax.get_xticklines",
+        "name": "get_xticklines",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.get_xticklines(minor=False)",
+        "full_signature": "ax.get_xticklines(minor=False)",
+        "desc": "Return Matplotlib-compatible tick line proxies for the x-axis.",
+        "full_desc": "Return Matplotlib-compatible tick line proxies for the x-axis.",
+        "params": [
+          {
+            "name": "minor",
+            "type": "bool",
+            "default": "False",
+            "desc": "When `True`, query minor tick lines instead of major tick lines."
+          }
+        ],
+        "returns": "list of _TickLineProxy Tick line proxies supporting `set_visible()`, `set_color()`, `set_linewidth()`, and `set_markersize()`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.get_xticklines()\nfig.save(\"get_xticklines.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-get_xticks",
         "symbol": "ax.get_xticks",
         "name": "get_xticks",
@@ -48136,6 +48196,30 @@
         ],
         "returns": "list of _TickLabelProxy Ordered tick label proxies exposing `get_text()` and styling methods.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.get_yticklabels()\nfig.save(\"get_yticklabels.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-get_yticklines",
+        "symbol": "ax.get_yticklines",
+        "name": "get_yticklines",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.get_yticklines(minor=False)",
+        "full_signature": "ax.get_yticklines(minor=False)",
+        "desc": "Return Matplotlib-compatible tick line proxies for the y-axis.",
+        "full_desc": "Return Matplotlib-compatible tick line proxies for the y-axis.",
+        "params": [
+          {
+            "name": "minor",
+            "type": "bool",
+            "default": "False",
+            "desc": "When `True`, query minor tick lines instead of major tick lines."
+          }
+        ],
+        "returns": "list of _TickLineProxy Tick line proxies supporting `set_visible()`, `set_color()`, `set_linewidth()`, and `set_markersize()`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.get_yticklines()\nfig.save(\"get_yticklines.svg\")",
         "icon": ""
       },
       {
@@ -52019,7 +52103,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, markercolor=None, path_effects=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_, ...)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -52184,6 +52268,18 @@
             "type": "int, float, slice, tuple, sequence of int, or None",
             "default": "None",
             "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
+          },
+          {
+            "name": "markercolor",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "UltraPlot shorthand setting both `markerfacecolor` and `markeredgecolor` when not explicitly provided."
+          },
+          {
+            "name": "path_effects",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible path effects (supporting `Stroke` outline halos paired with `Normal`)."
           },
           {
             "name": "alpha",
@@ -52469,7 +52565,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.linex(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth, ...)",
-        "full_signature": "ax.linex(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.linex(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, markercolor=None, path_effects=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize, ...)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -52622,6 +52718,18 @@
             "type": "int, float, slice, tuple, sequence of int, or None",
             "default": "None",
             "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
+          },
+          {
+            "name": "markercolor",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "UltraPlot shorthand setting both `markerfacecolor` and `markeredgecolor` when not explicitly provided."
+          },
+          {
+            "name": "path_effects",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible path effects (supporting `Stroke` outline halos paired with `Normal`)."
           },
           {
             "name": "alpha",
@@ -55593,6 +55701,23 @@
         "notes": "Plots a 1D curve whose color varies continuously along a parameter c using cmap and norm."
       },
       {
+        "slug": "ax-patch",
+        "symbol": "ax.patch",
+        "name": "patch",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "signature": "ax.patch",
+        "full_signature": "ax.patch -> _AxesPatchProxy",
+        "desc": "Matplotlib-compatible background rectangle patch proxy for this axes.",
+        "full_desc": "Matplotlib-compatible background rectangle patch proxy for this axes.",
+        "params": [],
+        "returns": "_AxesPatchProxy",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = ax.patch",
+        "icon": ""
+      },
+      {
         "slug": "ax-pcolor",
         "symbol": "ax.pcolor",
         "name": "pcolor",
@@ -57098,7 +57223,7 @@
         "group": "1D & relational",
         "kind": "method",
         "signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, markercolor=None, path_effects=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_, ...)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -57263,6 +57388,18 @@
             "type": "int, float, slice, tuple, sequence of int, or None",
             "default": "None",
             "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
+          },
+          {
+            "name": "markercolor",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "UltraPlot shorthand setting both `markerfacecolor` and `markeredgecolor` when not explicitly provided."
+          },
+          {
+            "name": "path_effects",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible path effects (supporting `Stroke` outline halos paired with `Normal`)."
           },
           {
             "name": "alpha",
@@ -57885,7 +58022,7 @@
         "group": "1D & relational",
         "kind": "method",
         "signature": "ax.plotx(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth, ...)",
-        "full_signature": "ax.plotx(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.plotx(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, markercolor=None, path_effects=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize, ...)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -58038,6 +58175,18 @@
             "type": "int, float, slice, tuple, sequence of int, or None",
             "default": "None",
             "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
+          },
+          {
+            "name": "markercolor",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "UltraPlot shorthand setting both `markerfacecolor` and `markeredgecolor` when not explicitly provided."
+          },
+          {
+            "name": "path_effects",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible path effects (supporting `Stroke` outline halos paired with `Normal`)."
           },
           {
             "name": "alpha",
@@ -69124,6 +69273,42 @@
         "returns": "Axes Newly created twin `Axes` sharing this axes' Y limits.",
         "example": "import numpy as np\nimport plotato as plt\nwl = np.linspace(400.0, 700.0, 120)\nflux = np.exp(-((wl - 550.0) / 60.0) ** 2)\nfig, ax = plt.subplots()\nax.plot(wl, flux, color=\"#0f766e\")\nax2 = ax.twiny(xlabel=\"Frequency ($\\nu$, THz)\")\nassert ax2 is not ax",
         "icon": "/generated/plot_types/twiny.svg"
+      },
+      {
+        "slug": "ax-update_datalim",
+        "symbol": "ax.update_datalim",
+        "name": "update_datalim",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.update_datalim(xys, updatex=True, updatey=True)",
+        "full_signature": "ax.update_datalim(xys, updatex=True, updatey=True)",
+        "desc": "Expand tracked data limits with 2D `(x, y)` corner or vertex points.",
+        "full_desc": "Expand tracked data limits with 2D `(x, y)` corner or vertex points.\n\nProvides Matplotlib compatibility for third-party libraries (such as NetworkX `draw_networkx_edges`) that call `ax.update_datalim(corners)` followed by `ax.autoscale_view()`.",
+        "params": [
+          {
+            "name": "xys",
+            "type": "array-like of shape (N, 2)",
+            "default": "",
+            "desc": "Sequence or array of `(x, y)` data coordinates (e.g. `((xmin, ymin), (xmax, ymax))`)."
+          },
+          {
+            "name": "updatex",
+            "type": "bool",
+            "default": "True",
+            "desc": "Whether to update tracked x-axis data limits."
+          },
+          {
+            "name": "updatey",
+            "type": "bool",
+            "default": "True",
+            "desc": "Whether to update tracked y-axis data limits."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.update_datalim(xys)\nfig.save(\"update_datalim.svg\")",
+        "icon": ""
       },
       {
         "slug": "ax-view_init",

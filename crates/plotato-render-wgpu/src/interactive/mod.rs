@@ -508,6 +508,7 @@ mod tests {
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            font_family: None,
         };
 
         let static_labels: Vec<TextLabel> = (0..18)

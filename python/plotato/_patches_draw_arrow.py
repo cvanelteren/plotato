@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -99,45 +99,155 @@ def _fallback_cartesian_state(
     }
 
 
-def _resolve_connection_patch_endpoints(
-    ax: Axes | _AxesMixinHost, patch: Any
-) -> tuple[tuple[float, float], tuple[float, float]] | None:
-    """Resolve ``ConnectionPatch`` ``(xy1, coords1, axesA)`` & ``(xy2, coords2, axesB)`` into ``ax`` data coords."""
-    if not (
-        type(patch).__name__ == "ConnectionPatch"
-        or (
-            hasattr(patch, "xy1")
-            and hasattr(patch, "xy2")
-            and hasattr(patch, "coords1")
-            and hasattr(patch, "coords2")
-        )
-    ):
-        return None
-    from ._annotate_helpers_coords import resolve_coord
+def _conn_coord_for_axes(coords: Any, owner_ax: Any) -> Any:
+    if isinstance(coords, str):
+        key = coords.strip().lower().replace("_", " ")
+        if owner_ax is not None:
+            if key == "data":
+                return owner_ax.transData
+            if key in ("axes fraction", "axes"):
+                return owner_ax.transAxes
+        return coords
+    return coords
 
-    def _resolve_end(xy: Any, coords: Any, owner_ax: Any) -> tuple[float, float]:
-        eff_coords = coords
-        if isinstance(coords, str) and owner_ax is not None and owner_ax is not ax:
-            low = coords.strip().lower().replace("_", " ")
-            if low == "data" and hasattr(owner_ax, "transData"):
-                eff_coords = owner_ax.transData
-            elif low in ("axes fraction", "axes") and hasattr(owner_ax, "transAxes"):
-                eff_coords = owner_ax.transAxes
-        return resolve_coord(ax, (float(xy[0]), float(xy[1])), eff_coords)
 
-    pt_a = _resolve_end(patch.xy1, patch.coords1, getattr(patch, "axesA", None))
-    pt_b = _resolve_end(patch.xy2, patch.coords2, getattr(patch, "axesB", None))
-    return (pt_a, pt_b)
+def _draw_connection_patch(ax: Axes | _AxesMixinHost, patch: Any) -> None:
+    if not _is_visible(patch):
+        return
+    style = _extract_patch_style(patch)
+    xy1 = getattr(patch, "xy1", None)
+    xy2 = getattr(patch, "xy2", None)
+    if xy1 is None or xy2 is None or len(xy1) < 2 or len(xy2) < 2:
+        return
+    coords1 = getattr(patch, "coords1", "data")
+    coords2 = getattr(patch, "coords2", coords1)
+    axes_a = getattr(patch, "axesA", None)
+    axes_b = getattr(patch, "axesB", None)
+    if axes_a is None and not getattr(ax, "_is_figure_overlay", False):
+        axes_a = ax
+    if axes_b is None:
+        axes_b = axes_a
+
+    fig = getattr(ax, "_figure", None) or getattr(axes_b, "_figure", None)
+    if fig is None and axes_a is not None:
+        fig = getattr(axes_a, "_figure", None)
+    overlay_ax = (
+        ax
+        if getattr(ax, "_is_figure_overlay", False) or fig is None
+        else fig._ensure_figure_overlay_axes()
+    )
+    host_ax = (
+        axes_b if axes_b is not None else (axes_a if axes_a is not None else overlay_ax)
+    )
+    textcoords_tf = _conn_coord_for_axes(coords1, axes_a)
+    xycoords_tf = _conn_coord_for_axes(coords2, axes_b)
+
+    from .annotate_helpers import (
+        _data_to_axes_frac,
+        _get_axes_bounds,
+        _get_axes_scale_and_inversion,
+        _get_layout_metrics_pt,
+        draw_styled_arrow as _draw_styled_arrow,
+        resolve_coord as _resolve_coord,
+    )
+
+    b_l, b_b, b_w, b_h, f_w, f_h, _ = _get_layout_metrics_pt(host_ax)
+    (hx0, hx1), (hy0, hy1) = _get_axes_bounds(host_ax)
+    hxs, hys, hix, hiy = _get_axes_scale_and_inversion(host_ax)
+    pt1 = (float(xy1[0]), float(xy1[1]))
+    pt2 = (float(xy2[0]), float(xy2[1]))
+    d_end = _resolve_coord(host_ax, pt2, xycoords_tf)
+    d_start = _resolve_coord(host_ax, pt1, textcoords_tf, ref_xy=d_end)
+    ue = _data_to_axes_frac(d_end[0], hx0, hx1, hxs, hix)
+    ve = _data_to_axes_frac(d_end[1], hy0, hy1, hys, hiy)
+    us = _data_to_axes_frac(d_start[0], hx0, hx1, hxs, hix)
+    vs = _data_to_axes_frac(d_start[1], hy0, hy1, hys, hiy)
+    xy_end_fig = ((b_l + ue * b_w) / f_w, (b_b + ve * b_h) / f_h)
+    xy_start_fig = ((b_l + us * b_w) / f_w, (b_b + vs * b_h) / f_h)
+
+    arrowstyle = (
+        patch.get_arrowstyle()
+        if callable(getattr(patch, "get_arrowstyle", None))
+        else getattr(patch, "_arrowstyle", "->")
+    )
+    connstyle = (
+        patch.get_connectionstyle()
+        if callable(getattr(patch, "get_connectionstyle", None))
+        else getattr(patch, "_connectionstyle", "arc3,rad=0.0")
+    )
+    mscale = float(
+        patch.get_mutation_scale()
+        if callable(getattr(patch, "get_mutation_scale", None))
+        else getattr(patch, "_mutation_scale", 10.0)
+    )
+    shrink_a = max(0.0, float(getattr(patch, "shrinkA", 0.0)))
+    shrink_b = max(0.0, float(getattr(patch, "shrinkB", 0.0)))
+    head_a, head_b, filled, hl_scale, hw_scale = _parse_arrowstyle(arrowstyle)
+    _conn_kind, rad = _parse_connectionstyle(connstyle)
+    if head_a and head_b:
+        arrowstyle_str = "<|-|>" if filled else "<->"
+    elif head_b:
+        arrowstyle_str = "-|>" if filled else "->"
+    elif head_a:
+        arrowstyle_str = "<|-" if filled else "<-"
+    else:
+        arrowstyle_str = "-"
+
+    ec = style["edgecolor"]
+    fc = style["facecolor"]
+    if ec is not None and not _is_none_color(ec):
+        col = ec
+    elif fc is not None and not _is_none_color(fc):
+        col = fc
+    else:
+        col = "#000000"
+    lw = style["linewidth"] if style["linewidth"] is not None else 1.2
+    ls = style["linestyle"]
+    if ls == "none" or lw <= 0.0:
+        return
+    hl_pt = max(2.0, mscale * hl_scale)
+    hw_pt = max(1.5, 2.0 * mscale * hw_scale)
+    props: dict[str, Any] = {
+        "arrowstyle": arrowstyle_str,
+        "connectionstyle": f"arc3,rad={rad}",
+        "color": col,
+        "edgecolor": col,
+        "facecolor": col,
+        "linewidth": lw,
+        "linestyle": ls if ls is not None else "-",
+        "alpha": style["alpha"],
+        "shrinkA": shrink_a,
+        "shrinkB": shrink_b,
+        "head_length": hl_pt,
+        "head_width": hw_pt,
+    }
+    _draw_styled_arrow(
+        cast("Axes", overlay_ax),
+        xy_end_fig,
+        xy_start_fig,
+        props,
+        text=None,
+        linewidth=float(lw),
+        force_custom=True,
+    )
+    if hasattr(overlay_ax, "_custom_arrows") and overlay_ax._custom_arrows:
+        overlay_ax._custom_arrows[-1]["cross_source"] = {
+            "host_ax": host_ax,
+            "xy": pt2,
+            "xycoords": xycoords_tf,
+            "xytext": pt1,
+            "textcoords": textcoords_tf,
+        }
 
 
 def _draw_fancy_arrow(ax: Axes | _AxesMixinHost, patch: Any) -> None:
+    if type(patch).__name__ == "ConnectionPatch" or (
+        hasattr(patch, "xy1") and hasattr(patch, "xy2") and hasattr(patch, "coords1")
+    ):
+        _draw_connection_patch(ax, patch)
+        return
     style = _extract_patch_style(patch)
-    conn_pair = _resolve_connection_patch_endpoints(ax, patch)
-    if conn_pair is not None:
-        pair: Any = conn_pair
-        style["transform"] = None
-    else:
-        pair = getattr(patch, "_posA_posB", None)
+    pair = getattr(patch, "_posA_posB", None)
     if pair is None or len(pair) < 2 or pair[0] is None or pair[1] is None:
         raw_path = getattr(patch, "_path_original", None)
         if raw_path is None:

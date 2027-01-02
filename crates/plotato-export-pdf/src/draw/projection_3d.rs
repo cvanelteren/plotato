@@ -7,7 +7,9 @@ use super::prelude::*;
 use super::primitives::*;
 use plotato_core::display_list::DisplayRect;
 use plotato_core::scene3d::Frame3D;
-use plotato_core::scene3d::frame_draw::{TickLabelInputs, compute_pdf_frame_3d};
+use plotato_core::scene3d::frame_draw::{
+    CubeOctant, TickLabelInputs, back_grid_segments, compute_3d_ticks_and_labels,
+};
 use plotato_core::scene3d::painter_3d::{
     OrthoGlobe3dSink, Prim3dKind, Vector3dProfile, collect_sorted_3d_prims,
     try_lower_ortho_globe_3d_series,
@@ -305,10 +307,12 @@ pub(super) fn render_axes_3d(
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
     let pb = ax_layout.plot_box;
-    let z_bounds = ax_layout.z_bounds.unwrap_or((-1.0, 1.0));
+    let z_bounds = ax_layout.z_bounds.unwrap_or((0.0, 1.0));
 
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    fill_rect(surface, pb, bg);
+    if ax.config.axis_on || ax.config.facecolor.is_some() {
+        fill_rect(surface, pb, bg);
+    }
 
     let frame = Frame3D::from_axes_spec(
         cam.clone(),
@@ -318,66 +322,56 @@ pub(super) fn render_axes_3d(
         ax_layout.y_bounds,
         z_bounds,
     );
+    let oct = CubeOctant::from_camera(cam);
+    let edge_col = theme.axes_edgecolor;
+    let edge_lw = theme.axes_linewidth;
 
-    let x_ticks: Vec<(f64, &str)> = ax_layout
-        .x_ticks
-        .major
-        .iter()
-        .map(|t| (t.value, t.label.as_str()))
-        .collect();
-    let y_ticks: Vec<(f64, &str)> = ax_layout
-        .y_ticks
-        .major
-        .iter()
-        .map(|t| (t.value, t.label.as_str()))
-        .collect();
-    let z_ticks: Option<Vec<(f64, &str)>> = ax_layout.z_ticks.as_ref().map(|zt| {
-        zt.major
-            .iter()
-            .map(|t| (t.value, t.label.as_str()))
-            .collect()
-    });
+    if ax.config.axis_on {
+        // 1. Back panes and grid on the 3 cube faces facing away from the camera
+        let pane_fill = bg.lerp(theme.axes_edgecolor, 0.035);
+        let grid_col = theme.grid_color.with_alpha(theme.grid_alpha.max(0.08));
+        let grid_lw = (theme.grid_linewidth * 0.85).max(0.45);
+        for face in oct.back_pane_quads() {
+            let pts: [[f64; 2]; 4] = face.map(|p| {
+                let pr = frame.project_pt(p);
+                [pr[0], pr[1]]
+            });
+            fill_stroke_polygon(surface, &pts, Some(pane_fill), None);
+        }
+        let x_vals: Vec<f64> = ax_layout.x_ticks.major.iter().map(|t| t.value).collect();
+        let y_vals: Vec<f64> = ax_layout.y_ticks.major.iter().map(|t| t.value).collect();
+        let z_vals: Option<Vec<f64>> = ax_layout
+            .z_ticks
+            .as_ref()
+            .map(|zt| zt.major.iter().map(|t| t.value).collect());
+        for (a, b) in back_grid_segments(&frame, &oct, &x_vals, &y_vals, z_vals.as_deref()) {
+            let pa = frame.project_pt(a);
+            let pb_p = frame.project_pt(b);
+            stroke_line(
+                surface,
+                [pa[0], pa[1]],
+                [pb_p[0], pb_p[1]],
+                grid_col,
+                grid_lw,
+                &[],
+                LineCap::Round,
+            );
+        }
 
-    let pdf_frame = compute_pdf_frame_3d(
-        &frame,
-        ax_layout.x_bounds,
-        ax_layout.y_bounds,
-        z_bounds,
-        &TickLabelInputs {
-            x_ticks: &x_ticks,
-            show_x: true,
-            y_ticks: &y_ticks,
-            show_y: true,
-            z_ticks: z_ticks.as_deref(),
-            xlabel: ax.config.xlabel.as_deref(),
-            ylabel: ax.config.ylabel.as_deref(),
-            zlabel: ax.config.zlabel.as_deref(),
-        },
-        theme,
-    );
-
-    // 1. Back panes and grid on the 3 cube faces facing away from the camera
-    let pane_fill = Color::rgba(0.0, 0.0, 0.0, 0.03);
-    let grid_col = theme.grid_color.with_alpha(0.10);
-    for pts in &pdf_frame.back_panes {
-        fill_stroke_polygon(surface, pts, Some(pane_fill), None);
-    }
-    for &(a, b) in &pdf_frame.grid_segments {
-        stroke_line(surface, a, b, grid_col, 0.5, &[], LineCap::Butt);
-    }
-
-    // 2. Wireframe bounding cube edges
-    let edge_col = theme.axes_edgecolor.with_alpha(0.65);
-    for &(a, b) in &pdf_frame.cube_edges {
-        stroke_line(
-            surface,
-            a,
-            b,
-            edge_col,
-            theme.axes_linewidth,
-            &[],
-            LineCap::Round,
-        );
+        // 2. Back wireframe bounding cube edges
+        for (a, b) in oct.back_cube_edges() {
+            let pa = frame.project_pt(a);
+            let pb_p = frame.project_pt(b);
+            stroke_line(
+                surface,
+                [pa[0], pa[1]],
+                [pb_p[0], pb_p[1]],
+                edge_col,
+                edge_lw,
+                &[],
+                LineCap::Round,
+            );
+        }
     }
 
     // 3. Collect 3D primitives with exact 3D intersection splitting when multiple solid series
@@ -445,20 +439,115 @@ pub(super) fn render_axes_3d(
         })?;
     }
 
-    for lbl in &pdf_frame.labels {
-        draw_text_anchored(
-            surface,
-            fonts,
-            &lbl.text,
-            [lbl.x_pt, lbl.y_pt],
-            AnchoredTextStyle {
-                font_size: lbl.font_size_pt,
-                weight: FontWeight::Normal,
-                color: lbl.color,
-                align: lbl.align,
-                rotation_deg: lbl.rotation_deg,
+    if ax.config.axis_on {
+        // 4. Subtle front wireframe edges
+        let front_col = edge_col.with_alpha(edge_col.a * 0.35);
+        for (a, b) in oct.front_cube_edges() {
+            let pa = frame.project_pt(a);
+            let pb_p = frame.project_pt(b);
+            stroke_line(
+                surface,
+                [pa[0], pa[1]],
+                [pb_p[0], pb_p[1]],
+                front_col,
+                edge_lw * 0.7,
+                &[],
+                LineCap::Round,
+            );
+        }
+
+        // 5. Projected 3D tick marks, tick labels, and X/Y/Z axis labels (matching SVG/CPU/WGPU)
+        let x_ticks: Vec<(f64, &str)> = ax_layout
+            .x_ticks
+            .major
+            .iter()
+            .map(|t| (t.value, t.label.as_str()))
+            .collect();
+        let y_ticks: Vec<(f64, &str)> = ax_layout
+            .y_ticks
+            .major
+            .iter()
+            .map(|t| (t.value, t.label.as_str()))
+            .collect();
+        let z_ticks: Option<Vec<(f64, &str)>> = ax_layout.z_ticks.as_ref().map(|zt| {
+            zt.major
+                .iter()
+                .map(|t| (t.value, t.label.as_str()))
+                .collect()
+        });
+        let ticks_layout = compute_3d_ticks_and_labels(
+            &frame,
+            &oct,
+            &TickLabelInputs {
+                x_ticks: &x_ticks,
+                show_x: ax_layout.show_x_ticklabels,
+                y_ticks: &y_ticks,
+                show_y: ax_layout.show_y_ticklabels,
+                z_ticks: z_ticks.as_deref(),
+                xlabel: ax.config.xlabel.as_deref(),
+                ylabel: ax.config.ylabel.as_deref(),
+                zlabel: ax.config.zlabel.as_deref(),
             },
+            theme,
         );
+        for (mark, lbl) in &ticks_layout.ticks {
+            stroke_line(
+                surface,
+                mark.a,
+                mark.b,
+                theme.tick_color,
+                theme.tick_major_width,
+                &[],
+                LineCap::Butt,
+            );
+            draw_text_anchored(
+                surface,
+                fonts,
+                &lbl.text,
+                [lbl.x_pt, lbl.y_pt],
+                AnchoredTextStyle {
+                    font_size: lbl.font_size_pt,
+                    weight: FontWeight::Normal,
+                    color: lbl.color,
+                    align: lbl.align,
+                    rotation_deg: lbl.rotation_deg,
+                },
+            );
+        }
+        for lbl in [
+            ticks_layout.x_axis_label.as_ref(),
+            ticks_layout.y_axis_label.as_ref(),
+            ticks_layout.z_axis_label.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            draw_text_anchored(
+                surface,
+                fonts,
+                &lbl.text,
+                [lbl.x_pt, lbl.y_pt],
+                AnchoredTextStyle {
+                    font_size: lbl.font_size_pt,
+                    weight: FontWeight::Normal,
+                    color: lbl.color,
+                    align: lbl.align,
+                    rotation_deg: lbl.rotation_deg,
+                },
+            );
+        }
+    }
+
+    // 6. Axes-fraction annotations (e.g. ax3d.text(..., transform=ax3d.transAxes))
+    for ann in &ax.annotations {
+        if ann.text.is_empty() {
+            continue;
+        }
+        if ann.in_axes_fraction {
+            let ax_x = pb.x + ann.x * pb.width;
+            let ax_y = pb.y + (1.0 - ann.y) * pb.height;
+            draw_annotation(surface, fonts, ann, ax_x, ax_y, theme);
+        }
     }
 
     if let Some(ref t) = ax_layout.title {

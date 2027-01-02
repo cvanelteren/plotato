@@ -600,6 +600,7 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
                 "Arc",
                 "FancyBboxPatch",
                 "FancyArrowPatch",
+                "ConnectionPatch",
                 "Patch",
             }
             or callable(getattr(artist, "get_facecolor", None))

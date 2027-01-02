@@ -283,6 +283,7 @@ pub(in crate::cpu_direct) fn render_legend_direct(
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         }
     }

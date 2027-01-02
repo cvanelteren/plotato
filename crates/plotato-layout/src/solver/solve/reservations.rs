@@ -13,6 +13,10 @@ pub(super) struct GridReservations {
     pub(super) col_right_pad: Vec<f64>,
     pub(super) row_top_pad: Vec<f64>,
     pub(super) row_bottom_pad: Vec<f64>,
+    pub(super) col_left_attach: Vec<f64>,
+    pub(super) col_right_attach: Vec<f64>,
+    pub(super) row_top_attach: Vec<f64>,
+    pub(super) row_bottom_attach: Vec<f64>,
 }
 
 struct MeasuredGuideReservations {
@@ -50,16 +54,7 @@ pub(super) fn compute_reservations(
         inputs.theme,
     )?;
 
-    let (
-        col_left_axes_pad,
-        col_right_axes_pad,
-        row_top_axes_pad,
-        row_bottom_axes_pad,
-        col_left_pad,
-        col_right_pad,
-        row_top_pad,
-        row_bottom_pad,
-    ) = compute_grid_gutters(
+    let gutters = compute_grid_gutters(
         inputs.spec,
         inputs.resolved_bounds,
         inputs.est_axes_dims,
@@ -75,14 +70,18 @@ pub(super) fn compute_reservations(
             fig_guides_res: guide_res.fig_guides_res,
             max_fig_outer_horiz_legend_w: guide_res.max_fig_outer_horiz_legend_w,
             max_fig_outer_vert_legend_h: guide_res.max_fig_outer_vert_legend_h,
-            col_left_axes_pad,
-            col_right_axes_pad,
-            row_top_axes_pad,
-            row_bottom_axes_pad,
-            col_left_pad,
-            col_right_pad,
-            row_top_pad,
-            row_bottom_pad,
+            col_left_axes_pad: gutters.col_left_axes_pad,
+            col_right_axes_pad: gutters.col_right_axes_pad,
+            row_top_axes_pad: gutters.row_top_axes_pad,
+            row_bottom_axes_pad: gutters.row_bottom_axes_pad,
+            col_left_pad: gutters.col_left_pad,
+            col_right_pad: gutters.col_right_pad,
+            row_top_pad: gutters.row_top_pad,
+            row_bottom_pad: gutters.row_bottom_pad,
+            col_left_attach: gutters.col_left_attach,
+            col_right_attach: gutters.col_right_attach,
+            row_top_attach: gutters.row_top_attach,
+            row_bottom_attach: gutters.row_bottom_attach,
         },
     ))
 }
@@ -530,16 +529,20 @@ fn reserve_gridspan_side(
     }
 }
 
-type GridGutterVecs = (
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-    Vec<f64>,
-);
+struct GridGutterVecs {
+    col_left_axes_pad: Vec<f64>,
+    col_right_axes_pad: Vec<f64>,
+    row_top_axes_pad: Vec<f64>,
+    row_bottom_axes_pad: Vec<f64>,
+    col_left_pad: Vec<f64>,
+    col_right_pad: Vec<f64>,
+    row_top_pad: Vec<f64>,
+    row_bottom_pad: Vec<f64>,
+    col_left_attach: Vec<f64>,
+    col_right_attach: Vec<f64>,
+    row_top_attach: Vec<f64>,
+    row_bottom_attach: Vec<f64>,
+}
 
 fn compute_grid_gutters(
     spec: &FigureSpec,
@@ -557,6 +560,10 @@ fn compute_grid_gutters(
     let mut col_right_axes_pad = vec![0.0_f64; ncols];
     let mut row_top_axes_pad = vec![0.0_f64; nrows];
     let mut row_bottom_axes_pad = vec![0.0_f64; nrows];
+    let mut col_left_attach = vec![0.0_f64; ncols];
+    let mut col_right_attach = vec![0.0_f64; ncols];
+    let mut row_top_attach = vec![0.0_f64; nrows];
+    let mut row_bottom_attach = vec![0.0_f64; nrows];
     let mut row_max_above_plot = vec![0.0_f64; nrows];
     let mut row_max_top_text_space = vec![0.0_f64; nrows];
 
@@ -619,6 +626,10 @@ fn compute_grid_gutters(
         col_right_axes_pad[c_end] = col_right_axes_pad[c_end].max(right_need);
         row_top_axes_pad[r_start] = row_top_axes_pad[r_start].max(top_need);
         row_bottom_axes_pad[r_end] = row_bottom_axes_pad[r_end].max(bottom_need);
+        col_left_attach[c_start] = col_left_attach[c_start].max(m.panels.left + m.guides.left);
+        col_right_attach[c_end] = col_right_attach[c_end].max(m.panels.right + m.guides.right);
+        row_top_attach[r_start] = row_top_attach[r_start].max(m.panels.top + m.guides.top);
+        row_bottom_attach[r_end] = row_bottom_attach[r_end].max(m.panels.bottom + m.guides.bottom);
         row_max_above_plot[r_start] = row_max_above_plot[r_start].max(above_plot);
         row_max_top_text_space[r_start] = row_max_top_text_space[r_start].max(m.top_text_space);
     }
@@ -667,7 +678,28 @@ fn compute_grid_gutters(
         })
         .collect();
 
-    (
+    for c in 0..ncols {
+        col_left_attach[c] += guide_res.gridspan_col_left[c]
+            .iter()
+            .copied()
+            .fold(0.0_f64, f64::max);
+        col_right_attach[c] += guide_res.gridspan_col_right[c]
+            .iter()
+            .copied()
+            .fold(0.0_f64, f64::max);
+    }
+    for r in 0..nrows {
+        row_top_attach[r] += guide_res.gridspan_row_top[r]
+            .iter()
+            .copied()
+            .fold(0.0_f64, f64::max);
+        row_bottom_attach[r] += guide_res.gridspan_row_bottom[r]
+            .iter()
+            .copied()
+            .fold(0.0_f64, f64::max);
+    }
+
+    GridGutterVecs {
         col_left_axes_pad,
         col_right_axes_pad,
         row_top_axes_pad,
@@ -676,5 +708,9 @@ fn compute_grid_gutters(
         col_right_pad,
         row_top_pad,
         row_bottom_pad,
-    )
+        col_left_attach,
+        col_right_attach,
+        row_top_attach,
+        row_bottom_attach,
+    }
 }

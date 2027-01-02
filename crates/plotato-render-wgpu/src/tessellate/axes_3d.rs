@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use glam::Vec3;
+use plotato_core::scene3d::clip::{ClipVert3d, clip_polygon_to_unit_cube, is_in_unit_cube};
 use plotato_core::scene3d::series_lower::{
     Scene3dSink, SurfaceGrid3d, try_lower_3d_line_series, try_lower_3d_solid_series,
 };
@@ -114,11 +115,13 @@ pub(super) fn tessellate_axes_3d(
     let pb = al.plot_box;
     let theme = sb.theme;
     let fast_lod = !sb.options.msaa;
-    let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    sb.begin_2d(Some(pb));
-    sb.b2
-        .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(bg, 1.0));
-    sb.flush_2d();
+    if ax.config.axis_on || ax.config.facecolor.is_some() {
+        let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+        sb.begin_2d(Some(pb));
+        sb.b2
+            .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(bg, 1.0));
+        sb.flush_2d();
+    }
 
     let spec = sb.spec;
     let b3 = &mut sb.b3;
@@ -209,7 +212,7 @@ pub(super) fn tessellate_axes_3d(
     let translucent_solid_end = b3.idx_pos();
 
     // 5. Subtle front bounding cube edges
-    let front_line_range = tessellate_axes_3d_front_chrome(b3, cam, theme);
+    let front_line_range = tessellate_axes_3d_front_chrome(b3, cam, ax.config.axis_on, theme);
 
     let layer_content = if layer_scene_content.is_empty() {
         None
@@ -254,28 +257,79 @@ pub(super) fn tessellate_axes_3d(
 }
 
 pub(crate) fn tessellate_surface_3d(b3: &mut MeshBuilder3D, grid: &SurfaceGrid3d) {
-    let mut vert_indices: Vec<Option<u32>> = vec![None; grid.sr * grid.sc];
-    for idx in 0..(grid.sr * grid.sc) {
-        let Some(p) = grid.positions[idx] else {
-            continue;
-        };
-        let col = color_to_arr(grid.colors[idx], grid.alpha);
+    let all_inside = grid.positions.iter().all(|p| p.is_none_or(is_in_unit_cube));
+    if all_inside {
+        let mut vert_indices: Vec<Option<u32>> = vec![None; grid.sr * grid.sc];
+        for idx in 0..(grid.sr * grid.sc) {
+            let Some(p) = grid.positions[idx] else {
+                continue;
+            };
+            let col = color_to_arr(grid.colors[idx], grid.alpha);
+            let normal = if grid.pre_shaded {
+                Vec3::ZERO
+            } else {
+                grid.normals[idx]
+            };
+            vert_indices[idx] = Some(b3.push_vert(p, normal, col));
+        }
+        for r in 0..(grid.sr - 1) {
+            for c in 0..(grid.sc - 1) {
+                let i00 = vert_indices[r * grid.sc + c];
+                let i01 = vert_indices[r * grid.sc + (c + 1)];
+                let i11 = vert_indices[(r + 1) * grid.sc + (c + 1)];
+                let i10 = vert_indices[(r + 1) * grid.sc + c];
+                if let (Some(a), Some(b), Some(d), Some(e)) = (i00, i01, i11, i10) {
+                    b3.push_tri_idx(a, b, d);
+                    b3.push_tri_idx(a, d, e);
+                }
+            }
+        }
+        return;
+    }
+
+    let make_vert = |idx: usize| -> Option<ClipVert3d> {
+        let pos = grid.positions[idx]?;
         let normal = if grid.pre_shaded {
             Vec3::ZERO
         } else {
             grid.normals[idx]
         };
-        vert_indices[idx] = Some(b3.push_vert(p, normal, col));
-    }
+        Some(ClipVert3d {
+            pos,
+            normal,
+            color: grid.colors[idx],
+        })
+    };
     for r in 0..(grid.sr - 1) {
         for c in 0..(grid.sc - 1) {
-            let i00 = vert_indices[r * grid.sc + c];
-            let i01 = vert_indices[r * grid.sc + (c + 1)];
-            let i11 = vert_indices[(r + 1) * grid.sc + (c + 1)];
-            let i10 = vert_indices[(r + 1) * grid.sc + c];
-            if let (Some(a), Some(b), Some(d), Some(e)) = (i00, i01, i11, i10) {
-                b3.push_tri_idx(a, b, d);
-                b3.push_tri_idx(a, d, e);
+            let (Some(v00), Some(v01), Some(v11), Some(v10)) = (
+                make_vert(r * grid.sc + c),
+                make_vert(r * grid.sc + (c + 1)),
+                make_vert((r + 1) * grid.sc + (c + 1)),
+                make_vert((r + 1) * grid.sc + c),
+            ) else {
+                continue;
+            };
+            for tri in [[v00, v01, v11], [v00, v11, v10]] {
+                let poly = clip_polygon_to_unit_cube(&tri);
+                if poly.len() < 3 {
+                    continue;
+                }
+                let base_idx = b3.push_vert(
+                    poly[0].pos,
+                    poly[0].normal,
+                    color_to_arr(poly[0].color, grid.alpha),
+                );
+                let mut prev_idx = b3.push_vert(
+                    poly[1].pos,
+                    poly[1].normal,
+                    color_to_arr(poly[1].color, grid.alpha),
+                );
+                for v in &poly[2..] {
+                    let cur_idx = b3.push_vert(v.pos, v.normal, color_to_arr(v.color, grid.alpha));
+                    b3.push_tri_idx(base_idx, prev_idx, cur_idx);
+                    prev_idx = cur_idx;
+                }
             }
         }
     }

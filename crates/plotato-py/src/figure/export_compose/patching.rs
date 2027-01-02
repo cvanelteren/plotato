@@ -4,6 +4,8 @@ use super::strip_meta::serialize_spec_meta_json;
 use crate::figure::FigureHandle;
 use crate::figure::helpers::prelude::*;
 
+type NativeBoundsTuple = (Option<(f64, f64)>, Option<(f64, f64)>, bool);
+
 #[pymethods]
 impl FigureHandle {
     /// Fast direct in-place mutation of series `x`, `y`, and/or `z` arrays without JSON
@@ -537,6 +539,89 @@ impl FigureHandle {
             AxesProjection::Wcs(_) => "wcs",
             AxesProjection::Taylor { .. } => "taylor",
         })
+    }
+
+    /// Fast in-place update of a single annotation's anchor coordinates `(x, y)`.
+    pub fn patch_annotation_pos(
+        &mut self,
+        axes_id: usize,
+        ann_idx: usize,
+        x: f64,
+        y: f64,
+    ) -> PyResult<()> {
+        if !x.is_finite() || !y.is_finite() {
+            return Err(PyValueError::new_err(
+                "patch_annotation_pos: x and y must be finite",
+            ));
+        }
+        let ax = self.axes_mut(axes_id)?;
+        let n_anns = ax.annotations.len();
+        let ann = ax.annotations.get_mut(ann_idx).ok_or_else(|| {
+            PyIndexError::new_err(format!(
+                "ann_idx {ann_idx} out of range for axes {axes_id} (has {n_anns} annotations)"
+            ))
+        })?;
+        ann.x = x;
+        ann.y = y;
+        Ok(())
+    }
+
+    /// Return native finite data bounds `(x_bounds, y_bounds, has_tight_series)` for an axes
+    /// using the exact same series/patch accumulator as layout resolution.
+    pub fn native_data_bounds(&self, axes_id: usize) -> PyResult<NativeBoundsTuple> {
+        let ax = self
+            .spec
+            .axes
+            .iter()
+            .find(|a| a.id == axes_id)
+            .or_else(|| {
+                self.spec
+                    .axes
+                    .iter()
+                    .find_map(|a| Self::axes_ref_recursive(a, axes_id))
+            })
+            .ok_or_else(|| PyValueError::new_err(format!("Unknown axes id: {axes_id}")))?;
+        Ok(plotato_layout::bounds::native_raw_xy_bounds(ax))
+    }
+
+    /// Set or clear per-tickline visibility mask (`[side0_tick0, side1_tick0, ...]`) on an axes.
+    pub fn set_tickline_visibility(
+        &mut self,
+        axes_id: usize,
+        axis: &str,
+        visible: Option<Vec<bool>>,
+    ) -> PyResult<()> {
+        let ax = self.axes_mut(axes_id)?;
+        match axis {
+            "x" | "X" => ax.config.xtick_visible = visible,
+            "y" | "Y" => ax.config.ytick_visible = visible,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "set_tickline_visibility: expected 'x' or 'y', got {other:?}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Set or clear per-tick-label visibility mask (`[tick0, tick1, ...]`) on an axes.
+    pub fn set_ticklabel_visibility(
+        &mut self,
+        axes_id: usize,
+        axis: &str,
+        visible: Option<Vec<bool>>,
+    ) -> PyResult<()> {
+        let ax = self.axes_mut(axes_id)?;
+        match axis {
+            "x" | "X" => ax.config.xtick_label_visible = visible,
+            "y" | "Y" => ax.config.ytick_label_visible = visible,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "set_ticklabel_visibility: expected 'x' or 'y', got {other:?}"
+                )));
+            }
+        }
+        Ok(())
     }
 
     pub fn axes_has_labeled_mappable_or_panel(&self, axes_ids: Vec<usize>) -> bool {

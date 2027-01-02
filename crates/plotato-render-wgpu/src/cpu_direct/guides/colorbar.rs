@@ -407,6 +407,7 @@ fn render_colorbar_ticks(
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         };
 

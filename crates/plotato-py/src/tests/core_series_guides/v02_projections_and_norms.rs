@@ -306,6 +306,9 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(h.spec.axes[3].twin_x.as_ref().unwrap().series.len(), 1);
@@ -364,6 +367,9 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             Some(&log_norm),
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -586,6 +592,9 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -628,6 +637,9 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             Some(&b_norm),
+            None,
+            None,
+            None,
             None,
             None,
             None,

@@ -134,7 +134,7 @@ pub(crate) fn tessellate_axes_globe3d(
     const OVERLAY_RADIUS: f64 = 0.748;
 
     let mut effective_camera = camera.clone();
-    if !effective_camera.orthographic && (2.5..=2.7).contains(&effective_camera.distance) {
+    if !effective_camera.orthographic && (2.5..=2.9).contains(&effective_camera.distance) {
         effective_camera.distance = 2.50;
     }
 

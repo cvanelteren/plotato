@@ -196,7 +196,45 @@ impl SceneCache {
         }
 
         let _text_mode_guard = text::ActiveWgpuTextModeGuard::set(self.text_mode);
-        if bgra {
+        let split = self.pre_overlay_label_end.min(self.labels.len());
+        if !self.overlay_occluders.is_empty() && split > 0 {
+            let mut mask = vec![255u8; (width_px as usize) * (height_px as usize)];
+            let sx = (width_px as f64) / self.fig_width_pt.max(1e-3);
+            let sy = (height_px as f64) / self.fig_height_pt.max(1e-3);
+            for &(rect, alpha) in &self.overlay_occluders {
+                let keep = ((1.0 - alpha.clamp(0.0, 1.0)) * 255.0).round() as u8;
+                let x0 = ((rect.x * sx).floor() as i64).clamp(0, width_px as i64) as usize;
+                let y0 = ((rect.y * sy).floor() as i64).clamp(0, height_px as i64) as usize;
+                let x1 =
+                    (((rect.x + rect.width) * sx).ceil() as i64).clamp(0, width_px as i64) as usize;
+                let y1 = (((rect.y + rect.height) * sy).ceil() as i64).clamp(0, height_px as i64)
+                    as usize;
+                for row in y0..y1 {
+                    let row_start = row * (width_px as usize);
+                    for cell in &mut mask[(row_start + x0)..(row_start + x1)] {
+                        *cell = (*cell).min(keep);
+                    }
+                }
+            }
+            text::composite_labels_masked_with_family(
+                &mut pixels,
+                (width_px, height_px),
+                &self.labels[..split],
+                dpi,
+                &self.font_family,
+                bgra,
+                Some(&mask),
+            )?;
+            text::composite_labels_masked_with_family(
+                &mut pixels,
+                (width_px, height_px),
+                &self.labels[split..],
+                dpi,
+                &self.font_family,
+                bgra,
+                None,
+            )?;
+        } else if bgra {
             text::composite_labels_bgra_with_family(
                 &mut pixels,
                 width_px,

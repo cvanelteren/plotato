@@ -320,12 +320,46 @@ def datetime_scalar_to_unix_seconds(val: Any) -> float:
     raise TypeError(f"Expected a datetime scalar, got {type(val).__name__}: {val!r}")
 
 
+def unwrap_coord_scalar(val: Any) -> Any:
+    """Unwrap a single-element pandas Series/Index or NumPy array into its scalar value.
+
+    Avoids pandas ``FutureWarning`` and ``TypeError`` when a 1-element Series of
+    numeric or ``Timestamp`` values is passed to scalar reference-line APIs.
+
+    Parameters
+    ----------
+    val : Any
+        Scalar coordinate or single-element Series, Index, or NumPy array.
+
+    Returns
+    -------
+    Any
+        Unwrapped scalar value if ``val`` is a 1-element container, else ``val``.
+    """
+    if val is None or isinstance(val, (str, bytes, bool, int, float)):
+        return val
+    mod = getattr(type(val), "__module__", "")
+    if mod.startswith("pandas") and hasattr(val, "iloc") and hasattr(val, "__len__"):
+        if len(val) == 1:
+            return val.iloc[0]
+    elif (
+        mod.startswith("pandas")
+        and type(val).__name__.endswith("Index")
+        and hasattr(val, "__len__")
+    ):
+        if len(val) == 1:
+            return val[0]
+    elif isinstance(val, np.ndarray) and val.size == 1:
+        return val.ravel()[0]
+    return val
+
+
 def coerce_coord_scalar(val: Any) -> float:
     """Coerce a coordinate scalar (numeric or datetime) to ``float``.
 
     Parameters
     ----------
-    val : int, float, numpy.number, or datetime scalar
+    val : int, float, numpy.number, datetime scalar, or 1-element Series/array
         Numeric coordinate or datetime scalar (converted to Unix seconds when
         temporal).
 
@@ -334,6 +368,7 @@ def coerce_coord_scalar(val: Any) -> float:
     float
         Floating-point coordinate value suitable for axis bounds and ticks.
     """
+    val = unwrap_coord_scalar(val)
     if is_datetime_scalar(val):
         return datetime_scalar_to_unix_seconds(val)
     return float(val)

@@ -311,7 +311,11 @@ fn build_single_axes_layout(
         });
 
     let bottom_spine_y = resolve_spine_coord(plot_box, Side::Bottom, &ax.config.spine_offsets);
+    let top_spine_y = resolve_spine_coord(plot_box, Side::Top, &ax.config.spine_offsets);
     let left_spine_x = resolve_spine_coord(plot_box, Side::Left, &ax.config.spine_offsets);
+    let right_spine_x = resolve_spine_coord(plot_box, Side::Right, &ax.config.spine_offsets);
+    let xlabel_on_top = ax.config.xlabel_loc == Some(Side::Top);
+    let ylabel_on_right = ax.config.ylabel_loc == Some(Side::Right);
 
     let mut xlabel = if ctx.keep_xlabel[i] && ax.config.axis_on {
         ax.config
@@ -327,11 +331,20 @@ fn build_single_axes_layout(
                     .filter(|v| v.is_finite())
                     .map(|f| plot_box.x + f * plot_box.width)
                     .unwrap_or_else(|| plot_box.center_x()),
-                y: bottom_spine_y
-                    + xtick_bottom
-                    + m.extra_pad.bottom
-                    + eff_label_pad_x
-                    + 0.5 * m.xlabel_h,
+                y: if xlabel_on_top {
+                    top_spine_y
+                        - xtick_top
+                        - m.extra_pad.top
+                        - m.twin_y_space
+                        - eff_label_pad_x
+                        - 0.5 * m.xlabel_h
+                } else {
+                    bottom_spine_y
+                        + xtick_bottom
+                        + m.extra_pad.bottom
+                        + eff_label_pad_x
+                        + 0.5 * m.xlabel_h
+                },
                 font_size: ax
                     .config
                     .xlabel_size
@@ -358,11 +371,20 @@ fn build_single_axes_layout(
             .filter(|s| !s.is_empty())
             .map(|text| PositionedText {
                 text: text.to_string(),
-                x: left_spine_x
-                    - ytick_left
-                    - m.extra_pad.left
-                    - eff_label_pad_y
-                    - 0.5 * m.ylabel_h,
+                x: if ylabel_on_right {
+                    right_spine_x
+                        + ytick_right
+                        + m.extra_pad.right
+                        + m.twin_x_space
+                        + eff_label_pad_y
+                        + 0.5 * m.ylabel_h
+                } else {
+                    left_spine_x
+                        - ytick_left
+                        - m.extra_pad.left
+                        - eff_label_pad_y
+                        - 0.5 * m.ylabel_h
+                },
                 y: ax
                     .config
                     .ylabel_pos
@@ -445,10 +467,10 @@ fn build_single_axes_layout(
         theme,
     });
 
-    if let (Some(lx), Some(yl)) = (outermost_left_x, ylabel.as_mut()) {
+    if !ylabel_on_right && let (Some(lx), Some(yl)) = (outermost_left_x, ylabel.as_mut()) {
         yl.x = lx - m.ytick_space - eff_label_pad_y - 0.5 * m.ylabel_h;
     }
-    if let (Some(by), Some(xl)) = (outermost_bottom_y, xlabel.as_mut()) {
+    if !xlabel_on_top && let (Some(by), Some(xl)) = (outermost_bottom_y, xlabel.as_mut()) {
         xl.y = by + m.xtick_space + eff_label_pad_x + 0.5 * m.xlabel_h;
     }
     let eff_show_y_ticklabels = rb.show_y_ticklabels
