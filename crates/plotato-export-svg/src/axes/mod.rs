@@ -208,15 +208,17 @@ pub(crate) fn render_axes_with_clip(
     let chrome = adaptive_chrome_ctx()
         .map(|ctx| crate::chrome::cartesian_chrome_flags(&ctx, theme, ax, al, false))
         .unwrap_or_default();
-    if let Some(xlabel) = &al.xlabel {
-        emit_chrome(out, ChromeKind::Text, chrome.xlabel, |out| {
-            push_positioned_text(out, xlabel);
-        });
-    }
-    if let Some(ylabel) = &al.ylabel {
-        emit_chrome(out, ChromeKind::Text, chrome.ylabel, |out| {
-            push_positioned_text(out, ylabel);
-        });
+    if !matches!(ax.projection, AxesProjection::ThreeD(_)) {
+        if let Some(xlabel) = &al.xlabel {
+            emit_chrome(out, ChromeKind::Text, chrome.xlabel, |out| {
+                push_positioned_text(out, xlabel);
+            });
+        }
+        if let Some(ylabel) = &al.ylabel {
+            emit_chrome(out, ChromeKind::Text, chrome.ylabel, |out| {
+                push_positioned_text(out, ylabel);
+            });
+        }
     }
     // Outer titles and outer abc first (bordered / boxed titles keep fixed ink: their halo
     // or box is painted in the axes face color)

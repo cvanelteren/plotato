@@ -388,14 +388,44 @@ def _configure_subplots_figure(
                         orthographic,
                     )
         else:
-            proj_list = list(eff_proj)
+            raw_proj = list(eff_proj)
+            if any(
+                isinstance(item, (Sequence, np.ndarray))
+                and not isinstance(item, (str, bytes, dict))
+                for item in raw_proj
+            ):
+                proj_list: list[Any] = []
+                for item in raw_proj:
+                    if isinstance(item, (Sequence, np.ndarray)) and not isinstance(
+                        item, (str, bytes, dict)
+                    ):
+                        proj_list.extend(list(item))
+                    else:
+                        proj_list.append(item)
+            else:
+                proj_list = raw_proj
             if len(proj_list) != len(fig._axes):
                 raise ValueError(
                     f"projection sequence length ({len(proj_list)}) != axes count ({len(fig._axes)})"
                 )
-            if isinstance(eff_proj_kw, Sequence) and not isinstance(
-                eff_proj_kw, (str, bytes)
+            if isinstance(eff_proj_kw, (Sequence, np.ndarray)) and not isinstance(
+                eff_proj_kw, (str, bytes, dict)
             ):
+                raw_kw = list(eff_proj_kw)
+                if any(
+                    isinstance(item, (Sequence, np.ndarray))
+                    and not isinstance(item, (str, bytes, dict))
+                    for item in raw_kw
+                ):
+                    flat_kw: list[Any] = []
+                    for item in raw_kw:
+                        if isinstance(item, (Sequence, np.ndarray)) and not isinstance(
+                            item, (str, bytes, dict)
+                        ):
+                            flat_kw.extend(list(item))
+                        else:
+                            flat_kw.append(item)
+                    eff_proj_kw = flat_kw
                 if len(eff_proj_kw) != len(fig._axes):
                     raise ValueError(
                         f"proj_kw sequence length ({len(eff_proj_kw)}) != axes count ({len(fig._axes)})"
@@ -422,7 +452,19 @@ def _configure_subplots_figure(
         and eff_abc is not False
         and not (isinstance(eff_abc, (int, np.integer)) and int(eff_abc) == 0)
     ):
-        if eff_abc is True or (
+        if isinstance(eff_abc, (Sequence, np.ndarray)) and not isinstance(
+            eff_abc, (str, bytes)
+        ):
+            handle.set_abc(None, None)
+            for ax_item, lbl in zip(fig._axes, list(eff_abc)):
+                lbl_str = "" if (lbl is None or lbl is False) else str(lbl)
+                handle.format_axes(
+                    ax_item._id,
+                    abc=lbl_str,
+                    abcloc=eff_abcloc,
+                    abc_literal=True,
+                )
+        elif eff_abc is True or (
             isinstance(eff_abc, (int, np.integer)) and int(eff_abc) == 1
         ):
             handle.set_abc("a", eff_abcloc)

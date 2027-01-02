@@ -483,5 +483,6 @@ pub(crate) fn push_positioned_label(
         bbox: None,
         linespacing: None,
         italic: false,
+        font_family: None,
     });
 }

@@ -85,6 +85,7 @@ pub(crate) fn tessellate_twin_x_chrome(
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         }
     }
@@ -178,6 +179,7 @@ pub(crate) fn tessellate_twin_y_chrome(
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         }
     }

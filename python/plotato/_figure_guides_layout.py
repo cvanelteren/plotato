@@ -53,7 +53,7 @@ class _FigureGuidesLayoutMixin(_MixinBase):
                 if idx == 0:
                     continue
                 cfg = ax_spec.get("config") or {}
-                ov = cfg.get("abc_override")
+                ov = None if cfg.get("abc_literal") else cfg.get("abc_override")
                 if isinstance(ov, str) and ov.strip() in _ABC_START_TEMPLATES:
                     formatted = _format_abc_style(ov.strip(), idx)
                     if formatted != ov:

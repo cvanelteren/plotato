@@ -100,6 +100,7 @@ fn extend_polar_labels(labels: &mut Vec<TextLabel>, items: Vec<PolarTextItem>) {
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         });
     }
 }
@@ -218,7 +219,7 @@ pub(super) fn render_axes_polar_direct(
         }
     }
 
-    // 3. Polar series inside clip_mask (sorted by zorder)
+    // 3. Polar series & patches inside clip_mask (sorted by zorder)
     let mut series_order: Vec<usize> = (0..ax.series.len()).collect();
     series_order.sort_by_key(|&i| series_zorder(&ax.series[i]));
     {
@@ -237,6 +238,17 @@ pub(super) fn render_axes_polar_direct(
             try_lower_polar_series(spec, &ax.series[idx], &mut sink)
                 .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
         }
+    }
+    if !ax.patches.is_empty() {
+        super::polar_patches::render_polar_patches_direct(
+            pixmap,
+            clip_mask,
+            labels,
+            &ax.patches,
+            &frame,
+            ax.config.hatch,
+            ctx,
+        );
     }
 
     // 4. Outer border spine

@@ -664,6 +664,7 @@ pub(crate) fn tessellate_axes_geo(
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             });
         }
     }

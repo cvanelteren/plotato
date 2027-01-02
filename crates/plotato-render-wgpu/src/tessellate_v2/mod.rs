@@ -6,6 +6,7 @@ mod geo;
 mod geo_series;
 mod globe3d;
 mod polar;
+mod polar_patches;
 
 pub(crate) use cartesian::{
     push_circle_fill, push_circle_outline, push_polygon_ear_clip, tessellate_patches_2d,

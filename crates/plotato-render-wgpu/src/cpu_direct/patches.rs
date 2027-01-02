@@ -224,13 +224,19 @@ pub(super) fn render_single_annotation_direct(
         // strictly occlude previously painted text in painter's order.
         flush_labels_to_pixmap(pixmap, labels, ctx.dpi, ctx.font_stack)?;
 
+        let eff_family = ann
+            .font_family
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(theme_font_stack.as_ref());
         let (tw, th) = measure_text_size_for_mode_styled(
             &ann.text,
             fs,
             matches!(ann.font_weight, FontWeight::Bold),
             ann.italic,
             ls,
-            theme_font_stack.as_ref(),
+            eff_family,
             crate::text::active_wgpu_text_mode().into(),
         );
         let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
@@ -314,6 +320,7 @@ pub(super) fn render_single_annotation_direct(
         bbox: None,
         linespacing: ann.linespacing,
         italic: ann.italic,
+        font_family: ann.font_family.clone(),
     });
     Ok(())
 }

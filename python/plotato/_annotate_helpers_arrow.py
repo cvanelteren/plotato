@@ -150,7 +150,7 @@ def draw_styled_arrow(
         )
     )
     head_ec = prop_ec if prop_ec is not None else shaft_color
-    text_color = explicit_text_color if explicit_text_color is not None else shaft_color
+    text_color = explicit_text_color
 
     # Resolve linewidth, linestyle, alpha
     raw_lw = props.get("linewidth", props.get("lw", linewidth))

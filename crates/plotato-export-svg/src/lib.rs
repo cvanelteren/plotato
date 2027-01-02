@@ -8,6 +8,7 @@ mod guides;
 mod hatch;
 mod markers;
 mod polar;
+mod polar_patches;
 mod scene3d;
 mod scene3d_layers;
 mod series2d;

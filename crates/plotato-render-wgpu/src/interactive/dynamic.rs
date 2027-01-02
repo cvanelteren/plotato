@@ -280,7 +280,8 @@ pub(super) fn build_dynamic_chrome(
             find_axes_layout(&retained.base_layout, b3.axes_id),
         ) {
             let (bs, bl) = tessellate_axes_3d_back_chrome(&mut dyn_b3, ax, al, &live_cam, theme);
-            let fl = tessellate_axes_3d_front_chrome(&mut dyn_b3, &live_cam, theme);
+            let fl =
+                tessellate_axes_3d_front_chrome(&mut dyn_b3, &live_cam, ax.config.axis_on, theme);
             dyn_3d_chrome.insert(b3.axes_id, (bs, bl, fl));
 
             moved_2d_axes.insert(b3.axes_id);

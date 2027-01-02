@@ -315,7 +315,7 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
         };
         let gap = compute_panel_gap_pt(panel, ax, &m, theme);
         let extra = panel_outer_extra_pt(panel, theme);
-        m.panels.add(panel.side, gap + w + extra);
+        m.panels.add(panel.side, (gap + w + extra).max(0.0));
     }
 
     for sec in &ax.config.secondary_axes {

@@ -430,7 +430,20 @@ class _AxisProxy:
         return self._ticks_position
 
     def set_label_position(self, position: str) -> None:
-        self._label_position = str(position)
+        pos = str(position).strip().lower()
+        self._label_position = pos
+        if self._which == "x":
+            if pos not in ("bottom", "top"):
+                raise ValueError(
+                    f"xaxis label position must be 'bottom' or 'top', got {position!r}"
+                )
+            self._ax._handle.format_axes(self._ax._id, xlabel_loc=pos)
+        else:
+            if pos not in ("left", "right"):
+                raise ValueError(
+                    f"yaxis label position must be 'left' or 'right', got {position!r}"
+                )
+            self._ax._handle.format_axes(self._ax._id, ylabel_loc=pos)
 
     def get_label_position(self) -> str:
         return self._label_position

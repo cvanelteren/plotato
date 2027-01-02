@@ -95,14 +95,13 @@ pub(in super::super) fn compute_panel_gap_pt(
     host_m: &AxesMetrics,
     theme: &Theme,
 ) -> f64 {
-    let base_pad = if panel.pad_pt.is_finite() {
-        panel.pad_pt.max(0.0)
-    } else {
-        0.0
-    };
-    if base_pad <= 0.0 {
+    if !panel.pad_pt.is_finite() {
         return 0.0;
     }
+    if panel.pad_pt <= 0.0 {
+        return panel.pad_pt;
+    }
+    let base_pad = panel.pad_pt;
     let default_pad = theme.panel_pad_em * theme.font_size;
     let tick_mark = tick_mark_outward(theme);
     let (digit_w, tick_h) = measure_text("0", theme.tick_label_size, false, theme);

@@ -67,6 +67,9 @@ _AXES_INIT_DEFAULTS: dict[str, object] = {
     "_last_legend_ref": None,
     "_cmap_counter": 0,
     "_facecolor": None,
+    "_patch_proxy": None,
+    "_datalim_x": None,
+    "_datalim_y": None,
     "_spines_proxy": None,
     "_xaxis_proxy": None,
     "_yaxis_proxy": None,
@@ -336,18 +339,100 @@ def _axes_get_legend(self: Axes | _AxesMixinHost) -> object:
     return _legends_mod._legend_proxy_for(self)
 
 
-def _axes_autoscale_view(
-    self: Axes | _AxesMixinHost, *args: object, **kwargs: object
+def _axes_update_datalim(
+    self: Axes | _AxesMixinHost,
+    xys: Any,
+    updatex: bool = True,
+    updatey: bool = True,
 ) -> None:
-    """No-op Matplotlib compatibility method (Plotato autoscales data bounds automatically).
+    """Expand tracked data limits with 2D ``(x, y)`` corner or vertex points.
+
+    Provides Matplotlib compatibility for third-party libraries (such as
+    NetworkX ``draw_networkx_edges``) that call ``ax.update_datalim(corners)``
+    followed by ``ax.autoscale_view()``.
 
     Parameters
     ----------
-    *args : Any
-        Ignored positional Matplotlib compatibility arguments.
-    **kwargs : Any
-        Ignored keyword Matplotlib compatibility arguments (``tight``, ``scalex``, ``scaley``).
+    xys : array-like of shape (N, 2)
+        Sequence or array of ``(x, y)`` data coordinates (e.g. ``((xmin, ymin), (xmax, ymax))``).
+    updatex : bool, default True
+        Whether to update tracked x-axis data limits.
+    updatey : bool, default True
+        Whether to update tracked y-axis data limits.
     """
+    import numpy as np
+
+    arr = np.asarray(xys, dtype=np.float64)
+    if arr.size == 0:
+        return
+    if arr.ndim == 1:
+        if arr.size != 2:
+            raise ValueError(
+                f"update_datalim() expected (N, 2) points, got shape {arr.shape}"
+            )
+        arr = arr.reshape(1, 2)
+    elif arr.ndim != 2 or arr.shape[1] != 2:
+        raise ValueError(
+            f"update_datalim() expected (N, 2) points, got shape {arr.shape}"
+        )
+    if updatex:
+        xs = arr[:, 0]
+        xs = xs[np.isfinite(xs)]
+        if xs.size > 0:
+            lo, hi = float(np.min(xs)), float(np.max(xs))
+            cur_x = getattr(self, "_datalim_x", None)
+            if cur_x is not None:
+                lo = min(lo, float(cur_x[0]))
+                hi = max(hi, float(cur_x[1]))
+            setattr(self, "_datalim_x", (lo, hi))
+    if updatey:
+        ys = arr[:, 1]
+        ys = ys[np.isfinite(ys)]
+        if ys.size > 0:
+            lo, hi = float(np.min(ys)), float(np.max(ys))
+            cur_y = getattr(self, "_datalim_y", None)
+            if cur_y is not None:
+                lo = min(lo, float(cur_y[0]))
+                hi = max(hi, float(cur_y[1]))
+            setattr(self, "_datalim_y", (lo, hi))
+
+
+def _axes_autoscale_view(
+    self: Axes | _AxesMixinHost,
+    tight: bool | None = None,
+    scalex: bool = True,
+    scaley: bool = True,
+) -> None:
+    """Apply tracked data limits from ``update_datalim()`` when autoscaling is active.
+
+    Parameters
+    ----------
+    tight : bool or None, optional
+        When ``True``, omit automatic margins around tracked data limits.
+    scalex : bool, default True
+        Whether to autoscale the x-axis.
+    scaley : bool, default True
+        Whether to autoscale the y-axis.
+    """
+    new_xlim: tuple[float, float] | None = None
+    new_ylim: tuple[float, float] | None = None
+    pad_frac = 0.0 if tight else 0.05
+    if scalex and not getattr(self, "_user_xlim", False):
+        dx = getattr(self, "_datalim_x", None)
+        if dx is not None:
+            lo, hi = float(dx[0]), float(dx[1])
+            span = hi - lo
+            pad = (span * pad_frac) if span > 0.0 else 0.5
+            new_xlim = (lo - pad, hi + pad)
+    if scaley and not getattr(self, "_user_ylim", False):
+        dy = getattr(self, "_datalim_y", None)
+        if dy is not None:
+            lo, hi = float(dy[0]), float(dy[1])
+            span = hi - lo
+            pad = (span * pad_frac) if span > 0.0 else 0.5
+            new_ylim = (lo - pad, hi + pad)
+    if new_xlim is not None or new_ylim is not None:
+        self._handle.format_axes(self._id, xlim=new_xlim, ylim=new_ylim)
     return None
 
 

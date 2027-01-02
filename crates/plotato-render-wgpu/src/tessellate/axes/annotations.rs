@@ -136,13 +136,19 @@ pub(in crate::tessellate) fn tessellate_single_annotation(
     };
     if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
         let fam_stack = theme.font_family_stack();
+        let eff_family = ann
+            .font_family
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(fam_stack.as_ref());
         let (tw, th) = crate::text::measure_text_box_pt_styled(
             &ann.text,
             fs,
             ann.font_weight,
             ann.italic,
             ls,
-            fam_stack.as_ref(),
+            eff_family,
         );
         let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad > 0.0 {
             ann.bbox_pad
@@ -229,5 +235,6 @@ pub(in crate::tessellate) fn tessellate_single_annotation(
         },
         bbox: None,
         linespacing: ann.linespacing,
+        font_family: ann.font_family.clone(),
     });
 }

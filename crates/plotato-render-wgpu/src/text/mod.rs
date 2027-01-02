@@ -107,6 +107,7 @@ pub struct TextLabel {
     pub border_width_pt: f64,
     pub bbox: Option<TextBbox>,
     pub linespacing: Option<f64>,
+    pub font_family: Option<String>,
 }
 
 #[cfg(feature = "wgpu")]
@@ -176,6 +177,31 @@ pub(crate) fn measure_text_box_pt_styled(
     }
     let h = font_size_pt * ls * (n_lines as f64);
     (max_w, h)
+}
+
+/// Composite all positioned TrueType labels onto an RGBA8 or BGRA8 pixel buffer with optional clip mask.
+#[cfg(feature = "wgpu")]
+pub(crate) fn composite_labels_masked_with_family(
+    pixels: &mut [u8],
+    dims: (u32, u32),
+    labels: &[TextLabel],
+    dpi: f64,
+    font_family: &str,
+    bgra: bool,
+    clip_mask: Option<&[u8]>,
+) -> Result<(), WgpuError> {
+    let (width, height) = dims;
+    let mut surface = PixelSurface {
+        pixels,
+        width,
+        height,
+        bgra,
+        target: BlendTarget {
+            premul: false,
+            clip_mask,
+        },
+    };
+    composite_labels_on_surface(&mut surface, labels.iter(), dpi, font_family)
 }
 
 /// Composite all positioned TrueType labels onto an RGBA8 pixel buffer using `font_family`.
@@ -324,11 +350,11 @@ where
     let max_coord_y = (surface.height as f32) * 2.0 + 4096.0;
 
     with_thread_text_state(|state| {
-        let Some(fonts) = state.prepare(font_gen, font_family) else {
+        let Some(default_fonts) = state.prepare(font_gen, font_family) else {
             return;
         };
-        let glyph_cache = &mut state.store;
-        let placed = &mut state.placed;
+        let mut active_family = font_family.trim();
+        let mut active_fonts = default_fonts.clone();
 
         for label in labels {
             if label.text.is_empty()
@@ -341,6 +367,26 @@ where
             {
                 continue;
             }
+
+            let target_family = label
+                .font_family
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(font_family.trim());
+            if target_family != active_family {
+                if let Some(f) = state.prepare(font_gen, target_family) {
+                    active_fonts = f;
+                    active_family = target_family;
+                } else {
+                    let _ = state.prepare(font_gen, font_family);
+                    active_fonts = default_fonts.clone();
+                    active_family = font_family.trim();
+                }
+            }
+            let fonts = &active_fonts;
+            let glyph_cache = &mut state.store;
+            let placed = &mut state.placed;
 
             let px_size = (label.font_size_pt as f32 * scale).clamp(1.0, 512.0);
             let anchor_x = label.x_pt as f32 * scale;
@@ -390,7 +436,7 @@ where
                         glyph_cache,
                         scale,
                         ls,
-                        font_family,
+                        active_family,
                     );
                 } else {
                     place_plain_lines_label_into(
@@ -734,6 +780,7 @@ mod tests {
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             };
             composite_labels(&mut pixels, 160, 60, &[label], 72.0).unwrap();
             let drawn = pixels
@@ -845,6 +892,7 @@ mod tests {
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         };
         composite_labels(&mut pixels, 320, 120, &[label], 72.0).unwrap();
         let dark_pixels = pixels
@@ -882,6 +930,7 @@ mod tests {
                 bbox: None,
                 linespacing: None,
                 italic: false,
+                font_family: None,
             })
             .collect();
         let mut expected = vec![255u8; 320 * 64 * 4];

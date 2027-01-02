@@ -178,6 +178,8 @@ pub struct AxisLabel3D {
 #[derive(Debug, Default)]
 pub struct FrameTicks3D {
     pub ticks: Vec<(TickMark3D, AxisLabel3D)>,
+    pub x_axis_label: Option<AxisLabel3D>,
+    pub y_axis_label: Option<AxisLabel3D>,
     pub z_axis_label: Option<AxisLabel3D>,
 }
 
@@ -194,7 +196,8 @@ pub struct TickLabelInputs<'a> {
     pub zlabel: Option<&'a str>,
 }
 
-/// Compute projected X/Y/Z tick marks, tick labels, and Z axis label shared by SVG, CPU, and WGPU.
+/// Compute projected X/Y/Z tick marks, tick labels, and X/Y/Z axis labels shared by SVG,
+/// CPU, WGPU, and PDF so 3D framing and typography match across every backend.
 pub fn compute_3d_ticks_and_labels(
     frame: &Frame3D,
     oct: &CubeOctant,
@@ -205,63 +208,181 @@ pub fn compute_3d_ticks_and_labels(
     let tick_len = theme.tick_major_size;
     let mut out = FrameTicks3D::default();
 
-    if inputs.show_x {
+    // Helper: outward distance from an X/Y edge needed to clear tick labels along `(ox, oy)`.
+    let compute_edge_label_pos = |p_mid: [f64; 3],
+                                  edge_max_y: f64,
+                                  ox: f64,
+                                  oy: f64,
+                                  dist: f64,
+                                  align: TextAlign,
+                                  ticks: &[(f64, &str)],
+                                  show_ticks: bool,
+                                  axis_label: &str|
+     -> (f64, f64, TextAlign) {
+        let mut max_tick_ext = 0.0_f64;
+        if show_ticks {
+            for &(_, lbl) in ticks {
+                if lbl.is_empty() {
+                    continue;
+                }
+                let (tw, th) = plotato_style::estimate_text_size(lbl, theme.tick_label_size, false);
+                let ext_x = if matches!(align, TextAlign::Center) {
+                    0.5 * tw
+                } else {
+                    tw
+                };
+                let ext_y = 0.5 * th;
+                max_tick_ext = max_tick_ext.max(ext_x * ox.abs() + ext_y * oy.abs());
+            }
+        }
+        let (lbl_w, lbl_h) = plotato_style::estimate_text_size(axis_label, theme.label_size, false);
+        let base_offset = if show_ticks && !ticks.is_empty() {
+            dist + max_tick_ext + 0.65 * lbl_h + 7.0
+        } else {
+            tick_len + 0.7 * lbl_h + 6.0
+        };
+        let mut lx = p_mid[0] + ox * base_offset;
+        let mut ly = p_mid[1] + oy * base_offset;
+        let lalign = align_from_dir(ox);
+        // Keep long axis labels inside the plot viewport width when possible; if clamping
+        // shifts the label back toward the slanted edge, push it below the edge's tick band
+        // so it never collides with tick labels.
+        let left_lim = frame.plot_rect_pt.x - 16.0;
+        let right_lim = frame.plot_rect_pt.x + frame.plot_rect_pt.width + 16.0;
+        let (span_l, span_r) = match lalign {
+            TextAlign::Left => (0.0, lbl_w),
+            TextAlign::Right => (lbl_w, 0.0),
+            TextAlign::Center => (0.5 * lbl_w, 0.5 * lbl_w),
+        };
+        let orig_lx = lx;
+        if lx - span_l < left_lim {
+            lx = left_lim + span_l;
+        } else if lx + span_r > right_lim {
+            lx = right_lim - span_r;
+        }
+        let inward_shift = ((orig_lx - lx) * ox.signum()).max(0.0);
+        if inward_shift > 8.0 && oy > 0.05 {
+            let below_edge =
+                edge_max_y + oy * dist + 0.5 * theme.tick_label_size + 0.5 * lbl_h + 6.0;
+            ly = ly.max(below_edge);
+        } else if show_ticks && oy > 0.15 {
+            let min_y = p_mid[1] + oy * dist + 0.5 * theme.tick_label_size + 0.5 * lbl_h + 5.0;
+            if ly < min_y {
+                ly = min_y;
+            }
+        }
+        (lx, ly, lalign)
+    };
+
+    {
         let p_in = frame.project_pt(Vec3::new(0.0, by, bz));
         let p_out = frame.project_pt(Vec3::new(0.0, fy, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         let align = align_from_dir(ox);
         let dist = tick_len + theme.tick_major_pad + 3.0;
-        for &(val, label) in inputs.x_ticks {
-            if let Some(nx) = frame.norm_x(val)
-                && (-0.501..=0.501).contains(&nx)
-            {
-                let p = frame.project_pt(Vec3::new(nx, fy, bz));
-                out.ticks.push((
-                    TickMark3D {
-                        a: [p[0], p[1]],
-                        b: [p[0] + ox * tick_len, p[1] + oy * tick_len],
-                    },
-                    AxisLabel3D {
-                        text: label.to_string(),
-                        x_pt: p[0] + ox * dist,
-                        y_pt: p[1] + oy * dist,
-                        font_size_pt: theme.tick_label_size,
-                        color: theme.tick_color,
-                        align,
-                        rotation_deg: 0.0,
-                    },
-                ));
+        if inputs.show_x {
+            for &(val, label) in inputs.x_ticks {
+                if let Some(nx) = frame.norm_x(val)
+                    && (-0.501..=0.501).contains(&nx)
+                {
+                    let p = frame.project_pt(Vec3::new(nx, fy, bz));
+                    out.ticks.push((
+                        TickMark3D {
+                            a: [p[0], p[1]],
+                            b: [p[0] + ox * tick_len, p[1] + oy * tick_len],
+                        },
+                        AxisLabel3D {
+                            text: label.to_string(),
+                            x_pt: p[0] + ox * dist,
+                            y_pt: p[1] + oy * dist,
+                            font_size_pt: theme.tick_label_size,
+                            color: theme.tick_color,
+                            align,
+                            rotation_deg: 0.0,
+                        },
+                    ));
+                }
             }
+        }
+        if let Some(xlabel) = inputs.xlabel.map(str::trim).filter(|s| !s.is_empty()) {
+            let p_e0 = frame.project_pt(Vec3::new(-0.5, fy, bz));
+            let p_e1 = frame.project_pt(Vec3::new(0.5, fy, bz));
+            let (lx, ly, lalign) = compute_edge_label_pos(
+                p_out,
+                p_e0[1].max(p_e1[1]),
+                ox,
+                oy,
+                dist,
+                align,
+                inputs.x_ticks,
+                inputs.show_x,
+                xlabel,
+            );
+            out.x_axis_label = Some(AxisLabel3D {
+                text: xlabel.to_string(),
+                x_pt: lx,
+                y_pt: ly,
+                font_size_pt: theme.label_size,
+                color: theme.label_color,
+                align: lalign,
+                rotation_deg: 0.0,
+            });
         }
     }
 
-    if inputs.show_y {
+    {
         let p_in = frame.project_pt(Vec3::new(bx, 0.0, bz));
         let p_out = frame.project_pt(Vec3::new(fx, 0.0, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         let align = align_from_dir(ox);
         let dist = tick_len + theme.tick_major_pad + 3.0;
-        for &(val, label) in inputs.y_ticks {
-            if let Some(ny) = frame.norm_y(val)
-                && (-0.501..=0.501).contains(&ny)
-            {
-                let p = frame.project_pt(Vec3::new(fx, ny, bz));
-                out.ticks.push((
-                    TickMark3D {
-                        a: [p[0], p[1]],
-                        b: [p[0] + ox * tick_len, p[1] + oy * tick_len],
-                    },
-                    AxisLabel3D {
-                        text: label.to_string(),
-                        x_pt: p[0] + ox * dist,
-                        y_pt: p[1] + oy * dist,
-                        font_size_pt: theme.tick_label_size,
-                        color: theme.tick_color,
-                        align,
-                        rotation_deg: 0.0,
-                    },
-                ));
+        if inputs.show_y {
+            for &(val, label) in inputs.y_ticks {
+                if let Some(ny) = frame.norm_y(val)
+                    && (-0.501..=0.501).contains(&ny)
+                {
+                    let p = frame.project_pt(Vec3::new(fx, ny, bz));
+                    out.ticks.push((
+                        TickMark3D {
+                            a: [p[0], p[1]],
+                            b: [p[0] + ox * tick_len, p[1] + oy * tick_len],
+                        },
+                        AxisLabel3D {
+                            text: label.to_string(),
+                            x_pt: p[0] + ox * dist,
+                            y_pt: p[1] + oy * dist,
+                            font_size_pt: theme.tick_label_size,
+                            color: theme.tick_color,
+                            align,
+                            rotation_deg: 0.0,
+                        },
+                    ));
+                }
             }
+        }
+        if let Some(ylabel) = inputs.ylabel.map(str::trim).filter(|s| !s.is_empty()) {
+            let p_e0 = frame.project_pt(Vec3::new(fx, -0.5, bz));
+            let p_e1 = frame.project_pt(Vec3::new(fx, 0.5, bz));
+            let (lx, ly, lalign) = compute_edge_label_pos(
+                p_out,
+                p_e0[1].max(p_e1[1]),
+                ox,
+                oy,
+                dist,
+                align,
+                inputs.y_ticks,
+                inputs.show_y,
+                ylabel,
+            );
+            out.y_axis_label = Some(AxisLabel3D {
+                text: ylabel.to_string(),
+                x_pt: lx,
+                y_pt: ly,
+                font_size_pt: theme.label_size,
+                color: theme.label_color,
+                align: lalign,
+                rotation_deg: 0.0,
+            });
         }
     }
 
@@ -281,11 +402,15 @@ pub fn compute_3d_ticks_and_labels(
         } else {
             TextAlign::Right
         };
-        let dist = tick_len + theme.tick_major_pad + 1.0;
+        let dist = tick_len + theme.tick_major_pad + 2.0;
+        let mut max_z_tick_w = 0.0_f64;
         for &(val, label) in zt {
             if let Some(nz) = frame.norm_z(val)
                 && (-0.501..=0.501).contains(&nz)
             {
+                let (tw, _) =
+                    plotato_style::estimate_text_size(label, theme.tick_label_size, false);
+                max_z_tick_w = max_z_tick_w.max(tw);
                 let p = frame.project_pt(Vec3::new(zx, zy, nz));
                 out.ticks.push((
                     TickMark3D {
@@ -306,7 +431,7 @@ pub fn compute_3d_ticks_and_labels(
         }
         if let Some(zlabel) = inputs.zlabel.map(str::trim).filter(|s| !s.is_empty()) {
             let p_mid = frame.project_pt(Vec3::new(zx, zy, 0.0));
-            let label_offset = tick_len + theme.tick_major_pad + 26.0;
+            let label_offset = dist + max_z_tick_w + 0.65 * theme.label_size + 6.0;
             out.z_axis_label = Some(AxisLabel3D {
                 text: zlabel.to_string(),
                 x_pt: p_mid[0] + ox * label_offset,

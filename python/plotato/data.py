@@ -37,6 +37,7 @@ from ._data_categories import (
 )
 from ._data_detect import (
     _cftime_array_to_day_offsets as _cftime_array_to_day_offsets,
+    unwrap_coord_scalar as unwrap_coord_scalar,
 )
 from ._data_detect import (
     _datetime_array_to_unix_seconds as _datetime_array_to_unix_seconds,

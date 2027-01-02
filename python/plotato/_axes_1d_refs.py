@@ -109,6 +109,7 @@ class _Axes1DRefsMixin(_MixinBase):
         >>> ax.legend(loc="lr")
         >>> fig.save("axhline_step_response.svg")
         """
+        y = _mp_data.unwrap_coord_scalar(y)
         if _mp_data.is_datetime_scalar(y):
             self._is_datetime_y = True
         eff_col = color if color is not None else c
@@ -216,6 +217,7 @@ class _Axes1DRefsMixin(_MixinBase):
         >>> ax.legend(loc="ur")
         >>> fig.save("axvline_emission_peak.svg")
         """
+        x = _mp_data.unwrap_coord_scalar(x)
         if _mp_data.is_datetime_scalar(x):
             self._is_datetime_x = True
         eff_col = color if color is not None else c

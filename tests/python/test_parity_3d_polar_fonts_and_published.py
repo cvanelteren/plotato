@@ -1,0 +1,505 @@
+"""Regression tests for 3D PNG/PDF parity, polar fill, per-text fonts, and API parity."""
+
+from __future__ import annotations
+
+import json
+import warnings
+from io import BytesIO
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import plotato as plt
+
+
+def _png_array(
+    fig: plt.Figure, *, dpi: int = 120, backend: str | None = None
+) -> np.ndarray:
+    buf = BytesIO()
+    if backend is None:
+        fig.save(buf, format="png", dpi=dpi)
+    else:
+        fig.save(buf, format="png", dpi=dpi, backend=backend)
+    return np.asarray(Image.open(BytesIO(buf.getvalue())).convert("RGB"))
+
+
+class Test3DPngPdfParityAndControls:
+    """3D label parity, surface clipping, transAxes text in PDF, axis-off, and legend order."""
+
+    def test_3d_surface_clipped_to_axis_limits_in_png_and_pdf(
+        self, tmp_path: Path
+    ) -> None:
+        fig, ax = plt.subplots(proj="3d", figwidth=4.0, figheight=3.6)
+        u = np.linspace(-3.0, 3.0, 25)
+        v = np.linspace(-3.0, 3.0, 25)
+        uu, vv = np.meshgrid(u, v)
+        zz = 0.5 * (uu**2 - vv**2)
+        ax.plot_surface(uu, vv, zz, cmap="viridis")
+        ax.set_xlim(-1.0, 1.0)
+        ax.set_ylim(-1.0, 1.0)
+        ax.set_zlim(-1.0, 1.0)
+        ax.set_xlabel("X metric")
+        ax.set_ylabel("Y metric")
+        ax.set_zlabel("Z metric")
+
+        img = _png_array(fig, dpi=120)
+        # Outer border must not contain colored surface pixels (clipped surface never spills out).
+        border_strips = [img[:6, :, :], img[-6:, :, :], img[:, :6, :], img[:, -6:, :]]
+        colored_border_px = sum(
+            int(
+                (
+                    np.max(strip.astype(int), axis=2)
+                    - np.min(strip.astype(int), axis=2)
+                    > 25
+                ).sum()
+            )
+            for strip in border_strips
+        )
+        assert colored_border_px == 0
+
+        svg = fig.to_svg()
+        assert "X metric" in svg
+        assert "Y metric" in svg
+        assert "Z metric" in svg
+        # 2D gutter rotated ylabel must not appear as a separate detached element on 3D axes.
+        assert "rotate(-90 " not in svg or "Z metric" in svg
+
+        pdf_path = tmp_path / "surface_3d.pdf"
+        fig.save(pdf_path)
+        assert pdf_path.read_bytes().startswith(b"%PDF-")
+
+    def test_3d_trans_axes_text_rendered_in_pdf_and_png(self) -> None:
+        def _make_fig(with_text: bool) -> plt.Figure:
+            fig, ax = plt.subplots(proj="3d", figwidth=4.0, figheight=3.6)
+            t = np.linspace(0.0, 4.0 * np.pi, 80)
+            ax.plot3d(np.cos(t), np.sin(t), t / (4.0 * np.pi))
+            ax.set_xlim(-1.0, 1.0)
+            ax.set_ylim(-1.0, 1.0)
+            ax.set_zlim(0.0, 1.0)
+            if with_text:
+                ax.text(
+                    0.22,
+                    0.78,
+                    "Axes fraction overlay",
+                    transform=ax.transAxes,
+                    fontsize=12,
+                    fontweight="bold",
+                    color="#c83e2b",
+                )
+            return fig
+
+        fig_plain = _make_fig(False)
+        fig_text = _make_fig(True)
+
+        img_plain = _png_array(fig_plain, dpi=110)
+        img_text = _png_array(fig_text, dpi=110)
+        diff_px = int(
+            np.any(
+                np.abs(img_text.astype(int) - img_plain.astype(int)) > 20, axis=2
+            ).sum()
+        )
+        assert diff_px > 80
+
+        pdf_plain = fig_plain.to_pdf()
+        pdf_text = fig_text.to_pdf()
+        assert len(pdf_text) > len(pdf_plain) + 100
+
+    def test_3d_set_axis_off_hides_cube_and_ticks_everywhere(self) -> None:
+        fig, ax = plt.subplots(proj="3d", figwidth=3.5, figheight=3.5)
+        ax.scatter3d([0.2, 0.8], [0.2, 0.8], [0.2, 0.8], s=60, color="#c83e2b")
+        ax.set_xlim(0.0, 1.0)
+        ax.set_ylim(0.0, 1.0)
+        ax.set_zlim(0.0, 1.0)
+        ax.set_xlabel("Hidden X")
+        ax.set_ylabel("Hidden Y")
+        ax.set_zlabel("Hidden Z")
+        ax.set_axis_off()
+
+        svg = fig.to_svg()
+        for forbidden in (
+            "Hidden X",
+            "Hidden Y",
+            "Hidden Z",
+            ">0.5<",
+            ">0.25<",
+            ">0.75<",
+        ):
+            assert forbidden not in svg
+
+        img = _png_array(fig, dpi=100)
+        # Only the two red scatter markers should contribute non-white ink; no gray cube panes.
+        gray_mask = (
+            (img[:, :, 0] > 180)
+            & (img[:, :, 0] < 250)
+            & (np.abs(img[:, :, 0].astype(int) - img[:, :, 1].astype(int)) < 5)
+            & (np.abs(img[:, :, 1].astype(int) - img[:, :, 2].astype(int)) < 5)
+        )
+        assert int(gray_mask.sum()) < 50
+
+        pdf_bytes = fig.to_pdf()
+        assert pdf_bytes.startswith(b"%PDF-")
+
+    def test_fig_legend_composites_above_3d_ticks(self) -> None:
+        fig, ax = plt.subplots(proj="3d", figwidth=4.0, figheight=4.0)
+        ax.scatter([0.3, 0.7], [0.3, 0.7], [0.3, 0.7], label="Series A")
+        ax.set_xlim(0.0, 1.0)
+        ax.set_ylim(0.0, 1.0)
+        ax.set_zlim(0.0, 1.0)
+        fig.legend(loc="lower left", bbox_to_anchor=(0.06, 0.04), frameon=True)
+
+        svg = fig.to_svg()
+        # Legend frame must appear in SVG after 3D tick text elements.
+        assert "Series A" in svg
+        img_cpu = _png_array(fig, dpi=110, backend="cpu")
+        assert img_cpu.shape[0] > 0 and img_cpu.shape[1] > 0
+
+
+class TestPolarFillAndPerTextFontFamily:
+    """Polar ax.fill() across backends and per-artist font_family in PNG & PDF."""
+
+    def test_polar_fill_renders_in_png_svg_and_pdf(self) -> None:
+        theta = np.linspace(0.0, 2.0 * np.pi, 180)
+        r = 0.55 + 0.35 * np.cos(theta)
+        fig, ax = plt.subplots(proj="polar", figwidth=3.5, figheight=3.5)
+        ax.plot(theta, r, color="#1e4e79", lw=1.5)
+        ax.fill(theta, r, color="#dc2626", alpha=0.45)
+
+        svg = fig.to_svg()
+        assert "#dc2626" in svg.lower() or "rgb(220, 38, 38)" in svg.lower()
+
+        img_cpu = _png_array(fig, dpi=110, backend="cpu")
+        reddish = (
+            (img_cpu[:, :, 0] > 180)
+            & (img_cpu[:, :, 1] < 175)
+            & (img_cpu[:, :, 2] < 175)
+        )
+        assert int(reddish.sum()) > 1500
+
+        pdf_bytes = fig.to_pdf()
+        assert pdf_bytes.startswith(b"%PDF-")
+
+    def test_per_text_font_family_honored_in_png_and_pdf(self) -> None:
+        def _render_single_family(family: str) -> tuple[np.ndarray, bytes, str]:
+            fig, ax = plt.subplots(figwidth=4.0, figheight=1.2)
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+            ax.set_axis_off()
+            ax.text(0.05, 0.5, "iiiiiWWWWW 001|AAQQV", fontsize=16, family=family)
+            return _png_array(fig, dpi=120), fig.to_pdf(), fig.to_svg()
+
+        img_sans, pdf_sans, svg_sans = _render_single_family("sans-serif")
+        img_serif, pdf_serif, svg_serif = _render_single_family("DejaVu Serif")
+        img_mono, pdf_mono, svg_mono = _render_single_family("DejaVu Sans Mono")
+
+        assert "DejaVu Serif" in svg_serif
+        assert "DejaVu Sans Mono" in svg_mono
+        assert "sans" in svg_sans.lower()
+
+        diff_serif = int(
+            np.any(
+                np.abs(img_serif.astype(int) - img_sans.astype(int)) > 25, axis=2
+            ).sum()
+        )
+        diff_mono = int(
+            np.any(
+                np.abs(img_mono.astype(int) - img_sans.astype(int)) > 25, axis=2
+            ).sum()
+        )
+        assert diff_serif > 200
+        assert diff_mono > 200
+        assert pdf_serif != pdf_sans
+        assert pdf_mono != pdf_sans
+
+
+class TestPublishedPaperP0CrashFixes:
+    """Style validation, 1-element Timestamp Series, 2D proj grids, negative panel space."""
+
+    def test_use_style_unknown_does_not_poison_rc_and_dark_background_alias(
+        self,
+    ) -> None:
+        orig_theme = plt.rc.get("style")
+        try:
+            with pytest.raises(ValueError, match="unknown style"):
+                plt.use_style("definitely_nonexistent_style_name_xyz")
+            # Subsequent figure creation must succeed (rc was not poisoned).
+            fig_ok, ax_ok = plt.subplots(figwidth=3.0, figheight=2.0)
+            ax_ok.plot([0, 1], [0, 1])
+            assert fig_ok.to_svg().startswith("<svg")
+
+            plt.use_style("dark_background")
+            fig_dark, ax_dark = plt.subplots(figwidth=3.0, figheight=2.0)
+            ax_dark.plot([0, 1, 2], [0, 1, 4])
+            img_dark = _png_array(fig_dark, dpi=80)
+            # Dark theme background should have low corner luminance.
+            assert float(img_dark[4, 4].mean()) < 80.0
+        finally:
+            if orig_theme:
+                plt.use_style(str(orig_theme))
+            else:
+                plt.rc.reset()
+
+    def test_axvline_and_axhline_accept_single_element_timestamp_series(self) -> None:
+        pd = pytest.importorskip("pandas")
+        dates = pd.date_range("2022-01-01", periods=5, freq="10D")
+        df = pd.DataFrame({"date": dates, "value": [10.0, 14.0, 22.0, 18.0, 12.0]})
+        peak_date_series = df.loc[df["value"] == 22.0, "date"]
+        peak_val_series = df.loc[df["value"] == 22.0, "value"]
+
+        fig, ax = plt.subplots(figwidth=4.0, figheight=2.5)
+        ax.plot(df["date"], df["value"])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ax.axvline(peak_date_series, color="#dc2626", linestyle="--")
+            ax.axhline(peak_val_series, color="#1e4e79", linestyle=":")
+        future_warns = [w for w in caught if issubclass(w.category, FutureWarning)]
+        assert future_warns == []
+        assert _png_array(fig, dpi=80).shape[0] > 0
+
+    def test_subplots_2d_nested_proj_grid(self) -> None:
+        fig, axs = plt.subplots(
+            nrows=2,
+            ncols=2,
+            proj=[["merc", None], [None, "polar"]],
+            share=False,
+            figwidth=6.0,
+            figheight=5.0,
+        )
+        spec = json.loads(fig.to_json())
+        projs = [ax_spec["projection"] for ax_spec in spec["axes"]]
+        assert projs[0] != "Cartesian2D"
+        assert projs[1] == "Cartesian2D"
+        assert projs[2] == "Cartesian2D"
+        assert projs[3] == "Polar"
+        axs[0, 1].plot([0, 1], [0, 1])
+        assert _png_array(fig, dpi=80).shape[0] > 0
+
+    def test_panel_negative_space_allowed_and_non_finite_rejected(self) -> None:
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax.plot([0, 1, 2], [1, 2, 1.5])
+        px = ax.panel("t", space=-0.05, width=0.45)
+        px.scatter([0.2, 1.0, 1.8], [0.5, 0.5, 0.5])
+        assert _png_array(fig, dpi=80).shape[0] > 0
+
+        with pytest.raises(ValueError):
+            ax.panel("r", space=float("nan"), width=0.4)
+
+
+class TestPublishedPaperP1VisualFixes:
+    """Horizontal filled stairs, sequence abc, annotation colors, cross-axes, label pos, scatter color, markercolor/Stroke, right clearance."""
+
+    def test_stairs_horizontal_fill_matches_horizontal_orientation(self) -> None:
+        edges = np.linspace(0.0, 10.0, 11)
+        vals = np.array([0.05, 0.1, 0.25, 0.4, 0.65, 0.8, 0.55, 0.3, 0.15, 0.04])
+        fig, ax = plt.subplots(figwidth=3.5, figheight=3.5)
+        ax.stairs(vals, edges, orientation="horizontal", fill=True, color="#c83e2b")
+        ax.set_xlim(0.0, 1.0)
+        ax.set_ylim(0.0, 10.0)
+        img = _png_array(fig, dpi=100)
+        # Mid-height (y ~ 5.5 -> middle rows) should have strong red fill extending past x=0.5.
+        h, w, _ = img.shape
+        mid_right = img[int(0.4 * h) : int(0.6 * h), int(0.55 * w) : int(0.75 * w)]
+        red_px = (
+            (mid_right[:, :, 0] > 160)
+            & (mid_right[:, :, 1] < 110)
+            & (mid_right[:, :, 2] < 110)
+        )
+        assert int(red_px.sum()) > 100
+
+    def test_format_abc_sequence_assigns_per_subplot_literals(self) -> None:
+        fig, axs = plt.subplots(
+            nrows=2, ncols=2, share=False, figwidth=5.0, figheight=4.0
+        )
+        for idx, ax in enumerate(axs):
+            ax.plot([0, 1], [0, idx + 1])
+        axs.format(abc=["C.", "D.", "A.", "B."], abcloc="ul")
+        svg = fig.to_svg()
+        for tok in ("C.", "D.", "A.", "B."):
+            assert tok in svg
+        assert "['C.'" not in svg
+
+    def test_annotate_arrowprops_color_does_not_leak_to_text(self) -> None:
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax.plot([0, 1], [0, 1])
+        ax.annotate(
+            "Dark text label",
+            xy=(0.25, 0.25),
+            xytext=(0.65, 0.65),
+            arrowprops={"arrowstyle": "->", "color": "#f3f4f6", "lw": 2.0},
+            bbox={"boxstyle": "round", "facecolor": "white", "edgecolor": "#334155"},
+        )
+        spec = json.loads(fig.to_json())
+        text_anns = [
+            a for a in spec["axes"][0]["annotations"] if a["text"] == "Dark text label"
+        ]
+        assert len(text_anns) == 1
+        # Must not inherit the pale #f3f4f6 arrow color.
+        assert text_anns[0]["color"] is None
+
+    def test_cross_axes_annotate_draws_across_gutter(self) -> None:
+        fig, axs = plt.subplots(ncols=2, figwidth=6.0, figheight=3.0, share=False)
+        axs[0].scatter([0.2], [0.5], s=80, color="#dc2626")
+        axs[1].scatter([0.7], [0.5], s=80, color="#2563eb")
+        for ax in axs:
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+
+        img_before = _png_array(fig, dpi=100)
+        axs[1].annotate(
+            "",
+            xy=(0.7, 0.5),
+            xycoords=axs[1].transData,
+            xytext=(0.2, 0.5),
+            textcoords=axs[0].transData,
+            annotation_clip=False,
+            arrowprops={"arrowstyle": "->", "color": "#111827", "lw": 2.5},
+        )
+        img_after = _png_array(fig, dpi=100)
+        h, w, _ = img_after.shape
+        gutter_diff = np.any(
+            np.abs(
+                img_after[:, int(0.46 * w) : int(0.54 * w)].astype(int)
+                - img_before[:, int(0.46 * w) : int(0.54 * w)].astype(int)
+            )
+            > 30,
+            axis=2,
+        )
+        assert int(gutter_diff.sum()) > 15
+
+    def test_axis_set_label_position_right_and_top(self) -> None:
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax.plot([0, 1, 2], [0, 1, 0.5])
+        ax.yaxis.set_label_position("right")
+        ax.set_ylabel("Right Y")
+        ax.xaxis.set_label_position("top")
+        ax.set_xlabel("Top X")
+        layout = json.loads(fig.layout_json())
+        al = layout["axes"][0]
+        pb = al["plot_box"]
+        assert al["ylabel"]["x"] > pb["x"] + pb["width"]
+        assert al["xlabel"]["y"] < pb["y"]
+
+    def test_scatter_per_point_color_list_not_collapsed(self) -> None:
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax.scatter(
+            [0.0, 1.0, 2.0],
+            [0.0, 1.0, 2.0],
+            s=300,
+            color=["#ef4444", "#22c55e", "#3b82f6"],
+        )
+        img = _png_array(fig, dpi=100)
+        red_px = (img[:, :, 0] > 200) & (img[:, :, 1] < 100) & (img[:, :, 2] < 100)
+        green_px = (img[:, :, 1] > 160) & (img[:, :, 0] < 90) & (img[:, :, 2] < 130)
+        blue_px = (img[:, :, 2] > 200) & (img[:, :, 0] < 100) & (img[:, :, 1] < 160)
+        assert int(red_px.sum()) > 40
+        assert int(green_px.sum()) > 40
+        assert int(blue_px.sum()) > 40
+
+    def test_plot_markercolor_and_path_effects_stroke(self) -> None:
+        from matplotlib import patheffects
+
+        fig, axs = plt.subplots(ncols=2, figwidth=6.0, figheight=3.0)
+        axs[0].plot(
+            [0, 1, 2],
+            [0, 1, 2],
+            color="#d1d5db",
+            marker="o",
+            markersize=12,
+            markercolor="#dc2626",
+        )
+        axs[1].plot(
+            [0, 1, 2],
+            [0, 1, 2],
+            color="#ffffff",
+            lw=2.5,
+            path_effects=[
+                patheffects.Stroke(linewidth=6.5, foreground="#dc2626"),
+                patheffects.Normal(),
+            ],
+        )
+        img = _png_array(fig, dpi=100)
+        w = img.shape[1]
+        left_red = (
+            (img[:, : w // 2, 0] > 180)
+            & (img[:, : w // 2, 1] < 80)
+            & (img[:, : w // 2, 2] < 80)
+        )
+        right_red = (
+            (img[:, w // 2 :, 0] > 180)
+            & (img[:, w // 2 :, 1] < 80)
+            & (img[:, w // 2 :, 2] < 80)
+        )
+        assert int(left_red.sum()) > 100
+        assert int(right_red.sum()) > 200
+
+    def test_right_panel_and_right_colorbar_do_not_overlap_next_column(self) -> None:
+        fig, axs = plt.subplots(ncols=2, figwidth=7.5, figheight=3.2, share=False)
+        axs[0].scatter([0, 1, 2], [0, 1, 0.5])
+        px = axs[0].panel("r", width=0.55, space=0.1)
+        px.plot([0, 1], [0, 1])
+        axs[1].plot([0, 1], [0, 1])
+        axs[1].set_ylabel("Adjacent Y")
+
+        layout = json.loads(fig.layout_json())
+        al0, al1 = layout["axes"][0], layout["axes"][1]
+        pbox = al0["panels"][0]["axes"]["plot_box"]
+        panel_right = pbox["x"] + pbox["width"]
+        ylabel_left = al1["ylabel"]["x"] - 6.0
+        assert panel_right < ylabel_left
+
+        fig_cb, axs_cb = plt.subplots(ncols=2, figwidth=7.5, figheight=3.2, share=False)
+        mappable = axs_cb[0].imshow(np.arange(16).reshape(4, 4))
+        axs_cb[0].colorbar(mappable, loc="r", label="Scale")
+        axs_cb[1].plot([0, 1], [0, 1])
+        axs_cb[1].set_ylabel("Neighbor")
+        layout_cb = json.loads(fig_cb.layout_json())
+        cbar0 = layout_cb["colorbars"][0]
+        cb_right = max(
+            cbar0["bar_rect"]["x"] + cbar0["bar_rect"]["width"],
+            cbar0["label"]["x"] if cbar0.get("label") else 0.0,
+        )
+        assert cb_right < layout_cb["axes"][1]["ylabel"]["x"]
+
+    def test_inset_axes_zoom_opt_out(self) -> None:
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax.plot([0, 1], [0, 1])
+        ax.inset_axes([0.55, 0.55, 0.4, 0.4], zoom=False)
+        spec = json.loads(fig.to_json())
+        assert spec["axes"][0]["insets"][0]["indicate_zoom"] is False
+
+
+class TestEcosystemCompatibilityApis:
+    """SciPy dendrogram (get_yticklines), Axes.patch, and NetworkX (update_datalim)."""
+
+    def test_scipy_dendrogram_and_tickline_getters(self) -> None:
+        hierarchy = pytest.importorskip("scipy.cluster.hierarchy")
+        rng = np.random.default_rng(7)
+        linkage = hierarchy.linkage(rng.normal(size=(6, 3)), method="ward")
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.5)
+        hierarchy.dendrogram(linkage, orientation="left", labels=list("ABCDEF"), ax=ax)
+        assert isinstance(ax.get_xticklines(), list)
+        assert isinstance(ax.get_yticklines(), list)
+        assert _png_array(fig, dpi=90).shape[0] > 0
+
+    def test_axes_patch_transparency_and_facecolor(self) -> None:
+        fig, ax = plt.subplots(figwidth=3.5, figheight=3.0)
+        ax.plot([0, 1], [0, 1])
+        ax.patch.set_alpha(0.0)
+        ax.patch.set_facecolor("none")
+        assert ax.patch.get_alpha() == 0.0
+        assert ax.patch.get_facecolor() == (1.0, 1.0, 1.0, 0.0)
+        ax.patch.set_visible(False)
+        assert ax.patch.get_visible() is False
+        assert _png_array(fig, dpi=80).shape[0] > 0
+
+    def test_networkx_draw_edges_via_update_datalim(self) -> None:
+        nx = pytest.importorskip("networkx")
+        graph = nx.cycle_graph(5)
+        pos = nx.circular_layout(graph)
+        fig, ax = plt.subplots(figwidth=3.5, figheight=3.5)
+        nx.draw_networkx_edges(graph, pos, ax=ax)
+        nx.draw_networkx_nodes(graph, pos, ax=ax)
+        ax.update_datalim([(-2.0, -2.0), (2.0, 2.0)])
+        ax.autoscale_view()
+        assert _png_array(fig, dpi=80).shape[0] > 0

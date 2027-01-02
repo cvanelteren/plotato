@@ -475,35 +475,48 @@ class _Axes1DScalesMixin(_MixinBase):
         """Resolve scatter ``color``/``facecolor``/``c`` into scalar color, numeric ``c_values``, or string list."""
         c_values = None
         per_point_str_colors: list[str] | None = None
-        resolved_color: object = _coerce_single_color(
-            color if color is not None else eff_fc
-        )
+        raw_color = color if color is not None else eff_fc
+        resolved_color: object = None
         if (
-            isinstance(resolved_color, (list, tuple))
-            and len(resolved_color) > 0
-            and isinstance(resolved_color[0], str)
+            isinstance(raw_color, (list, tuple))
+            and len(raw_color) > 0
+            and all(isinstance(v, str) for v in raw_color)
         ):
-            if len(resolved_color) > 1:
-                per_point_str_colors = [str(v) for v in resolved_color]
-            resolved_color = str(resolved_color[0])
+            if len(raw_color) > 1:
+                per_point_str_colors = [str(v) for v in raw_color]
+            resolved_color = str(raw_color[0])
         elif (
-            isinstance(resolved_color, np.ndarray)
-            and resolved_color.size > 0
+            isinstance(raw_color, np.ndarray)
+            and raw_color.size > 0
             and (
-                resolved_color.dtype.kind in ("U", "S", "T")
+                raw_color.dtype.kind in ("U", "S", "T")
                 or (
-                    resolved_color.dtype.kind == "O"
-                    and all(isinstance(v, str) for v in resolved_color.ravel().tolist())
+                    raw_color.dtype.kind == "O"
+                    and all(isinstance(v, str) for v in raw_color.ravel().tolist())
                 )
             )
         ):
-            flat_strs = [str(v) for v in resolved_color.ravel().tolist()]
+            flat_strs = [str(v) for v in raw_color.ravel().tolist()]
             if len(flat_strs) > 1:
                 per_point_str_colors = flat_strs
             resolved_color = flat_strs[0]
         elif (
-            isinstance(resolved_color, str) and resolved_color.strip().lower() == "none"
+            isinstance(raw_color, (list, tuple, np.ndarray))
+            and not isinstance(raw_color, (str, bytes))
+            and len(raw_color) > 0
+            and isinstance(raw_color[0], (list, tuple, np.ndarray))
         ):
+            arr_rc = np.asarray(raw_color, dtype=np.float64)
+            if arr_rc.ndim == 2 and arr_rc.shape[1] in (3, 4):
+                if c is None:
+                    c_values = arr_rc
+                else:
+                    resolved_color = _coerce_single_color(raw_color)
+            else:
+                resolved_color = _coerce_single_color(raw_color)
+        else:
+            resolved_color = _coerce_single_color(raw_color)
+        if isinstance(resolved_color, str) and resolved_color.strip().lower() == "none":
             resolved_color = "#00000000"
 
         if c is not None:

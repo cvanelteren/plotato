@@ -11,6 +11,7 @@ import numpy as np
 from ._axes_helpers import (
     _find_axes_layout_entry,
     _TickLabelProxy,
+    _TickLineProxy,
     _unwrap_plotato_spec,
 )
 from .rc import rc
@@ -162,6 +163,48 @@ class _AxesFormatGettersMixin(_MixinBase):
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
             _LOGGER.debug("Failed to read yticklabels from layout_json: %s", exc)
         return []
+
+    def get_xticklines(self, *, minor: bool = False) -> list[_TickLineProxy]:
+        """Return Matplotlib-compatible tick line proxies for the x-axis.
+
+        Parameters
+        ----------
+        minor : bool, default False
+            When ``True``, query minor tick lines instead of major tick lines.
+
+        Returns
+        -------
+        list of _TickLineProxy
+            Tick line proxies supporting ``set_visible()``, ``set_color()``,
+            ``set_linewidth()``, and ``set_markersize()``.
+        """
+        ticks = self.get_xticks(minor=minor)
+        n = max(1, int(len(ticks)))
+        vis = float(getattr(self, "_xticklen_pt", 4.0)) > 0.0
+        return [
+            _TickLineProxy(cast("Axes", self), "x", visible=vis) for _ in range(n * 2)
+        ]
+
+    def get_yticklines(self, *, minor: bool = False) -> list[_TickLineProxy]:
+        """Return Matplotlib-compatible tick line proxies for the y-axis.
+
+        Parameters
+        ----------
+        minor : bool, default False
+            When ``True``, query minor tick lines instead of major tick lines.
+
+        Returns
+        -------
+        list of _TickLineProxy
+            Tick line proxies supporting ``set_visible()``, ``set_color()``,
+            ``set_linewidth()``, and ``set_markersize()``.
+        """
+        ticks = self.get_yticks(minor=minor)
+        n = max(1, int(len(ticks)))
+        vis = float(getattr(self, "_yticklen_pt", 4.0)) > 0.0
+        return [
+            _TickLineProxy(cast("Axes", self), "y", visible=vis) for _ in range(n * 2)
+        ]
 
     def set_zlim(self, bottom: object = None, top: float | None = None) -> Axes:
         """Set the depth z-axis view limits on a 3D axes.

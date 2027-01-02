@@ -158,6 +158,12 @@ pub struct AxesConfig {
     /// Optional normalized position along the y-axis `[0.0, 1.0]` for `ylabel`.
     #[serde(default)]
     pub ylabel_pos: Option<f64>,
+    /// Optional side placement for `xlabel` (`Bottom` default, or `Top`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xlabel_loc: Option<Side>,
+    /// Optional side placement for `ylabel` (`Left` default, or `Right`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ylabel_loc: Option<Side>,
     /// Optional counter-clockwise rotation angle in degrees for `xlabel`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xlabel_rotation: Option<f64>,
@@ -185,6 +191,9 @@ pub struct AxesConfig {
     /// Per-axes subplot label string overriding the figure-level `abc` sequence.
     #[serde(default)]
     pub abc_override: Option<String>,
+    /// When `true`, treat `abc_override` as a literal label string rather than an auto-increment template.
+    #[serde(default)]
+    pub abc_literal: bool,
     /// Per-axes placement override for the subplot `abc` label.
     #[serde(default)]
     pub abc_loc_override: Option<AbcLocation>,
@@ -445,6 +454,8 @@ impl Default for AxesConfig {
             ylabel_color: None,
             xlabel_pos: None,
             ylabel_pos: None,
+            xlabel_loc: None,
+            ylabel_loc: None,
             xlabel_rotation: None,
             ylabel_rotation: None,
             x_color: None,
@@ -454,6 +465,7 @@ impl Default for AxesConfig {
             tick_label_weight_x: None,
             tick_label_weight_y: None,
             abc_override: None,
+            abc_literal: false,
             abc_loc_override: None,
             polar: PolarConfig::default(),
             x_locator: None,

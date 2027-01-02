@@ -258,6 +258,66 @@ def sync_blended_annotations_in_spec(fig: Figure, spec_doc: dict[str, Any]) -> b
     return dirty
 
 
+def _resolve_sync_geom_args(
+    rec: Mapping[str, Any],
+    cur_key: tuple[object, ...],
+    active_ff: str,
+    active_tm: str,
+) -> tuple[dict[str, Any], object] | None:
+    cross_src = rec.get("cross_source")
+    if isinstance(cross_src, Mapping):
+        from .annotate_helpers import (
+            _data_to_axes_frac,
+            _get_axes_scale_and_inversion,
+            _get_layout_metrics_pt,
+            resolve_coord as _resolve_coord,
+        )
+
+        host_ax = cross_src["host_ax"]
+        b_l, b_b, b_w, b_h, f_w, f_h, _ = _get_layout_metrics_pt(host_ax)
+        (hx0, hx1), (hy0, hy1) = _get_axes_bounds(host_ax)
+        hxs, hys, hix, hiy = _get_axes_scale_and_inversion(host_ax)
+        d_end = _resolve_coord(host_ax, cross_src["xy"], cross_src["xycoords"])
+        d_start = (
+            _resolve_coord(
+                host_ax,
+                cross_src["xytext"],
+                cross_src["textcoords"],
+                ref_xy=d_end,
+            )
+            if cross_src["xytext"] is not None
+            else d_end
+        )
+        ue = _data_to_axes_frac(d_end[0], hx0, hx1, hxs, hix)
+        ve = _data_to_axes_frac(d_end[1], hy0, hy1, hys, hiy)
+        us = _data_to_axes_frac(d_start[0], hx0, hx1, hxs, hix)
+        vs = _data_to_axes_frac(d_start[1], hy0, hy1, hys, hiy)
+        new_end = ((b_l + ue * b_w) / f_w, (b_b + ve * b_h) / f_h)
+        new_start = ((b_l + us * b_w) / f_w, (b_b + vs * b_h) / f_h)
+        target_key: object = (
+            cur_key,
+            round(new_end[0], 6),
+            round(new_end[1], 6),
+            round(new_start[0], 6),
+            round(new_start[1], 6),
+        )
+        if rec.get("layout_key") == target_key:
+            return None
+        sync_geom_args = dict(rec["geom_args"])
+        sync_geom_args["tx_end"] = new_end[0]
+        sync_geom_args["ty_end"] = new_end[1]
+        sync_geom_args["tx_start"] = new_start[0]
+        sync_geom_args["ty_start"] = new_start[1]
+    else:
+        if rec.get("layout_key") == cur_key:
+            return None
+        sync_geom_args = dict(rec["geom_args"])
+        target_key = cur_key
+    sync_geom_args["font_family"] = active_ff
+    sync_geom_args["text_mode"] = active_tm
+    return sync_geom_args, target_key
+
+
 def sync_custom_arrows_in_spec(fig: Figure, spec_doc: Mapping[str, object]) -> bool:
     """Recompute custom styled-arrow shaft and head geometry in ``spec_doc``.
 
@@ -324,11 +384,10 @@ def sync_custom_arrows_in_spec(fig: Figure, spec_doc: Mapping[str, object]) -> b
         patches_list = ax_spec.get("patches")
 
         for rec in records:
-            if rec.get("layout_key") == cur_key:
+            resolved = _resolve_sync_geom_args(rec, cur_key, active_ff, active_tm)
+            if resolved is None:
                 continue
-            sync_geom_args = dict(rec["geom_args"])
-            sync_geom_args["font_family"] = active_ff
-            sync_geom_args["text_mode"] = active_tm
+            sync_geom_args, target_key = resolved
             shaft_data, end_head_data, start_head_data, _, _ = (
                 _compute_custom_arrow_geometry(
                     x0=x0,
@@ -378,7 +437,7 @@ def sync_custom_arrows_in_spec(fig: Figure, spec_doc: Mapping[str, object]) -> b
                         poly_body["points"] = []
                     dirty = True
 
-            rec["layout_key"] = cur_key
+            rec["layout_key"] = target_key
 
     return dirty
 
@@ -454,11 +513,10 @@ def sync_custom_arrows_in_handle(
         patches_list = ax_spec.get("patches")
 
         for rec in records:
-            if rec.get("layout_key") == cur_key:
+            resolved = _resolve_sync_geom_args(rec, cur_key, active_ff, active_tm)
+            if resolved is None:
                 continue
-            sync_geom_args = dict(rec["geom_args"])
-            sync_geom_args["font_family"] = active_ff
-            sync_geom_args["text_mode"] = active_tm
+            sync_geom_args, target_key = resolved
             shaft_data, end_head_data, start_head_data, _, _ = (
                 _compute_custom_arrow_geometry(
                     x0=x0,
@@ -519,6 +577,6 @@ def sync_custom_arrows_in_handle(
                         fig_bridge.patch_patch_geometry(ax_id, int(p_idx), points=[])
                     dirty = True
 
-            rec["layout_key"] = cur_key
+            rec["layout_key"] = target_key
 
     return dirty

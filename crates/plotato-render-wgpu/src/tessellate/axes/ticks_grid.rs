@@ -433,6 +433,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
             if x_lbls_top {
@@ -459,6 +460,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
         }
@@ -546,6 +548,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
             if y_lbls_right {
@@ -575,6 +578,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
         }

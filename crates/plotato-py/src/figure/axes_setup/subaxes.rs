@@ -111,10 +111,8 @@ impl FigureHandle {
             }
             None => default_pad,
         };
-        if !pad.is_finite() || pad < 0.0 {
-            return Err(PyValueError::new_err(
-                "panel pad_pt must be non-negative and finite",
-            ));
+        if !pad.is_finite() {
+            return Err(PyValueError::new_err("panel pad_pt must be finite"));
         }
         let new_id = self.next_axes_id();
         let ax = self.axes_mut(axes_id)?;

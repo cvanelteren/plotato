@@ -71,6 +71,12 @@ fn apply_titles_and_labels(cfg: &mut AxesConfig, t: FormatTitlesLabels) -> PyRes
     {
         cfg.ylabel_pos = Some(yp);
     }
+    if let Some(xloc) = t.xlabel_loc {
+        cfg.xlabel_loc = Some(xloc);
+    }
+    if let Some(yloc) = t.ylabel_loc {
+        cfg.ylabel_loc = Some(yloc);
+    }
     if let Some(xr) = t.xlabel_rotation
         && xr.is_finite()
     {
@@ -87,6 +93,13 @@ fn apply_titles_and_labels(cfg: &mut AxesConfig, t: FormatTitlesLabels) -> PyRes
         } else {
             Some(abc_str)
         };
+        if let Some(lit) = t.abc_literal {
+            cfg.abc_literal = lit;
+        } else {
+            cfg.abc_literal = false;
+        }
+    } else if let Some(lit) = t.abc_literal {
+        cfg.abc_literal = lit;
     }
     if let Some(loc) = t.abcloc {
         cfg.abc_loc_override = Some(loc);

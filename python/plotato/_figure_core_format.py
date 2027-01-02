@@ -227,7 +227,25 @@ class _FigureCoreFormatMixin(_MixinBase):
             self._handle.set_suptitle(str(eff_suptitle))
         eff_abcloc = abcloc if abcloc is not None else abc_loc
         if abc is not None:
-            if abc is False or (isinstance(abc, (int, np.integer)) and int(abc) == 0):
+            if isinstance(abc, (Sequence, np.ndarray)) and not isinstance(
+                abc, (str, bytes)
+            ):
+                abc_seq = list(abc)
+                loc_str = (
+                    str(eff_abcloc)
+                    if eff_abcloc is not None
+                    else (str(rc["abcloc"]) if rc.is_explicit("abcloc") else None)
+                )
+                self._handle.set_abc(None, None)
+                for ax_item, lbl in zip(self._axes, abc_seq):
+                    lbl_str = "" if (lbl is None or lbl is False) else str(lbl)
+                    self._handle.format_axes(
+                        ax_item._id,
+                        abc=lbl_str,
+                        abcloc=loc_str,
+                        abc_literal=True,
+                    )
+            elif abc is False or (isinstance(abc, (int, np.integer)) and int(abc) == 0):
                 self._handle.set_abc(None, None)
             elif abc is True or (isinstance(abc, (int, np.integer)) and int(abc) == 1):
                 self._handle.set_abc(

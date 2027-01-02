@@ -181,6 +181,7 @@ fn render_x_ticks_and_labels(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
             if x_lbls_top {
@@ -211,6 +212,7 @@ fn render_x_ticks_and_labels(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
         }
@@ -344,6 +346,7 @@ fn render_y_ticks_and_labels(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
             if y_lbls_right {
@@ -374,6 +377,7 @@ fn render_y_ticks_and_labels(
                     bbox: None,
                     linespacing: None,
                     italic: false,
+                    font_family: None,
                 });
             }
         }

@@ -153,12 +153,20 @@ def stairs(
                     else (0.0 if ec == "none" else 0.8)
                 )
             )
-            poly = np.vstack(
-                [
-                    np.column_stack([sx, sy]),
-                    np.column_stack([sx[::-1], sb[::-1]]),
-                ]
-            )
+            if is_horiz:
+                poly = np.vstack(
+                    [
+                        np.column_stack([sy, sx]),
+                        np.column_stack([sb[::-1], sx[::-1]]),
+                    ]
+                )
+            else:
+                poly = np.vstack(
+                    [
+                        np.column_stack([sx, sy]),
+                        np.column_stack([sx[::-1], sb[::-1]]),
+                    ]
+                )
             ax.add_polygon(
                 poly,
                 facecolor=col,
@@ -168,13 +176,14 @@ def stairs(
                 hatch=hatch,
             )
             if label is not None and not labeled:
+                lx, ly = (sy, sx) if is_horiz else (sx, sy)
                 if ec != "none" and ew > 0.0:
                     ax.plot(
-                        sx, sy, color=ec, linewidth=ew, alpha=float(alpha), label=label
+                        lx, ly, color=ec, linewidth=ew, alpha=float(alpha), label=label
                     )
                 else:
                     ax.plot(
-                        sx[:1], sy[:1], color=col, linewidth=0.0, alpha=0.0, label=label
+                        lx[:1], ly[:1], color=col, linewidth=0.0, alpha=0.0, label=label
                     )
                 labeled = True
         else:

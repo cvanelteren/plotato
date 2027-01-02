@@ -44,6 +44,10 @@ pub(crate) fn tessellate_axes_3d_back_chrome(
     theme: &Theme,
 ) -> (Range<u32>, Range<u32>) {
     let frame = make_frame(ax, al, cam);
+    if !ax.config.axis_on {
+        let pos = b3.idx_pos();
+        return (pos..pos, pos..pos);
+    }
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let oct = CubeOctant::from_camera(cam);
 
@@ -84,10 +88,14 @@ pub(crate) fn tessellate_axes_3d_back_chrome(
 pub(crate) fn tessellate_axes_3d_front_chrome(
     b3: &mut MeshBuilder3D,
     cam: &Camera3D,
+    axis_on: bool,
     theme: &Theme,
 ) -> Range<u32> {
-    let oct = CubeOctant::from_camera(cam);
     let front_line_start = b3.idx_pos();
+    if !axis_on {
+        return front_line_start..front_line_start;
+    }
+    let oct = CubeOctant::from_camera(cam);
     let front_col = color_to_arr(theme.axes_edgecolor, 0.35);
     for (a, b) in oct.front_cube_edges() {
         b3.push_line(a, b, front_col);
@@ -96,7 +104,7 @@ pub(crate) fn tessellate_axes_3d_front_chrome(
     front_line_start..front_line_end
 }
 
-/// Emit projected 3D X/Y/Z tick marks into `b2` and projected tick labels + Z axis label into `labels`.
+/// Emit projected 3D X/Y/Z tick marks into `b2` and projected tick labels + X/Y/Z axis labels into `labels`.
 pub(crate) fn tessellate_axes_3d_ticks_and_labels(
     b2: &mut MeshBuilder2D,
     labels: &mut Vec<TextLabel>,
@@ -105,6 +113,9 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
     cam: &Camera3D,
     theme: &Theme,
 ) {
+    if !ax.config.axis_on {
+        return;
+    }
     let frame = make_frame(ax, al, cam);
     let oct = CubeOctant::from_camera(cam);
     let tick_lw = theme.tick_major_width;
@@ -161,9 +172,17 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         });
     }
-    if let Some(lbl) = ticks_layout.z_axis_label {
+    for lbl in [
+        ticks_layout.x_axis_label,
+        ticks_layout.y_axis_label,
+        ticks_layout.z_axis_label,
+    ]
+    .into_iter()
+    .flatten()
+    {
         labels.push(TextLabel {
             text: lbl.text,
             x_pt: lbl.x_pt,
@@ -178,6 +197,7 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         });
     }
 }

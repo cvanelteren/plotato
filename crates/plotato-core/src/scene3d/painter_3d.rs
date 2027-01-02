@@ -7,6 +7,9 @@ use crate::depth3d::{
 };
 use crate::norm::ColorNorm;
 use crate::scene3d::Frame3D;
+use crate::scene3d::clip::{
+    clip_positions_to_unit_cube, clip_segment_to_unit_cube, is_in_unit_cube,
+};
 pub use crate::scene3d::painter_profile::{
     OrthoGlobe3dSink, Vector3dProfile, try_lower_ortho_globe_3d_series,
 };
@@ -72,11 +75,16 @@ struct PainterCtx<'a> {
     light_dir: Vec3,
 }
 
-fn for_each_surface_quad(
+enum ClippedSurfaceFace {
+    Quad([Vec3; 4], Option<[[f64; 3]; 4]>),
+    Tri([Vec3; 3]),
+}
+
+fn for_each_surface_face(
     ctx: &PainterCtx<'_>,
     series: &SeriesSpec,
     single_solid: bool,
-    mut emit: impl FnMut([Vec3; 4], Option<[[f64; 3]; 4]>, Color, Option<(Color, f64)>, f32),
+    mut emit: impl FnMut(ClippedSurfaceFace, Color, Option<(Color, f64)>, f32),
 ) -> Result<(), CoreError> {
     let SeriesSpec::Surface3D {
         x,
@@ -194,9 +202,42 @@ fn for_each_surface_quad(
             let stroke =
                 ctx.profile
                     .surface_stroke(shaded, wireframe, alpha, single_solid, ctx.theme);
-            let pre_proj =
-                single_solid.then(|| [proj_grid[i0], proj_grid[i1], proj_grid[i2], proj_grid[i3]]);
-            emit([n0, n1, n2, n3], pre_proj, shaded, stroke, alpha);
+            if is_in_unit_cube(n0)
+                && is_in_unit_cube(n1)
+                && is_in_unit_cube(n2)
+                && is_in_unit_cube(n3)
+            {
+                let pre_proj = single_solid
+                    .then(|| [proj_grid[i0], proj_grid[i1], proj_grid[i2], proj_grid[i3]]);
+                emit(
+                    ClippedSurfaceFace::Quad([n0, n1, n2, n3], pre_proj),
+                    shaded,
+                    stroke,
+                    alpha,
+                );
+            } else {
+                let clipped = clip_positions_to_unit_cube(&[n0, n1, n2, n3]);
+                if clipped.len() == 4 {
+                    emit(
+                        ClippedSurfaceFace::Quad(
+                            [clipped[0], clipped[1], clipped[2], clipped[3]],
+                            None,
+                        ),
+                        shaded,
+                        stroke,
+                        alpha,
+                    );
+                } else if clipped.len() >= 3 {
+                    for k in 1..(clipped.len() - 1) {
+                        emit(
+                            ClippedSurfaceFace::Tri([clipped[0], clipped[k], clipped[k + 1]]),
+                            shaded,
+                            stroke,
+                            alpha,
+                        );
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -254,7 +295,19 @@ fn for_each_mesh_tri(
             .profile
             .shade(base_col, (n1 - n0).cross(n2 - n0), ctx.light_dir, a_mul);
         let stroke = ctx.profile.mesh_stroke(shaded, *alpha, single_solid);
-        emit([n0, n1, n2], shaded, stroke, *alpha);
+        if is_in_unit_cube(n0) && is_in_unit_cube(n1) && is_in_unit_cube(n2) {
+            emit([n0, n1, n2], shaded, stroke, *alpha);
+        } else {
+            let clipped = clip_positions_to_unit_cube(&[n0, n1, n2]);
+            for k in 1..clipped.len().saturating_sub(1) {
+                emit(
+                    [clipped[0], clipped[k], clipped[k + 1]],
+                    shaded,
+                    stroke,
+                    *alpha,
+                );
+            }
+        }
     }
 }
 
@@ -305,6 +358,9 @@ fn collect_scatter_prims(
         let Some(np) = ctx.frame.to_unit([x[i], y[i], z[i]]) else {
             continue;
         };
+        if !is_in_unit_cube(np) {
+            continue;
+        }
         let area = if sizes.is_empty() {
             default_area
         } else if sizes.len() == 1 {
@@ -437,13 +493,15 @@ fn collect_line_prims(
     };
     for i in 0..n {
         if let Some(cur) = ctx.frame.to_unit([x[i], y[i], z[i]]) {
-            if let Some(p0) = prev {
+            if let Some(p0) = prev
+                && let Some((ca, cb)) = clip_segment_to_unit_cube(p0, cur)
+            {
                 if let Some(sp) = splitter {
-                    for (sa, sb) in sp.split(p0, cur) {
+                    for (sa, sb) in sp.split(ca, cb) {
                         emit_seg(sa, sb, &mut cum_len);
                     }
                 } else {
-                    emit_seg(p0, cur, &mut cum_len);
+                    emit_seg(ca, cb, &mut cum_len);
                 }
             }
             prev = Some(cur);
@@ -499,28 +557,34 @@ pub fn collect_sorted_3d_prims(
     if solid_series_count >= 2 {
         let mut raw_tris: Vec<DepthTri3D<SplitTriMeta>> = Vec::with_capacity(est_prims * 2);
         for (series_id, series) in ax.series.iter().enumerate() {
-            for_each_surface_quad(
-                &ctx,
-                series,
-                false,
-                |[n0, n1, n2, n3], _, fill, stroke, alpha| {
-                    let meta = SplitTriMeta {
-                        fill,
-                        stroke,
-                        alpha,
-                    };
-                    raw_tris.push(DepthTri3D {
-                        verts: [n0, n1, n2],
-                        series_id,
-                        meta: meta.clone(),
-                    });
-                    raw_tris.push(DepthTri3D {
-                        verts: [n0, n2, n3],
-                        series_id,
-                        meta,
-                    });
-                },
-            )?;
+            for_each_surface_face(&ctx, series, false, |face, fill, stroke, alpha| {
+                let meta = SplitTriMeta {
+                    fill,
+                    stroke,
+                    alpha,
+                };
+                match face {
+                    ClippedSurfaceFace::Quad([n0, n1, n2, n3], _) => {
+                        raw_tris.push(DepthTri3D {
+                            verts: [n0, n1, n2],
+                            series_id,
+                            meta: meta.clone(),
+                        });
+                        raw_tris.push(DepthTri3D {
+                            verts: [n0, n2, n3],
+                            series_id,
+                            meta,
+                        });
+                    }
+                    ClippedSurfaceFace::Tri(verts) => {
+                        raw_tris.push(DepthTri3D {
+                            verts,
+                            series_id,
+                            meta,
+                        });
+                    }
+                }
+            })?;
             for_each_mesh_tri(&ctx, series, false, |verts, fill, stroke, alpha| {
                 raw_tris.push(DepthTri3D {
                     verts,
@@ -565,11 +629,8 @@ pub fn collect_sorted_3d_prims(
     } else {
         let mut screen_tris: Vec<ScreenTri> = Vec::new();
         for series in &ax.series {
-            for_each_surface_quad(
-                &ctx,
-                series,
-                true,
-                |[n0, n1, n2, n3], pre_proj, fill, stroke, alpha| {
+            for_each_surface_face(&ctx, series, true, |face, fill, stroke, alpha| match face {
+                ClippedSurfaceFace::Quad([n0, n1, n2, n3], pre_proj) => {
                     let [p0, p1, p2, p3] = pre_proj.unwrap_or_else(|| {
                         [
                             frame.project_pt_with_vp(vp, n0),
@@ -607,8 +668,31 @@ pub fn collect_sorted_3d_prims(
                             alpha,
                         },
                     });
-                },
-            )?;
+                }
+                ClippedSurfaceFace::Tri([n0, n1, n2]) => {
+                    let p0 = frame.project_pt_with_vp(vp, n0);
+                    let p1 = frame.project_pt_with_vp(vp, n1);
+                    let p2 = frame.project_pt_with_vp(vp, n2);
+                    let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
+                    if has_scatter {
+                        screen_tris.push(ScreenTri {
+                            p0,
+                            p1,
+                            p2,
+                            sort_depth: depth,
+                        });
+                    }
+                    prims.push(Prim3d {
+                        depth,
+                        kind: Prim3dKind::Tri {
+                            pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                            fill,
+                            stroke,
+                            alpha,
+                        },
+                    });
+                }
+            })?;
             for_each_mesh_tri(&ctx, series, true, |[n0, n1, n2], fill, stroke, alpha| {
                 let p0 = frame.project_pt_with_vp(vp, n0);
                 let p1 = frame.project_pt_with_vp(vp, n1);

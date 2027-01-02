@@ -6,6 +6,7 @@
 
 use glam::Vec3;
 use plotato_core::scene3d::Frame3D;
+use plotato_core::scene3d::clip::{ClipVert3d, clip_polygon_to_unit_cube, is_in_unit_cube};
 use plotato_core::scene3d::frame_draw::{
     CubeOctant, TickLabelInputs, back_grid_segments, compute_3d_ticks_and_labels,
 };
@@ -286,59 +287,133 @@ impl Scene3dSink for CpuScene3dSink<'_> {
 
     fn surface_grid(&mut self, grid: SurfaceGrid3d) {
         let is_opaque = grid.alpha >= 0.999;
-        let n = grid.sr * grid.sc;
-        let mut proj_pts = Vec::with_capacity(n);
-        let mut shaded_cols = Vec::with_capacity(n);
-        for idx in 0..n {
-            if let Some(p) = grid.positions[idx] {
-                proj_pts.push(self.project_px(p));
-                let col = grid.colors[idx];
-                if grid.pre_shaded {
-                    shaded_cols.push([col.r, col.g, col.b, (col.a * grid.alpha).clamp(0.0, 1.0)]);
+        let all_inside = grid.positions.iter().all(|p| p.is_none_or(is_in_unit_cube));
+        if all_inside {
+            let n = grid.sr * grid.sc;
+            let mut proj_pts = Vec::with_capacity(n);
+            let mut shaded_cols = Vec::with_capacity(n);
+            for idx in 0..n {
+                if let Some(p) = grid.positions[idx] {
+                    proj_pts.push(self.project_px(p));
+                    let col = grid.colors[idx];
+                    if grid.pre_shaded {
+                        shaded_cols.push([
+                            col.r,
+                            col.g,
+                            col.b,
+                            (col.a * grid.alpha).clamp(0.0, 1.0),
+                        ]);
+                    } else {
+                        shaded_cols.push(shade_vert_color(
+                            col,
+                            grid.normals[idx],
+                            self.light_dir,
+                            grid.alpha,
+                        ));
+                    }
                 } else {
-                    shaded_cols.push(shade_vert_color(
-                        col,
-                        grid.normals[idx],
-                        self.light_dir,
-                        grid.alpha,
-                    ));
+                    proj_pts.push([f32::NAN; 3]);
+                    shaded_cols.push([0.0; 4]);
                 }
-            } else {
-                proj_pts.push([f32::NAN; 3]);
-                shaded_cols.push([0.0; 4]);
             }
+            for r in 0..(grid.sr - 1) {
+                for c in 0..(grid.sc - 1) {
+                    let i00 = r * grid.sc + c;
+                    let i01 = r * grid.sc + (c + 1);
+                    let i11 = (r + 1) * grid.sc + (c + 1);
+                    let i10 = (r + 1) * grid.sc + c;
+                    if grid.positions[i00].is_none()
+                        || grid.positions[i01].is_none()
+                        || grid.positions[i11].is_none()
+                        || grid.positions[i10].is_none()
+                    {
+                        continue;
+                    }
+                    for (a, b, d) in [(i00, i01, i11), (i00, i11, i10)] {
+                        if is_opaque {
+                            rasterize_tri_zbuf(
+                                &mut self.target,
+                                [proj_pts[a], proj_pts[b], proj_pts[d]],
+                                [shaded_cols[a], shaded_cols[b], shaded_cols[d]],
+                                true,
+                            );
+                        } else {
+                            self.translucent_tris.push(TranslucentTri {
+                                depth: (proj_pts[a][2] + proj_pts[b][2] + proj_pts[d][2]) / 3.0,
+                                p0: proj_pts[a],
+                                p1: proj_pts[b],
+                                p2: proj_pts[d],
+                                c0: shaded_cols[a],
+                                c1: shaded_cols[b],
+                                c2: shaded_cols[d],
+                            });
+                        }
+                    }
+                }
+            }
+            return;
         }
+
+        let make_vert = |idx: usize| -> Option<ClipVert3d> {
+            let pos = grid.positions[idx]?;
+            let normal = if grid.pre_shaded {
+                Vec3::ZERO
+            } else {
+                grid.normals[idx]
+            };
+            Some(ClipVert3d {
+                pos,
+                normal,
+                color: grid.colors[idx],
+            })
+        };
+        let shade_cv = |v: &ClipVert3d| -> [f32; 4] {
+            if grid.pre_shaded {
+                [
+                    v.color.r,
+                    v.color.g,
+                    v.color.b,
+                    (v.color.a * grid.alpha).clamp(0.0, 1.0),
+                ]
+            } else {
+                shade_vert_color(v.color, v.normal, self.light_dir, grid.alpha)
+            }
+        };
         for r in 0..(grid.sr - 1) {
             for c in 0..(grid.sc - 1) {
-                let i00 = r * grid.sc + c;
-                let i01 = r * grid.sc + (c + 1);
-                let i11 = (r + 1) * grid.sc + (c + 1);
-                let i10 = (r + 1) * grid.sc + c;
-                if grid.positions[i00].is_none()
-                    || grid.positions[i01].is_none()
-                    || grid.positions[i11].is_none()
-                    || grid.positions[i10].is_none()
-                {
+                let (Some(v00), Some(v01), Some(v11), Some(v10)) = (
+                    make_vert(r * grid.sc + c),
+                    make_vert(r * grid.sc + (c + 1)),
+                    make_vert((r + 1) * grid.sc + (c + 1)),
+                    make_vert((r + 1) * grid.sc + c),
+                ) else {
                     continue;
-                }
-                for (a, b, d) in [(i00, i01, i11), (i00, i11, i10)] {
-                    if is_opaque {
-                        rasterize_tri_zbuf(
-                            &mut self.target,
-                            [proj_pts[a], proj_pts[b], proj_pts[d]],
-                            [shaded_cols[a], shaded_cols[b], shaded_cols[d]],
-                            true,
-                        );
-                    } else {
-                        self.translucent_tris.push(TranslucentTri {
-                            depth: (proj_pts[a][2] + proj_pts[b][2] + proj_pts[d][2]) / 3.0,
-                            p0: proj_pts[a],
-                            p1: proj_pts[b],
-                            p2: proj_pts[d],
-                            c0: shaded_cols[a],
-                            c1: shaded_cols[b],
-                            c2: shaded_cols[d],
-                        });
+                };
+                for tri in [[v00, v01, v11], [v00, v11, v10]] {
+                    let poly = clip_polygon_to_unit_cube(&tri);
+                    if poly.len() < 3 {
+                        continue;
+                    }
+                    let p0 = self.project_px(poly[0].pos);
+                    let c0 = shade_cv(&poly[0]);
+                    for k in 1..(poly.len() - 1) {
+                        let p1 = self.project_px(poly[k].pos);
+                        let p2 = self.project_px(poly[k + 1].pos);
+                        let c1 = shade_cv(&poly[k]);
+                        let c2 = shade_cv(&poly[k + 1]);
+                        if is_opaque {
+                            rasterize_tri_zbuf(&mut self.target, [p0, p1, p2], [c0, c1, c2], true);
+                        } else {
+                            self.translucent_tris.push(TranslucentTri {
+                                depth: (p0[2] + p1[2] + p2[2]) / 3.0,
+                                p0,
+                                p1,
+                                p2,
+                                c0,
+                                c1,
+                                c2,
+                            });
+                        }
                     }
                 }
             }
@@ -441,7 +516,8 @@ pub(super) fn render_axes_3d_direct(
     let pb_y_px = (pb.y * sy) as f32;
     let pb_w_px = (pb.width * sx) as f32;
     let pb_h_px = (pb.height * sy) as f32;
-    if bg.a > 0.0
+    if (ax.config.axis_on || ax.config.facecolor.is_some())
+        && bg.a > 0.0
         && let Some(rect) = SkiaRect::from_xywh(pb_x_px, pb_y_px, pb_w_px, pb_h_px)
     {
         let paint = solid_paint(bg, 1.0, false);
@@ -462,39 +538,6 @@ pub(super) fn render_axes_3d_direct(
         [(pt[0] * sx) as f32, (pt[1] * sy) as f32, pt[2] as f32]
     };
     let oct = CubeOctant::from_camera(cam);
-
-    // 1. Back panes
-    let pane_fill = bg.lerp(theme.axes_edgecolor, 0.035);
-    for face in oct.back_pane_quads() {
-        let mut path_b = PathBuilder::new();
-        let p0 = project_px(face[0]);
-        let p1 = project_px(face[1]);
-        let p2 = project_px(face[2]);
-        let p3 = project_px(face[3]);
-        path_b.move_to(p0[0], p0[1]);
-        path_b.line_to(p1[0], p1[1]);
-        path_b.line_to(p2[0], p2[1]);
-        path_b.line_to(p3[0], p3[1]);
-        path_b.close();
-        if let Some(path) = path_b.finish() {
-            let paint = solid_paint(pane_fill, 1.0, true);
-            pixmap.fill_path(
-                &path,
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
-        }
-    }
-
-    // 2. Back grid lines & 9 back cube edges
-    let grid_alpha = theme.grid_alpha.max(0.08);
-    let grid_stroke = Stroke {
-        width: ((theme.grid_linewidth * 0.85).max(0.45) as f32) * scale,
-        line_cap: LineCap::Round,
-        ..Stroke::default()
-    };
     let draw_bg_line =
         |pixmap: &mut Pixmap, a: Vec3, b: Vec3, col: Color, alpha: f32, st: &Stroke| {
             let pa = project_px(a);
@@ -509,23 +552,58 @@ pub(super) fn render_axes_3d_direct(
                 None,
             );
         };
-    let x_vals: Vec<f64> = al.x_ticks.major.iter().map(|t| t.value).collect();
-    let y_vals: Vec<f64> = al.y_ticks.major.iter().map(|t| t.value).collect();
-    let z_vals: Option<Vec<f64>> = al
-        .z_ticks
-        .as_ref()
-        .map(|zt| zt.major.iter().map(|t| t.value).collect());
-    for (a, b) in back_grid_segments(&frame, &oct, &x_vals, &y_vals, z_vals.as_deref()) {
-        draw_bg_line(pixmap, a, b, theme.grid_color, grid_alpha, &grid_stroke);
-    }
 
-    let edge_stroke = Stroke {
-        width: (theme.axes_linewidth as f32) * scale,
-        line_cap: LineCap::Round,
-        ..Stroke::default()
-    };
-    for (a, b) in oct.back_cube_edges() {
-        draw_bg_line(pixmap, a, b, theme.axes_edgecolor, 1.0, &edge_stroke);
+    if ax.config.axis_on {
+        // 1. Back panes
+        let pane_fill = bg.lerp(theme.axes_edgecolor, 0.035);
+        for face in oct.back_pane_quads() {
+            let mut path_b = PathBuilder::new();
+            let p0 = project_px(face[0]);
+            let p1 = project_px(face[1]);
+            let p2 = project_px(face[2]);
+            let p3 = project_px(face[3]);
+            path_b.move_to(p0[0], p0[1]);
+            path_b.line_to(p1[0], p1[1]);
+            path_b.line_to(p2[0], p2[1]);
+            path_b.line_to(p3[0], p3[1]);
+            path_b.close();
+            if let Some(path) = path_b.finish() {
+                let paint = solid_paint(pane_fill, 1.0, true);
+                pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                );
+            }
+        }
+
+        // 2. Back grid lines & 9 back cube edges
+        let grid_alpha = theme.grid_alpha.max(0.08);
+        let grid_stroke = Stroke {
+            width: ((theme.grid_linewidth * 0.85).max(0.45) as f32) * scale,
+            line_cap: LineCap::Round,
+            ..Stroke::default()
+        };
+        let x_vals: Vec<f64> = al.x_ticks.major.iter().map(|t| t.value).collect();
+        let y_vals: Vec<f64> = al.y_ticks.major.iter().map(|t| t.value).collect();
+        let z_vals: Option<Vec<f64>> = al
+            .z_ticks
+            .as_ref()
+            .map(|zt| zt.major.iter().map(|t| t.value).collect());
+        for (a, b) in back_grid_segments(&frame, &oct, &x_vals, &y_vals, z_vals.as_deref()) {
+            draw_bg_line(pixmap, a, b, theme.grid_color, grid_alpha, &grid_stroke);
+        }
+
+        let edge_stroke = Stroke {
+            width: (theme.axes_linewidth as f32) * scale,
+            line_cap: LineCap::Round,
+            ..Stroke::default()
+        };
+        for (a, b) in oct.back_cube_edges() {
+            draw_bg_line(pixmap, a, b, theme.axes_edgecolor, 1.0, &edge_stroke);
+        }
     }
 
     // 3. Software Depth32Float Z-buffer rasterization inside plot_box pixel rect
@@ -586,97 +664,120 @@ pub(super) fn render_axes_3d_direct(
         }
     }
 
-    // 4. Subtle front cube edges
-    let front_stroke = Stroke {
-        width: ((theme.axes_linewidth * 0.7) as f32) * scale,
-        line_cap: LineCap::Round,
-        ..Stroke::default()
-    };
-    for (a, b) in oct.front_cube_edges() {
-        draw_bg_line(pixmap, a, b, theme.axes_edgecolor, 0.35, &front_stroke);
-    }
+    if ax.config.axis_on {
+        // 4. Subtle front cube edges
+        let front_stroke = Stroke {
+            width: ((theme.axes_linewidth * 0.7) as f32) * scale,
+            line_cap: LineCap::Round,
+            ..Stroke::default()
+        };
+        for (a, b) in oct.front_cube_edges() {
+            draw_bg_line(pixmap, a, b, theme.axes_edgecolor, 0.35, &front_stroke);
+        }
 
-    // 5. Projected 3D tick marks & labels
-    let tick_stroke = Stroke {
-        width: (theme.tick_major_width as f32) * scale,
-        line_cap: LineCap::Round,
-        ..Stroke::default()
-    };
-    let x_ticks: Vec<(f64, &str)> = al
-        .x_ticks
-        .major
-        .iter()
-        .map(|t| (t.value, t.label.as_str()))
-        .collect();
-    let y_ticks: Vec<(f64, &str)> = al
-        .y_ticks
-        .major
-        .iter()
-        .map(|t| (t.value, t.label.as_str()))
-        .collect();
-    let z_ticks: Option<Vec<(f64, &str)>> = al.z_ticks.as_ref().map(|zt| {
-        zt.major
+        // 5. Projected 3D tick marks & labels + X/Y/Z axis labels
+        let tick_stroke = Stroke {
+            width: (theme.tick_major_width as f32) * scale,
+            line_cap: LineCap::Round,
+            ..Stroke::default()
+        };
+        let x_ticks: Vec<(f64, &str)> = al
+            .x_ticks
+            .major
             .iter()
             .map(|t| (t.value, t.label.as_str()))
-            .collect()
-    });
-    let ticks_layout = compute_3d_ticks_and_labels(
-        &frame,
-        &oct,
-        &TickLabelInputs {
-            x_ticks: &x_ticks,
-            show_x: al.show_x_ticklabels,
-            y_ticks: &y_ticks,
-            show_y: al.show_y_ticklabels,
-            z_ticks: z_ticks.as_deref(),
-            xlabel: ax.config.xlabel.as_deref(),
-            ylabel: ax.config.ylabel.as_deref(),
-            zlabel: ax.config.zlabel.as_deref(),
-        },
-        theme,
-    );
-    for (mark, lbl) in ticks_layout.ticks {
-        stroke_segment(
-            pixmap,
-            ((mark.a[0] * sx) as f32, (mark.a[1] * sy) as f32),
-            ((mark.b[0] * sx) as f32, (mark.b[1] * sy) as f32),
-            theme.tick_color,
-            1.0,
-            &tick_stroke,
-            None,
+            .collect();
+        let y_ticks: Vec<(f64, &str)> = al
+            .y_ticks
+            .major
+            .iter()
+            .map(|t| (t.value, t.label.as_str()))
+            .collect();
+        let z_ticks: Option<Vec<(f64, &str)>> = al.z_ticks.as_ref().map(|zt| {
+            zt.major
+                .iter()
+                .map(|t| (t.value, t.label.as_str()))
+                .collect()
+        });
+        let ticks_layout = compute_3d_ticks_and_labels(
+            &frame,
+            &oct,
+            &TickLabelInputs {
+                x_ticks: &x_ticks,
+                show_x: al.show_x_ticklabels,
+                y_ticks: &y_ticks,
+                show_y: al.show_y_ticklabels,
+                z_ticks: z_ticks.as_deref(),
+                xlabel: ax.config.xlabel.as_deref(),
+                ylabel: ax.config.ylabel.as_deref(),
+                zlabel: ax.config.zlabel.as_deref(),
+            },
+            theme,
         );
-        labels.push(TextLabel {
-            text: lbl.text,
-            x_pt: lbl.x_pt,
-            y_pt: lbl.y_pt,
-            font_size_pt: lbl.font_size_pt,
-            weight: FontWeight::Normal,
-            color: lbl.color,
-            align: lbl.align,
-            rotation_deg: lbl.rotation_deg,
-            border_color: None,
-            border_width_pt: 0.0,
-            bbox: None,
-            linespacing: None,
-            italic: false,
-        });
+        for (mark, lbl) in ticks_layout.ticks {
+            stroke_segment(
+                pixmap,
+                ((mark.a[0] * sx) as f32, (mark.a[1] * sy) as f32),
+                ((mark.b[0] * sx) as f32, (mark.b[1] * sy) as f32),
+                theme.tick_color,
+                1.0,
+                &tick_stroke,
+                None,
+            );
+            labels.push(TextLabel {
+                text: lbl.text,
+                x_pt: lbl.x_pt,
+                y_pt: lbl.y_pt,
+                font_size_pt: lbl.font_size_pt,
+                weight: FontWeight::Normal,
+                color: lbl.color,
+                align: lbl.align,
+                rotation_deg: lbl.rotation_deg,
+                border_color: None,
+                border_width_pt: 0.0,
+                bbox: None,
+                linespacing: None,
+                italic: false,
+                font_family: None,
+            });
+        }
+        for lbl in [
+            ticks_layout.x_axis_label,
+            ticks_layout.y_axis_label,
+            ticks_layout.z_axis_label,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            labels.push(TextLabel {
+                text: lbl.text,
+                x_pt: lbl.x_pt,
+                y_pt: lbl.y_pt,
+                font_size_pt: lbl.font_size_pt,
+                weight: FontWeight::Normal,
+                color: lbl.color,
+                align: lbl.align,
+                rotation_deg: lbl.rotation_deg,
+                border_color: None,
+                border_width_pt: 0.0,
+                bbox: None,
+                linespacing: None,
+                italic: false,
+                font_family: None,
+            });
+        }
     }
-    if let Some(lbl) = ticks_layout.z_axis_label {
-        labels.push(TextLabel {
-            text: lbl.text,
-            x_pt: lbl.x_pt,
-            y_pt: lbl.y_pt,
-            font_size_pt: lbl.font_size_pt,
-            weight: FontWeight::Normal,
-            color: lbl.color,
-            align: lbl.align,
-            rotation_deg: lbl.rotation_deg,
-            border_color: None,
-            border_width_pt: 0.0,
-            bbox: None,
-            linespacing: None,
-            italic: false,
-        });
+
+    for ann in &ax.annotations {
+        if ann.in_axes_fraction && !ann.text.is_empty() {
+            super::patches::render_single_annotation_direct(
+                pixmap,
+                labels,
+                ann,
+                (pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height),
+                ctx,
+            )?;
+        }
     }
 
     if let Some(title) = &al.title {

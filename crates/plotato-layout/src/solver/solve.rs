@@ -267,7 +267,7 @@ fn resolve_abc_labels(spec: &FigureSpec) -> (Vec<Option<String>>, Vec<Option<Abc
             let trimmed = ov.trim();
             abc_texts[i] = if trimmed.is_empty() {
                 None
-            } else if is_abc_style_template(trimmed) {
+            } else if !ax.config.abc_literal && is_abc_style_template(trimmed) {
                 Some(format_abc_label(trimmed, seq_idx_of[i]))
             } else {
                 Some(trimmed.to_string())

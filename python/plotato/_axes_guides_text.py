@@ -299,6 +299,19 @@ class _AxesGuidesTextMixin(_MixinBase):
         eff_valign = va if va is not None else verticalalignment
         eff_weight = fontweight if fontweight is not None else weight
         eff_font_family = _coerce_font_family(fontfamily=fontfamily, family=family)
+        pe_list = extra_kwargs.get("path_effects")
+        if pe_list is not None and border is None and bordercolor is None:
+            for eff in pe_list:
+                if type(eff).__name__ == "Stroke" or hasattr(eff, "_gc"):
+                    gc = getattr(eff, "_gc", {}) or {}
+                    fg = gc.get("foreground", gc.get("color"))
+                    sw = gc.get("linewidth", gc.get("lw"))
+                    if fg is not None:
+                        border = True
+                        bordercolor = str(fg)
+                        if sw is not None and borderwidth is None:
+                            borderwidth = float(sw)
+                        break
         style_kw = _resolve_text_style(
             rotation=rotation,
             rotation_deg=rotation_deg,

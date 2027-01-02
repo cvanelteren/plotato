@@ -129,7 +129,10 @@ impl FigureHandle {
         grid_dash_pattern_x = None,
         grid_dash_offset_x = None,
         grid_dash_pattern_y = None,
-        grid_dash_offset_y = None
+        grid_dash_offset_y = None,
+        xlabel_loc = None,
+        ylabel_loc = None,
+        abc_literal = None
     ))]
     pub fn format_axes(
         &mut self,
@@ -252,6 +255,9 @@ impl FigureHandle {
         grid_dash_offset_x: Option<f64>,
         grid_dash_pattern_y: Option<Vec<f64>>,
         grid_dash_offset_y: Option<f64>,
+        xlabel_loc: Option<&str>,
+        ylabel_loc: Option<&str>,
+        abc_literal: Option<bool>,
     ) -> PyResult<()> {
         let titles = FormatTitlesLabels {
             title,
@@ -268,11 +274,14 @@ impl FigureHandle {
             ylabel_size,
             xlabel_pos,
             ylabel_pos,
+            xlabel_loc: xlabel_loc.map(parse_side).transpose()?,
+            ylabel_loc: ylabel_loc.map(parse_side).transpose()?,
             xlabel_rotation,
             ylabel_rotation,
             label_pad_x,
             label_pad_y,
             abc,
+            abc_literal,
             abcloc: abcloc.map(parse_abc_location).transpose()?,
             abc_size,
             abc_border,

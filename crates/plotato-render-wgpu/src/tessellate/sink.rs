@@ -369,6 +369,7 @@ impl MarkSink for MeshSink<'_, '_, '_> {
             bbox: None,
             linespacing: None,
             italic: false,
+            font_family: None,
         });
     }
 

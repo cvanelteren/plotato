@@ -6,7 +6,13 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 import numpy as np
 from ._axes_1d_emit import _plot_fast_1d_numpy
-from ._axes_1d_parse import _parse_mpl_fmt, _try_dispatch_plot_3d
+from ._axes_1d_parse import (
+    _emit_plot_stroke_underlays,
+    _extract_fast_1d_numpy_pair,
+    _parse_mpl_fmt,
+    _project_ternary_plot_args,
+    _try_dispatch_plot_3d,
+)
 from ._axes_helpers import (
     Mappable,
     _coerce_single_color,
@@ -74,6 +80,8 @@ class _Axes1DPlotMixin(_MixinBase):
         mew: float | None = None,
         markeredgewidth: float | None = None,
         markevery: object = None,
+        markercolor: ColorLike | None = None,
+        path_effects: Sequence[Any] | None = None,
         alpha: float = 1.0,
         step: StepWhere | str | None = None,
         drawstyle: str | None = None,
@@ -176,6 +184,12 @@ class _Axes1DPlotMixin(_MixinBase):
             Subsample specification selecting which vertices receive markers
             (e.g. ``5``, ``[0, 2, 4]``, ``slice(1, None, 3)``, or arc-length
             fraction ``0.1``).
+        markercolor : str or None, optional
+            UltraPlot shorthand setting both ``markerfacecolor`` and
+            ``markeredgecolor`` when not explicitly provided.
+        path_effects : sequence of PathEffect or None, optional
+            Matplotlib-compatible path effects (supporting ``Stroke`` outline
+            halos paired with ``Normal``).
         alpha : float, default 1.0
             Opacity of lines and markers in ``[0, 1]``.
         step : {'pre', 'post', 'mid'} or None, optional
@@ -264,6 +278,39 @@ class _Axes1DPlotMixin(_MixinBase):
         >>> fig.save("plot_damped_modes.svg")
         """
         zorder = _coerce_zorder(zorder)
+        if markercolor is not None:
+            if mfc is None and markerfacecolor is None:
+                markerfacecolor = markercolor
+            if mec is None and markeredgecolor is None:
+                markeredgecolor = markercolor
+        if path_effects is not None and _emit_plot_stroke_underlays(
+            self,
+            args,
+            path_effects,
+            dict(
+                data=data,
+                x=x,
+                y=y,
+                hue=hue,
+                by=by,
+                linestyle=linestyle,
+                ls=ls,
+                dashes=dashes,
+                solid_capstyle=solid_capstyle,
+                dash_capstyle=dash_capstyle,
+                marker=marker,
+                markersize=markersize,
+                ms=ms,
+                step=step,
+                drawstyle=drawstyle,
+                transform=transform,
+                zorder=zorder,
+                cycle=cycle,
+                cycle_kw=cycle_kw,
+            ),
+            float(alpha),
+        ):
+            return _ArtistList(self, self.lines[-1:] if self.lines else [])
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
         if rasterize:
@@ -305,41 +352,37 @@ class _Axes1DPlotMixin(_MixinBase):
         eff_means = bool(means or mean)
         eff_medians = bool(medians or median)
 
-        if (
-            len(args) == 2
-            and data is None
-            and x is None
-            and y is None
-            and hue is None
-            and by is None
-            and transform is None
-            and not negpos
-            and not self._is_ternary
-            and self._wcs_frame is None
-            and cycle is None
-            and cycle_kw is None
-            and not eff_means
-            and not eff_medians
-            and barstds is None
-            and boxstds is None
-            and shadestds is None
-            and fadestds is None
-            and barpctiles is None
-            and boxpctiles is None
-            and shadepctiles is None
-            and fadepctiles is None
-            and type(args[0]) is np.ndarray
-            and type(args[1]) is np.ndarray
-            and args[0].ndim == 1
-            and args[1].ndim == 1
-            and args[0].dtype.kind in "fiu"
-            and args[1].dtype.kind in "fiu"
-            and not extra_kwargs
-        ):
+        fast_pair = _extract_fast_1d_numpy_pair(
+            self,
+            args,
+            extra_kwargs,
+            (
+                data,
+                x,
+                y,
+                hue,
+                by,
+                transform,
+                negpos,
+                cycle,
+                cycle_kw,
+                eff_means,
+                eff_medians,
+                barstds,
+                boxstds,
+                shadestds,
+                fadestds,
+                barpctiles,
+                boxpctiles,
+                shadepctiles,
+                fadepctiles,
+            ),
+        )
+        if fast_pair is not None:
             return _plot_fast_1d_numpy(
                 self,
-                args[0],
-                args[1],
+                fast_pair[0],
+                fast_pair[1],
                 autoformat_eff=autoformat_eff,
                 eff_label=eff_label,
                 color=color,
@@ -371,20 +414,7 @@ class _Axes1DPlotMixin(_MixinBase):
                 legend_kw=legend_kw,
             )
 
-        # Barycentric (t, l, r) -> Cartesian (x, y) on ternary axes
-        if (
-            self._is_ternary
-            and data is None
-            and x is None
-            and y is None
-            and len(args) >= 3
-        ):
-            if len(args) == 3 and not isinstance(args[2], str):
-                tx, ty = self._project_ternary(args[0], args[1], args[2])
-                args = (tx, ty)
-            elif len(args) == 4 and isinstance(args[3], str):
-                tx, ty = self._project_ternary(args[0], args[1], args[2])
-                args = (tx, ty, args[3])
+        args = _project_ternary_plot_args(self, args, data, x, y)
 
         # Support multi-group positional args: plot(x1, y1, fmt1, x2, y2, fmt2, ...)
         if len(args) > 3 and data is None and x is None and y is None:
@@ -518,19 +548,19 @@ class _Axes1DPlotMixin(_MixinBase):
         if transformed_res is not None:
             return transformed_res
 
-        has_stat_reduction = bool(eff_means or eff_medians) or any(
-            v is not None and v is not False
-            for v in (
-                barstds,
-                boxstds,
-                shadestds,
-                fadestds,
-                barpctiles,
-                boxpctiles,
-                shadepctiles,
-                fadepctiles,
-            )
+        stat_flags = (
+            eff_means,
+            eff_medians,
+            barstds,
+            boxstds,
+            shadestds,
+            fadestds,
+            barpctiles,
+            boxpctiles,
+            shadepctiles,
+            fadepctiles,
         )
+        has_stat_reduction = any(v is not None and v is not False for v in stat_flags)
 
         # Handle 2D y input directly (no data/hue)
         if data is None and hue is None and by is None and y is not None:

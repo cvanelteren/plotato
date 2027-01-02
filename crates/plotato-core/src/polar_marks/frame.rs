@@ -405,6 +405,20 @@ impl PolarFrame {
         )
     }
 
+    /// Sample `steps + 1` screen-space `(px, py)` points along a constant-radius arc spanning
+    /// `[th_lo_deg, th_hi_deg]`.
+    pub fn sample_arc_pts(&self, r_px: f64, steps: usize) -> Vec<(f64, f64)> {
+        let n = steps.max(8);
+        let mut pts = Vec::with_capacity(n + 1);
+        let a0 = self.th_lo_deg.to_radians();
+        let a1 = self.th_hi_deg.to_radians();
+        for k in 0..=n {
+            let ang = self.screen_angle(a0 + (a1 - a0) * (k as f64 / n as f64));
+            pts.push((self.cx + r_px * ang.cos(), self.cy - r_px * ang.sin()));
+        }
+        pts
+    }
+
     /// Fallback baseline radius when a whisker or stem baseline falls outside the radial domain.
     #[inline]
     pub fn r_fallback(&self) -> f64 {
