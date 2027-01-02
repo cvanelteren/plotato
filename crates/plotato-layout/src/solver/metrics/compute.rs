@@ -257,6 +257,7 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
 
     if keep_ylabel
         && ax.config.axis_on
+        && !matches!(ax.projection, AxesProjection::ThreeD(_))
         && let Some(lbl) = ax
             .config
             .ylabel
@@ -273,6 +274,48 @@ pub(in super::super) fn compute_axes_metrics(input: &AxesMetricsInput<'_>) -> Ax
         let (rot_w, _) = rotated_label_extents(w, h, effective_ylabel_rotation(ax));
         m.ylabel_h = rot_w;
         m.ylabel_space = effective_label_pad_y(ax, theme) + rot_w;
+    }
+
+    if matches!(ax.projection, AxesProjection::ThreeD(_)) && ax.config.axis_on {
+        let has_zlabel = ax
+            .config
+            .zlabel
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
+        let side_gutter = tick_mark
+            + theme.tick_major_pad
+            + 20.0
+            + if has_zlabel {
+                theme.label_size + 12.0
+            } else {
+                0.0
+            };
+        m.extra_pad.left = m.extra_pad.left.max(side_gutter);
+        m.extra_pad.right = m.extra_pad.right.max(side_gutter);
+        let has_xy_label = ax
+            .config
+            .xlabel
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+            || ax
+                .config
+                .ylabel
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty());
+        let bot_gutter = tick_mark
+            + theme.tick_major_pad
+            + theme.tick_label_size
+            + if has_xy_label {
+                theme.label_size + 12.0
+            } else {
+                6.0
+            };
+        m.extra_pad.bottom = m.extra_pad.bottom.max(bot_gutter);
+        m.xlabel_space = 0.0;
+        m.ylabel_space = 0.0;
     }
 
     let is_bold_title = effective_title_weight(ax, theme) == FontWeight::Bold;

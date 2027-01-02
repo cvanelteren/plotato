@@ -460,14 +460,22 @@ class AxesGrid:
                 )
                 if self._axes:
                     self._axes[0]._handle.set_abc(None, None)
-                    for ax_item, lbl in zip(self._axes, abc_seq):
-                        lbl_str = "" if (lbl is None or lbl is False) else str(lbl)
-                        ax_item._handle.format_axes(
-                            ax_item._id,
-                            abc=lbl_str,
-                            abcloc=loc_str,
-                            abc_literal=True,
-                        )
+                    for idx_ax, ax_item in enumerate(self._axes):
+                        if idx_ax < len(abc_seq):
+                            lbl = abc_seq[idx_ax]
+                            lbl_str = "" if (lbl is None or lbl is False) else str(lbl)
+                            ax_item._handle.format_axes(
+                                ax_item._id,
+                                abc=lbl_str,
+                                abcloc=loc_str,
+                                abc_literal=bool(lbl_str),
+                            )
+                        else:
+                            ax_item._handle.format_axes(
+                                ax_item._id,
+                                abc="",
+                                abc_literal=False,
+                            )
             if not fig_kw:
                 pass
             elif self._figure is not None:
@@ -483,6 +491,12 @@ class AxesGrid:
                 abc = fig_kw.get("abc")
                 abcloc = fig_kw.get("abcloc", fig_kw.get("abc_loc"))
                 if abc is not None:
+                    for ax_item in self._axes:
+                        ax_item._handle.format_axes(
+                            ax_item._id,
+                            abc="",
+                            abc_literal=False,
+                        )
                     loc = str(abcloc) if abcloc is not None else str(rc["abcloc"])
                     if abc is False:
                         handle.set_abc(None, loc)

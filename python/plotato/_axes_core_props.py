@@ -397,13 +397,51 @@ def _axes_update_datalim(
             setattr(self, "_datalim_y", (lo, hi))
 
 
+def _collect_native_series_extents(
+    self: Axes | _AxesMixinHost,
+) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
+    """Return finite ``(xmin, xmax), (ymin, ymax)`` extents across native plotted series."""
+    import json
+    import numpy as np
+
+    try:
+        doc = json.loads(self._handle.to_json())
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return None, None
+    ax_spec = self._find_ax_spec_in_doc(doc, self._id)
+    if not isinstance(ax_spec, dict):
+        return None, None
+    xs: list[float] = []
+    ys: list[float] = []
+
+    def _extend_num(dest: list[float], vals: object) -> None:
+        if isinstance(vals, (list, tuple)):
+            for v in vals:
+                if isinstance(v, (int, float)) and np.isfinite(v):
+                    dest.append(float(v))
+
+    for s_entry in ax_spec.get("series") or ():
+        if not isinstance(s_entry, dict) or not s_entry:
+            continue
+        body = next(iter(s_entry.values()))
+        if not isinstance(body, dict):
+            continue
+        for xk in ("x", "positions", "edges", "x_edges", "x0", "x1"):
+            _extend_num(xs, body.get(xk))
+        for yk in ("y", "y1", "y2", "heights", "bottoms", "y_edges", "y0"):
+            _extend_num(ys, body.get(yk))
+    xb = (min(xs), max(xs)) if xs else None
+    yb = (min(ys), max(ys)) if ys else None
+    return xb, yb
+
+
 def _axes_autoscale_view(
     self: Axes | _AxesMixinHost,
     tight: bool | None = None,
     scalex: bool = True,
     scaley: bool = True,
 ) -> None:
-    """Apply tracked data limits from ``update_datalim()`` when autoscaling is active.
+    """Apply tracked data limits from ``update_datalim()`` unioned with native data extents.
 
     Parameters
     ----------
@@ -414,23 +452,30 @@ def _axes_autoscale_view(
     scaley : bool, default True
         Whether to autoscale the y-axis.
     """
+    dx = getattr(self, "_datalim_x", None)
+    dy = getattr(self, "_datalim_y", None)
+    if dx is None and dy is None:
+        return None
+    native_x, native_y = _collect_native_series_extents(self)
     new_xlim: tuple[float, float] | None = None
     new_ylim: tuple[float, float] | None = None
     pad_frac = 0.0 if tight else 0.05
-    if scalex and not getattr(self, "_user_xlim", False):
-        dx = getattr(self, "_datalim_x", None)
-        if dx is not None:
-            lo, hi = float(dx[0]), float(dx[1])
-            span = hi - lo
-            pad = (span * pad_frac) if span > 0.0 else 0.5
-            new_xlim = (lo - pad, hi + pad)
-    if scaley and not getattr(self, "_user_ylim", False):
-        dy = getattr(self, "_datalim_y", None)
-        if dy is not None:
-            lo, hi = float(dy[0]), float(dy[1])
-            span = hi - lo
-            pad = (span * pad_frac) if span > 0.0 else 0.5
-            new_ylim = (lo - pad, hi + pad)
+    if scalex and not getattr(self, "_user_xlim", False) and dx is not None:
+        lo, hi = float(dx[0]), float(dx[1])
+        if native_x is not None:
+            lo = min(lo, native_x[0])
+            hi = max(hi, native_x[1])
+        span = hi - lo
+        pad = (span * pad_frac) if span > 0.0 else 0.5
+        new_xlim = (lo - pad, hi + pad)
+    if scaley and not getattr(self, "_user_ylim", False) and dy is not None:
+        lo, hi = float(dy[0]), float(dy[1])
+        if native_y is not None:
+            lo = min(lo, native_y[0])
+            hi = max(hi, native_y[1])
+        span = hi - lo
+        pad = (span * pad_frac) if span > 0.0 else 0.5
+        new_ylim = (lo - pad, hi + pad)
     if new_xlim is not None or new_ylim is not None:
         self._handle.format_axes(self._id, xlim=new_xlim, ylim=new_ylim)
     return None

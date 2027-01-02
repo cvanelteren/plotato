@@ -88,11 +88,11 @@ fn apply_titles_and_labels(cfg: &mut AxesConfig, t: FormatTitlesLabels) -> PyRes
         cfg.ylabel_rotation = Some(yr);
     }
     if let Some(abc_str) = t.abc {
-        cfg.abc_override = if abc_str.is_empty() {
-            None
-        } else {
-            Some(abc_str)
-        };
+        let is_empty = abc_str.is_empty();
+        cfg.abc_override = if is_empty { None } else { Some(abc_str) };
+        if is_empty && t.abcloc.is_none() {
+            cfg.abc_loc_override = None;
+        }
         if let Some(lit) = t.abc_literal {
             cfg.abc_literal = lit;
         } else {

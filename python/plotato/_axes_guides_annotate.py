@@ -321,6 +321,7 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                 font_weight=eff_weight,
                 linespacing=float(linespacing) if linespacing is not None else None,
                 bbox_kw=style_kw if style_kw else None,
+                force_custom=True,
             )
             if hasattr(overlay_ax, "_custom_arrows") and overlay_ax._custom_arrows:
                 overlay_ax._custom_arrows[-1]["cross_source"] = {

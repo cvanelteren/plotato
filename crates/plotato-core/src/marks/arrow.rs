@@ -107,7 +107,7 @@ pub fn lower_arrow<K: MarkSink>(m: &ArrowMark<'_>, theme: &Theme, k: &mut K) {
                     sy + oy,
                     fs,
                     FontWeight::Normal,
-                    m.color,
+                    theme.label_color,
                     align,
                 );
             }
@@ -210,7 +210,7 @@ pub fn lower_arrow<K: MarkSink>(m: &ArrowMark<'_>, theme: &Theme, k: &mut K) {
                     sy - uy * 3.0,
                     fs,
                     FontWeight::Normal,
-                    m.color,
+                    theme.label_color,
                     align,
                 );
             }
@@ -290,7 +290,7 @@ pub fn lower_arrow<K: MarkSink>(m: &ArrowMark<'_>, theme: &Theme, k: &mut K) {
                     sy + y_off,
                     fs,
                     FontWeight::Normal,
-                    m.color,
+                    theme.label_color,
                     align,
                 );
             }

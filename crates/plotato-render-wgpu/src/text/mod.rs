@@ -505,7 +505,9 @@ fn render_placed_label(
             && label.border_width_pt > 0.0
         {
             let halo_ink = InkColor::from_color(bc, surface.bgra);
-            let bw_px = (label.border_width_pt as f32 * scale).clamp(0.5, 24.0);
+            // Vector SVG/PDF strokes are centered on the glyph outline (extending half linewidth
+            // outward on each side), so dilate the raster mask by half the stroke width.
+            let bw_px = (0.5 * label.border_width_pt as f32 * scale).clamp(0.5, 24.0);
             Some((halo_ink, bw_px))
         } else {
             None

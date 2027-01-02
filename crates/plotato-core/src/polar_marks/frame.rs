@@ -161,7 +161,8 @@ impl PolarFrame {
     pub fn from_axes_wgpu(plot_box: [f64; 4], y_bounds: (f64, f64), ax: &AxesSpec) -> Self {
         let [px, py, pw, ph] = plot_box;
         let polar = &ax.config.polar;
-        let outer_r = 0.5 * pw.min(ph) * 0.80;
+        let min_dim = pw.min(ph);
+        let outer_r = (0.5 * min_dim - (min_dim * 0.14).clamp(12.0, 20.0)).max(8.0);
         let (mut r_min, r_max) = y_bounds;
         let r_scale_log = polar.r_scale_log || matches!(ax.config.yscale, ScaleKind::Log { .. });
         if r_scale_log && r_min <= 0.0 {

@@ -10,6 +10,7 @@ pub mod lower;
 pub mod material;
 pub mod painter_3d;
 pub mod painter_profile;
+pub mod pdf_frame;
 pub mod series_lower;
 #[cfg(test)]
 mod tests;

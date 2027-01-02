@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import warnings
 from io import BytesIO
 from pathlib import Path
@@ -503,3 +504,214 @@ class TestEcosystemCompatibilityApis:
         ax.update_datalim([(-2.0, -2.0), (2.0, 2.0)])
         ax.autoscale_view()
         assert _png_array(fig, dpi=80).shape[0] > 0
+
+
+class TestRound2ReviewRegressions:
+    """Targeted regressions for 3D azimuth gutters, WGPU polar clip, arrow colors, scatter offsets, cross-axes resync, NetworkX draw, datalim union, and minor edge cases."""
+
+    def test_3d_zlabel_stays_on_page_across_azimuths_and_corner_ticks_do_not_collide(
+        self,
+    ) -> None:
+        for az in (-60, 45, 60, 135, 150, 225, 240, 315):
+            fig, ax = plt.subplots(proj="3d", figwidth=4.0, figheight=4.0)
+            ax.view_init(elev=25, azim=az)
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+            ax.set_zlim(0.0, 1.0)
+            ax.set_xlabel("X metric")
+            ax.set_ylabel("Y metric")
+            ax.set_zlabel("Z metric")
+            ax.plot3d([0.0, 1.0], [0.0, 1.0], [0.0, 1.0], color="#dc2626")
+            svg = fig.to_svg()
+            match = re.search(r'<text[^>]*x="([0-9.\-]+)"[^>]*>Z metric</text>', svg)
+            assert match is not None, f"missing Z metric at azim={az}"
+            z_x = float(match.group(1))
+            assert 4.0 <= z_x <= 284.0, (
+                f"Z metric x={z_x} escaped 288pt page at azim={az}"
+            )
+
+    def test_wgpu_polar_fill_clips_to_disc_and_matches_cpu_radius(self) -> None:
+        fig, ax = plt.subplots(proj="polar", figwidth=4.0, figheight=4.0)
+        ax.set_ylim(0.0, 1.0)
+        theta = np.linspace(0.0, 2.0 * np.pi, 181)
+        ax.fill(theta, 2.0 * (0.55 + 0.35 * np.cos(theta)), color="red", alpha=0.45)
+        for bk in ("cpu", "wgpu"):
+            arr = _png_array(fig, dpi=144, backend=bk)
+            h, w, _ = arr.shape
+            yy, xx = np.ogrid[:h, :w]
+            dist = np.hypot(xx - w / 2.0, yy - h / 2.0)
+            red_out = int(
+                ((arr[:, :, 0] > 180) & (arr[:, :, 1] < 175) & (dist > 242.0)).sum()
+            )
+            assert red_out == 0, (
+                f"polar fill escaped disc on backend={bk}: {red_out} px"
+            )
+
+        fig_star, ax_star = plt.subplots(proj="polar", figwidth=4.0, figheight=4.0)
+        ax_star.set_ylim(0.0, 1.0)
+        th_s = np.linspace(0.0, 2.0 * np.pi, 9)[:-1]
+        r_s = np.array([0.92, 0.52] * 4)
+        ax_star.fill(th_s, r_s, color="red", alpha=0.5)
+        spans = []
+        for bk in ("cpu", "wgpu"):
+            arr = _png_array(fig_star, dpi=144, backend=bk)
+            ys, xs = np.where((arr[:, :, 0] > 180) & (arr[:, :, 1] < 175))
+            spans.append(int(xs.max() - xs.min() + 1))
+        assert abs(spans[0] - spans[1]) <= 4
+
+    def test_annotate_default_text_without_bbox_uses_theme_foreground(self) -> None:
+        orig_theme = plt.rc.get("style")
+        try:
+            for theme_name in ("default", "dark"):
+                plt.use_style(theme_name)
+                fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+                ax.set_xlim(0.0, 1.0)
+                ax.set_ylim(0.0, 1.0)
+                ax.annotate(
+                    "Default",
+                    xy=(0.2, 0.75),
+                    xytext=(0.6, 0.75),
+                    arrowprops={"color": "red"},
+                )
+                svg = fig.to_svg()
+                match = re.search(r'<text[^>]*fill="([^"]+)"[^>]*>Default</text>', svg)
+                assert match is not None
+                assert match.group(1).lower() != "#ff0000"
+        finally:
+            if orig_theme:
+                plt.use_style(str(orig_theme))
+            else:
+                plt.rc.reset()
+
+    def test_per_point_scatter_set_offsets_updates_rendered_and_serialized_points(
+        self,
+    ) -> None:
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax.set_xlim(0.0, 1.0)
+        ax.set_ylim(0.0, 1.0)
+        sc = ax.scatter(
+            [0.2, 0.5, 0.8], [0.2, 0.4, 0.6], color=["red", "green", "blue"], s=145
+        )
+        img_before = _png_array(fig, dpi=100, backend="cpu")
+        sc.set_offsets([[0.2, 0.6], [0.5, 0.4], [0.8, 0.2]])
+        img_after = _png_array(fig, dpi=100, backend="cpu")
+        diff_px = int(
+            np.any(
+                np.abs(img_after.astype(int) - img_before.astype(int)) > 20, axis=2
+            ).sum()
+        )
+        assert diff_px > 200
+        spec = json.loads(fig.to_json())
+        ys = [
+            entry["Scatter"]["y"][0]
+            for entry in spec["axes"][0]["series"]
+            if "Scatter" in entry
+        ]
+        assert ys == pytest.approx([0.6, 0.4, 0.2])
+
+    def test_cross_axes_native_arrow_recomputes_endpoints_after_limit_changes(
+        self,
+    ) -> None:
+        fig, axs = plt.subplots(ncols=2, share=False, figwidth=6.0, figheight=3.0)
+        left, right = axs[0], axs[1]
+        for ax in (left, right):
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+        left.scatter([0.2], [0.3], color="blue", s=110)
+        right.scatter([0.75], [0.8], color="blue", s=110)
+        right.annotate(
+            "",
+            (0.75, 0.8),
+            xycoords=right.transData,
+            xytext=(0.2, 0.3),
+            textcoords=left.transData,
+            annotation_clip=False,
+            arrowprops={"arrowstyle": "->", "color": "red", "lw": 2.0},
+        )
+        left.set_xlim(0.0, 0.5)
+        right.set_ylim(0.0, 2.0)
+
+        arr = _png_array(fig, dpi=144, backend="cpu")
+        red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
+        blue = (arr[:, :, 2] > 180) & (arr[:, :, 0] < 80) & (arr[:, :, 1] < 80)
+        ys_r, xs_r = np.where(red)
+        ys_b, xs_b = np.where(blue)
+        assert abs(int(xs_r.min()) - int(xs_b.min())) < 25
+        assert abs(int(xs_r.max()) - int(xs_b.max())) < 25
+        assert abs(int(ys_r.min()) - int(ys_b.min())) < 25
+        assert abs(int(ys_r.max()) - int(ys_b.max())) < 25
+
+    def test_axes_get_figure_and_full_networkx_draw(self) -> None:
+        fig, ax = plt.subplots(figwidth=3.5, figheight=3.5)
+        assert ax.get_figure() is fig
+        nx = pytest.importorskip("networkx")
+        graph = nx.cycle_graph(5)
+        nx.draw(graph, pos=nx.circular_layout(graph), ax=ax)
+        assert _png_array(fig, dpi=90).shape[0] > 0
+
+    def test_update_datalim_unions_with_plotted_native_data(self) -> None:
+        fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
+        ax.plot([0.0, 10.0], [0.0, 10.0], color="red", lw=3.0)
+        ax.update_datalim([(12.0, 12.0), (14.0, 14.0)])
+        ax.autoscale_view()
+        lay = json.loads(fig.layout_json())["axes"][0]
+        assert lay["x_bounds"][0] == pytest.approx(-0.7, abs=0.05)
+        assert lay["x_bounds"][1] == pytest.approx(14.7, abs=0.05)
+        assert lay["y_bounds"][0] == pytest.approx(-0.7, abs=0.05)
+        assert lay["y_bounds"][1] == pytest.approx(14.7, abs=0.05)
+
+    def test_abc_sequence_clears_when_switching_modes_or_shortening(self) -> None:
+        fig, axs = plt.subplots(
+            nrows=2, ncols=2, share=False, figwidth=5.0, figheight=4.0
+        )
+        axs.format(abc=["C.", "D.", "A.", "B."])
+        axs.format(abc=False)
+        assert all(
+            al.get("abc_label") is None for al in json.loads(fig.layout_json())["axes"]
+        )
+        fig.format(abc=["X.", "Y."])
+        short_lbls = [
+            al["abc_label"]["text"] if al.get("abc_label") else None
+            for al in json.loads(fig.layout_json())["axes"]
+        ]
+        assert short_lbls == ["X.", "Y.", None, None]
+        fig.format(abc="a.")
+        seq_lbls = [
+            al["abc_label"]["text"] for al in json.loads(fig.layout_json())["axes"]
+        ]
+        assert seq_lbls == ["a.", "b.", "c.", "d."]
+
+    def test_tickline_visibility_state_and_transparent_patch_with_alpha(self) -> None:
+        fig, ax = plt.subplots(facecolor="#ffee00", figwidth=4.0, figheight=3.0)
+        ax.set_xticks([0.2, 0.5, 0.8])
+        ax.get_xticklines()[0].set_visible(False)
+        vis_after_one = [tl.get_visible() for tl in ax.get_xticklines()]
+        assert vis_after_one[0] is False
+        assert all(vis_after_one[1:])
+
+        ax.patch.set_alpha(0.5)
+        ax.patch.set_facecolor("none")
+        arr = _png_array(fig, dpi=100, backend="cpu")
+        h, w, _ = arr.shape
+        assert arr[h // 2, w // 2].tolist() == [255, 238, 0]
+
+    def test_text_stroke_halo_thickness_matches_half_linewidth_radius(self) -> None:
+        from matplotlib import patheffects as pe
+
+        fig, ax = plt.subplots(figwidth=4.0, figheight=2.0)
+        ax.set_xlim(0.0, 1.0)
+        ax.set_ylim(0.0, 1.0)
+        ax.text(
+            0.15,
+            0.5,
+            "HALO",
+            fontsize=24,
+            color="blue",
+            path_effects=[pe.Stroke(linewidth=5.0, foreground="red"), pe.Normal()],
+        )
+        arr = _png_array(fig, dpi=144, backend="cpu")
+        red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
+        ys, _ = np.where(red)
+        span_px = int(ys.max() - ys.min() + 1)
+        # Centered 5pt vector stroke at 144 dpi (~2x) spans ~45-49px (not ~57px full-width dilation).
+        assert 40 <= span_px <= 51

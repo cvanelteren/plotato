@@ -12,9 +12,17 @@ if TYPE_CHECKING:
 class _TickLineProxy:
     """Lightweight Matplotlib-compatible tick line proxy returned by ``get_xticklines`` / ``get_yticklines``."""
 
-    def __init__(self, ax: Axes, axis: str, *, visible: bool = True) -> None:
+    def __init__(
+        self,
+        ax: Axes,
+        axis: str,
+        *,
+        visible: bool = True,
+        index: int = 0,
+    ) -> None:
         self._ax = ax
         self._axis = axis
+        self._index = int(index)
         self._visible = bool(visible)
         self._color: object = None
         self._linewidth: float | None = None
@@ -23,17 +31,35 @@ class _TickLineProxy:
         self._alpha: float | None = None
 
     def get_visible(self) -> bool:
+        attr = "_xtickline_visible" if self._axis == "x" else "_ytickline_visible"
+        vis_list = getattr(self._ax, attr, None)
+        if isinstance(vis_list, list) and 0 <= self._index < len(vis_list):
+            return bool(vis_list[self._index])
         return self._visible
 
     def set_visible(self, b: bool) -> None:
         vis = bool(b)
         self._visible = vis
-        if self._axis == "x":
-            length = float(getattr(self._ax, "_xticklen_pt", 4.0)) if vis else 0.0
-            self._ax._handle.format_axes(self._ax._id, xtick_len_pt=length)
+        is_x = self._axis == "x"
+        attr = "_xtickline_visible" if is_x else "_ytickline_visible"
+        len_attr = "_xticklen_pt" if is_x else "_yticklen_pt"
+        saved_attr = "_xticklen_saved_pt" if is_x else "_yticklen_saved_pt"
+        vis_list = getattr(self._ax, attr, None)
+        if isinstance(vis_list, list) and 0 <= self._index < len(vis_list):
+            vis_list[self._index] = vis
+            any_visible = any(vis_list)
         else:
-            length = float(getattr(self._ax, "_yticklen_pt", 4.0)) if vis else 0.0
-            self._ax._handle.format_axes(self._ax._id, ytick_len_pt=length)
+            any_visible = vis
+        cur_len = float(getattr(self._ax, len_attr, 4.0))
+        if cur_len > 0.0:
+            setattr(self._ax, saved_attr, cur_len)
+        base_len = float(getattr(self._ax, saved_attr, 4.0))
+        new_len = base_len if any_visible else 0.0
+        setattr(self._ax, len_attr, new_len)
+        if is_x:
+            self._ax._handle.format_axes(self._ax._id, xtick_len_pt=new_len)
+        else:
+            self._ax._handle.format_axes(self._ax._id, ytick_len_pt=new_len)
 
     def set_color(self, color: object) -> None:
         self._color = color
@@ -113,16 +139,15 @@ class _AxesPatchProxy:
         if not self._visible:
             self._ax.set_facecolor("none")
             return
+        if isinstance(base, str) and base.strip().lower() in ("none", "transparent"):
+            self._ax.set_facecolor("none")
+            return
         if self._alpha is not None:
             a_val = max(0.0, min(1.0, float(self._alpha)))
             if a_val <= 0.0:
                 self._ax.set_facecolor("none")
                 return
-            base_col = (
-                base
-                if (base is not None and str(base).strip().lower() != "none")
-                else "#ffffff"
-            )
+            base_col = base if base is not None else "#ffffff"
             r, g, b, _ = to_rgba(base_col)
             self._ax.set_facecolor(rgba_to_hex((r, g, b, a_val), include_alpha=True))
             return

@@ -55,6 +55,7 @@ def draw_styled_arrow(
     font_weight: str | None = None,
     linespacing: float | None = None,
     bbox_kw: Mapping[str, Any] | None = None,
+    force_custom: bool = False,
 ) -> Any:
     """Draw a Matplotlib-compatible styled arrow (straight, curved, or bar) and optional text.
 
@@ -213,7 +214,8 @@ def draw_styled_arrow(
         and head_fc.lower() != head_ec.lower()
     ) or (head_fc is not None and head_fc.lower() == "none")
     use_native_arrow = (
-        not is_curved
+        not force_custom
+        and not is_curved
         and arrow_name == "->"
         and is_solid_ls
         and shrink_a == 0.0
@@ -242,11 +244,7 @@ def draw_styled_arrow(
             or font_weight is not None
             or linespacing is not None
             or eff_alpha < 1.0
-            or (
-                explicit_text_color is not None
-                and shaft_color is not None
-                and explicit_text_color != shaft_color
-            )
+            or explicit_text_color is not None
         )
         if needs_separate_text and text_str is not None:
             eff_clip_ha = ha if ha is not None else "left"

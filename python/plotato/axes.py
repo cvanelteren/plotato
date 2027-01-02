@@ -318,6 +318,30 @@ class Axes(
         """Parent :class:`Figure` owning this subplot axes."""
         return self._figure
 
+    def get_figure(self, root: bool = False) -> Figure | None:
+        """Return the owning :class:`Figure` instance for Matplotlib compatibility.
+
+        Parameters
+        ----------
+        root : bool, default False
+            Matplotlib compatibility flag; Plotato figures are flat, so this
+            always returns the owning :class:`Figure`.
+
+        Returns
+        -------
+        Figure or None
+            Parent :class:`Figure` owning this subplot axes, or ``None`` if
+            detached.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> assert ax.get_figure() is fig
+        """
+        _ = root
+        return self._figure
+
     @property
     def number(self) -> int:
         """One-based subplot index within the parent :class:`Figure`."""

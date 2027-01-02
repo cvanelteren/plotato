@@ -11,8 +11,131 @@ use super::cartesian::{
     push_arrow_2d, push_circle_fill, push_circle_outline, push_polygon_ear_clip,
 };
 
+/// Clip a 2D polygon against a directed half-plane `(nx, ny) · (p - o) >= 0`.
+fn clip_poly_half_plane(
+    input: &[(f64, f64)],
+    ox: f64,
+    oy: f64,
+    nx: f64,
+    ny: f64,
+) -> Vec<(f64, f64)> {
+    if input.len() < 3 {
+        return Vec::new();
+    }
+    let signed = |p: (f64, f64)| (p.0 - ox) * nx + (p.1 - oy) * ny;
+    let mut out = Vec::with_capacity(input.len() + 2);
+    let Some(&mut_prev) = input.last() else {
+        return out;
+    };
+    let mut prev = mut_prev;
+    let mut prev_d = signed(prev);
+    for &cur in input {
+        let cur_d = signed(cur);
+        if cur_d >= 0.0 {
+            if prev_d < 0.0 {
+                let denom = prev_d - cur_d;
+                let t = if denom.abs() > 1e-12 {
+                    (prev_d / denom).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                out.push((prev.0 + (cur.0 - prev.0) * t, prev.1 + (cur.1 - prev.1) * t));
+            }
+            out.push(cur);
+        } else if prev_d >= 0.0 {
+            let denom = prev_d - cur_d;
+            let t = if denom.abs() > 1e-12 {
+                (prev_d / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            out.push((prev.0 + (cur.0 - prev.0) * t, prev.1 + (cur.1 - prev.1) * t));
+        }
+        prev = cur;
+        prev_d = cur_d;
+    }
+    out
+}
+
+/// Clip a polygon to the polar outer disc (and radial sector edges when sweep <= 180 deg).
+fn clip_poly_to_polar_frame(pts: &[(f64, f64)], frame: &PolarFrame) -> Vec<(f64, f64)> {
+    if pts.len() < 3 || !frame.radius.is_finite() || frame.radius <= 0.0 {
+        return Vec::new();
+    }
+    let r = frame.radius;
+    let r2 = (r + 1e-4) * (r + 1e-4);
+    let all_in_disc = pts.iter().all(|&(x, y)| {
+        let dx = x - frame.cx;
+        let dy = y - frame.cy;
+        dx * dx + dy * dy <= r2
+    });
+    let mut poly = pts.to_vec();
+    if !all_in_disc {
+        // Clip against a 96-sided convex regular polygon inscribed in the outer disc.
+        let n_sides = 96usize;
+        for k in 0..n_sides {
+            let ang = std::f64::consts::TAU * (k as f64) / (n_sides as f64);
+            let (sa, ca) = ang.sin_cos();
+            // Point on boundary (cx + r*cos, cy - r*sin), inward normal (-cos, +sin).
+            poly = clip_poly_half_plane(&poly, frame.cx + r * ca, frame.cy - r * sa, -ca, sa);
+            if poly.len() < 3 {
+                return Vec::new();
+            }
+        }
+    }
+    if !frame.is_full_circle
+        && let Some((sa, sb)) = frame.sector_screen
+    {
+        let sweep = (sb - sa).abs();
+        if sweep > 1e-6 && sweep <= std::f64::consts::PI + 1e-6 {
+            let (s0, c0) = sa.sin_cos();
+            let (s1, c1) = sb.sin_cos();
+            // Screen-space ray for angle `a` is `(cos a, -sin a)`; CCW inward normal from `sa` is
+            // `(-sin a, -cos a)` and CW inward normal from `sb` is `(sin b, cos b)`.
+            poly = clip_poly_half_plane(&poly, frame.cx, frame.cy, -s0, -c0);
+            poly = clip_poly_half_plane(&poly, frame.cx, frame.cy, s1, c1);
+        }
+    }
+    poly
+}
+
+/// Clip a line segment `(a, b)` to the circular disc `(cx, cy, r)`.
+fn clip_segment_to_disc(
+    a: (f64, f64),
+    b: (f64, f64),
+    cx: f64,
+    cy: f64,
+    r: f64,
+) -> Option<((f64, f64), (f64, f64))> {
+    let ax = a.0 - cx;
+    let ay = a.1 - cy;
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let qa = dx * dx + dy * dy;
+    let qc = ax * ax + ay * ay - r * r;
+    if qa <= 1e-18 {
+        return (qc <= 0.0).then_some((a, b));
+    }
+    let qb = 2.0 * (ax * dx + ay * dy);
+    let disc = qb * qb - 4.0 * qa * qc;
+    if disc < 0.0 {
+        return None;
+    }
+    let sqrt_d = disc.sqrt();
+    let t0 = ((-qb - sqrt_d) / (2.0 * qa)).max(0.0);
+    let t1 = ((-qb + sqrt_d) / (2.0 * qa)).min(1.0);
+    if t1 <= t0 {
+        return None;
+    }
+    Some((
+        (a.0 + dx * t0, a.1 + dy * t0),
+        (a.0 + dx * t1, a.1 + dy * t1),
+    ))
+}
+
 fn fill_stroke_polar_poly(
     sb: &mut SceneBuilder<'_>,
+    frame: &PolarFrame,
     pts: &[(f64, f64)],
     facecolor: Color,
     edgecolor: Option<Color>,
@@ -22,19 +145,27 @@ fn fill_stroke_polar_poly(
     if pts.len() < 3 {
         return;
     }
+    let clipped = clip_poly_to_polar_frame(pts, frame);
     let fill_col = color_to_arr(facecolor, alpha);
-    if fill_col[3] > 0.0 {
-        push_polygon_ear_clip(&mut sb.b2, pts, fill_col);
+    if fill_col[3] > 0.0 && clipped.len() >= 3 {
+        push_polygon_ear_clip(&mut sb.b2, &clipped, fill_col);
     }
     if let Some(ec) = edgecolor
         && edgewidth > 0.0
     {
         let ec_arr = color_to_arr(ec, alpha);
         if ec_arr[3] > 0.0 {
-            let mut closed = Vec::with_capacity(pts.len() + 1);
-            closed.extend_from_slice(pts);
-            closed.push(pts[0]);
-            sb.b2.push_solid_polyline(&closed, edgewidth, ec_arr);
+            let n = pts.len();
+            for i in 0..n {
+                let p0 = pts[i];
+                let p1 = pts[(i + 1) % n];
+                if let Some((c0, c1)) =
+                    clip_segment_to_disc(p0, p1, frame.cx, frame.cy, frame.radius)
+                {
+                    sb.b2
+                        .push_line_segment(c0.0, c0.1, c1.0, c1.1, edgewidth, ec_arr);
+                }
+            }
         }
     }
 }
@@ -60,7 +191,7 @@ pub(super) fn tessellate_polar_patches(
                     .iter()
                     .filter_map(|p| frame.map_point(p[0], p[1]))
                     .collect();
-                fill_stroke_polar_poly(sb, &pts, *facecolor, *edgecolor, *edgewidth, *alpha);
+                fill_stroke_polar_poly(sb, frame, &pts, *facecolor, *edgecolor, *edgewidth, *alpha);
             }
             PatchSpec::HLine {
                 y,
@@ -118,6 +249,7 @@ pub(super) fn tessellate_polar_patches(
                 poly.extend(frame.sample_arc_pts(r_a.min(r_b), 96).into_iter().rev());
                 fill_stroke_polar_poly(
                     sb,
+                    frame,
                     &poly,
                     *color,
                     *edgecolor,
@@ -148,6 +280,7 @@ pub(super) fn tessellate_polar_patches(
                 }
                 fill_stroke_polar_poly(
                     sb,
+                    frame,
                     &poly,
                     *color,
                     *edgecolor,
@@ -176,7 +309,7 @@ pub(super) fn tessellate_polar_patches(
                     .iter()
                     .filter_map(|p| frame.map_point(p[0], p[1]))
                     .collect();
-                fill_stroke_polar_poly(sb, &pts, *facecolor, *edgecolor, *edgewidth, *alpha);
+                fill_stroke_polar_poly(sb, frame, &pts, *facecolor, *edgecolor, *edgewidth, *alpha);
             }
             PatchSpec::Circle {
                 cx: pcx,
