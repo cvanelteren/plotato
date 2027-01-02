@@ -1,0 +1,263 @@
+{
+  "dpi": 96,
+  "backends": [
+    "pdf",
+    "svg_cpu",
+    "wgpu"
+  ],
+  "suites": {
+    "line_scatter_legend": {
+      "width": 480,
+      "height": 307,
+      "svg_digest": "5fdb6e981c128deba44d20387979e472",
+      "files": {
+        "pdf": "line_scatter_legend__pdf.png",
+        "svg_cpu": "line_scatter_legend__svg_cpu.png",
+        "wgpu": "line_scatter_legend__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 26162,
+        "svg": 13512,
+        "svg_cpu": 76684,
+        "wgpu": 70377
+      },
+      "render_ms": {
+        "pdf": 177.09,
+        "svg": 141.48,
+        "svg_cpu": 59.77,
+        "wgpu": 1596.68
+      }
+    },
+    "multi_subplot_heatmap_colorbar": {
+      "width": 691,
+      "height": 298,
+      "svg_digest": "4908b47d1a9193a1cf6881dbffffd5c6",
+      "files": {
+        "pdf": "multi_subplot_heatmap_colorbar__pdf.png",
+        "svg_cpu": "multi_subplot_heatmap_colorbar__svg_cpu.png",
+        "wgpu": "multi_subplot_heatmap_colorbar__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 25442,
+        "svg": 27673,
+        "svg_cpu": 79730,
+        "wgpu": 77492
+      },
+      "render_ms": {
+        "pdf": 1.18,
+        "svg": 0.7,
+        "svg_cpu": 2.28,
+        "wgpu": 51.5
+      }
+    },
+    "dark_log_fill_between": {
+      "width": 461,
+      "height": 307,
+      "svg_digest": "eb163cca0350d9234ce7f6a5b38b73dc",
+      "files": {
+        "pdf": "dark_log_fill_between__pdf.png",
+        "svg_cpu": "dark_log_fill_between__svg_cpu.png",
+        "wgpu": "dark_log_fill_between__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 19877,
+        "svg": 11276,
+        "svg_cpu": 53852,
+        "wgpu": 52519
+      },
+      "render_ms": {
+        "pdf": 0.54,
+        "svg": 0.19,
+        "svg_cpu": 0.83,
+        "wgpu": 6.83
+      }
+    },
+    "histogram_baseline": {
+      "width": 432,
+      "height": 288,
+      "svg_digest": "e89b190bb10728548129801c782c75f0",
+      "files": {
+        "pdf": "histogram_baseline__pdf.png",
+        "svg_cpu": "histogram_baseline__svg_cpu.png",
+        "wgpu": "histogram_baseline__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 11945,
+        "svg": 12166,
+        "svg_cpu": 37592,
+        "wgpu": 35461
+      },
+      "render_ms": {
+        "pdf": 0.53,
+        "svg": 0.13,
+        "svg_cpu": 1.18,
+        "wgpu": 6.21
+      }
+    },
+    "geo_extended_projections": {
+      "width": 960,
+      "height": 749,
+      "svg_digest": "ded52c0291b929953bc2a430458373f9",
+      "files": {
+        "pdf": "geo_extended_projections__pdf.png",
+        "svg_cpu": "geo_extended_projections__svg_cpu.png",
+        "wgpu": "geo_extended_projections__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 314511,
+        "svg": 1048854,
+        "svg_cpu": 410288,
+        "wgpu": 398818
+      },
+      "render_ms": {
+        "pdf": 30.02,
+        "svg": 17.91,
+        "svg_cpu": 63.68,
+        "wgpu": 114.42
+      }
+    },
+    "sci_projections_suite": {
+      "width": 1210,
+      "height": 749,
+      "svg_digest": "7edc7a1932e2d15615d187f99ab1c146",
+      "files": {
+        "pdf": "sci_projections_suite__pdf.png",
+        "svg_cpu": "sci_projections_suite__svg_cpu.png",
+        "wgpu": "sci_projections_suite__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 335461,
+        "svg": 183883,
+        "svg_cpu": 462276,
+        "wgpu": 440354
+      },
+      "render_ms": {
+        "pdf": 4.46,
+        "svg": 1.64,
+        "svg_cpu": 38.6,
+        "wgpu": 70.29
+      }
+    },
+    "chemistry_suite": {
+      "width": 1056,
+      "height": 787,
+      "svg_digest": "b0cb1b8ff51d20860fe13ef372a2ac64",
+      "files": {
+        "pdf": "chemistry_suite__pdf.png",
+        "svg_cpu": "chemistry_suite__svg_cpu.png",
+        "wgpu": "chemistry_suite__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 135241,
+        "svg": 47807,
+        "svg_cpu": 293452,
+        "wgpu": 280974
+      },
+      "render_ms": {
+        "pdf": 2.47,
+        "svg": 0.46,
+        "svg_cpu": 39.98,
+        "wgpu": 41.25
+      }
+    },
+    "biosciences_suite": {
+      "width": 1306,
+      "height": 826,
+      "svg_digest": "e85e944fbb52a6e1c82eb1048766addb",
+      "files": {
+        "pdf": "biosciences_suite__pdf.png",
+        "svg_cpu": "biosciences_suite__svg_cpu.png",
+        "wgpu": "biosciences_suite__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 230359,
+        "svg": 118495,
+        "svg_cpu": 422628,
+        "wgpu": 412670
+      },
+      "render_ms": {
+        "pdf": 4.63,
+        "svg": 0.81,
+        "svg_cpu": 53.64,
+        "wgpu": 77.17
+      }
+    },
+    "polar_taylor_radar_3d": {
+      "width": 960,
+      "height": 730,
+      "svg_digest": "792d49e349e75165d088d7c090f342f5",
+      "files": {
+        "pdf": "polar_taylor_radar_3d__pdf.png",
+        "svg_cpu": "polar_taylor_radar_3d__svg_cpu.png",
+        "wgpu": "polar_taylor_radar_3d__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 169812,
+        "svg": 61370,
+        "svg_cpu": 258026,
+        "wgpu": 247512
+      },
+      "render_ms": {
+        "pdf": 2.08,
+        "svg": 0.44,
+        "svg_cpu": 26.21,
+        "wgpu": 173.01
+      }
+    },
+    "broken_axis_insets_twins": {
+      "width": 922,
+      "height": 403,
+      "svg_digest": "c1bff7e13c48a2de49a9366d1d5b123d",
+      "files": {
+        "pdf": "broken_axis_insets_twins__pdf.png",
+        "svg_cpu": "broken_axis_insets_twins__svg_cpu.png",
+        "wgpu": "broken_axis_insets_twins__wgpu.png"
+      },
+      "bytes": {
+        "pdf": 65460,
+        "svg": 34972,
+        "svg_cpu": 137581,
+        "wgpu": 132542
+      },
+      "render_ms": {
+        "pdf": 1.47,
+        "svg": 0.35,
+        "svg_cpu": 20.74,
+        "wgpu": 12.64
+      }
+    }
+  },
+  "git_sha": "6cf596e5546565d33a2de256af2965534f019547",
+  "sha256": {
+    "biosciences_suite__pdf.png": "b83ac07d32e8689c91cb58d580adcf07fe9bb2d6b0ceb37bf10c7f28156bf1b7",
+    "biosciences_suite__svg_cpu.png": "24695f57809acd2e1ff4f30757215b9fc3101b1bc2d68367e31c0762f3f7d19d",
+    "biosciences_suite__wgpu.png": "254a44d2401573e8fe99189fa8545cac5a4fd98c274433e204d078fdb9be5daa",
+    "broken_axis_insets_twins__pdf.png": "41a3e0c9e1041dcb93b1d8cbdffd3a80d61fae07350e4a47a3a25108aab7c052",
+    "broken_axis_insets_twins__svg_cpu.png": "0a1c121bd8b8d04af926e95bea98f833dfa023e41f5903cf134c520891984fe0",
+    "broken_axis_insets_twins__wgpu.png": "99ec7d148146447c10dc5d2635dc0dcb34104008aa5b50258d76ee18f431b31c",
+    "chemistry_suite__pdf.png": "fac9cbf7c1f2d54a030cf037c57d9bc187fc48c7945dae505fbc38c626a932a2",
+    "chemistry_suite__svg_cpu.png": "1f0bd123366b74716ccf008062a0af256d7a0c4d020978f57c962f3b3449b881",
+    "chemistry_suite__wgpu.png": "2568f1ad0af21b40fa57c44047ca658a3ebae71278b5a6b9caba7262b0e0e2f5",
+    "dark_log_fill_between__pdf.png": "da2287874c27f72f2f13ce110e79fc64e5d42eecca0f4c909d9d2d7a5167fc6a",
+    "dark_log_fill_between__svg_cpu.png": "dbd784a72f3d5e41e76fb2b3549887b7360ccf1a4106caca7c26eaf95773e902",
+    "dark_log_fill_between__wgpu.png": "8ea2ad304cfa1849470b5fee63d8983b2fcdb66269b42053b7fcb04e050ff97a",
+    "geo_extended_projections__pdf.png": "bbdb935c903fc26072d340594719e70b6d5532d574508353837bf677c8d9435e",
+    "geo_extended_projections__svg_cpu.png": "fb471a8419f39630f081e0533f14e1ae94d1895a989a0d9d3b9a5e451f427e2d",
+    "geo_extended_projections__wgpu.png": "0ec2fa5a3ae258617763f8d2afa073712b13c73f3d4db54d51059fd04ff4a09e",
+    "histogram_baseline__pdf.png": "c8fdc0118f327110d137cf06c4ad45ee2f88d168078ae8b778568587eb9132d7",
+    "histogram_baseline__svg_cpu.png": "fa2ed9a31deae9e4320598e1f4f16984e371ab18230dad92bd021d352670cb4a",
+    "histogram_baseline__wgpu.png": "857fa82bc226ae077c8d95a35fdcc64cac5fe39abd39c293199515dd991bbfc3",
+    "line_scatter_legend__pdf.png": "a231f4a902f1b491741f3e7ce9a92aa814ddd224653af4df92a51d31571f9d79",
+    "line_scatter_legend__svg_cpu.png": "befa02f379928aa2b25cb9012a9efdc99c52aacf3f629f26cd593769c6000a56",
+    "line_scatter_legend__wgpu.png": "064496b41232fdeea10fac3e45a7eab3bd80974ec0328bdf817633dd0f4842cf",
+    "multi_subplot_heatmap_colorbar__pdf.png": "9139dcae6e4753847577a3ba2a7494581553106ed3a422b2e6269e7fa8619895",
+    "multi_subplot_heatmap_colorbar__svg_cpu.png": "4294ecb8bb07720d0d05619b6134e1f47e164237c96b27418300afe191bce625",
+    "multi_subplot_heatmap_colorbar__wgpu.png": "39d9b884b8623df98b0a8c2a67fefa4705ca3a5be10a5001670bd2726956448c",
+    "polar_taylor_radar_3d__pdf.png": "689b972a888a1495c66cf78374939ae7ade17c221150a3e312657c209cae0b09",
+    "polar_taylor_radar_3d__svg_cpu.png": "fba25153e7e4ca4225a7e77efbd00c6e8f720006e38ea34f03f9e456689b99c5",
+    "polar_taylor_radar_3d__wgpu.png": "17c84a63eb665570e296fef7fd5f6a0c7c4bb47bfc6cdcd4f9f10799632e1ba6",
+    "sci_projections_suite__pdf.png": "1ecc658ce924c78e27f0419d38a9e64fbfd4ed7fb77e1f44f2304f3fe77eab40",
+    "sci_projections_suite__svg_cpu.png": "8cd74aa5b7beebdbfe3e0b723246750264c91ba06f5869ff660df865d5d46539",
+    "sci_projections_suite__wgpu.png": "196c704b1c038bb7cec52456a799800b1ef0b0f0d69f481858ff91a6aaff7a39"
+  }
+}
