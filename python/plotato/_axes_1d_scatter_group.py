@@ -174,6 +174,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         last_color = resolved_color
         last_series_idx: int | None = None
         last_offsets: np.ndarray | None = None
+        n_original_rows: int = int(hue_masks[0].size) if hue_masks is not None else 0
         full_offsets_acc: np.ndarray | None = (
             np.full((int(hue_masks[0].size), 2), np.nan, dtype=np.float64)
             if (hue_masks is not None and len(groups) > 1)
@@ -200,6 +201,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                 grp_orig_rows = [int(r) for r in np.flatnonzero(hue_masks[idx])]
             else:
                 grp_orig_rows = list(range(int(x_arr_f.size)))
+                n_original_rows = int(x_arr_f.size)
             if (
                 full_offsets_acc is not None
                 and len(grp_orig_rows) == x_arr_f.size
@@ -562,6 +564,25 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         )
         if mappable is not None:
             return mappable
+        if split_series_indices:
+            finite_orig_rows = sorted({r for m in split_masks for r in m})
+            orig_to_finite = {r: i for i, r in enumerate(finite_orig_rows)}
+            split_masks_finite: list[list[int]] | None = [
+                [orig_to_finite[r] for r in m] for m in split_masks
+            ]
+            if full_offsets_acc is not None:
+                handle_offsets: np.ndarray | None = (
+                    full_offsets_acc[finite_orig_rows].copy()
+                    if finite_orig_rows
+                    else np.empty((0, 2), dtype=np.float64)
+                )
+            else:
+                handle_offsets = last_offsets
+        else:
+            n_fin_plain = int(last_offsets.shape[0]) if last_offsets is not None else 0
+            finite_orig_rows = list(range(n_fin_plain))
+            split_masks_finite = None
+            handle_offsets = last_offsets
         handle = _ArtistHandle(
             self,
             kind="marker",
@@ -573,11 +594,14 @@ class _Axes1DScatterGroupMixin(_MixinBase):
             sizes=cast("SizeLike | None", eff_s),
             alpha=eff_alpha,
             series_idx=last_series_idx,
-            offsets=full_offsets_acc if full_offsets_acc is not None else last_offsets,
+            offsets=handle_offsets,
         )
+        handle._n_original_rows = n_original_rows
+        handle._finite_orig_rows = finite_orig_rows
         if split_series_indices:
             handle._series_indices = split_series_indices
             handle._split_masks = split_masks
+            handle._split_masks_finite = split_masks_finite
         self.collections.append(handle)
         return handle
 

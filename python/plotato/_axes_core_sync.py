@@ -286,7 +286,15 @@ def _axes_sync_artist_facecolors(
             return
         new_indices, split_masks = res
         artist._series_indices = list(new_indices)
-        artist._split_masks = split_masks
+        fin_rows = getattr(artist, "_finite_orig_rows", None)
+        if split_masks is not None and fin_rows is not None and len(fin_rows) > 0:
+            artist._split_masks_finite = [list(m) for m in split_masks]
+            artist._split_masks = [
+                [fin_rows[i] for i in m if i < len(fin_rows)] for m in split_masks
+            ]
+        else:
+            artist._split_masks = split_masks
+            artist._split_masks_finite = split_masks
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
         _LOGGER.debug("Failed to sync scatter facecolors to native handle: %s", exc)
 
@@ -306,6 +314,14 @@ def _axes_sync_artist_sizes(
         if not idxs:
             return
         masks = getattr(artist, "_split_masks", None)
+        fin_rows = getattr(artist, "_finite_orig_rows", None)
+        n_orig = getattr(artist, "_n_original_rows", None)
+        if (
+            fin_rows is not None
+            and sz_arr.size == len(fin_rows)
+            and (n_orig is None or sz_arr.size != n_orig)
+        ):
+            masks = getattr(artist, "_split_masks_finite", masks)
         self._handle.set_scatter_sizes(
             self._id,
             [int(i) for i in idxs],
@@ -319,21 +335,50 @@ def _axes_sync_artist_sizes(
 def _axes_sync_artist_offsets(
     self: Axes | _AxesMixinHost, artist: _ArtistHandle, offsets: np.ndarray
 ) -> None:
-    try:
-        idxs = getattr(artist, "_series_indices", None) or (
-            [artist._series_idx] if artist._series_idx is not None else []
-        )
-        if not idxs:
-            return
+    idxs = getattr(artist, "_series_indices", None) or (
+        [artist._series_idx] if artist._series_idx is not None else []
+    )
+    if not idxs:
+        artist._offsets = offsets.copy()
+        return
+
+    nrows = int(offsets.shape[0])
+    n_orig = getattr(artist, "_n_original_rows", None)
+    fin_rows = getattr(artist, "_finite_orig_rows", None)
+    n_fin = len(fin_rows) if fin_rows is not None else int(artist._offsets.shape[0])
+
+    if nrows == n_fin:
+        masks = getattr(artist, "_split_masks_finite", None)
+        if masks is None and (n_orig is None or n_orig == n_fin):
+            masks = getattr(artist, "_split_masks", None)
+        updated_offsets = offsets.copy()
+    elif n_orig is not None and nrows == n_orig:
         masks = getattr(artist, "_split_masks", None)
-        self._handle.set_scatter_offsets(
-            self._id,
-            [int(i) for i in idxs],
-            np.ascontiguousarray(offsets, dtype=np.float64),
-            masks,
+        if fin_rows is not None:
+            updated_offsets = (
+                offsets[fin_rows].copy()
+                if fin_rows
+                else np.empty((0, 2), dtype=np.float64)
+            )
+        else:
+            updated_offsets = offsets.copy()
+    else:
+        expected = (
+            f"{n_fin} or {n_orig}"
+            if (n_orig is not None and n_orig != n_fin)
+            else f"{n_fin}"
         )
-    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
-        _LOGGER.debug("Failed to sync scatter offsets to native handle: %s", exc)
+        raise ValueError(
+            f"offsets length ({nrows}) does not match scatter size ({expected})"
+        )
+
+    self._handle.set_scatter_offsets(
+        self._id,
+        [int(i) for i in idxs],
+        np.ascontiguousarray(offsets, dtype=np.float64),
+        masks,
+    )
+    artist._offsets = updated_offsets
 
 
 def _axes_resolve_call_cycle(

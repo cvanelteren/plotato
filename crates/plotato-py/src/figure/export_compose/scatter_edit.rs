@@ -306,25 +306,53 @@ impl FigureHandle {
             )));
         }
         let ax = self.axes_mut(axes_id)?;
+        // Validate every target series and index before mutating any series so failures are atomic.
+        if let Some(ref masks) = split_masks {
+            if masks.len() != series_indices.len() {
+                return Err(PyValueError::new_err(format!(
+                    "split_masks length ({}) does not match series_indices length ({})",
+                    masks.len(),
+                    series_indices.len()
+                )));
+            }
+            for (grp_i, &s_idx) in series_indices.iter().enumerate() {
+                if let Some(SeriesSpec::Scatter { .. }) = ax.series.get(s_idx) {
+                    for &pt_idx in &masks[grp_i] {
+                        if pt_idx >= nrows {
+                            return Err(PyValueError::new_err(format!(
+                                "offsets length ({nrows}) is too small for row index {pt_idx}"
+                            )));
+                        }
+                    }
+                }
+            }
+        } else {
+            for &s_idx in &series_indices {
+                if let Some(SeriesSpec::Scatter { x, .. }) = ax.series.get(s_idx)
+                    && nrows != x.len()
+                {
+                    return Err(PyValueError::new_err(format!(
+                        "offsets length ({nrows}) does not match scatter size ({})",
+                        x.len()
+                    )));
+                }
+            }
+        }
         let mut changed = false;
         for (grp_i, s_idx) in series_indices.into_iter().enumerate() {
             if let Some(SeriesSpec::Scatter { x, y, .. }) = ax.series.get_mut(s_idx) {
-                if let Some(ref masks) = split_masks
-                    && grp_i < masks.len()
-                {
+                if let Some(ref masks) = split_masks {
                     let pt_idxs = &masks[grp_i];
                     let mut nx = Vec::with_capacity(pt_idxs.len());
                     let mut ny = Vec::with_capacity(pt_idxs.len());
                     for &i in pt_idxs {
-                        if i < nrows {
-                            nx.push(flat[i * ncols]);
-                            ny.push(flat[i * ncols + 1]);
-                        }
+                        nx.push(flat[i * ncols]);
+                        ny.push(flat[i * ncols + 1]);
                     }
                     *x = nx;
                     *y = ny;
                     changed = true;
-                } else if nrows == x.len() {
+                } else {
                     let mut nx = Vec::with_capacity(nrows);
                     let mut ny = Vec::with_capacity(nrows);
                     for i in 0..nrows {

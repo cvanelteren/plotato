@@ -585,4 +585,26 @@ impl FigureHandle {
         }
         Ok(())
     }
+
+    /// Explicitly clear manual major tick positions, labels, and locators back to automatic.
+    #[pyo3(signature = (axes_id, reset_x = false, reset_y = false))]
+    pub fn reset_axes_ticks(
+        &mut self,
+        axes_id: usize,
+        reset_x: bool,
+        reset_y: bool,
+    ) -> PyResult<()> {
+        let ax = self.axes_mut(axes_id)?;
+        if reset_x {
+            ax.config.xticks = None;
+            ax.config.xticklabels = None;
+            ax.config.x_locator = None;
+        }
+        if reset_y {
+            ax.config.yticks = None;
+            ax.config.yticklabels = None;
+            ax.config.y_locator = None;
+        }
+        Ok(())
+    }
 }

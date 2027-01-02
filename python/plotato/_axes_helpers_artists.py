@@ -70,6 +70,11 @@ class _ArtistHandle(_ArtistBase):
         _sizes: SizeLike | None
         _edgecolors: ColorLike | ColorSequence | None
         _offsets: np.ndarray
+        _series_indices: list[int] | None
+        _split_masks: list[list[int]] | None
+        _split_masks_finite: list[list[int]] | None
+        _n_original_rows: int | None
+        _finite_orig_rows: list[int] | None
         _path_effects: list[object]
         _paths: list[object]
         patches: list[object]
@@ -329,10 +334,15 @@ class _ArtistHandle(_ArtistBase):
 
     def set_offsets(self, offsets: object) -> None:
         arr = np.asarray(offsets, dtype=np.float64)
-        if arr.ndim == 2 and arr.shape[1] >= 2:
-            self._offsets = arr[:, :2].copy()
-            if self._ax is not None and self._series_idx is not None:
-                self._ax._sync_artist_offsets(self, self._offsets)
+        if arr.ndim != 2 or arr.shape[1] < 2:
+            raise ValueError(
+                f"offsets must be a 2D array with at least 2 columns, got shape {arr.shape}"
+            )
+        xy = np.ascontiguousarray(arr[:, :2], dtype=np.float64)
+        if self._ax is not None and self._series_idx is not None:
+            self._ax._sync_artist_offsets(self, xy)
+        else:
+            self._offsets = xy.copy()
 
     def get_zorder(self) -> float:
         return 1.0

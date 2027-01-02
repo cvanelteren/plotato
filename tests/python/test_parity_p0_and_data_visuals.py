@@ -820,16 +820,28 @@ def test_bar_label_autoscaled_log_bars_and_barh() -> None:
 
 
 def test_scoped_share_direct_set_xticks_and_set_yticks_bidirectional() -> None:
-    """Direct set_xticks()/set_yticks() propagate bidirectionally across scoped shared axes only."""
-    x = np.linspace(0.0, 5.0, 10)
-    fig = plt.figure(figsize=(7.0, 2.5), share=False)
-    gs = plt.GridSpec(1, 3)
-    a = fig.add_subplot(gs[0, 0])
-    b = fig.add_subplot(gs[0, 1], sharex=a, sharey=a)
-    c = fig.add_subplot(gs[0, 2])
-    a.plot(x, x)
-    b.plot(x + 10.0, x + 10.0)
-    c.plot(x + 100.0, x + 100.0)
+    """Direct set_xticks()/set_yticks() and None resets propagate bidirectionally across scoped shared axes only."""
+    import io
+
+    from PIL import Image
+
+    x = np.arange(6.0)
+
+    def _build_panels():
+        fig = plt.figure(figsize=(8.0, 3.0), share=False)
+        gs = plt.GridSpec(1, 3)
+        ax_a = fig.add_subplot(gs[0, 0])
+        ax_b = fig.add_subplot(gs[0, 1], sharex=ax_a, sharey=ax_a)
+        ax_c = fig.add_subplot(gs[0, 2])
+        ax_a.plot(x, x)
+        ax_b.plot(x + 10.0, x + 10.0)
+        ax_c.plot(x + 100.0, x + 100.0)
+        ax_a.set_xlim(0.0, 16.0)
+        ax_a.set_ylim(0.0, 16.0)
+        return fig, ax_a, ax_b, ax_c
+
+    fig_ctrl, a_ctrl, b_ctrl, _ = _build_panels()
+    fig, a, b, c = _build_panels()
 
     a.set_xticks([1.0, 4.0, 9.0])
     a.set_yticks([2.0, 5.0, 8.0])
@@ -838,20 +850,58 @@ def test_scoped_share_direct_set_xticks_and_set_yticks_bidirectional() -> None:
     assert min(c.get_xticks()) > 99.0
     assert min(c.get_yticks()) > 99.0
 
-    b.set_xticks([1.0, 3.0, 5.0], labels=["p", "q", "r"])
-    b.set_yticks([-1.0, 1.0, 6.0])
+    b.set_xticks([1.0, 3.0, 5.0], labels=["Px", "Qx", "Rx"])
+    b.set_yticks([2.0, 3.0, 6.0], labels=["Py", "Qy", "Ry"])
     assert a.get_xticks() == pytest.approx([1.0, 3.0, 5.0])
-    assert a.get_yticks() == pytest.approx([-1.0, 1.0, 6.0])
+    assert a.get_yticks() == pytest.approx([2.0, 3.0, 6.0])
     assert min(c.get_xticks()) > 99.0
     assert min(c.get_yticks()) > 99.0
+    # Render before reset to ensure post-export resets also clear native state cleanly.
+    assert fig.to_svg().count(">Px<") == 2
 
     a.set_xticks(None)
+    b.set_yticks(None)
     assert "xticks" not in b._format_meta
+    assert "xticklabels" not in b._format_meta
+    assert "yticks" not in a._format_meta
+    assert "yticklabels" not in a._format_meta
+
+    spec_rst = json.loads(fig.to_json())
+    for idx in (0, 1):
+        cfg = spec_rst["axes"][idx]["config"]
+        assert cfg.get("xticks") is None
+        assert cfg.get("yticks") is None
+        assert cfg.get("xticklabels") is None
+        assert cfg.get("yticklabels") is None
+
+    assert a.get_xticks() == pytest.approx(a_ctrl.get_xticks())
+    assert b.get_xticks() == pytest.approx(b_ctrl.get_xticks())
+    assert a.get_yticks() == pytest.approx(a_ctrl.get_yticks())
+    assert b.get_yticks() == pytest.approx(b_ctrl.get_yticks())
+
+    svg_rst = fig.to_svg()
+    svg_ctrl = fig_ctrl.to_svg()
+    assert svg_rst.count(">Px<") == 0
+    assert svg_rst.count(">Py<") == 0
+    assert svg_rst == svg_ctrl
+    assert fig.to_pdf() == fig_ctrl.to_pdf()
+    img_rst = np.asarray(
+        Image.open(io.BytesIO(fig.to_png(dpi=144, backend="cpu"))).convert("RGBA")
+    )
+    img_ctrl = np.asarray(
+        Image.open(io.BytesIO(fig_ctrl.to_png(dpi=144, backend="cpu"))).convert("RGBA")
+    )
+    assert int(np.any(img_rst != img_ctrl, axis=-1).sum()) == 0
     plt.close(fig)
+    plt.close(fig_ctrl)
 
 
 def test_scatter_grouped_hue_and_nan_filtered_set_offsets() -> None:
-    """Grouped (hue=) and NaN-filtered scatter with per-point edgecolors map set_offsets() to original rows."""
+    """Grouped, NaN-filtered, and plain scatter support full and compacted set_offsets() atomically."""
+    import io
+
+    from PIL import Image
+
     fig, ax = plt.subplots(figsize=(4.0, 3.0))
     h = ax.scatter(
         [1.0, 2.0, 3.0, 4.0],
@@ -869,21 +919,86 @@ def test_scatter_grouped_hue_and_nan_filtered_set_offsets() -> None:
     assert pts == [(1.0, 0.5), (2.0, 0.6), (3.0, 0.7), (4.0, 0.8)]
     plt.close(fig)
 
-    fig2, ax2 = plt.subplots(figsize=(4.0, 3.0))
-    h2 = ax2.scatter(
-        [1.0, 2.0, 3.0, 4.0],
-        [1.0, np.nan, 1.0, 1.0],
-        edgecolors=["red", "green", "blue", "purple"],
-    )
-    h2.set_offsets([[1.0, 0.5], [2.0, 0.6], [3.0, 0.7], [4.0, 0.8]])
-    spec2 = json.loads(fig2.to_json())
-    pts2 = sorted(
-        (pt[0], pt[1])
-        for s in spec2["axes"][0]["series"]
-        for pt in zip(s["Scatter"]["x"], s["Scatter"]["y"], strict=True)
-    )
-    assert pts2 == [(1.0, 0.5), (3.0, 0.7), (4.0, 0.8)]
-    plt.close(fig2)
+    # NaN-filtered scatter: getter write-back (compacted len), translated write-back,
+    # full original-length update, NaN introduction/restoration, and atomic bad-shape rejection.
+    for extra_kw in (
+        {},
+        {"facecolors": "white", "edgecolors": ["red", "green", "blue", "purple"]},
+        {
+            "hue": ["A", "B", "A", "B"],
+            "facecolors": "white",
+            "edgecolors": ["red", "green", "blue", "purple"],
+        },
+    ):
+        fig2, ax2 = plt.subplots(figsize=(4.0, 3.0))
+        ax2.format(xlim=(0.0, 5.0), ylim=(0.0, 2.0), grid=False)
+        h2 = ax2.scatter(
+            [1.0, 2.0, 3.0, 4.0],
+            [1.0, np.nan, 1.0, 1.0],
+            s=150,
+            lw=2,
+            **extra_kw,
+        )
+        png_before = fig2.to_png(dpi=144, backend="cpu")
+        svg_before = fig2.to_svg()
+        pdf_before = fig2.to_pdf()
+        offs0 = h2.get_offsets()
+        assert offs0.shape == (3, 2)
+
+        # Idempotent write-back of getter output preserves native series and rendered pixels.
+        h2.set_offsets(offs0)
+        assert np.array_equal(h2.get_offsets(), offs0)
+        spec_wb = json.loads(fig2.to_json())
+        pts_wb = sorted(
+            (pt[0], pt[1])
+            for s in spec_wb["axes"][0]["series"]
+            for pt in zip(s["Scatter"]["x"], s["Scatter"]["y"], strict=True)
+        )
+        assert pts_wb == [(1.0, 1.0), (3.0, 1.0), (4.0, 1.0)]
+        img0 = np.asarray(Image.open(io.BytesIO(png_before)).convert("RGBA"))
+        img1 = np.asarray(
+            Image.open(io.BytesIO(fig2.to_png(dpi=144, backend="cpu"))).convert("RGBA")
+        )
+        assert int(np.any(img0 != img1, axis=-1).sum()) == 0
+        assert fig2.to_svg() == svg_before
+        assert fig2.to_pdf() == pdf_before
+
+        # Translated getter output shifts all finite markers without loss.
+        h2.set_offsets(offs0 + np.array([0.0, 0.3]))
+        spec_tr = json.loads(fig2.to_json())
+        pts_tr = sorted(
+            (pt[0], pt[1])
+            for s in spec_tr["axes"][0]["series"]
+            for pt in zip(s["Scatter"]["x"], s["Scatter"]["y"], strict=True)
+        )
+        assert pts_tr == [(1.0, 1.3), (3.0, 1.3), (4.0, 1.3)]
+
+        # Incompatible shapes raise ValueError atomically before mutating state.
+        json_guard = fig2.to_json()
+        offs_guard = h2.get_offsets()
+        for bad in ([[1.0, 1.0], [2.0, 2.0]], [[1.0, 1.0]] * 5, [1.0, 2.0]):
+            with pytest.raises(ValueError):
+                h2.set_offsets(bad)
+        assert fig2.to_json() == json_guard
+        assert np.array_equal(h2.get_offsets(), offs_guard)
+
+        # Introducing and clearing a NaN in compacted offsets renders cleanly.
+        h2.set_offsets([[1.0, 0.5], [np.nan, 0.7], [4.0, 0.8]])
+        assert np.isnan(h2.get_offsets()[1, 0])
+        assert len(fig2.to_png(dpi=144, backend="cpu")) > 0
+        h2.set_offsets([[1.0, 0.5], [3.0, 0.7], [4.0, 0.8]])
+
+        # Full original-length (4-row) update continues to map original rows 0, 2, 3.
+        h2.set_offsets([[1.0, 0.5], [2.0, 0.6], [3.0, 0.7], [4.0, 0.8]])
+        spec2 = json.loads(fig2.to_json())
+        pts2 = sorted(
+            (pt[0], pt[1])
+            for s in spec2["axes"][0]["series"]
+            for pt in zip(s["Scatter"]["x"], s["Scatter"]["y"], strict=True)
+        )
+        assert pts2 == [(1.0, 0.5), (3.0, 0.7), (4.0, 0.8)]
+        assert np.allclose(h2.get_offsets(), [[1.0, 0.5], [3.0, 0.7], [4.0, 0.8]])
+        plt.close(fig2)
 
 
 def test_3d_dashed_line_crisp_on_cpu_png_at_multiple_dpis_and_dense_curve() -> None:
