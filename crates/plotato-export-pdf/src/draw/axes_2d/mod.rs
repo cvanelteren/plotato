@@ -189,38 +189,39 @@ pub(super) fn render_axes_2d(
         draw_pdf_grid(surface);
     }
 
-    // 3. Series, patches, annotations & twin series clipped to plot_box
+    // 3. Series, patches, annotations & twin series (per-artist clip_on handled inside)
     let need_mid_grid = ax.config.axisbelow == plotato_core::AxisBelow::Line && grid.any_enabled();
-    with_rect_clip(surface, pb, |surface| {
-        if need_mid_grid {
-            render_interleaved_series_and_patches_2d_with_grid(
-                surface,
-                spec,
-                ax,
-                &ctx.mapper,
-                theme,
-                fonts,
-                Some(&draw_pdf_grid),
-            )?;
-        } else {
-            render_interleaved_series_and_patches_2d(surface, spec, ax, &ctx.mapper, theme, fonts)?;
-        }
-        render_annotations_2d_filtered(
+    if need_mid_grid {
+        render_interleaved_series_and_patches_2d_with_grid(
             surface,
-            &ax.annotations,
+            spec,
+            ax,
             &ctx.mapper,
-            pb,
             theme,
             fonts,
-            true,
-        );
-        if let AxesProjection::Wcs(wcs) = &ax.projection {
-            render_wcs_overlays(surface, ax, ax_layout, wcs, &ctx.mapper, theme, fonts);
-        }
-
-        render_clipped_twins(surface, &ctx)?;
-        Ok(())
-    })?;
+            Some(&draw_pdf_grid),
+        )?;
+    } else {
+        render_interleaved_series_and_patches_2d(surface, spec, ax, &ctx.mapper, theme, fonts)?;
+    }
+    if !ax.annotations.is_empty() || matches!(ax.projection, AxesProjection::Wcs(_)) {
+        with_rect_clip(surface, pb, |surface| {
+            render_annotations_2d_filtered(
+                surface,
+                &ax.annotations,
+                &ctx.mapper,
+                pb,
+                theme,
+                fonts,
+                true,
+            );
+            if let AxesProjection::Wcs(wcs) = &ax.projection {
+                render_wcs_overlays(surface, ax, ax_layout, wcs, &ctx.mapper, theme, fonts);
+            }
+            Ok(())
+        })?;
+    }
+    render_clipped_twins(surface, &ctx)?;
 
     if ax.config.axisbelow == plotato_core::AxisBelow::Above {
         draw_pdf_grid(surface);
@@ -236,24 +237,7 @@ pub(super) fn render_axes_2d(
         render_secondary_axes(surface, ax_layout, &ctx.mapper, theme, fonts);
     }
 
-    // 4c. Unclipped DisplayList layers (`clip_on == false`) and unclipped annotations
-    let mut unclipped_dls: Vec<(i32, usize, &plotato_core::DisplayList)> = ax
-        .series
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, s)| s.as_unclipped_display_list().map(|(dl, z)| (z, idx, dl)))
-        .collect();
-    unclipped_dls.sort_by_key(|&(z, idx, _)| (z, idx));
-    for (_, _, display_list) in unclipped_dls {
-        super::display_list::paint_display_list(
-            surface,
-            display_list,
-            &ctx.mapper,
-            ax.config.hatch,
-            theme,
-            fonts,
-        )?;
-    }
+    // 4c. Unclipped annotations
     render_unclipped_annotations(surface, &ctx);
 
     // 5. Labels & titles
@@ -277,15 +261,20 @@ fn render_clipped_twins(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>) -> Resul
             ctx.theme,
             ctx.fonts,
         )?;
-        render_annotations_2d_filtered(
-            surface,
-            &tx.annotations,
-            &twin_mapper,
-            pb,
-            ctx.theme,
-            ctx.fonts,
-            true,
-        );
+        if !tx.annotations.is_empty() {
+            with_rect_clip(surface, pb, |surface| {
+                render_annotations_2d_filtered(
+                    surface,
+                    &tx.annotations,
+                    &twin_mapper,
+                    pb,
+                    ctx.theme,
+                    ctx.fonts,
+                    true,
+                );
+                Ok(())
+            })?;
+        }
     }
 
     // Twin Y (top X-axis) series & patches
@@ -300,15 +289,20 @@ fn render_clipped_twins(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>) -> Resul
             ctx.theme,
             ctx.fonts,
         )?;
-        render_annotations_2d_filtered(
-            surface,
-            &ty.annotations,
-            &twin_mapper,
-            pb,
-            ctx.theme,
-            ctx.fonts,
-            true,
-        );
+        if !ty.annotations.is_empty() {
+            with_rect_clip(surface, pb, |surface| {
+                render_annotations_2d_filtered(
+                    surface,
+                    &ty.annotations,
+                    &twin_mapper,
+                    pb,
+                    ctx.theme,
+                    ctx.fonts,
+                    true,
+                );
+                Ok(())
+            })?;
+        }
     }
 
     // Extra twins series & patches
@@ -327,15 +321,20 @@ fn render_clipped_twins(surface: &mut Surface<'_>, ctx: &Axes2dCtx<'_>) -> Resul
             ctx.theme,
             ctx.fonts,
         )?;
-        render_annotations_2d_filtered(
-            surface,
-            &twin.annotations,
-            &twin_mapper,
-            pb,
-            ctx.theme,
-            ctx.fonts,
-            true,
-        );
+        if !twin.annotations.is_empty() {
+            with_rect_clip(surface, pb, |surface| {
+                render_annotations_2d_filtered(
+                    surface,
+                    &twin.annotations,
+                    &twin_mapper,
+                    pb,
+                    ctx.theme,
+                    ctx.fonts,
+                    true,
+                );
+                Ok(())
+            })?;
+        }
     }
 
     Ok(())

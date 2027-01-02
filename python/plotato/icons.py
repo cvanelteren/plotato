@@ -73,16 +73,33 @@ def _discover_user_icon_files() -> dict[str, Path]:
         if not directory.is_dir():
             continue
         try:
+            resolved_dir = directory.resolve(strict=True)
             entries = sorted(directory.iterdir())
         except OSError as exc:
             _LOGGER.debug("Skipping unreadable icon directory %s: %s", directory, exc)
             continue
         for entry in entries:
-            if not entry.is_file() or entry.suffix.lower() != ".svg":
+            if entry.suffix.lower() != ".svg":
+                continue
+            try:
+                resolved_entry = entry.resolve(strict=True)
+            except OSError as exc:
+                _LOGGER.debug("Skipping unreadable icon entry %s: %s", entry, exc)
+                continue
+            try:
+                resolved_entry.relative_to(resolved_dir)
+            except ValueError:
+                _LOGGER.debug(
+                    "Skipping icon symlink escaping icon directory: %s -> %s",
+                    entry,
+                    resolved_entry,
+                )
+                continue
+            if not resolved_entry.is_file():
                 continue
             stem = entry.stem.strip().lower().replace("-", "_").replace(" ", "_")
             if stem and stem not in found:
-                found[stem] = entry
+                found[stem] = resolved_entry
     return found
 
 

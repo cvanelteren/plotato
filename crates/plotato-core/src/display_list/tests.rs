@@ -233,6 +233,7 @@ impl<'a> DisplayListVisitor<'a> for RecordingVisitor {
         id: Option<&'a str>,
         zorder: Option<i32>,
         clip_on: bool,
+        _opacity: f32,
     ) -> Result<(), Self::Error> {
         self.events
             .push(format!("enter:{}:{zorder:?}:{clip_on}", id.unwrap_or("")));
@@ -244,6 +245,7 @@ impl<'a> DisplayListVisitor<'a> for RecordingVisitor {
         id: Option<&'a str>,
         _zorder: Option<i32>,
         _clip_on: bool,
+        _opacity: f32,
     ) -> Result<(), Self::Error> {
         self.events.push(format!("leave:{}", id.unwrap_or("")));
         Ok(())

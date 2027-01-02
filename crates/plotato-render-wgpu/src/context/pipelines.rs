@@ -36,6 +36,11 @@ pub(super) fn create_pipeline_set(
         blend: Some(wgpu::BlendState::ALPHA_BLENDING),
         write_mask: wgpu::ColorWrites::ALL,
     })];
+    let image_color_target = [Some(wgpu::ColorTargetState {
+        format: COLOR_FORMAT,
+        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
 
     let multisample = wgpu::MultisampleState {
         count: sample_count,
@@ -272,7 +277,7 @@ pub(super) fn create_pipeline_set(
             module: inputs.shader_image,
             entry_point: Some("fs_main"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &color_target,
+            targets: &image_color_target,
         }),
         multiview_mask: None,
         cache: None,
@@ -289,6 +294,26 @@ pub(super) fn create_pipeline_set(
         pipeline_3d_back_line,
         pipeline_globe,
     }
+}
+
+/// Premultiply straight RGBA8 texels so GPU bilinear filtering does not bleed
+/// RGB values from transparent texels (paired with `PREMULTIPLIED_ALPHA_BLENDING`).
+pub(super) fn premultiply_rgba8(rgba: &[u8]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(rgba.len());
+    for px in rgba.as_chunks::<4>().0 {
+        let a = px[3] as u16;
+        if a == 0 {
+            buf.extend_from_slice(&[0, 0, 0, 0]);
+        } else if a == 255 {
+            buf.extend_from_slice(px);
+        } else {
+            buf.push(((px[0] as u16 * a + 127) / 255) as u8);
+            buf.push(((px[1] as u16 * a + 127) / 255) as u8);
+            buf.push(((px[2] as u16 * a + 127) / 255) as u8);
+            buf.push(px[3]);
+        }
+    }
+    buf
 }
 
 fn create_3d_pipeline(

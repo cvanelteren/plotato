@@ -114,9 +114,6 @@ where
     let mut items: Vec<(i32, u8, usize)> =
         Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
     for (i, s) in ax.series.iter().enumerate() {
-        if s.is_unclipped_display_list() {
-            continue;
-        }
         items.push((series_zorder(s), 1, i));
     }
     for (j, patch) in ax.patches.iter().enumerate() {
@@ -137,15 +134,25 @@ where
     for (_, kind, idx) in items {
         match kind {
             1 => {
-                render_single_series_direct(
-                    pixmap,
-                    spec,
-                    &ax.series[idx],
-                    ax.config.hatch,
-                    mapper,
-                    ctx,
-                    clip,
-                )?;
+                if let Some((display_list, _)) = ax.series[idx].as_unclipped_display_list() {
+                    super::display_list::paint_display_list_unclipped(
+                        pixmap,
+                        display_list,
+                        ax.config.hatch,
+                        mapper,
+                        ctx,
+                    )?;
+                } else {
+                    render_single_series_direct(
+                        pixmap,
+                        spec,
+                        &ax.series[idx],
+                        ax.config.hatch,
+                        mapper,
+                        ctx,
+                        clip,
+                    )?;
+                }
             }
             4 => {
                 if let Some(ref mut f) = mid_grid {

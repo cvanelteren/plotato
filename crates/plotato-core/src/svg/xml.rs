@@ -102,6 +102,12 @@ fn is_unsafe_attr(name: &str, value: &str) -> bool {
         || val_lower.contains("url(file:")
         || val_lower.contains("url(\"file:")
         || val_lower.contains("url('file:")
+        || val_lower.contains("url(data:")
+        || val_lower.contains("url(\"data:")
+        || val_lower.contains("url('data:")
+        || val_lower.contains("url(//")
+        || val_lower.contains("url(\"//")
+        || val_lower.contains("url('//")
 }
 
 fn decode_xml_entities(raw: &str) -> String {

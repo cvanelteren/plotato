@@ -1,0 +1,371 @@
+"""Regression and security hardening tests for SVG and RGB/RGBA image primitives."""
+
+from __future__ import annotations
+
+import io
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import plotato as plt
+
+try:
+    import fitz as _fitz
+except ImportError:
+    _fitz = None
+
+_HAS_RESVG = shutil.which("resvg") is not None
+
+
+def _canvas() -> tuple[plt.Figure, plt.Axes]:
+    fig, ax = plt.subplots(refwidth=2)
+    ax.set_axis_off()
+    return fig, ax
+
+
+def _pixels_png(fig: plt.Figure, backend: str = "cpu") -> np.ndarray:
+    data = fig.to_png(dpi=72, backend=backend)
+    return np.asarray(Image.open(io.BytesIO(data)).convert("RGB"))
+
+
+def _pixels_pdf(fig: plt.Figure) -> np.ndarray | None:
+    if _fitz is None:
+        return None
+    doc = _fitz.open(stream=fig.to_pdf(), filetype="pdf")
+    try:
+        pix = doc[0].get_pixmap(dpi=72, alpha=False)
+        return (
+            np.frombuffer(pix.samples, dtype=np.uint8)
+            .reshape(pix.height, pix.width, 3)
+            .copy()
+        )
+    finally:
+        doc.close()
+
+
+def _pixels_svg(fig: plt.Figure, tmp_path: Path) -> np.ndarray | None:
+    if not _HAS_RESVG:
+        return None
+    sp = tmp_path / "out.svg"
+    pp = tmp_path / "out.png"
+    sp.write_text(fig.to_svg(), encoding="utf-8")
+    subprocess.run(["resvg", "--dpi", "72", str(sp), str(pp)], check=True)
+    return np.asarray(Image.open(pp).convert("RGB"))
+
+
+def _all_renders(fig: plt.Figure, tmp_path: Path) -> dict[str, np.ndarray]:
+    out: dict[str, np.ndarray] = {
+        "cpu": _pixels_png(fig, "cpu"),
+        "wgpu": _pixels_png(fig, "wgpu"),
+    }
+    pdf = _pixels_pdf(fig)
+    if pdf is not None:
+        out["pdf"] = pdf
+    svg = _pixels_svg(fig, tmp_path)
+    if svg is not None:
+        out["svg"] = svg
+    return out
+
+
+def _center(arr: np.ndarray) -> tuple[int, int, int]:
+    px = arr[arr.shape[0] // 2, arr.shape[1] // 2]
+    return int(px[0]), int(px[1]), int(px[2])
+
+
+def _close_rgb(
+    actual: tuple[int, int, int], expected: tuple[int, int, int], tol: int = 3
+) -> bool:
+    return all(abs(a - e) <= tol for a, e in zip(actual, expected, strict=True))
+
+
+def test_b1_log_and_symlog_axes_register_raster_pixels_to_data(tmp_path: Path) -> None:
+    quad = np.array(
+        [[[255, 0, 0], [0, 255, 0]], [[0, 0, 255], [255, 255, 0]]],
+        dtype=np.uint8,
+    )
+    black = np.zeros((1, 1, 3), dtype=np.uint8)
+
+    fig, ax = _canvas()
+    ax.imshow(quad, extent=(1, 101, 1, 101), interpolation="nearest")
+    ax.format(xlim=(1, 101), ylim=(1, 101), xscale="log", yscale="log")
+    ax.add_image(black, xy=(51, 51), size=5, transform=ax.transData, zorder=5)
+
+    for backend, arr in _all_renders(fig, tmp_path).items():
+        ys, xs = np.where(
+            (arr[:, :, 0] < 30) & (arr[:, :, 1] < 30) & (arr[:, :, 2] < 30)
+        )
+        assert len(xs) > 0, f"{backend}: marker at (51, 51) missing"
+        cy, cx = int(np.mean(ys)), int(np.mean(xs))
+        assert _close_rgb(tuple(map(int, arr[cy - 8, cx - 8])), (255, 0, 0)), backend
+        assert _close_rgb(tuple(map(int, arr[cy - 8, cx + 8])), (0, 255, 0)), backend
+        assert _close_rgb(tuple(map(int, arr[cy + 8, cx - 8])), (0, 0, 255)), backend
+        assert _close_rgb(tuple(map(int, arr[cy + 8, cx + 8])), (255, 255, 0)), backend
+
+    # Log-X + linear-Y: upper row extends past x=110 on left of x=51
+    fig2, ax2 = _canvas()
+    ax2.imshow(quad, extent=(1, 101, 1, 101), interpolation="nearest")
+    ax2.format(xlim=(1, 101), ylim=(1, 101), xscale="log")
+    for backend, arr in _all_renders(fig2, tmp_path).items():
+        assert _close_rgb(tuple(map(int, arr[40, 110])), (255, 0, 0)), backend
+        assert _close_rgb(tuple(map(int, arr[40, 136])), (0, 255, 0)), backend
+
+    # Symlog axes with negative-to-positive extent
+    fig3, ax3 = _canvas()
+    ax3.imshow(quad, extent=(-100, 100, -100, 100), interpolation="nearest")
+    ax3.format(xlim=(-100, 100), ylim=(-100, 100), xscale="symlog", yscale="symlog")
+    for backend, arr in _all_renders(fig3, tmp_path).items():
+        cy, cx = arr.shape[0] // 2, arr.shape[1] // 2
+        assert _close_rgb(tuple(map(int, arr[cy - 20, cx - 20])), (255, 0, 0)), backend
+        assert _close_rgb(tuple(map(int, arr[cy - 20, cx + 20])), (0, 255, 0)), backend
+        assert _close_rgb(tuple(map(int, arr[cy + 20, cx - 20])), (0, 0, 255)), backend
+        assert _close_rgb(tuple(map(int, arr[cy + 20, cx + 20])), (255, 255, 0)), (
+            backend
+        )
+
+
+def test_b2_twin_axis_media_renders_for_both_clip_states(tmp_path: Path) -> None:
+    red = np.array([[[255, 0, 0]]], dtype=np.uint8)
+    for clip in (True, False):
+        fig, ax = _canvas()
+        twin = ax.twinx()
+        twin.add_image(
+            red, xy=(0.5, 0.5), size=30, transform=twin.transAxes, clip_on=clip
+        )
+        twin.add_icon(
+            "sun", xy=(0.22, 0.25), size=25, transform=twin.transAxes, clip_on=clip
+        )
+        svg = fig.to_svg()
+        assert svg.count("<image ") == 1
+        assert svg.count("<path ") >= 2
+        for backend, arr in _all_renders(fig, tmp_path).items():
+            assert _close_rgb(_center(arr), (255, 0, 0)), (clip, backend)
+
+    # Verify clip_on=False on twin actually draws outside plot_box
+    fig_out, ax_out = plt.subplots(refwidth=2)
+    twin_out = ax_out.twinx()
+    twin_out.add_image(
+        red, xy=(0.0, 0.5), size=30, transform=twin_out.transAxes, clip_on=False
+    )
+    for backend, arr in _all_renders(fig_out, tmp_path).items():
+        red_xs = np.where(
+            (arr[:, :, 0] > 200) & (arr[:, :, 1] < 50) & (arr[:, :, 2] < 50)
+        )[1]
+        assert int(red_xs.max() - red_xs.min() + 1) >= 28, backend
+
+
+def test_m1_unclipped_layer_honors_zorder_relative_to_clipped_layers(
+    tmp_path: Path,
+) -> None:
+    red = np.array([[[255, 0, 0]]], dtype=np.uint8)
+    blue = red[..., ::-1]
+    for clip in (True, False):
+        fig, ax = _canvas()
+        ax.add_image(
+            red, xy=(0.5, 0.5), size=60, transform=ax.transAxes, zorder=1, clip_on=clip
+        )
+        ax.add_image(blue, xy=(0.5, 0.5), size=40, transform=ax.transAxes, zorder=10)
+        for backend, arr in _all_renders(fig, tmp_path).items():
+            assert _close_rgb(_center(arr), (0, 0, 255)), (clip, backend)
+
+
+def test_m2_rotated_svg_extent_matches_rotated_image_extent(tmp_path: Path) -> None:
+    red = np.array([[[255, 0, 0]]], dtype=np.uint8)
+    box = '<svg viewBox="0 0 2 1"><rect width="2" height="1" fill="red"/></svg>'
+    dims_by_fn: dict[str, dict[str, tuple[int, int]]] = {}
+    for fn, obj in (("add_svg", box), ("add_image", red)):
+        fig, ax = _canvas()
+        getattr(ax, fn)(
+            obj,
+            extent=(0.2, 0.8, 0.4, 0.6),
+            transform=ax.transAxes,
+            rotation=90,
+            clip_on=False,
+        )
+        dims_by_fn[fn] = {}
+        for backend, arr in _all_renders(fig, tmp_path).items():
+            y, x = np.where(arr.min(axis=2) < 230)
+            w_px, h_px = int(np.ptp(x) + 1), int(np.ptp(y) + 1)
+            dims_by_fn[fn][backend] = (w_px, h_px)
+            assert abs(w_px - 29) <= 2 and abs(h_px - 87) <= 2, (
+                fn,
+                backend,
+                w_px,
+                h_px,
+            )
+    assert dims_by_fn["add_svg"] == dims_by_fn["add_image"]
+
+
+def test_m3_wgpu_and_all_backends_honor_evenodd_and_nonzero_fill_rules(
+    tmp_path: Path,
+) -> None:
+    for rule, expected in (("evenodd", (255, 255, 255)), ("nonzero", (255, 0, 0))):
+        fig, ax = _canvas()
+        ring = (
+            f'<svg viewBox="0 0 10 10"><path fill="red" fill-rule="{rule}" '
+            'd="M0 0H10V10H0Z M2 2H8V8H2Z"/></svg>'
+        )
+        ax.add_svg(ring, xy=(0.5, 0.5), size=80, transform=ax.transAxes)
+        for backend, arr in _all_renders(fig, tmp_path).items():
+            assert _close_rgb(_center(arr), expected), (rule, backend, _center(arr))
+
+
+def test_m4_bilinear_transparent_edge_has_zero_color_leak_and_keeps_partial_alpha(
+    tmp_path: Path,
+) -> None:
+    edge = np.array([[[255, 0, 0, 255], [0, 0, 255, 0]]] * 2, dtype=np.uint8)
+    fig, ax = _canvas()
+    ax.imshow(edge, interpolation="bilinear")
+    for backend, arr in _all_renders(fig, tmp_path).items():
+        c = _center(arr)
+        assert _close_rgb(c, (255, 128, 128), tol=4), (backend, c)
+        assert abs(c[1] - c[2]) <= 2, f"{backend}: blue channel leaked into {c}"
+
+    # Verify constant partial alpha remains exact across global alpha 0, 0.5, 1
+    expected_map = {0.0: (255, 255, 255), 0.5: (241, 204, 216), 1.0: (227, 152, 177)}
+    px = np.array([[[200, 50, 100, 128]]], dtype=np.uint8)
+    for ga, exp in expected_map.items():
+        fig_a, ax_a = _canvas()
+        ax_a.imshow(px, alpha=ga, interpolation="bilinear")
+        for backend, arr in _all_renders(fig_a, tmp_path).items():
+            assert _close_rgb(_center(arr), exp, tol=3), (ga, backend, _center(arr))
+
+
+def test_m5_inset_resvg_fallback_preserves_nearest_neighbor_pixels() -> None:
+    quad = np.array(
+        [[[255, 0, 0], [0, 255, 0]], [[0, 0, 255], [255, 255, 0]]],
+        dtype=np.uint8,
+    )
+    fig, ax = _canvas()
+    ax.imshow(quad, interpolation="nearest")
+    before = tuple(map(int, _pixels_png(fig, "cpu")[45, 64]))
+    ax.inset_axes([0.8, 0.8, 0.1, 0.1]).set_axis_off()
+    after = tuple(map(int, _pixels_png(fig, "cpu")[45, 64]))
+    assert before == (255, 0, 0)
+    assert after == (255, 0, 0)
+
+
+def test_m6_isolated_group_opacity_and_placement_alpha_avoid_overlap_darkening(
+    tmp_path: Path,
+) -> None:
+    g_group_op = (
+        '<svg viewBox="0 0 10 5"><g opacity="0.5" fill="red">'
+        '<rect width="7" height="5"/><rect x="3" width="7" height="5"/>'
+        "</g></svg>"
+    )
+    g_opaque = (
+        '<svg viewBox="0 0 10 5"><g fill="red">'
+        '<rect width="7" height="5"/><rect x="3" width="7" height="5"/>'
+        "</g></svg>"
+    )
+    for markup, alpha in ((g_group_op, 1.0), (g_opaque, 0.5)):
+        fig, ax = _canvas()
+        ax.add_svg(markup, xy=(0.5, 0.5), size=100, alpha=alpha, transform=ax.transAxes)
+        for backend, arr in _all_renders(fig, tmp_path).items():
+            left = tuple(map(int, arr[76, 41]))
+            mid = _center(arr)
+            assert _close_rgb(left, (255, 128, 128), tol=4), (backend, left)
+            assert _close_rgb(mid, (255, 128, 128), tol=4), (backend, mid)
+            assert _close_rgb(left, mid, tol=2), (backend, left, mid)
+
+
+def test_m1_minor_invalid_origin_raises_value_error() -> None:
+    quad = np.array(
+        [[[255, 0, 0], [0, 255, 0]], [[0, 0, 255], [255, 255, 0]]],
+        dtype=np.uint8,
+    )
+    for fn_name in ("imshow", "add_image"):
+        _, ax = _canvas()
+        with pytest.raises(ValueError, match="origin"):
+            getattr(ax, fn_name)(quad, origin="junk")
+
+
+def test_m2_minor_zero_size_viewbox_renders_nothing(tmp_path: Path) -> None:
+    fig, ax = _canvas()
+    ax.add_svg(
+        '<svg viewBox="0 0 0 0"><rect width="2" height="1" fill="red"/></svg>',
+        xy=(0.5, 0.5),
+        size=50,
+        transform=ax.transAxes,
+    )
+    for backend, arr in _all_renders(fig, tmp_path).items():
+        assert _center(arr) == (255, 255, 255), backend
+
+
+def test_security_sanitization_and_icon_traversal_and_symlink_escape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 1. Malicious SVG elements and attributes must be stripped without leaking into output
+    sanitized_cases = [
+        '<svg viewBox="0 0 10 10"><script>alert(1)</script><rect width="10" height="10" fill="red"/></svg>',
+        '<svg viewBox="0 0 10 10" onload="alert(1)"><rect width="10" height="10" fill="red" onclick="evil()"/></svg>',
+        '<svg viewBox="0 0 10 10"><foreignObject width="10" height="10"><body/></foreignObject><rect width="10" height="10" fill="red"/></svg>',
+        '<svg viewBox="0 0 10 10"><image href="https://example.invalid/x.png" width="10" height="10"/></svg>',
+        '<svg viewBox="0 0 10 10"><image href="file:///etc/passwd" width="10" height="10"/></svg>',
+        '<svg viewBox="0 0 10 10"><use href="file:///etc/passwd#x"/></svg>',
+        '<svg viewBox="0 0 10 10"><rect width="10" height="10" style="fill:url(https://example.invalid/a.svg#g)"/></svg>',
+    ]
+    forbidden_tokens = (
+        "<script",
+        "onload=",
+        "onclick=",
+        "foreignobject",
+        "example.invalid",
+        "/etc/passwd",
+        "file://",
+    )
+    for markup in sanitized_cases:
+        fig, ax = _canvas()
+        ax.add_svg(markup, xy=(0.5, 0.5), size=20, transform=ax.transAxes)
+        svg_out = fig.to_svg().lower()
+        for tok in forbidden_tokens:
+            assert tok not in svg_out
+
+    # 2. XXE / billion-laughs DOCTYPE/ENTITY and excessive nesting must be rejected
+    xxe = (
+        '<?xml version="1.0"?>'
+        '<!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;">]>'
+        '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>'
+    )
+    _, ax_xxe = _canvas()
+    with pytest.raises(Exception, match="DTD/DOCTYPE/ENTITY"):
+        ax_xxe.add_svg(xxe, xy=(0.5, 0.5), size=20, transform=ax_xxe.transAxes)
+
+    deep = (
+        '<svg viewBox="0 0 10 10">'
+        + "<g>" * 80
+        + '<rect width="10" height="10" fill="red"/>'
+        + "</g>" * 80
+        + "</svg>"
+    )
+    _, ax_deep = _canvas()
+    with pytest.raises(Exception, match="nesting depth"):
+        ax_deep.add_svg(deep, xy=(0.5, 0.5), size=20, transform=ax_deep.transAxes)
+
+    # 3. Path traversal in icon names must be rejected
+    for bad_name in ("../secret", "a/b", "a\\b", ".hidden"):
+        with pytest.raises(ValueError):
+            plt.get_icon_svg(bad_name)
+
+    # 4. Symlink escaping PLOTATO_ICON_DIR must be ignored
+    outside_svg = tmp_path / "outside.svg"
+    outside_svg.write_text(
+        '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>',
+        encoding="utf-8",
+    )
+    icon_dir = tmp_path / "icons"
+    icon_dir.mkdir()
+    (icon_dir / "escaped.svg").symlink_to(outside_svg)
+    (icon_dir / "safe_local.svg").write_text(
+        '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="blue"/></svg>',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PLOTATO_ICON_DIR", str(icon_dir))
+    names = plt.list_icons()
+    assert "safe_local" in names
+    assert "escaped" not in names
+    with pytest.raises(KeyError):
+        plt.get_icon_svg("escaped")

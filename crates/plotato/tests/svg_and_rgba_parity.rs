@@ -118,3 +118,199 @@ fn rotated_rgba_raster_and_tight_bounds_render_across_all_backends() {
     let html = render_embed_html(&fig).expect("render embed html");
     assert!(html.contains("<image "));
 }
+
+fn decode_png_rgb(png_bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    let mut reader = decoder.read_info().expect("read png info");
+    let mut buf = vec![0u8; reader.output_buffer_size().expect("buf size")];
+    let info = reader.next_frame(&mut buf).expect("decode png frame");
+    let raw = &buf[..info.buffer_size()];
+    let mut rgb = Vec::with_capacity((info.width * info.height * 3) as usize);
+    match info.color_type {
+        png::ColorType::Rgb => rgb.extend_from_slice(raw),
+        png::ColorType::Rgba => {
+            for px in raw.as_chunks::<4>().0 {
+                rgb.extend_from_slice(&px[..3]);
+            }
+        }
+        other => panic!("unexpected png color type: {other:?}"),
+    }
+    (info.width, info.height, rgb)
+}
+
+fn rgb_at(rgb: &[u8], w: u32, x: u32, y: u32) -> [u8; 3] {
+    let idx = ((y * w + x) * 3) as usize;
+    [rgb[idx], rgb[idx + 1], rgb[idx + 2]]
+}
+
+#[test]
+fn log_axis_raster_resamples_at_data_boundary() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((2.0, 2.0));
+    fig.axes[0].config.axis_on = false;
+    fig.axes[0].config.xscale = plotato_core::ScaleKind::Log { base: 10.0 };
+    fig.axes[0].config.yscale = plotato_core::ScaleKind::Log { base: 10.0 };
+    fig.axes[0].config.xlim = Some((1.0, 101.0));
+    fig.axes[0].config.ylim = Some((1.0, 101.0));
+
+    let quad = vec![
+        255, 0, 0, 255, 0, 255, 0, 255, // top: red, green
+        0, 0, 255, 255, 255, 255, 0, 255, // bottom: blue, yellow
+    ];
+    fig.axes[0].add_series(SeriesSpec::DisplayList {
+        display_list: DisplayList {
+            commands: vec![PaintCmd::Raster {
+                rect: DisplayRect::new(1.0, 1.0, 100.0, 100.0),
+                width: 2,
+                height: 2,
+                rgba: quad,
+                alpha: 1.0,
+                interpolation: Interpolation::Nearest,
+                rotation_deg: 0.0,
+                space: CoordSpace::Data,
+            }],
+            bounds_override: None,
+            exclude_from_bounds: false,
+            clip_on: true,
+            tight_bounds: true,
+        },
+        label: None,
+        legend_color: None,
+        zorder: 0,
+    });
+
+    let png = render_png_cpu(&fig, 72.0).expect("render log raster");
+    let (w, h, rgb) = decode_png_rgb(&png);
+    // Data (51, 51) sits at ~85.2% right and ~14.8% down from top.
+    let split_x = (w as f64 * 0.85) as u32;
+    let split_y = (h as f64 * 0.15) as u32;
+    // Above split_y, left of split_x must be RED; right of split_x must be GREEN.
+    assert_eq!(rgb_at(&rgb, w, split_x - 10, split_y / 2), [255, 0, 0]);
+    assert_eq!(
+        rgb_at(&rgb, w, (split_x + 10).min(w - 2), split_y / 2),
+        [0, 255, 0]
+    );
+    // Below split_y, left of split_x must be BLUE; right must be YELLOW.
+    assert_eq!(rgb_at(&rgb, w, split_x - 10, split_y + 15), [0, 0, 255]);
+    assert_eq!(
+        rgb_at(&rgb, w, (split_x + 10).min(w - 2), split_y + 15),
+        [255, 255, 0]
+    );
+}
+
+#[test]
+fn unclipped_zorder_and_twin_axis_media_parity() {
+    // M1: unclipped zorder=1 must stay behind clipped zorder=10
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((2.0, 2.0));
+    fig.axes[0].config.axis_on = false;
+    let red_dl = DisplayList {
+        commands: vec![PaintCmd::Raster {
+            rect: DisplayRect::new(-30.0, -30.0, 60.0, 60.0),
+            width: 1,
+            height: 1,
+            rgba: vec![255, 0, 0, 255],
+            alpha: 1.0,
+            interpolation: Interpolation::Nearest,
+            rotation_deg: 0.0,
+            space: CoordSpace::PointsOffsetFromAxesFraction { x: 0.5, y: 0.5 },
+        }],
+        clip_on: false,
+        exclude_from_bounds: true,
+        ..DisplayList::default()
+    };
+    let blue_dl = DisplayList {
+        commands: vec![PaintCmd::Raster {
+            rect: DisplayRect::new(-20.0, -20.0, 40.0, 40.0),
+            width: 1,
+            height: 1,
+            rgba: vec![0, 0, 255, 255],
+            alpha: 1.0,
+            interpolation: Interpolation::Nearest,
+            rotation_deg: 0.0,
+            space: CoordSpace::PointsOffsetFromAxesFraction { x: 0.5, y: 0.5 },
+        }],
+        clip_on: true,
+        exclude_from_bounds: true,
+        ..DisplayList::default()
+    };
+    fig.axes[0].add_series(SeriesSpec::DisplayList {
+        display_list: red_dl,
+        label: None,
+        legend_color: None,
+        zorder: 1,
+    });
+    fig.axes[0].add_series(SeriesSpec::DisplayList {
+        display_list: blue_dl,
+        label: None,
+        legend_color: None,
+        zorder: 10,
+    });
+    let png = render_png_cpu(&fig, 72.0).expect("render zorder cpu");
+    let (w, h, rgb) = decode_png_rgb(&png);
+    assert_eq!(rgb_at(&rgb, w, w / 2, h / 2), [0, 0, 255]);
+
+    // B2: twin_x with clip_on=false must emit in SVG, PDF, and CPU
+    let mut fig2 = FigureSpec::subplots(1, 1);
+    fig2.size_in = Some((2.0, 2.0));
+    fig2.axes[0].config.axis_on = false;
+    let mut twin = plotato_core::AxesSpec::new(99, fig2.axes[0].cell);
+    twin.add_series(SeriesSpec::DisplayList {
+        display_list: DisplayList {
+            commands: vec![PaintCmd::Raster {
+                rect: DisplayRect::new(-15.0, -15.0, 30.0, 30.0),
+                width: 1,
+                height: 1,
+                rgba: vec![255, 0, 0, 255],
+                alpha: 1.0,
+                interpolation: Interpolation::Nearest,
+                rotation_deg: 0.0,
+                space: CoordSpace::PointsOffsetFromAxesFraction { x: 0.5, y: 0.5 },
+            }],
+            clip_on: false,
+            exclude_from_bounds: true,
+            ..DisplayList::default()
+        },
+        label: None,
+        legend_color: None,
+        zorder: 2,
+    });
+    fig2.axes[0].twin_x = Some(Box::new(twin));
+    let svg2 = render_svg(&fig2).expect("render twin svg");
+    assert_eq!(svg2.matches("<image ").count(), 1);
+    assert!(svg2.contains("style=\"image-rendering:pixelated\""));
+    let pdf2 = render_pdf(&fig2).expect("render twin pdf");
+    assert!(pdf2.starts_with(b"%PDF-"));
+    let png2 = render_png_cpu(&fig2, 72.0).expect("render twin cpu");
+    let (w2, h2, rgb2) = decode_png_rgb(&png2);
+    assert_eq!(rgb_at(&rgb2, w2, w2 / 2, h2 / 2), [255, 0, 0]);
+}
+
+#[test]
+fn isolated_group_opacity_prevents_overlap_darkening_in_svg_pdf_and_cpu() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((2.0, 2.0));
+    fig.axes[0].config.axis_on = false;
+    let g_svg = r#"<svg viewBox="0 0 10 5"><g opacity="0.5" fill="red"><rect width="7" height="5"/><rect x="3" width="7" height="5"/></g></svg>"#;
+    let opts = SvgOptions::anchored(0.5, 0.5, SvgAnchorSpace::AxesFraction, 100.0);
+    let dl = compile_svg_to_display_list(g_svg, &opts).expect("compile group opacity");
+    fig.axes[0].add_series(SeriesSpec::DisplayList {
+        display_list: dl,
+        label: None,
+        legend_color: None,
+        zorder: 2,
+    });
+
+    let svg = render_svg(&fig).expect("render opacity svg");
+    assert!(svg.contains("opacity=\"0.500\""));
+    let pdf = render_pdf(&fig).expect("render opacity pdf");
+    assert!(pdf.starts_with(b"%PDF-"));
+    let png = render_png_cpu(&fig, 72.0).expect("render opacity cpu");
+    let (w, h, rgb) = decode_png_rgb(&png);
+    let left = rgb_at(&rgb, w, w / 2 - 35, h / 2);
+    let mid = rgb_at(&rgb, w, w / 2, h / 2);
+    assert_eq!(left, mid, "overlap must match non-overlap color");
+    assert_eq!(mid[0], 255);
+    assert!((mid[1] as i32 - 128).abs() <= 2);
+    assert!((mid[2] as i32 - 128).abs() <= 2);
+}

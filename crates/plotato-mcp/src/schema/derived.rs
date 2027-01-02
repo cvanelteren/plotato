@@ -254,7 +254,7 @@ pub(crate) const PAINT_CMD_VARIANTS: &[VariantDescriptor] = &[
     vd!("Raster", ["rect", "width", "height", "rgba", "alpha", "interpolation", "rotation_deg", "space"], "Inline straight-alpha RGBA8 raster"),
     vd!("PushClip", ["rect", "space"], "Push rectangular clip region (must pair with PopClip)"),
     vd!("PopClip", [], "Pop most recent clip region"),
-    vd!("Group", ["id", "zorder", "clip_on", "commands"], "Logical command group with optional id, zorder, and clip flag"),
+    vd!("Group", ["id", "zorder", "clip_on", "opacity", "rotation_deg", "pivot", "commands"], "Logical command group with optional id, zorder, clip flag, isolated opacity, and rotation"),
 ];
 
 /// Canonical descriptors for all 14 [`ScaleKind`] variants.

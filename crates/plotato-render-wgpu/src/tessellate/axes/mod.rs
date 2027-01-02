@@ -59,9 +59,6 @@ where
         let mut items: Vec<(i32, u8, usize)> =
             Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
         for (i, s) in ax.series.iter().enumerate() {
-            if s.is_unclipped_display_list() {
-                continue;
-            }
             items.push((series_zorder(s), 1, i));
         }
         for (j, p) in ax.patches.iter().enumerate() {
@@ -83,13 +80,24 @@ where
         items.sort_by_key(|&(z, kind, _)| (z, kind));
         for (_, kind, idx) in items {
             if kind == 1 {
-                tessellate_series_2d(
-                    sb,
-                    &ax.series[idx],
-                    mapper,
-                    &ax.config.color_norm,
-                    ax.config.hatch,
-                )?;
+                if let Some((display_list, _)) = ax.series[idx].as_unclipped_display_list() {
+                    sb.begin_2d(None);
+                    super::display_list::paint_display_list_unclipped(
+                        sb,
+                        display_list,
+                        mapper,
+                        ax.config.hatch,
+                    )?;
+                    sb.begin_2d(Some(mapper.plot_box));
+                } else {
+                    tessellate_series_2d(
+                        sb,
+                        &ax.series[idx],
+                        mapper,
+                        &ax.config.color_norm,
+                        ax.config.hatch,
+                    )?;
+                }
             } else if kind == 4 {
                 if let Some(ref mut f) = mid_grid {
                     f(sb);
@@ -553,24 +561,6 @@ pub(super) fn tessellate_axes_2d(
     }
 
     tessellate_v3::tessellate_secondary_axes(sb, ax, al);
-
-    // Unclipped DisplayList layers (`clip_on == false`) drawn outside the plot_box scissor
-    let mut unclipped_dls: Vec<(i32, usize, &plotato_core::DisplayList)> = ax
-        .series
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, s)| s.as_unclipped_display_list().map(|(dl, z)| (z, idx, dl)))
-        .collect();
-    unclipped_dls.sort_by_key(|&(z, idx, _)| (z, idx));
-    for (_, _, display_list) in unclipped_dls {
-        sb.begin_2d(None);
-        super::display_list::paint_display_list_unclipped(
-            sb,
-            display_list,
-            &mapper,
-            ax.config.hatch,
-        )?;
-    }
 
     sb.flush_2d();
 

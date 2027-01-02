@@ -134,6 +134,13 @@ impl GpuContext {
         if rgba.len() != expected {
             return None;
         }
+        let premul_buf: Vec<u8>;
+        let upload_rgba: &[u8] = if rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 255) {
+            rgba
+        } else {
+            premul_buf = pipelines::premultiply_rgba8(rgba);
+            &premul_buf
+        };
         let texture = self.device.create_texture_with_data(
             &self.queue,
             &wgpu::TextureDescriptor {
@@ -152,7 +159,7 @@ impl GpuContext {
                 texture_binding_view_dimension: None,
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            rgba,
+            upload_rgba,
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let entry = Arc::new(CachedImageTexture {

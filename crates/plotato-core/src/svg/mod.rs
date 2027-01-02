@@ -4,6 +4,7 @@
 //! icons and diagrams render as native vector paths in SVG and PDF (`krilla`), and as crisp
 //! DPI-scaled vector geometry in CPU/WGPU PNG and interactive HTML embeds.
 
+mod color;
 mod compile;
 mod path_data;
 mod xml;

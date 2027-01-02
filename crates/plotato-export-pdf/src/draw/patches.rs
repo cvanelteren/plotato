@@ -9,6 +9,27 @@ use super::series_2d::*;
 // PatchSpec Rendering (all 8 variants)
 // ---------------------------------------------------------------------------
 
+#[inline]
+fn set_pdf_clip(
+    surface: &mut Surface<'_>,
+    clipped: &mut bool,
+    clip_path: Option<&Path>,
+    want: bool,
+) {
+    if *clipped == want {
+        return;
+    }
+    if want {
+        if let Some(path) = clip_path {
+            surface.push_clip_path(path, &FillRule::NonZero);
+            *clipped = true;
+        }
+    } else {
+        surface.pop();
+        *clipped = false;
+    }
+}
+
 pub(super) fn render_interleaved_series_and_patches_2d_with_grid<F>(
     surface: &mut Surface<'_>,
     spec: &FigureSpec,
@@ -21,6 +42,12 @@ pub(super) fn render_interleaved_series_and_patches_2d_with_grid<F>(
 where
     F: FnMut(&mut Surface<'_>),
 {
+    let clip_path = krect(mapper.plot_box).and_then(|kr| {
+        let mut pb = PathBuilder::new();
+        pb.push_rect(kr);
+        pb.finish()
+    });
+    let mut clipped = false;
     let max_bg_raster_z = ax
         .series
         .iter()
@@ -28,79 +55,102 @@ where
         .map(series_zorder)
         .max();
 
-    if max_bg_raster_z.is_some() {
-        let span_refs: Vec<PatchSpec> = ax
-            .patches
-            .iter()
-            .filter(|p| {
-                matches!(
-                    p,
-                    PatchSpec::HSpan { zorder: None, .. } | PatchSpec::VSpan { zorder: None, .. }
-                )
-            })
-            .cloned()
-            .collect();
-        if !span_refs.is_empty() {
-            render_patches_2d(surface, &span_refs, mapper, ax.config.hatch, theme, fonts)?;
-        }
-    } else {
-        render_reference_patches_2d(surface, &ax.patches, mapper, ax.config.hatch, theme, fonts)?;
-    }
-
-    let mut items: Vec<(i32, u8, usize)> =
-        Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
-    for (i, s) in ax.series.iter().enumerate() {
-        if s.is_unclipped_display_list() {
-            continue;
-        }
-        items.push((series_zorder(s), 1, i));
-    }
-    for (j, p) in ax.patches.iter().enumerate() {
-        if let Some(z) = p.zorder() {
-            let kind = if p.is_reference() { 0 } else { 3 };
-            items.push((z, kind, j));
-        } else if let Some(bg_z) = max_bg_raster_z
-            && matches!(p, PatchSpec::HLine { .. } | PatchSpec::VLine { .. })
-        {
-            items.push((bg_z, 2, j));
-        }
-    }
-    if mid_grid.is_some() {
-        items.push((1, 4, 0));
-    }
-    items.sort_by_key(|&(z, kind, _)| (z, kind));
-    for (_, kind, idx) in items {
-        if kind == 1 {
-            render_series_2d(
-                surface,
-                spec,
-                &ax.series[idx],
-                mapper,
-                &SeriesRenderCtx {
-                    color_norm: &ax.config.color_norm,
-                    axes_hatch: ax.config.hatch,
-                    theme,
-                    fonts,
-                },
-            )?;
-        } else if kind == 4 {
-            if let Some(ref mut f) = mid_grid {
-                f(surface);
+    let result: Result<(), PdfError> = (|| {
+        if max_bg_raster_z.is_some() {
+            let span_refs: Vec<PatchSpec> = ax
+                .patches
+                .iter()
+                .filter(|p| {
+                    matches!(
+                        p,
+                        PatchSpec::HSpan { zorder: None, .. }
+                            | PatchSpec::VSpan { zorder: None, .. }
+                    )
+                })
+                .cloned()
+                .collect();
+            if !span_refs.is_empty() {
+                set_pdf_clip(surface, &mut clipped, clip_path.as_ref(), true);
+                render_patches_2d(surface, &span_refs, mapper, ax.config.hatch, theme, fonts)?;
             }
-        } else {
-            render_patches_2d(
+        } else if !ax.patches.is_empty() {
+            set_pdf_clip(surface, &mut clipped, clip_path.as_ref(), true);
+            render_reference_patches_2d(
                 surface,
-                std::slice::from_ref(&ax.patches[idx]),
+                &ax.patches,
                 mapper,
                 ax.config.hatch,
                 theme,
                 fonts,
             )?;
         }
-    }
 
-    render_shape_patches_2d(surface, &ax.patches, mapper, ax.config.hatch, theme, fonts)?;
-    Ok(())
+        let mut items: Vec<(i32, u8, usize)> =
+            Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
+        for (i, s) in ax.series.iter().enumerate() {
+            items.push((series_zorder(s), 1, i));
+        }
+        for (j, p) in ax.patches.iter().enumerate() {
+            if let Some(z) = p.zorder() {
+                let kind = if p.is_reference() { 0 } else { 3 };
+                items.push((z, kind, j));
+            } else if let Some(bg_z) = max_bg_raster_z
+                && matches!(p, PatchSpec::HLine { .. } | PatchSpec::VLine { .. })
+            {
+                items.push((bg_z, 2, j));
+            }
+        }
+        if mid_grid.is_some() {
+            items.push((1, 4, 0));
+        }
+        items.sort_by_key(|&(z, kind, _)| (z, kind));
+        for (_, kind, idx) in items {
+            if kind == 1 {
+                let want_clip = !ax.series[idx].is_unclipped_display_list();
+                set_pdf_clip(surface, &mut clipped, clip_path.as_ref(), want_clip);
+                render_series_2d(
+                    surface,
+                    spec,
+                    &ax.series[idx],
+                    mapper,
+                    &SeriesRenderCtx {
+                        color_norm: &ax.config.color_norm,
+                        axes_hatch: ax.config.hatch,
+                        theme,
+                        fonts,
+                    },
+                )?;
+            } else if kind == 4 {
+                set_pdf_clip(surface, &mut clipped, clip_path.as_ref(), true);
+                if let Some(ref mut f) = mid_grid {
+                    f(surface);
+                }
+            } else {
+                set_pdf_clip(surface, &mut clipped, clip_path.as_ref(), true);
+                render_patches_2d(
+                    surface,
+                    std::slice::from_ref(&ax.patches[idx]),
+                    mapper,
+                    ax.config.hatch,
+                    theme,
+                    fonts,
+                )?;
+            }
+        }
+
+        if ax
+            .patches
+            .iter()
+            .any(|p| p.zorder().is_none() && !p.is_reference())
+        {
+            set_pdf_clip(surface, &mut clipped, clip_path.as_ref(), true);
+            render_shape_patches_2d(surface, &ax.patches, mapper, ax.config.hatch, theme, fonts)?;
+        }
+        Ok(())
+    })();
+
+    set_pdf_clip(surface, &mut clipped, clip_path.as_ref(), false);
+    result
 }
 
 pub(super) fn render_interleaved_series_and_patches_2d(

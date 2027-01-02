@@ -9,8 +9,9 @@ use crate::util::{DataMapper2D, SvgTextStyle, push_opacity_attr, push_text, writ
 use base64::Engine as _;
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
-    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, MappedRect, PathFillRule,
-    PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle, walk_display_list,
+    AxisScaleTransform, DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle,
+    MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle,
+    walk_display_list,
 };
 use plotato_layout::Rect;
 use plotato_style::{HatchPattern, Theme};
@@ -42,6 +43,14 @@ pub(crate) fn paint_display_list(
     let pb = mapper.plot_box;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: mapper.xscale,
+        yscale: mapper.yscale,
+        x_bounds: mapper.x_bounds,
+        y_bounds: mapper.y_bounds,
+        invert_x: mapper.invert_x,
+        invert_y: mapper.invert_y,
     });
     let mut painter = SvgPainter {
         out,
@@ -328,7 +337,7 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         Ok(())
     }
 
-    fn raster(&mut self, raster: ResolvedRaster<'a>) -> Result<(), Self::Error> {
+    fn raster(&mut self, raster: ResolvedRaster<'_>) -> Result<(), Self::Error> {
         let oriented = raster.to_oriented_rgba();
         let mut png_bytes = Vec::new();
         {
@@ -359,7 +368,8 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
             );
         }
         if raster.interpolation == Interpolation::Nearest {
-            self.out.push_str(" image-rendering=\"pixelated\"");
+            self.out
+                .push_str(" image-rendering=\"pixelated\" style=\"image-rendering:pixelated\"");
         }
         self.out.push_str("/>\n");
         Ok(())
@@ -391,11 +401,20 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         id: Option<&'a str>,
         _zorder: Option<i32>,
         _clip_on: bool,
+        opacity: f32,
     ) -> Result<(), Self::Error> {
-        if let Some(gid) = id {
-            self.out.push_str("<g data-dl-group=\"");
-            write_escaped_xml(self.out, gid);
-            self.out.push_str("\">\n");
+        let has_opacity = opacity < 0.9999;
+        if id.is_some() || has_opacity {
+            self.out.push_str("<g");
+            if let Some(gid) = id {
+                self.out.push_str(" data-dl-group=\"");
+                write_escaped_xml(self.out, gid);
+                self.out.push('"');
+            }
+            if has_opacity {
+                push_opacity_attr(self.out, "opacity", opacity);
+            }
+            self.out.push_str(">\n");
         }
         Ok(())
     }
@@ -405,8 +424,9 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         id: Option<&'a str>,
         _zorder: Option<i32>,
         _clip_on: bool,
+        opacity: f32,
     ) -> Result<(), Self::Error> {
-        if id.is_some() {
+        if id.is_some() || opacity < 0.9999 {
             self.out.push_str("</g>\n");
         }
         Ok(())

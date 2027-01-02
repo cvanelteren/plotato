@@ -557,7 +557,9 @@ pub enum PaintCmd {
     },
     /// Pop the most recent clip region pushed by [`PaintCmd::PushClip`].
     PopClip,
-    /// Logical command group with optional identifier, z-order override, and clip flag.
+    /// Logical command group with optional identifier, z-order override, clip flag,
+    /// isolated group opacity (`< 1.0` composites children together before blending),
+    /// and display-point CCW rotation about `pivot`.
     Group {
         #[serde(default)]
         id: Option<String>,
@@ -565,6 +567,12 @@ pub enum PaintCmd {
         zorder: Option<i32>,
         #[serde(default = "default_true")]
         clip_on: bool,
+        #[serde(default = "default_alpha")]
+        opacity: f32,
+        #[serde(default)]
+        rotation_deg: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pivot: Option<([f64; 2], CoordSpace)>,
         #[serde(default)]
         commands: Vec<PaintCmd>,
     },

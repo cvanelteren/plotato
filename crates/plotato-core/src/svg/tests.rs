@@ -101,3 +101,126 @@ fn supports_local_use_defs_and_svg_arc_command() {
         panic!("expected PaintCmd::Path");
     }
 }
+
+#[test]
+fn explicit_zero_size_viewbox_disables_rendering() {
+    let opts = SvgOptions::anchored(0.5, 0.5, SvgAnchorSpace::AxesFraction, 40.0);
+    for svg in [
+        r#"<svg viewBox="0 0 0 0"><rect width="2" height="1" fill="red"/></svg>"#,
+        r#"<svg viewBox="0 0 0 10"><rect width="2" height="1" fill="red"/></svg>"#,
+        r#"<svg viewBox="0 0 10 0"><rect width="2" height="1" fill="red"/></svg>"#,
+        r#"<svg width="0" height="10"><rect width="2" height="1" fill="red"/></svg>"#,
+    ] {
+        let dl = compile_svg_to_display_list(svg, &opts).expect("zero viewBox compiles cleanly");
+        assert!(
+            dl.commands.is_empty(),
+            "zero-size viewport must emit empty DisplayList: {svg}"
+        );
+    }
+}
+
+#[test]
+fn extent_rotation_emits_display_space_pivot_group() {
+    let svg = r#"<svg viewBox="0 0 2 1"><rect width="2" height="1" fill="red"/></svg>"#;
+    let opts = SvgOptions {
+        placement: SvgPlacement::Extent {
+            xmin: 0.2,
+            xmax: 0.8,
+            ymin: 0.4,
+            ymax: 0.6,
+            space: CoordSpace::AxesFraction,
+            reference_size_pt: 24.0,
+        },
+        color: None,
+        alpha: 1.0,
+        rotation_deg: 90.0,
+        clip_on: false,
+        exclude_from_bounds: true,
+    };
+    let dl = compile_svg_to_display_list(svg, &opts).expect("compile rotated extent");
+    assert_eq!(dl.commands.len(), 1);
+    match &dl.commands[0] {
+        PaintCmd::Group {
+            rotation_deg,
+            pivot,
+            commands,
+            ..
+        } => {
+            assert!((*rotation_deg - 90.0).abs() < 1e-6);
+            assert_eq!(*pivot, Some(([0.5, 0.5], CoordSpace::AxesFraction)));
+            assert!(!commands.is_empty());
+        }
+        other => panic!("expected rotated Group, got {other:?}"),
+    }
+}
+
+#[test]
+fn group_opacity_and_placement_alpha_emit_isolated_groups() {
+    let svg = r#"
+        <svg viewBox="0 0 10 5">
+            <g opacity="0.5" fill="red">
+                <rect width="7" height="5"/>
+                <rect x="3" width="7" height="5"/>
+            </g>
+        </svg>
+    "#;
+    let opts = SvgOptions::anchored(0.5, 0.5, SvgAnchorSpace::AxesFraction, 50.0);
+    let dl = compile_svg_to_display_list(svg, &opts).expect("compile opacity group");
+    assert_eq!(dl.commands.len(), 1);
+    match &dl.commands[0] {
+        PaintCmd::Group {
+            opacity, commands, ..
+        } => {
+            assert!((*opacity - 0.5).abs() < 1e-4);
+            assert_eq!(commands.len(), 2);
+            for cmd in commands {
+                if let PaintCmd::Path { fill, .. } = cmd {
+                    let f = fill.as_ref().expect("child fill");
+                    assert!(
+                        (f.alpha - 1.0).abs() < 1e-4,
+                        "group opacity must not be baked into child fill alpha"
+                    );
+                }
+            }
+        }
+        other => panic!("expected opacity Group, got {other:?}"),
+    }
+
+    let mut alpha_opts = SvgOptions::anchored(0.5, 0.5, SvgAnchorSpace::AxesFraction, 50.0);
+    alpha_opts.alpha = 0.5;
+    let opaque_svg = r#"<svg viewBox="0 0 10 5"><g fill="red"><rect width="7" height="5"/><rect x="3" width="7" height="5"/></g></svg>"#;
+    let dl2 =
+        compile_svg_to_display_list(opaque_svg, &alpha_opts).expect("compile placement alpha");
+    assert_eq!(dl2.commands.len(), 1);
+    match &dl2.commands[0] {
+        PaintCmd::Group {
+            opacity, commands, ..
+        } => {
+            assert!((*opacity - 0.5).abs() < 1e-4);
+            assert_eq!(commands.len(), 2);
+        }
+        other => panic!("expected placement-alpha Group, got {other:?}"),
+    }
+}
+
+#[test]
+fn sanitizes_file_urls_css_urls_and_billion_laughs() {
+    let probe = r##"
+        <svg viewBox="0 0 10 10">
+            <image href="file:///etc/passwd" width="10" height="10"/>
+            <use href="file:///etc/passwd#x"/>
+            <rect width="10" height="10" style="fill:url(https://evil.example/a.svg#g)"/>
+            <rect width="10" height="10" style="fill:url(data:image/svg+xml;base64,PHN2Zz4=)"/>
+        </svg>
+    "##;
+    let parsed = parse_and_sanitize_svg(probe).expect("sanitizes unsafe URLs");
+    assert!(parsed.stripped_elements >= 1);
+    assert!(parsed.stripped_attrs >= 3);
+
+    let billion_laughs = concat!(
+        r#"<?xml version="1.0"?>"#,
+        r#"<!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;">]>"#,
+        r#"<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>"#,
+    );
+    assert!(parse_and_sanitize_svg(billion_laughs).is_err());
+}

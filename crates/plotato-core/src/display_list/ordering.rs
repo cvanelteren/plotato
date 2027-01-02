@@ -1,6 +1,7 @@
 //! Shared pure geometry, viewport mapping, bounds, and draw-order helpers for [`super::DisplayList`].
 
 use super::command::{CoordSpace, DisplayRect, PaintCmd, PathSeg};
+use super::resample::AxisScaleTransform;
 use std::f64::consts::PI;
 
 /// Axis-aligned rectangle resolved into y-down screen points.
@@ -43,15 +44,16 @@ impl MappedRect {
 }
 
 /// Coordinate viewport resolving [`CoordSpace`] geometry into y-down typographic points.
-pub struct DisplayListViewport<F = fn(f64, f64) -> Option<[f64; 2]>> {
+pub struct DisplayListViewport<'a, F = fn(f64, f64) -> Option<[f64; 2]>> {
     pub plot_x: f64,
     pub plot_y: f64,
     pub plot_width: f64,
     pub plot_height: f64,
     map_data: Option<F>,
+    scales: Option<AxisScaleTransform<'a>>,
 }
 
-impl<F> DisplayListViewport<F>
+impl<'a, F> DisplayListViewport<'a, F>
 where
     F: Fn(f64, f64) -> Option<[f64; 2]>,
 {
@@ -64,7 +66,21 @@ where
             plot_width,
             plot_height,
             map_data: Some(map_data),
+            scales: None,
         }
+    }
+
+    /// Attach exact axis scale metadata so non-affine rasters resample accurately.
+    #[inline]
+    pub fn with_scales(mut self, scales: AxisScaleTransform<'a>) -> Self {
+        self.scales = Some(scales);
+        self
+    }
+
+    /// Borrow attached axis scale metadata, if any.
+    #[inline]
+    pub fn scales(&self) -> Option<AxisScaleTransform<'a>> {
+        self.scales
     }
 
     /// Map a point from `space` into y-down typographic points.
@@ -154,7 +170,7 @@ where
     }
 }
 
-impl DisplayListViewport<fn(f64, f64) -> Option<[f64; 2]>> {
+impl DisplayListViewport<'static, fn(f64, f64) -> Option<[f64; 2]>> {
     /// Plot-rect-only viewport (suitable for 3D axes or `AxesFraction` overlays).
     #[inline]
     pub fn plot_rect_only(plot_x: f64, plot_y: f64, plot_width: f64, plot_height: f64) -> Self {
@@ -164,8 +180,19 @@ impl DisplayListViewport<fn(f64, f64) -> Option<[f64; 2]>> {
             plot_width,
             plot_height,
             map_data: None,
+            scales: None,
         }
     }
+}
+
+/// Rotate a y-down screen point counter-clockwise by `ccw_deg` around `pivot`.
+#[inline]
+pub fn rotate_screen_pt(p: [f64; 2], pivot: [f64; 2], ccw_deg: f64) -> [f64; 2] {
+    let rad = ccw_deg.to_radians();
+    let (sn, cs) = rad.sin_cos();
+    let lx = p[0] - pivot[0];
+    let ly = p[1] - pivot[1];
+    [pivot[0] + lx * cs + ly * sn, pivot[1] - lx * sn + ly * cs]
 }
 
 /// Re-orient straight-alpha RGBA8 pixels according to axis inversion flags and modulate alpha.

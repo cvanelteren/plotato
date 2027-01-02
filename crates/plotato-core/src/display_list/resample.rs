@@ -1,0 +1,217 @@
+//! Nonlinear data-axis raster resampling for [`super::PaintCmd::Raster`].
+//!
+//! When a raster image is placed in [`super::CoordSpace::Data`] on an axis with a
+//! non-affine scale (`log`, `symlog`, `logit`, `power`, `asinh`, `logicle`, etc.),
+//! stretching a flat rectangle across two corners misregisters interior pixels.
+//! This module resamples the source RGBA8 grid against the exact inverse display-to-data
+//! scale transform once in `plotato-core` so SVG, PDF, CPU, WGPU, Typst, and HTML all
+//! receive pixel-exact nonlinear registration.
+
+use super::command::DisplayRect;
+use super::ordering::MappedRect;
+use crate::scale::{ScaleKind, scale_forward, scale_inverse};
+use crate::spec::Interpolation;
+
+/// Axis scale and bound metadata allowing exact inverse display-to-data resampling.
+#[derive(Debug, Clone, Copy)]
+pub struct AxisScaleTransform<'a> {
+    pub xscale: &'a ScaleKind,
+    pub yscale: &'a ScaleKind,
+    pub x_bounds: (f64, f64),
+    pub y_bounds: (f64, f64),
+    pub invert_x: bool,
+    pub invert_y: bool,
+}
+
+#[inline]
+fn is_affine_scale(scale: &ScaleKind) -> bool {
+    matches!(
+        scale,
+        ScaleKind::Linear | ScaleKind::DateTime | ScaleKind::Categorical(_)
+    )
+}
+
+impl AxisScaleTransform<'_> {
+    /// Returns `true` when either x or y uses a non-affine scale transform.
+    #[inline]
+    pub fn is_nonlinear(&self) -> bool {
+        !is_affine_scale(self.xscale) || !is_affine_scale(self.yscale)
+    }
+
+    #[inline]
+    fn unmap_x(&self, px: f64, plot_x: f64, plot_w: f64, fmin_x: f64, fmax_x: f64) -> f64 {
+        let mut tx = (px - plot_x) / plot_w;
+        if self.invert_x {
+            tx = 1.0 - tx;
+        }
+        scale_inverse(fmin_x + tx * (fmax_x - fmin_x), self.xscale)
+    }
+
+    #[inline]
+    fn unmap_y(&self, py: f64, plot_y: f64, plot_h: f64, fmin_y: f64, fmax_y: f64) -> f64 {
+        let mut ty = 1.0 - (py - plot_y) / plot_h;
+        if self.invert_y {
+            ty = 1.0 - ty;
+        }
+        scale_inverse(fmin_y + ty * (fmax_y - fmin_y), self.yscale)
+    }
+}
+
+#[inline]
+fn sample_nearest(
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    u: f64,
+    v: f64,
+    eff_alpha: f32,
+) -> [u8; 4] {
+    let sc = ((u * src_w as f64).floor() as isize).clamp(0, src_w as isize - 1) as usize;
+    let sr = ((v * src_h as f64).floor() as isize).clamp(0, src_h as isize - 1) as usize;
+    let base = (sr * src_w + sc) * 4;
+    let a = ((rgba[base + 3] as f32) * eff_alpha)
+        .round()
+        .clamp(0.0, 255.0) as u8;
+    [rgba[base], rgba[base + 1], rgba[base + 2], a]
+}
+
+#[inline]
+fn sample_bilinear_premul(
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    u: f64,
+    v: f64,
+    eff_alpha: f32,
+) -> [u8; 4] {
+    let fx = (u * src_w as f64 - 0.5).clamp(0.0, (src_w - 1) as f64);
+    let fy = (v * src_h as f64 - 0.5).clamp(0.0, (src_h - 1) as f64);
+    let x0 = fx.floor() as usize;
+    let y0 = fy.floor() as usize;
+    let x1 = (x0 + 1).min(src_w - 1);
+    let y1 = (y0 + 1).min(src_h - 1);
+    let tx = (fx - x0 as f64) as f32;
+    let ty = (fy - y0 as f64) as f32;
+    let w00 = (1.0 - tx) * (1.0 - ty);
+    let w10 = tx * (1.0 - ty);
+    let w01 = (1.0 - tx) * ty;
+    let w11 = tx * ty;
+
+    let fetch = |r: usize, c: usize| -> [f32; 4] {
+        let base = (r * src_w + c) * 4;
+        let a = (rgba[base + 3] as f32 / 255.0) * eff_alpha;
+        [
+            (rgba[base] as f32 / 255.0) * a,
+            (rgba[base + 1] as f32 / 255.0) * a,
+            (rgba[base + 2] as f32 / 255.0) * a,
+            a,
+        ]
+    };
+    let p00 = fetch(y0, x0);
+    let p10 = fetch(y0, x1);
+    let p01 = fetch(y1, x0);
+    let p11 = fetch(y1, x1);
+
+    let pr = p00[0] * w00 + p10[0] * w10 + p01[0] * w01 + p11[0] * w11;
+    let pg = p00[1] * w00 + p10[1] * w10 + p01[1] * w01 + p11[1] * w11;
+    let pb = p00[2] * w00 + p10[2] * w10 + p01[2] * w01 + p11[2] * w11;
+    let pa = p00[3] * w00 + p10[3] * w10 + p01[3] * w01 + p11[3] * w11;
+    if pa <= 1e-6 {
+        return [0, 0, 0, 0];
+    }
+    let inv_a = 255.0 / pa;
+    [
+        (pr * inv_a).round().clamp(0.0, 255.0) as u8,
+        (pg * inv_a).round().clamp(0.0, 255.0) as u8,
+        (pb * inv_a).round().clamp(0.0, 255.0) as u8,
+        (pa * 255.0).round().clamp(0.0, 255.0) as u8,
+    ]
+}
+
+/// Inputs for [`resample_raster_nonlinear`].
+pub(crate) struct NonlinearResampleInput<'a> {
+    pub rect: DisplayRect,
+    pub mapped: MappedRect,
+    pub plot_box: (f64, f64, f64, f64),
+    pub scales: AxisScaleTransform<'a>,
+    pub src_w: u32,
+    pub src_h: u32,
+    pub rgba: &'a [u8],
+    pub eff_alpha: f32,
+    pub interpolation: Interpolation,
+}
+
+/// Resample a data-space RGBA8 raster onto an output grid aligned with `scales`.
+pub(crate) fn resample_raster_nonlinear(
+    input: &NonlinearResampleInput<'_>,
+    out: &mut Vec<u8>,
+) -> Option<(u32, u32)> {
+    let NonlinearResampleInput {
+        rect,
+        mapped,
+        plot_box: (plot_x, plot_y, plot_w, plot_h),
+        scales,
+        src_w,
+        src_h,
+        rgba,
+        eff_alpha,
+        interpolation,
+    } = *input;
+    if plot_w <= 0.0 || plot_h <= 0.0 || rect.width.abs() < 1e-30 || rect.height.abs() < 1e-30 {
+        return None;
+    }
+    let fmin_x = scale_forward(scales.x_bounds.0, scales.xscale);
+    let fmax_x = scale_forward(scales.x_bounds.1, scales.xscale);
+    let fmin_y = scale_forward(scales.y_bounds.0, scales.yscale);
+    let fmax_y = scale_forward(scales.y_bounds.1, scales.yscale);
+    if !fmin_x.is_finite() || !fmax_x.is_finite() || !fmin_y.is_finite() || !fmax_y.is_finite() {
+        return None;
+    }
+
+    let out_w = ((mapped.width * 3.0).ceil() as u32).clamp(src_w.max(128), 1024);
+    let out_h = ((mapped.height * 3.0).ceil() as u32).clamp(src_h.max(128), 1024);
+    let sw = src_w as usize;
+    let sh = src_h as usize;
+
+    // Precompute source u per output column and source v per output row.
+    let mut u_col = vec![f64::NAN; out_w as usize];
+    for (ox, u_slot) in u_col.iter_mut().enumerate() {
+        let px = mapped.x + ((ox as f64) + 0.5) / (out_w as f64) * mapped.width;
+        let dx = scales.unmap_x(px, plot_x, plot_w, fmin_x, fmax_x);
+        if dx.is_finite() {
+            *u_slot = (dx - rect.x) / rect.width;
+        }
+    }
+
+    let mut v_row = vec![f64::NAN; out_h as usize];
+    for (oy, v_slot) in v_row.iter_mut().enumerate() {
+        let py = mapped.y + ((oy as f64) + 0.5) / (out_h as f64) * mapped.height;
+        let dy = scales.unmap_y(py, plot_y, plot_h, fmin_y, fmax_y);
+        if dy.is_finite() {
+            *v_slot = 1.0 - (dy - rect.y) / rect.height;
+        }
+    }
+
+    out.clear();
+    out.resize((out_w as usize) * (out_h as usize) * 4, 0);
+
+    for (oy, &v) in v_row.iter().enumerate() {
+        if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+            continue;
+        }
+        let row_off = oy * (out_w as usize) * 4;
+        for (ox, &u) in u_col.iter().enumerate() {
+            if !u.is_finite() || !(0.0..=1.0).contains(&u) {
+                continue;
+            }
+            let px = match interpolation {
+                Interpolation::Nearest => sample_nearest(rgba, sw, sh, u, v, eff_alpha),
+                Interpolation::Bilinear => sample_bilinear_premul(rgba, sw, sh, u, v, eff_alpha),
+            };
+            let idx = row_off + ox * 4;
+            out[idx..idx + 4].copy_from_slice(&px);
+        }
+    }
+
+    Some((out_w, out_h))
+}

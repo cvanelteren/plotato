@@ -215,7 +215,24 @@ fn validate_cmd_slice(commands: &[PaintCmd]) -> Result<(), CoreError> {
                 }
                 clip_depth -= 1;
             }
-            PaintCmd::Group { commands, .. } => validate_cmd_slice(commands)?,
+            PaintCmd::Group {
+                opacity,
+                rotation_deg,
+                commands,
+                ..
+            } => {
+                if !opacity.is_finite() || !(0.0..=1.0).contains(opacity) {
+                    return Err(CoreError::InvalidSpec(format!(
+                        "DisplayList: group opacity must be finite and in [0, 1], got {opacity}"
+                    )));
+                }
+                if !rotation_deg.is_finite() {
+                    return Err(CoreError::InvalidSpec(format!(
+                        "DisplayList: group rotation_deg must be finite, got {rotation_deg}"
+                    )));
+                }
+                validate_cmd_slice(commands)?;
+            }
         }
     }
     if clip_depth != 0 {
@@ -617,6 +634,9 @@ impl DisplayListBuilder {
             id: id.map(Into::into),
             zorder,
             clip_on,
+            opacity: 1.0,
+            rotation_deg: 0.0,
+            pivot: None,
             commands: child.commands,
         });
         self

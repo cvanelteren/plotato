@@ -289,23 +289,7 @@ pub(super) fn render_axes_direct(
     };
     twins::render_all_twin_chrome(pixmap, labels, ax, al, host_spines, ctx);
 
-    // 7. Unclipped DisplayList layers (`clip_on == false`) and annotations
-    let mut unclipped_dls: Vec<(i32, usize, &plotato_core::DisplayList)> = ax
-        .series
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, s)| s.as_unclipped_display_list().map(|(dl, z)| (z, idx, dl)))
-        .collect();
-    unclipped_dls.sort_by_key(|&(z, idx, _)| (z, idx));
-    for (_, _, display_list) in unclipped_dls {
-        super::display_list::paint_display_list_unclipped(
-            pixmap,
-            display_list,
-            ax.config.hatch,
-            &mapper,
-            ctx,
-        )?;
-    }
+    // 7. Annotations
     render_axes_annotations_direct(pixmap, labels, ax, al, &mapper, ctx)?;
     twins::render_all_twin_annotations(pixmap, labels, ax, al, ctx)?;
 

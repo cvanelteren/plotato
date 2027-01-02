@@ -4,6 +4,7 @@ mod axes;
 mod axes_3d;
 mod axes_3d_frame;
 mod display_list;
+mod display_list_raster;
 mod guides;
 mod primitives;
 mod scatter_pack;

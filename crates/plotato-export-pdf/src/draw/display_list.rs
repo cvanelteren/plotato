@@ -10,10 +10,94 @@ use super::primitives::{
     make_stroke, polygon_bounds, push_ellipse_path, to_krilla_cap,
 };
 use plotato_core::display_list::{
-    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, LineJoin as DlLineJoin,
-    MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle,
-    walk_display_list,
+    AxisScaleTransform, DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle,
+    LineJoin as DlLineJoin, MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster,
+    ResolvedText, StrokeStyle, walk_display_list,
 };
+
+/// Inpaint RGB channels of fully-transparent (`alpha == 0`) pixels from their nearest
+/// visible (`alpha > 0`) 8-connected neighbors without altering alpha or any visible pixel.
+///
+/// PDF viewers interpolate image RGB and soft-mask (`/SMask`) streams independently when
+/// `/Interpolate true` is set; bleeding visible edge colors into adjacent zero-alpha texels
+/// eliminates dark/colored fringes along transparent edges while keeping alpha values exact.
+fn bleed_transparent_rgb(rgba: &mut [u8], width: u32, height: u32) {
+    let w = width as usize;
+    let h = height as usize;
+    if w == 0 || h == 0 || rgba.len() != w * h * 4 {
+        return;
+    }
+    let n = w * h;
+    let mut known = vec![false; n];
+    let mut has_transparent = false;
+    let mut has_visible = false;
+    for i in 0..n {
+        if rgba[i * 4 + 3] > 0 {
+            known[i] = true;
+            has_visible = true;
+        } else {
+            has_transparent = true;
+        }
+    }
+    if !has_transparent || !has_visible {
+        return;
+    }
+    let max_passes = w.max(h).min(16);
+    let mut next_known = known.clone();
+    let mut updates: Vec<(usize, u8, u8, u8)> = Vec::new();
+    for _ in 0..max_passes {
+        updates.clear();
+        for y in 0..h {
+            let y0 = y.saturating_sub(1);
+            let y1 = (y + 1).min(h - 1);
+            for x in 0..w {
+                let idx = y * w + x;
+                if known[idx] {
+                    continue;
+                }
+                let x0 = x.saturating_sub(1);
+                let x1 = (x + 1).min(w - 1);
+                let mut sr = 0u32;
+                let mut sg = 0u32;
+                let mut sb = 0u32;
+                let mut sw = 0u32;
+                for ny in y0..=y1 {
+                    for nx in x0..=x1 {
+                        let nidx = ny * w + nx;
+                        if nidx != idx && known[nidx] {
+                            let base = nidx * 4;
+                            let weight = (rgba[base + 3] as u32).max(1);
+                            sr += (rgba[base] as u32) * weight;
+                            sg += (rgba[base + 1] as u32) * weight;
+                            sb += (rgba[base + 2] as u32) * weight;
+                            sw += weight;
+                        }
+                    }
+                }
+                if sw > 0 {
+                    let half = sw / 2;
+                    updates.push((
+                        idx,
+                        ((sr + half) / sw).min(255) as u8,
+                        ((sg + half) / sw).min(255) as u8,
+                        ((sb + half) / sw).min(255) as u8,
+                    ));
+                    next_known[idx] = true;
+                }
+            }
+        }
+        if updates.is_empty() {
+            break;
+        }
+        for &(idx, r, g, b) in &updates {
+            let base = idx * 4;
+            rgba[base] = r;
+            rgba[base + 1] = g;
+            rgba[base + 2] = b;
+        }
+        known.copy_from_slice(&next_known);
+    }
+}
 
 #[inline]
 fn to_krilla_join(join: DlLineJoin) -> LineJoin {
@@ -68,6 +152,14 @@ pub(crate) fn paint_display_list(
     let pb = mapper.plot_box;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y)
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: mapper.xscale,
+        yscale: mapper.yscale,
+        x_bounds: mapper.x_bounds,
+        y_bounds: mapper.y_bounds,
+        invert_x: mapper.invert_x,
+        invert_y: mapper.invert_y,
     });
     let mut painter = PdfPainter {
         surface,
@@ -354,12 +446,16 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
         Ok(())
     }
 
-    fn raster(&mut self, raster: ResolvedRaster<'a>) -> Result<(), Self::Error> {
+    fn raster(&mut self, raster: ResolvedRaster<'_>) -> Result<(), Self::Error> {
         let r = raster.rect;
         let Some(dest_size) = Size::from_wh(r.width as f32, r.height as f32) else {
             return Ok(());
         };
-        let oriented = raster.to_oriented_rgba();
+        let mut oriented = raster.to_oriented_rgba();
+        let interpolate = matches!(raster.interpolation, Interpolation::Bilinear);
+        if interpolate {
+            bleed_transparent_rgb(&mut oriented, raster.width, raster.height);
+        }
         let rotated = raster.rotation_deg.abs() > 1e-6;
         if rotated {
             let cx = (r.x + 0.5 * r.width) as f32;
@@ -377,7 +473,7 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
             crate::fast_pack::PdfImagePlacement {
                 width: raster.width,
                 height: raster.height,
-                interpolate: matches!(raster.interpolation, Interpolation::Bilinear),
+                interpolate,
                 dest_xy: [r.x as f32, r.y as f32],
                 dest_size,
             },
@@ -411,5 +507,33 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
 
     fn pop_clip(&mut self) {
         self.surface.pop();
+    }
+
+    fn enter_group(
+        &mut self,
+        _id: Option<&'a str>,
+        _zorder: Option<i32>,
+        _clip_on: bool,
+        opacity: f32,
+    ) -> Result<(), Self::Error> {
+        if opacity < 0.9999 {
+            let norm = krilla::num::NormalizedF32::new(opacity.clamp(0.0, 1.0))
+                .unwrap_or(krilla::num::NormalizedF32::ONE);
+            self.surface.push_opacity(norm);
+        }
+        Ok(())
+    }
+
+    fn leave_group(
+        &mut self,
+        _id: Option<&'a str>,
+        _zorder: Option<i32>,
+        _clip_on: bool,
+        opacity: f32,
+    ) -> Result<(), Self::Error> {
+        if opacity < 0.9999 {
+            self.surface.pop();
+        }
+        Ok(())
     }
 }

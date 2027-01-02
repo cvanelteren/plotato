@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
-    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, MappedRect, PathFillRule,
-    PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle, flatten_path_subpaths,
-    sample_ellipse_points, walk_display_list,
+    AxisScaleTransform, DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle,
+    MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle,
+    flatten_path_subpaths, sample_ellipse_points, walk_display_list,
 };
 use plotato_layout::Rect;
 use plotato_style::{HatchPattern, LineStyle};
@@ -25,6 +25,9 @@ use crate::tessellate_v3::{
 };
 use crate::text::TextLabel;
 
+use super::display_list_raster::{
+    RecordedCmd, RecordedGroup, rasterize_group_to_image, rasterize_path_to_image,
+};
 use super::{DataMapper2D, SceneBuilder, color_to_arr};
 
 fn intersect_rects(a: Rect, b: Rect) -> Rect {
@@ -50,6 +53,14 @@ pub(crate) fn paint_display_list(
     let pb = mapper.plot_box;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: mapper.xscale,
+        yscale: mapper.yscale,
+        x_bounds: mapper.x_bounds,
+        y_bounds: mapper.y_bounds,
+        invert_x: mapper.invert_x,
+        invert_y: mapper.invert_y,
     });
     paint_with_viewport(sb, dl, Some(pb), &vp, default_hatch)
 }
@@ -64,6 +75,14 @@ pub(crate) fn paint_display_list_unclipped(
     let pb = mapper.plot_box;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: mapper.xscale,
+        yscale: mapper.yscale,
+        x_bounds: mapper.x_bounds,
+        y_bounds: mapper.y_bounds,
+        invert_x: mapper.invert_x,
+        invert_y: mapper.invert_y,
     });
     paint_with_viewport(sb, dl, None, &vp, default_hatch)
 }
@@ -72,7 +91,7 @@ fn paint_with_viewport<F>(
     sb: &mut SceneBuilder<'_>,
     dl: &DisplayList,
     base_clip: Option<Rect>,
-    vp: &DisplayListViewport<F>,
+    vp: &DisplayListViewport<'_, F>,
     default_hatch: HatchPattern,
 ) -> Result<(), WgpuError>
 where
@@ -86,6 +105,8 @@ where
         base_clip,
         default_hatch,
         clip_stack: vec![base_clip],
+        recording_stack: Vec::new(),
+        group_recorded: Vec::new(),
     };
     walk_display_list(dl, vp, &mut painter)?;
     painter.sb.begin_2d(base_clip);
@@ -311,6 +332,8 @@ struct WgpuDisplayPainter<'a, 's> {
     base_clip: Option<Rect>,
     default_hatch: HatchPattern,
     clip_stack: Vec<Option<Rect>>,
+    recording_stack: Vec<RecordedGroup>,
+    group_recorded: Vec<bool>,
 }
 
 impl WgpuDisplayPainter<'_, '_> {
@@ -329,6 +352,14 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         stroke: &'a StrokeStyle,
         closed: bool,
     ) -> Result<(), Self::Error> {
+        if let Some(rec) = self.recording_stack.last_mut() {
+            rec.cmds.push(RecordedCmd::Polyline {
+                points: points.to_vec(),
+                stroke: stroke.clone(),
+                closed,
+            });
+            return Ok(());
+        }
         let dashes = stroke.normalized_dashes();
         let dash_opt = (!dashes.is_empty()).then_some(dashes.as_slice());
         let col = color_to_arr(stroke.color, stroke.alpha);
@@ -354,6 +385,15 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         fill: Option<&'a FillStyle>,
         stroke: Option<&'a StrokeStyle>,
     ) -> Result<(), Self::Error> {
+        if let Some(rec) = self.recording_stack.last_mut() {
+            rec.cmds.push(RecordedCmd::Polygon {
+                exterior: rings.exterior.to_vec(),
+                holes: rings.holes().map(|h| h.to_vec()).collect(),
+                fill: fill.cloned(),
+                stroke: stroke.cloned(),
+            });
+            return Ok(());
+        }
         let ext: Vec<(f64, f64)> = rings.exterior.iter().map(|&[x, y]| (x, y)).collect();
         let mapped_holes: Vec<Vec<(f64, f64)>> = rings
             .holes()
@@ -383,6 +423,15 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         fill: Option<&'a FillStyle>,
         stroke: Option<&'a StrokeStyle>,
     ) -> Result<(), Self::Error> {
+        if let Some(rec) = self.recording_stack.last_mut() {
+            rec.cmds.push(RecordedCmd::Circle {
+                center: [pcx, pcy],
+                radii: [rx, ry],
+                fill: fill.cloned(),
+                stroke: stroke.cloned(),
+            });
+            return Ok(());
+        }
         let is_circle = (rx - ry).abs() < 0.05;
         if is_circle {
             if let Some(f) = fill {
@@ -440,6 +489,14 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         fill: Option<&'a FillStyle>,
         stroke: Option<&'a StrokeStyle>,
     ) -> Result<(), Self::Error> {
+        if let Some(rec) = self.recording_stack.last_mut() {
+            rec.cmds.push(RecordedCmd::Rect {
+                rect: r,
+                fill: fill.cloned(),
+                stroke: stroke.cloned(),
+            });
+            return Ok(());
+        }
         if let Some(f) = fill {
             let col = color_to_arr(f.color, f.alpha);
             if col[3] > 0.0 {
@@ -480,9 +537,34 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         &mut self,
         segments: &[PathSeg],
         fill: Option<&'a FillStyle>,
-        _fill_rule: PathFillRule,
+        fill_rule: PathFillRule,
         stroke: Option<&'a StrokeStyle>,
     ) -> Result<(), Self::Error> {
+        if let Some(rec) = self.recording_stack.last_mut() {
+            rec.cmds.push(RecordedCmd::Path {
+                segments: segments.to_vec(),
+                fill: fill.cloned(),
+                fill_rule,
+                stroke: stroke.cloned(),
+            });
+            return Ok(());
+        }
+        let has_fill = fill.is_some_and(|f| f.effective_alpha() > 0.0);
+        let multi_subpath = segments
+            .iter()
+            .filter(|s| matches!(s, PathSeg::MoveTo(_)))
+            .count()
+            > 1;
+        if has_fill && (fill_rule == PathFillRule::EvenOdd || multi_subpath) {
+            let active_clip = self.active_clip();
+            if let Some(img) =
+                rasterize_path_to_image(segments, fill, fill_rule, stroke, active_clip)
+            {
+                self.sb.push_image(img);
+                self.sb.begin_2d(active_clip);
+                return Ok(());
+            }
+        }
         let subpaths = flatten_path_subpaths(segments, 0.25);
         if subpaths.is_empty() {
             return Ok(());
@@ -506,7 +588,6 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
                         self.default_hatch,
                     );
                 } else {
-                    // Group rings with largest-area exterior and contained interior holes.
                     let mut areas: Vec<(usize, f64)> = rings
                         .iter()
                         .enumerate()
@@ -585,7 +666,7 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         Ok(())
     }
 
-    fn raster(&mut self, raster: ResolvedRaster<'a>) -> Result<(), Self::Error> {
+    fn raster(&mut self, raster: ResolvedRaster<'_>) -> Result<(), Self::Error> {
         let oriented = raster.to_oriented_rgba();
         let key = raster_fingerprint(
             raster.width,
@@ -647,6 +728,47 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         self.clip_stack.pop();
         let restored = self.active_clip();
         self.sb.begin_2d(restored);
+    }
+
+    fn enter_group(
+        &mut self,
+        _id: Option<&'a str>,
+        _zorder: Option<i32>,
+        _clip_on: bool,
+        opacity: f32,
+    ) -> Result<(), Self::Error> {
+        let record = !self.recording_stack.is_empty() || opacity < 0.9999;
+        self.group_recorded.push(record);
+        if record {
+            self.recording_stack.push(RecordedGroup {
+                opacity,
+                cmds: Vec::new(),
+            });
+        }
+        Ok(())
+    }
+
+    fn leave_group(
+        &mut self,
+        _id: Option<&'a str>,
+        _zorder: Option<i32>,
+        _clip_on: bool,
+        _opacity: f32,
+    ) -> Result<(), Self::Error> {
+        if self.group_recorded.pop() == Some(true)
+            && let Some(group) = self.recording_stack.pop()
+        {
+            if let Some(parent) = self.recording_stack.last_mut() {
+                parent.cmds.push(RecordedCmd::Group(group));
+            } else {
+                let active_clip = self.active_clip();
+                if let Some(img) = rasterize_group_to_image(&group, active_clip) {
+                    self.sb.push_image(img);
+                    self.sb.begin_2d(active_clip);
+                }
+            }
+        }
+        Ok(())
     }
 }
 

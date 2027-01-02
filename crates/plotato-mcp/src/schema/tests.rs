@@ -598,6 +598,9 @@ fn schema_exhaustively_covers_series_layers_controls_paint_cmds_scales_and_langs
             id: Some("g1".to_string()),
             zorder: None,
             clip_on: true,
+            opacity: 1.0,
+            rotation_deg: 0.0,
+            pivot: None,
             commands: vec![],
         },
     ];

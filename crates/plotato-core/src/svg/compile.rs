@@ -1,5 +1,6 @@
 //! Compiles sanitized SVG DOM trees into backend-agnostic [`DisplayList`] vector commands.
 
+use super::color::{PaintVal, parse_svg_color, resolve_paint_color};
 use super::path_data::{
     Affine2D, ellipse_path, parse_length, parse_number_list, parse_svg_path_d, parse_svg_transform,
     rect_path, transform_segments,
@@ -15,13 +16,6 @@ use std::collections::HashMap;
 
 const MAX_USE_DEPTH: usize = 8;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum PaintVal {
-    None,
-    CurrentColor,
-    Color(Color),
-}
-
 #[derive(Debug, Clone)]
 struct StyleState {
     fill: PaintVal,
@@ -31,7 +25,6 @@ struct StyleState {
     stroke_join: LineJoin,
     stroke_dashes: Vec<f64>,
     fill_rule: PathFillRule,
-    opacity: f32,
     fill_opacity: f32,
     stroke_opacity: f32,
     current_color: Color,
@@ -48,7 +41,6 @@ impl Default for StyleState {
             stroke_join: LineJoin::Miter,
             stroke_dashes: Vec::new(),
             fill_rule: PathFillRule::NonZero,
-            opacity: 1.0,
             fill_opacity: 1.0,
             stroke_opacity: 1.0,
             current_color: Color::BLACK,
@@ -61,137 +53,18 @@ struct CollectedShape {
     segments: Vec<PathSeg>,
     transform: Affine2D,
     style: StyleState,
+    local_opacity: f32,
 }
 
-fn parse_named_color(lower: &str) -> Option<Color> {
-    let hex = match lower {
-        "black" => "#000000",
-        "white" => "#ffffff",
-        "red" => "#ff0000",
-        "green" => "#008000",
-        "blue" => "#0000ff",
-        "yellow" => "#ffff00",
-        "cyan" | "aqua" => "#00ffff",
-        "magenta" | "fuchsia" => "#ff00ff",
-        "gray" | "grey" => "#808080",
-        "darkgray" | "darkgrey" => "#a9a9a9",
-        "lightgray" | "lightgrey" => "#d3d3d3",
-        "silver" => "#c0c0c0",
-        "orange" => "#ffa500",
-        "purple" => "#800080",
-        "navy" => "#000080",
-        "teal" => "#008080",
-        "maroon" => "#800000",
-        "olive" => "#808000",
-        "lime" => "#00ff00",
-        "coral" => "#ff7f50",
-        "crimson" => "#dc143c",
-        "gold" => "#ffd700",
-        "indigo" => "#4b0082",
-        "violet" => "#ee82ee",
-        "pink" => "#ffc0cb",
-        "brown" => "#a52a2a",
-        "steelblue" => "#4682b4",
-        "slategray" | "slategrey" => "#708090",
-        "royalblue" => "#4169e1",
-        "forestgreen" => "#228b22",
-        "tomato" => "#ff6347",
-        "rebeccapurple" => "#663399",
-        _ => return None,
-    };
-    Color::from_hex(hex).ok()
+enum CollectedItem {
+    Shape(CollectedShape),
+    Group {
+        opacity: f32,
+        children: Vec<CollectedItem>,
+    },
 }
 
-fn parse_rgb_func(raw: &str) -> Option<Color> {
-    let open = raw.find('(')?;
-    let close = raw.rfind(')')?;
-    let inner = &raw[open + 1..close];
-    let parts: Vec<&str> = inner
-        .split([',', '/'])
-        .flat_map(|s| s.split_whitespace())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if parts.len() < 3 {
-        return None;
-    }
-    let parse_chan = |s: &str| -> Option<f32> {
-        if let Some(pct) = s.strip_suffix('%') {
-            let v: f32 = pct.trim().parse().ok()?;
-            Some((v / 100.0).clamp(0.0, 1.0))
-        } else {
-            let v: f32 = s.trim().parse().ok()?;
-            Some((v / 255.0).clamp(0.0, 1.0))
-        }
-    };
-    let r = parse_chan(parts[0])?;
-    let g = parse_chan(parts[1])?;
-    let b = parse_chan(parts[2])?;
-    let a = if let Some(a_str) = parts.get(3) {
-        if let Some(pct) = a_str.strip_suffix('%') {
-            (pct.trim().parse::<f32>().ok()? / 100.0).clamp(0.0, 1.0)
-        } else {
-            a_str.trim().parse::<f32>().ok()?.clamp(0.0, 1.0)
-        }
-    } else {
-        1.0
-    };
-    Some(Color::rgba(r, g, b, a))
-}
-
-fn parse_svg_color(raw: &str) -> Option<PaintVal> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let lower = s.to_ascii_lowercase();
-    if lower == "none" || lower == "transparent" {
-        return Some(PaintVal::None);
-    }
-    if lower == "currentcolor" {
-        return Some(PaintVal::CurrentColor);
-    }
-    if lower.starts_with("url(") {
-        return Some(PaintVal::None);
-    }
-    if let Some(hex) = s.strip_prefix('#') {
-        let expanded = match hex.len() {
-            3 => {
-                let b = hex.as_bytes();
-                format!(
-                    "#{}{}{}{}{}{}",
-                    b[0] as char,
-                    b[0] as char,
-                    b[1] as char,
-                    b[1] as char,
-                    b[2] as char,
-                    b[2] as char
-                )
-            }
-            4 => {
-                let b = hex.as_bytes();
-                format!(
-                    "#{}{}{}{}{}{}{}{}",
-                    b[0] as char,
-                    b[0] as char,
-                    b[1] as char,
-                    b[1] as char,
-                    b[2] as char,
-                    b[2] as char,
-                    b[3] as char,
-                    b[3] as char
-                )
-            }
-            _ => s.to_string(),
-        };
-        return Color::from_hex(&expanded).ok().map(PaintVal::Color);
-    }
-    if lower.starts_with("rgb(") || lower.starts_with("rgba(") {
-        return parse_rgb_func(&lower).map(PaintVal::Color);
-    }
-    parse_named_color(&lower).map(PaintVal::Color)
-}
-
-fn apply_style_prop(state: &mut StyleState, key: &str, val: &str) {
+fn apply_style_prop(state: &mut StyleState, local_opacity: &mut f32, key: &str, val: &str) {
     let k = key.trim().to_ascii_lowercase();
     let v = val.trim();
     if v.eq_ignore_ascii_case("inherit") {
@@ -252,7 +125,7 @@ fn apply_style_prop(state: &mut StyleState, key: &str, val: &str) {
             if let Ok(o) = v.parse::<f32>()
                 && o.is_finite()
             {
-                state.opacity = (state.opacity * o.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+                *local_opacity = o.clamp(0.0, 1.0);
             }
         }
         "fill-opacity" => {
@@ -285,22 +158,22 @@ fn apply_style_prop(state: &mut StyleState, key: &str, val: &str) {
     }
 }
 
-fn derive_style(parent: &StyleState, node: &SvgNode) -> StyleState {
+fn derive_style(parent: &StyleState, node: &SvgNode) -> (StyleState, f32) {
     let mut st = parent.clone();
-    // Apply presentation attributes first, then inline `style="..."` overrides.
+    let mut local_opacity = 1.0_f32;
     for (k, v) in &node.attrs {
         if k != "style" {
-            apply_style_prop(&mut st, k, v);
+            apply_style_prop(&mut st, &mut local_opacity, k, v);
         }
     }
     if let Some(style_str) = node.attr("style") {
         for decl in style_str.split(';') {
             if let Some((k, v)) = decl.split_once(':') {
-                apply_style_prop(&mut st, k, v);
+                apply_style_prop(&mut st, &mut local_opacity, k, v);
             }
         }
     }
-    st
+    (st, local_opacity)
 }
 
 fn index_ids<'a>(node: &'a SvgNode, map: &mut HashMap<&'a str, &'a SvgNode>) {
@@ -374,13 +247,13 @@ fn extract_node_segments(node: &SvgNode) -> Option<Vec<PathSeg>> {
     }
 }
 
-fn collect_shapes<'a>(
+fn collect_items<'a>(
     node: &'a SvgNode,
     parent_xf: Affine2D,
     parent_style: &StyleState,
     id_map: &HashMap<&'a str, &'a SvgNode>,
     use_depth: usize,
-    out: &mut Vec<CollectedShape>,
+    out: &mut Vec<CollectedItem>,
 ) {
     let tag_lower = node.tag.to_ascii_lowercase();
     if matches!(
@@ -398,8 +271,8 @@ fn collect_shapes<'a>(
         return;
     }
 
-    let style = derive_style(parent_style, node);
-    if !style.visible || style.opacity <= 0.0 {
+    let (style, local_opacity) = derive_style(parent_style, node);
+    if !style.visible || local_opacity <= 0.0 {
         return;
     }
     let local_xf = node
@@ -417,87 +290,207 @@ fn collect_shapes<'a>(
                 let ux = node.attr("x").and_then(parse_length).unwrap_or(0.0);
                 let uy = node.attr("y").and_then(parse_length).unwrap_or(0.0);
                 let use_xf = xf.concat(Affine2D::translate(ux, uy));
-                collect_shapes(target, use_xf, &style, id_map, use_depth + 1, out);
+                if local_opacity < 0.9999 {
+                    let mut group_children = Vec::new();
+                    collect_items(
+                        target,
+                        use_xf,
+                        &style,
+                        id_map,
+                        use_depth + 1,
+                        &mut group_children,
+                    );
+                    if !group_children.is_empty() {
+                        out.push(CollectedItem::Group {
+                            opacity: local_opacity,
+                            children: group_children,
+                        });
+                    }
+                } else {
+                    collect_items(target, use_xf, &style, id_map, use_depth + 1, out);
+                }
             }
         }
         return;
     }
 
     if let Some(segs) = extract_node_segments(node) {
-        out.push(CollectedShape {
+        out.push(CollectedItem::Shape(CollectedShape {
             segments: segs,
             transform: xf,
             style: style.clone(),
-        });
+            local_opacity,
+        }));
+        return;
     }
 
-    for ch in &node.children {
-        collect_shapes(ch, xf, &style, id_map, use_depth, out);
+    if local_opacity < 0.9999 {
+        let mut group_children = Vec::new();
+        for ch in &node.children {
+            collect_items(ch, xf, &style, id_map, use_depth, &mut group_children);
+        }
+        if !group_children.is_empty() {
+            out.push(CollectedItem::Group {
+                opacity: local_opacity,
+                children: group_children,
+            });
+        }
+    } else {
+        for ch in &node.children {
+            collect_items(ch, xf, &style, id_map, use_depth, out);
+        }
     }
 }
 
-fn resolve_viewbox(root: &SvgNode, shapes: &[CollectedShape]) -> (f64, f64, f64, f64) {
+fn extend_bounds(items: &[CollectedItem], bounds: &mut [f64; 4]) {
+    for item in items {
+        match item {
+            CollectedItem::Shape(sh) => {
+                for seg in &sh.segments {
+                    let mut push = |p: [f64; 2]| {
+                        let q = sh.transform.apply(p);
+                        bounds[0] = bounds[0].min(q[0]);
+                        bounds[1] = bounds[1].min(q[1]);
+                        bounds[2] = bounds[2].max(q[0]);
+                        bounds[3] = bounds[3].max(q[1]);
+                    };
+                    match *seg {
+                        PathSeg::MoveTo(p) | PathSeg::LineTo(p) => push(p),
+                        PathSeg::QuadTo(c, p) => {
+                            push(c);
+                            push(p);
+                        }
+                        PathSeg::CubicTo(c1, c2, p) => {
+                            push(c1);
+                            push(c2);
+                            push(p);
+                        }
+                        PathSeg::Close => {}
+                    }
+                }
+            }
+            CollectedItem::Group { children, .. } => extend_bounds(children, bounds),
+        }
+    }
+}
+
+/// Resolve the SVG viewport `(x, y, w, h)`. Returns `None` when an explicit zero/negative
+/// `viewBox`, `width`, or `height` disables rendering per the SVG specification.
+fn resolve_viewbox(root: &SvgNode, items: &[CollectedItem]) -> Option<(f64, f64, f64, f64)> {
     if let Some(vb) = root.attr("viewBox").or_else(|| root.attr("viewbox")) {
         let nums = parse_number_list(vb);
-        if nums.len() >= 4 && nums[2] > 0.0 && nums[3] > 0.0 {
-            return (nums[0], nums[1], nums[2], nums[3]);
-        }
-    }
-    if let (Some(w), Some(h)) = (
-        root.attr("width").and_then(parse_length),
-        root.attr("height").and_then(parse_length),
-    ) && w > 0.0
-        && h > 0.0
-    {
-        return (0.0, 0.0, w, h);
-    }
-    let mut min_x = f64::INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-    for sh in shapes {
-        for seg in &sh.segments {
-            let mut push = |p: [f64; 2]| {
-                let q = sh.transform.apply(p);
-                min_x = min_x.min(q[0]);
-                min_y = min_y.min(q[1]);
-                max_x = max_x.max(q[0]);
-                max_y = max_y.max(q[1]);
-            };
-            match *seg {
-                PathSeg::MoveTo(p) | PathSeg::LineTo(p) => push(p),
-                PathSeg::QuadTo(c, p) => {
-                    push(c);
-                    push(p);
-                }
-                PathSeg::CubicTo(c1, c2, p) => {
-                    push(c1);
-                    push(c2);
-                    push(p);
-                }
-                PathSeg::Close => {}
+        if nums.len() >= 4 && nums[2].is_finite() && nums[3].is_finite() {
+            if nums[2] <= 0.0 || nums[3] <= 0.0 {
+                return None;
             }
+            return Some((nums[0], nums[1], nums[2], nums[3]));
         }
     }
-    if min_x.is_finite() && max_x > min_x && max_y > min_y {
-        (min_x, min_y, max_x - min_x, max_y - min_y)
+    let attr_w = root.attr("width").and_then(parse_length);
+    let attr_h = root.attr("height").and_then(parse_length);
+    if attr_w.is_some_and(|w| w <= 0.0) || attr_h.is_some_and(|h| h <= 0.0) {
+        return None;
+    }
+    if let (Some(w), Some(h)) = (attr_w, attr_h) {
+        return Some((0.0, 0.0, w, h));
+    }
+    let mut bounds = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    extend_bounds(items, &mut bounds);
+    if bounds[0].is_finite() && bounds[2] > bounds[0] && bounds[3] > bounds[1] {
+        Some((
+            bounds[0],
+            bounds[1],
+            bounds[2] - bounds[0],
+            bounds[3] - bounds[1],
+        ))
     } else {
-        (0.0, 0.0, 24.0, 24.0)
+        Some((0.0, 0.0, 24.0, 24.0))
     }
 }
 
-fn resolve_paint_color(
-    paint: PaintVal,
-    current_color: Color,
+fn emit_items(
+    items: &[CollectedItem],
+    viewbox_to_target: Affine2D,
+    stroke_pt_scale: f64,
+    coord_space: CoordSpace,
     tint: Option<Color>,
-) -> Option<Color> {
-    match paint {
-        PaintVal::None => None,
-        PaintVal::CurrentColor => Some(tint.unwrap_or(current_color)),
-        PaintVal::Color(c) => Some(match tint {
-            Some(t) => t.with_alpha((t.a * c.a).clamp(0.0, 1.0)),
-            None => c,
-        }),
+    out: &mut Vec<PaintCmd>,
+) {
+    for item in items {
+        match item {
+            CollectedItem::Shape(sh) => {
+                let op = sh.local_opacity.clamp(0.0, 1.0);
+                if op <= 0.0 {
+                    continue;
+                }
+                let fill = resolve_paint_color(sh.style.fill, sh.style.current_color, tint)
+                    .map(|c| FillStyle::solid(c).with_alpha(op * sh.style.fill_opacity))
+                    .filter(|f| f.effective_alpha() > 0.0);
+
+                let local_scale = sh.transform.uniform_scale().max(1e-6);
+                let stroke_width_pt = sh.style.stroke_width * local_scale * stroke_pt_scale;
+                let dashes_pt: Vec<f64> = sh
+                    .style
+                    .stroke_dashes
+                    .iter()
+                    .map(|&d| d * local_scale * stroke_pt_scale)
+                    .collect();
+                let stroke = resolve_paint_color(sh.style.stroke, sh.style.current_color, tint)
+                    .map(|c| {
+                        StrokeStyle::solid(c, stroke_width_pt)
+                            .with_alpha(op * sh.style.stroke_opacity)
+                            .with_cap(sh.style.stroke_cap)
+                            .with_join(sh.style.stroke_join)
+                            .with_dashes(dashes_pt)
+                    })
+                    .filter(StrokeStyle::is_visible);
+
+                if fill.is_none() && stroke.is_none() {
+                    continue;
+                }
+                let full_xf = viewbox_to_target.concat(sh.transform);
+                let segs = transform_segments(&sh.segments, full_xf);
+                out.push(PaintCmd::Path {
+                    segments: segs,
+                    fill,
+                    fill_rule: sh.style.fill_rule,
+                    stroke,
+                    space: coord_space,
+                });
+            }
+            CollectedItem::Group { opacity, children } => {
+                let mut child_cmds = Vec::new();
+                emit_items(
+                    children,
+                    viewbox_to_target,
+                    stroke_pt_scale,
+                    coord_space,
+                    tint,
+                    &mut child_cmds,
+                );
+                if child_cmds.is_empty() {
+                    continue;
+                }
+                if *opacity < 0.9999 {
+                    out.push(PaintCmd::Group {
+                        id: None,
+                        zorder: None,
+                        clip_on: true,
+                        opacity: opacity.clamp(0.0, 1.0),
+                        rotation_deg: 0.0,
+                        pivot: None,
+                        commands: child_cmds,
+                    });
+                } else {
+                    out.extend(child_cmds);
+                }
+            }
+        }
     }
 }
 
@@ -523,20 +516,34 @@ pub fn compile_svg_to_display_list(
     let mut id_map = HashMap::new();
     index_ids(&parsed.root, &mut id_map);
 
-    let mut shapes = Vec::new();
+    let mut items = Vec::new();
     let base_style = StyleState::default();
-    collect_shapes(
+    collect_items(
         &parsed.root,
         Affine2D::identity(),
         &base_style,
         &id_map,
         0,
-        &mut shapes,
+        &mut items,
     );
 
-    let (vb_x, vb_y, vb_w, vb_h) = resolve_viewbox(&parsed.root, &shapes);
+    let empty_dl = || DisplayList {
+        commands: Vec::new(),
+        bounds_override: None,
+        exclude_from_bounds: opts.exclude_from_bounds,
+        clip_on: opts.clip_on,
+        tight_bounds: false,
+    };
+
+    if opts.alpha <= 0.0 {
+        return Ok(empty_dl());
+    }
+    let Some((vb_x, vb_y, vb_w, vb_h)) = resolve_viewbox(&parsed.root, &items) else {
+        return Ok(empty_dl());
+    };
     let aspect = (vb_w / vb_h).max(1e-6);
 
+    let mut extent_rot_pivot: Option<([f64; 2], CoordSpace)> = None;
     let (coord_space, viewbox_to_target, stroke_pt_scale) = match opts.placement {
         SvgPlacement::Anchored {
             x,
@@ -576,7 +583,6 @@ pub fn compile_svg_to_display_list(
             let cx = x_left + 0.5 * dest_w;
             let cy = y_bottom + 0.5 * dest_h;
 
-            // Map viewBox (y-down) -> y-up point offsets relative to anchor.
             let sx = dest_w / vb_w;
             let sy = -dest_h / vb_h;
             let base = Affine2D {
@@ -621,7 +627,7 @@ pub fn compile_svg_to_display_list(
                     "SVG extent must have non-zero width and height".to_string(),
                 ));
             }
-            // Map viewBox -> normalized y-up UV [0, 1]^2, rotate in UV if needed, then scale to extent.
+            // Map viewBox directly onto extent; apply rotation in display points via Group pivot.
             let to_uv = Affine2D {
                 a: 1.0 / vb_w,
                 b: 0.0,
@@ -629,14 +635,6 @@ pub fn compile_svg_to_display_list(
                 d: -1.0 / vb_h,
                 e: -vb_x / vb_w,
                 f: 1.0 + vb_y / vb_h,
-            };
-            let uv_xf = if opts.rotation_deg.abs() > 1e-6 {
-                Affine2D::translate(0.5, 0.5)
-                    .concat(Affine2D::rotate_deg(opts.rotation_deg))
-                    .concat(Affine2D::translate(-0.5, -0.5))
-                    .concat(to_uv)
-            } else {
-                to_uv
             };
             let uv_to_ext = Affine2D {
                 a: dx,
@@ -646,55 +644,42 @@ pub fn compile_svg_to_display_list(
                 e: xmin,
                 f: ymin,
             };
+            if opts.rotation_deg.abs() > 1e-6 {
+                extent_rot_pivot = Some(([0.5 * (xmin + xmax), 0.5 * (ymin + ymax)], space));
+            }
             let ref_pt = if reference_size_pt.is_finite() && reference_size_pt > 0.0 {
                 reference_size_pt
             } else {
                 24.0
             };
-            (space, uv_to_ext.concat(uv_xf), ref_pt / vb_w.max(vb_h))
+            (space, uv_to_ext.concat(to_uv), ref_pt / vb_w.max(vb_h))
         }
     };
 
-    let mut commands = Vec::with_capacity(shapes.len());
-    for sh in shapes {
-        let eff_opacity = (sh.style.opacity * opts.alpha).clamp(0.0, 1.0);
-        if eff_opacity <= 0.0 {
-            continue;
-        }
-        let fill = resolve_paint_color(sh.style.fill, sh.style.current_color, opts.color)
-            .map(|c| FillStyle::solid(c).with_alpha(eff_opacity * sh.style.fill_opacity))
-            .filter(|f| f.effective_alpha() > 0.0);
+    let mut commands = Vec::new();
+    emit_items(
+        &items,
+        viewbox_to_target,
+        stroke_pt_scale,
+        coord_space,
+        opts.color,
+        &mut commands,
+    );
 
-        let local_scale = sh.transform.uniform_scale().max(1e-6);
-        let stroke_width_pt = sh.style.stroke_width * local_scale * stroke_pt_scale;
-        let dashes_pt: Vec<f64> = sh
-            .style
-            .stroke_dashes
-            .iter()
-            .map(|&d| d * local_scale * stroke_pt_scale)
-            .collect();
-        let stroke = resolve_paint_color(sh.style.stroke, sh.style.current_color, opts.color)
-            .map(|c| {
-                StrokeStyle::solid(c, stroke_width_pt)
-                    .with_alpha(eff_opacity * sh.style.stroke_opacity)
-                    .with_cap(sh.style.stroke_cap)
-                    .with_join(sh.style.stroke_join)
-                    .with_dashes(dashes_pt)
-            })
-            .filter(StrokeStyle::is_visible);
-
-        if fill.is_none() && stroke.is_none() {
-            continue;
-        }
-        let full_xf = viewbox_to_target.concat(sh.transform);
-        let segs = transform_segments(&sh.segments, full_xf);
-        commands.push(PaintCmd::Path {
-            segments: segs,
-            fill,
-            fill_rule: sh.style.fill_rule,
-            stroke,
-            space: coord_space,
-        });
+    if !commands.is_empty() && (opts.alpha < 0.9999 || extent_rot_pivot.is_some()) {
+        commands = vec![PaintCmd::Group {
+            id: None,
+            zorder: None,
+            clip_on: true,
+            opacity: opts.alpha.clamp(0.0, 1.0),
+            rotation_deg: if extent_rot_pivot.is_some() {
+                opts.rotation_deg
+            } else {
+                0.0
+            },
+            pivot: extent_rot_pivot,
+            commands,
+        }];
     }
 
     let dl = DisplayList {

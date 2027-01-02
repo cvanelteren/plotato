@@ -5,11 +5,15 @@
 //! `plotato-core` so every rendering backend implements only thin primitive emission.
 
 use super::builder::DisplayList;
-use super::command::{FillStyle, PaintCmd, PathFillRule, PathSeg, StrokeStyle, TextStyle};
-pub use super::ordering::{DisplayListViewport, MappedRect, orient_raster_rgba};
-use super::ordering::{
-    needs_zorder_sort, push_ordered_indices, sample_arc_points_into, sample_wedge_polygon_into,
+use super::command::{
+    CoordSpace, FillStyle, PaintCmd, PathFillRule, PathSeg, StrokeStyle, TextStyle,
 };
+pub use super::ordering::{DisplayListViewport, MappedRect, orient_raster_rgba, rotate_screen_pt};
+use super::ordering::{
+    needs_zorder_sort, push_ordered_indices, sample_arc_points_into, sample_ellipse_points,
+    sample_wedge_polygon_into,
+};
+use super::resample::{NonlinearResampleInput, resample_raster_nonlinear};
 use crate::spec::Interpolation;
 
 /// Borrowed exterior ring and zero or more interior hole rings resolved to screen points.
@@ -104,6 +108,28 @@ pub struct WalkScratch {
     hole_points: Vec<[f64; 2]>,
     hole_spans: Vec<(usize, usize)>,
     path_segs: Vec<PathSeg>,
+    rot_stack: Vec<([f64; 2], f64)>,
+    resampled_rgba: Vec<u8>,
+}
+
+#[inline]
+fn apply_rot_stack(rot_stack: &[([f64; 2], f64)], mut p: [f64; 2]) -> [f64; 2] {
+    for &(pivot, deg) in rot_stack.iter().rev() {
+        p = rotate_screen_pt(p, pivot, deg);
+    }
+    p
+}
+
+impl WalkScratch {
+    #[inline]
+    fn map_pt(&self, p: [f64; 2]) -> [f64; 2] {
+        apply_rot_stack(&self.rot_stack, p)
+    }
+
+    #[inline]
+    fn active_rotation_deg(&self) -> f64 {
+        self.rot_stack.iter().map(|&(_, deg)| deg).sum()
+    }
 }
 
 /// Backend visitor driven by [`walk_display_list`].
@@ -188,7 +214,7 @@ pub trait DisplayListVisitor<'a> {
     }
 
     /// Emit a valid visible raster image.
-    fn raster(&mut self, _raster: ResolvedRaster<'a>) -> Result<(), Self::Error> {
+    fn raster(&mut self, _raster: ResolvedRaster<'_>) -> Result<(), Self::Error> {
         Ok(())
     }
 
@@ -208,6 +234,7 @@ pub trait DisplayListVisitor<'a> {
         _id: Option<&'a str>,
         _zorder: Option<i32>,
         _clip_on: bool,
+        _opacity: f32,
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -218,6 +245,7 @@ pub trait DisplayListVisitor<'a> {
         _id: Option<&'a str>,
         _zorder: Option<i32>,
         _clip_on: bool,
+        _opacity: f32,
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -226,7 +254,7 @@ pub trait DisplayListVisitor<'a> {
 /// Walk a [`DisplayList`] in resolved draw order, invoking `visitor` for each visible primitive.
 pub fn walk_display_list<'a, F, V>(
     dl: &'a DisplayList,
-    viewport: &DisplayListViewport<F>,
+    viewport: &DisplayListViewport<'_, F>,
     visitor: &mut V,
 ) -> Result<(), V::Error>
 where
@@ -243,7 +271,7 @@ where
 /// Walk a [`DisplayList`] reusing caller-supplied [`WalkScratch`] buffers.
 pub fn walk_display_list_with_scratch<'a, F, V>(
     dl: &'a DisplayList,
-    viewport: &DisplayListViewport<F>,
+    viewport: &DisplayListViewport<'_, F>,
     visitor: &mut V,
     scratch: &mut WalkScratch,
 ) -> Result<(), V::Error>
@@ -259,7 +287,7 @@ where
 
 fn walk_slice<'a, F, V>(
     commands: &'a [PaintCmd],
-    vp: &DisplayListViewport<F>,
+    vp: &DisplayListViewport<'_, F>,
     visitor: &mut V,
     scratch: &mut WalkScratch,
 ) -> Result<(), V::Error>
@@ -304,7 +332,7 @@ where
 
 fn dispatch_cmd<'a, F, V>(
     cmd: &'a PaintCmd,
-    vp: &DisplayListViewport<F>,
+    vp: &DisplayListViewport<'_, F>,
     visitor: &mut V,
     scratch: &mut WalkScratch,
     frame_clips: &mut usize,
@@ -324,10 +352,11 @@ where
             if text.is_empty() || style.effective_alpha() <= 0.0 {
                 return Ok(());
             }
-            let Some([px, py]) = vp.map_point(*x, *y, *space) else {
+            let Some(p) = vp.map_point(*x, *y, *space) else {
                 return Ok(());
             };
-            let rotation_deg = if style.rotation_deg.is_finite() {
+            let [px, py] = scratch.map_pt(p);
+            let base_rot = if style.rotation_deg.is_finite() {
                 style.rotation_deg
             } else {
                 0.0
@@ -337,19 +366,51 @@ where
                 y: py,
                 text,
                 style,
-                rotation_deg,
+                rotation_deg: base_rot + scratch.active_rotation_deg(),
             })
         }
         PaintCmd::Group {
             id,
             zorder,
             clip_on,
+            opacity,
+            rotation_deg,
+            pivot,
             commands,
         } => {
+            let eff_opacity = if opacity.is_finite() {
+                opacity.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            if eff_opacity <= 0.0 {
+                return Ok(());
+            }
+            let pushed_rot = if rotation_deg.is_finite() && rotation_deg.abs() > 1e-6 {
+                if let Some((pt, space)) = pivot
+                    && let Some(mapped_pivot) = vp.map_point(pt[0], pt[1], *space)
+                {
+                    scratch.rot_stack.push((mapped_pivot, *rotation_deg));
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
             let gid = id.as_deref().filter(|s| !s.is_empty());
-            visitor.enter_group(gid, *zorder, *clip_on)?;
-            walk_slice(commands, vp, visitor, scratch)?;
-            visitor.leave_group(gid, *zorder, *clip_on)
+            if let Err(err) = visitor.enter_group(gid, *zorder, *clip_on, eff_opacity) {
+                if pushed_rot {
+                    scratch.rot_stack.pop();
+                }
+                return Err(err);
+            }
+            let walk_res = walk_slice(commands, vp, visitor, scratch);
+            if pushed_rot {
+                scratch.rot_stack.pop();
+            }
+            walk_res?;
+            visitor.leave_group(gid, *zorder, *clip_on, eff_opacity)
         }
         _ if V::TEXT_ONLY => Ok(()),
         PaintCmd::Polyline {
@@ -365,7 +426,7 @@ where
             for &[x, y] in points {
                 if x.is_finite() && y.is_finite() {
                     if let Some(p) = vp.map_point(x, y, *space) {
-                        scratch.points.push(p);
+                        scratch.points.push(scratch.map_pt(p));
                     }
                 } else {
                     if scratch.points.len() >= 2 {
@@ -390,7 +451,7 @@ where
             scratch.points.clear();
             for &[x, y] in exterior {
                 if let Some(p) = vp.map_point(x, y, *space) {
-                    scratch.points.push(p);
+                    scratch.points.push(scratch.map_pt(p));
                 }
             }
             if scratch.points.len() < 3 {
@@ -402,7 +463,7 @@ where
                 let start = scratch.hole_points.len();
                 for &[x, y] in hole {
                     if let Some(p) = vp.map_point(x, y, *space) {
-                        scratch.hole_points.push(p);
+                        scratch.hole_points.push(scratch.map_pt(p));
                     }
                 }
                 let end = scratch.hole_points.len();
@@ -433,7 +494,19 @@ where
             let Some(radii) = vp.map_radii(*cx, *cy, *radius, *space) else {
                 return Ok(());
             };
-            visitor.circle(center, radii, fill.as_ref(), stroke.as_ref())
+            if scratch.rot_stack.is_empty() {
+                visitor.circle(center, radii, fill.as_ref(), stroke.as_ref())
+            } else {
+                scratch.points.clear();
+                for p in sample_ellipse_points(center[0], center[1], radii[0], radii[1], 64) {
+                    scratch.points.push(scratch.map_pt(p));
+                }
+                visitor.polygon(
+                    PolygonRings::simple(&scratch.points),
+                    fill.as_ref(),
+                    stroke.as_ref(),
+                )
+            }
         }
         PaintCmd::Arc {
             cx,
@@ -457,6 +530,11 @@ where
             sample_arc_points_into(&mut scratch.points, pcx, pcy, rx, ry, *start_deg, *end_deg);
             if scratch.points.len() < 2 {
                 return Ok(());
+            }
+            if !scratch.rot_stack.is_empty() {
+                for p in &mut scratch.points {
+                    *p = apply_rot_stack(&scratch.rot_stack, *p);
+                }
             }
             visitor.arc(&scratch.points, stroke)
         }
@@ -497,6 +575,11 @@ where
             if scratch.points.len() < 3 {
                 return Ok(());
             }
+            if !scratch.rot_stack.is_empty() {
+                for p in &mut scratch.points {
+                    *p = apply_rot_stack(&scratch.rot_stack, *p);
+                }
+            }
             visitor.wedge(&scratch.points, fill.as_ref(), stroke.as_ref())
         }
         PaintCmd::Rect {
@@ -508,7 +591,25 @@ where
             let Some(mapped) = vp.map_rect(*rect, *space) else {
                 return Ok(());
             };
-            visitor.rect(mapped, fill.as_ref(), stroke.as_ref())
+            if scratch.rot_stack.is_empty() {
+                visitor.rect(mapped, fill.as_ref(), stroke.as_ref())
+            } else {
+                scratch.points.clear();
+                let corners = [
+                    [mapped.x, mapped.y],
+                    [mapped.x + mapped.width, mapped.y],
+                    [mapped.x + mapped.width, mapped.y + mapped.height],
+                    [mapped.x, mapped.y + mapped.height],
+                ];
+                for c in corners {
+                    scratch.points.push(scratch.map_pt(c));
+                }
+                visitor.polygon(
+                    PolygonRings::simple(&scratch.points),
+                    fill.as_ref(),
+                    stroke.as_ref(),
+                )
+            }
         }
         PaintCmd::Path {
             segments,
@@ -526,19 +627,21 @@ where
                 match seg {
                     PathSeg::MoveTo([x, y]) => {
                         if let Some(p) = vp.map_point(x, y, *space) {
-                            scratch.path_segs.push(PathSeg::MoveTo(p));
+                            scratch.path_segs.push(PathSeg::MoveTo(scratch.map_pt(p)));
                         }
                     }
                     PathSeg::LineTo([x, y]) => {
                         if let Some(p) = vp.map_point(x, y, *space) {
-                            scratch.path_segs.push(PathSeg::LineTo(p));
+                            scratch.path_segs.push(PathSeg::LineTo(scratch.map_pt(p)));
                         }
                     }
                     PathSeg::QuadTo([cx, cy], [x, y]) => {
                         if let (Some(c), Some(p)) =
                             (vp.map_point(cx, cy, *space), vp.map_point(x, y, *space))
                         {
-                            scratch.path_segs.push(PathSeg::QuadTo(c, p));
+                            scratch
+                                .path_segs
+                                .push(PathSeg::QuadTo(scratch.map_pt(c), scratch.map_pt(p)));
                         }
                     }
                     PathSeg::CubicTo([c1x, c1y], [c2x, c2y], [x, y]) => {
@@ -547,7 +650,11 @@ where
                             vp.map_point(c2x, c2y, *space),
                             vp.map_point(x, y, *space),
                         ) {
-                            scratch.path_segs.push(PathSeg::CubicTo(c1, c2, p));
+                            scratch.path_segs.push(PathSeg::CubicTo(
+                                scratch.map_pt(c1),
+                                scratch.map_pt(c2),
+                                scratch.map_pt(p),
+                            ));
                         }
                     }
                     PathSeg::Close => scratch.path_segs.push(PathSeg::Close),
@@ -582,7 +689,7 @@ where
             if effective_alpha <= 0.0 {
                 return Ok(());
             }
-            let Some(mapped) = vp.map_rect(*rect, *space) else {
+            let Some(mut mapped) = vp.map_rect(*rect, *space) else {
                 return Ok(());
             };
             let rot = if rotation_deg.is_finite() {
@@ -590,6 +697,54 @@ where
             } else {
                 0.0
             };
+            let total_rot = rot + scratch.active_rotation_deg();
+            if !scratch.rot_stack.is_empty() {
+                let old_cx = mapped.x + 0.5 * mapped.width;
+                let old_cy = mapped.y + 0.5 * mapped.height;
+                let c = scratch.map_pt([old_cx, old_cy]);
+                let dx = c[0] - old_cx;
+                let dy = c[1] - old_cy;
+                mapped.x += dx;
+                mapped.y += dy;
+                mapped.p0[0] += dx;
+                mapped.p0[1] += dy;
+                mapped.p1[0] += dx;
+                mapped.p1[1] += dy;
+            }
+            if *space == CoordSpace::Data
+                && let Some(scales) = vp.scales()
+                && scales.is_nonlinear()
+            {
+                let Some((rw, rh)) = resample_raster_nonlinear(
+                    &NonlinearResampleInput {
+                        rect: *rect,
+                        mapped,
+                        plot_box: (vp.plot_x, vp.plot_y, vp.plot_width, vp.plot_height),
+                        scales,
+                        src_w: *width,
+                        src_h: *height,
+                        rgba,
+                        eff_alpha: effective_alpha,
+                        interpolation: *interpolation,
+                    },
+                    &mut scratch.resampled_rgba,
+                ) else {
+                    return Ok(());
+                };
+                mapped.flip_x = false;
+                mapped.flip_y = false;
+                mapped.p0 = [mapped.x, mapped.y + mapped.height];
+                mapped.p1 = [mapped.x + mapped.width, mapped.y];
+                return visitor.raster(ResolvedRaster {
+                    rect: mapped,
+                    width: rw,
+                    height: rh,
+                    rgba: &scratch.resampled_rgba,
+                    effective_alpha: 1.0,
+                    interpolation: *interpolation,
+                    rotation_deg: total_rot,
+                });
+            }
             visitor.raster(ResolvedRaster {
                 rect: mapped,
                 width: *width,
@@ -597,7 +752,7 @@ where
                 rgba,
                 effective_alpha,
                 interpolation: *interpolation,
-                rotation_deg: rot,
+                rotation_deg: total_rot,
             })
         }
         PaintCmd::PushClip { rect, space } => {

@@ -83,6 +83,19 @@ _ANCHOR_FRACTIONS: dict[str, tuple[float, float]] = {
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
+def _parse_origin_lower(origin: str, origin_lower: bool | None = None) -> bool:
+    if origin_lower is not None:
+        return bool(origin_lower)
+    if not isinstance(origin, str):
+        raise ValueError(f"origin must be 'upper' or 'lower', got {origin!r}")
+    norm = origin.strip().lower()
+    if norm == "lower":
+        return True
+    if norm == "upper":
+        return False
+    raise ValueError(f"Invalid origin {origin!r}; expected 'upper' or 'lower'")
+
+
 def _parse_anchor_fractions(anchor: str) -> tuple[float, float]:
     norm = " ".join(
         str(anchor).strip().lower().replace("_", " ").replace("-", " ").split()
@@ -331,11 +344,7 @@ def _axes_imshow_rgba(
     """Render an ``(H, W, 3)`` RGB or ``(H, W, 4)`` RGBA image via ``ax.imshow()``."""
     rgba = coerce_rgb_rgba_u8(rgba_raw)
     nrows, ncols = int(rgba.shape[0]), int(rgba.shape[1])
-    orig_low = (
-        bool(origin_lower)
-        if origin_lower is not None
-        else str(origin).strip().lower() == "lower"
-    )
+    orig_low = _parse_origin_lower(origin, origin_lower)
     if orig_low:
         rgba = np.ascontiguousarray(rgba[::-1, :, :], dtype=np.uint8)
 
@@ -437,7 +446,7 @@ def _axes_add_image(
         raise ValueError("Specify either xy= or extent= for add_image(), not both")
 
     rgba = load_image_source_rgba(source)
-    if str(origin).strip().lower() == "lower":
+    if _parse_origin_lower(origin):
         rgba = np.ascontiguousarray(rgba[::-1, :, :], dtype=np.uint8)
     nrows, ncols = int(rgba.shape[0]), int(rgba.shape[1])
     aspect = float(ncols) / float(max(1, nrows))

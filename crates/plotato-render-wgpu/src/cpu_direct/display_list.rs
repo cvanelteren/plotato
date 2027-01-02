@@ -3,9 +3,9 @@
 
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
-    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, LineJoin as DlLineJoin,
-    MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle,
-    walk_display_list,
+    AxisScaleTransform, DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle,
+    LineJoin as DlLineJoin, MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster,
+    ResolvedText, StrokeStyle, walk_display_list,
 };
 use plotato_style::{HatchPattern, LineCap as StyleLineCap, Theme};
 use resvg::tiny_skia::{
@@ -159,6 +159,14 @@ fn paint_display_list_opt_clip(
     let pb = mapper.plot_box;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point_pt(x, y).map(|(px, py)| [px, py])
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: mapper.xscale,
+        yscale: mapper.yscale,
+        x_bounds: mapper.x_bounds,
+        y_bounds: mapper.y_bounds,
+        invert_x: mapper.invert_x,
+        invert_y: mapper.invert_y,
     });
     let mut painter = CpuDisplayPainter {
         pixmap,
@@ -172,6 +180,7 @@ fn paint_display_list_opt_clip(
         base_clip_box,
         base_clip_mask,
         clip_stack: Vec::new(),
+        group_stack: Vec::new(),
     };
     walk_display_list(dl, &vp, &mut painter)
 }
@@ -179,6 +188,11 @@ fn paint_display_list_opt_clip(
 struct ClipLayer {
     box_px: (f32, f32, f32, f32),
     mask: Mask,
+}
+
+struct OpacityGroupLayer {
+    pixmap: Pixmap,
+    clip_depth: usize,
 }
 
 struct CpuDisplayPainter<'a> {
@@ -193,11 +207,24 @@ struct CpuDisplayPainter<'a> {
     base_clip_box: (f32, f32, f32, f32),
     base_clip_mask: Option<&'a Mask>,
     clip_stack: Vec<ClipLayer>,
+    group_stack: Vec<OpacityGroupLayer>,
 }
 
 #[inline]
-fn active_mask<'a>(stack: &'a [ClipLayer], base: Option<&'a Mask>) -> Option<&'a Mask> {
-    stack.last().map(|layer| &layer.mask).or(base)
+fn active_mask<'a>(
+    stack: &'a [ClipLayer],
+    base: Option<&'a Mask>,
+    groups: &[OpacityGroupLayer],
+) -> Option<&'a Mask> {
+    if let Some(g) = groups.last() {
+        if stack.len() > g.clip_depth {
+            stack.last().map(|layer| &layer.mask)
+        } else {
+            None
+        }
+    } else {
+        stack.last().map(|layer| &layer.mask).or(base)
+    }
 }
 
 impl CpuDisplayPainter<'_> {
@@ -216,18 +243,22 @@ impl CpuDisplayPainter<'_> {
         fill: Option<&FillStyle>,
         stroke: Option<&StrokeStyle>,
     ) {
-        let mask = active_mask(&self.clip_stack, self.base_clip_mask);
+        let mask = active_mask(&self.clip_stack, self.base_clip_mask, &self.group_stack);
+        let dst = self
+            .group_stack
+            .last_mut()
+            .map(|g| &mut g.pixmap)
+            .unwrap_or(self.pixmap);
         if let Some(f) = fill {
             let eff_alpha = f.effective_alpha();
             if eff_alpha > 0.0 {
                 let paint = solid_paint(f.color, f.alpha, true);
-                self.pixmap
-                    .fill_path(path, &paint, rule, Transform::identity(), mask);
+                dst.fill_path(path, &paint, rule, Transform::identity(), mask);
                 let eff_h = resolve_hatch(f.effective_hatch(), self.axes_hatch);
                 if !eff_h.is_none() {
                     let edge_col = stroke.filter(|s| s.is_visible()).map(|s| s.color);
                     let hcol = resolve_hatch_color(f.color, eff_alpha, edge_col, self.theme);
-                    fill_path_with_hatch(self.pixmap, path, eff_h, hcol, f.alpha, self.scale, mask);
+                    fill_path_with_hatch(dst, path, eff_h, hcol, f.alpha, self.scale, mask);
                 }
             }
         }
@@ -235,8 +266,7 @@ impl CpuDisplayPainter<'_> {
             && let Some(sk_stroke) = build_stroke(st, self.scale)
         {
             let paint = solid_paint(st.color, st.alpha, true);
-            self.pixmap
-                .stroke_path(path, &paint, &sk_stroke, Transform::identity(), mask);
+            dst.stroke_path(path, &paint, &sk_stroke, Transform::identity(), mask);
         }
     }
 }
@@ -259,9 +289,13 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
         }
         if let Some(path) = pb.finish() {
             let paint = solid_paint(stroke.color, stroke.alpha, true);
-            let mask = active_mask(&self.clip_stack, self.base_clip_mask);
-            self.pixmap
-                .stroke_path(&path, &paint, &sk_stroke, Transform::identity(), mask);
+            let mask = active_mask(&self.clip_stack, self.base_clip_mask, &self.group_stack);
+            let dst = self
+                .group_stack
+                .last_mut()
+                .map(|g| &mut g.pixmap)
+                .unwrap_or(self.pixmap);
+            dst.stroke_path(&path, &paint, &sk_stroke, Transform::identity(), mask);
         }
         Ok(())
     }
@@ -396,11 +430,17 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
             linespacing: None,
             italic: t.style.italic,
         };
-        let w = self.pixmap.width();
-        let h = self.pixmap.height();
-        let mask_data = active_mask(&self.clip_stack, self.base_clip_mask).map(|m| m.data());
+        let mask_data =
+            active_mask(&self.clip_stack, self.base_clip_mask, &self.group_stack).map(|m| m.data());
+        let dst = self
+            .group_stack
+            .last_mut()
+            .map(|g| &mut g.pixmap)
+            .unwrap_or(self.pixmap);
+        let w = dst.width();
+        let h = dst.height();
         crate::text::composite_labels_premul_with_family(
-            self.pixmap.data_mut(),
+            dst.data_mut(),
             w,
             h,
             &[label],
@@ -411,7 +451,7 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
         Ok(())
     }
 
-    fn raster(&mut self, raster: ResolvedRaster<'a>) -> Result<(), Self::Error> {
+    fn raster(&mut self, raster: ResolvedRaster<'_>) -> Result<(), Self::Error> {
         let Some((rx, ry, rw, rh, flip_x, flip_y)) = raster.rect.to_px(self.sx, self.sy) else {
             return Ok(());
         };
@@ -467,9 +507,13 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
             let cy = ry + 0.5 * rh;
             ts = ts.post_rotate_at((-raster.rotation_deg) as f32, cx, cy);
         }
-        let mask = active_mask(&self.clip_stack, self.base_clip_mask);
-        self.pixmap
-            .draw_pixmap(0, 0, img_pm.as_ref(), &paint, ts, mask);
+        let mask = active_mask(&self.clip_stack, self.base_clip_mask, &self.group_stack);
+        let target = self
+            .group_stack
+            .last_mut()
+            .map(|g| &mut g.pixmap)
+            .unwrap_or(self.pixmap);
+        target.draw_pixmap(0, 0, img_pm.as_ref(), &paint, ts, mask);
         Ok(())
     }
 
@@ -499,5 +543,58 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
 
     fn pop_clip(&mut self) {
         self.clip_stack.pop();
+    }
+
+    fn enter_group(
+        &mut self,
+        _id: Option<&'a str>,
+        _zorder: Option<i32>,
+        _clip_on: bool,
+        opacity: f32,
+    ) -> Result<(), Self::Error> {
+        if opacity < 0.9999 {
+            let w = self.pixmap.width();
+            let h = self.pixmap.height();
+            if let Some(pm) = Pixmap::new(w, h) {
+                self.group_stack.push(OpacityGroupLayer {
+                    pixmap: pm,
+                    clip_depth: self.clip_stack.len(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn leave_group(
+        &mut self,
+        _id: Option<&'a str>,
+        _zorder: Option<i32>,
+        _clip_on: bool,
+        opacity: f32,
+    ) -> Result<(), Self::Error> {
+        if opacity < 0.9999
+            && let Some(layer) = self.group_stack.pop()
+        {
+            let paint = PixmapPaint {
+                opacity: opacity.clamp(0.0, 1.0),
+                blend_mode: BlendMode::SourceOver,
+                quality: FilterQuality::Nearest,
+            };
+            let mask = active_mask(&self.clip_stack, self.base_clip_mask, &self.group_stack);
+            let target = self
+                .group_stack
+                .last_mut()
+                .map(|g| &mut g.pixmap)
+                .unwrap_or(self.pixmap);
+            target.draw_pixmap(
+                0,
+                0,
+                layer.pixmap.as_ref(),
+                &paint,
+                Transform::identity(),
+                mask,
+            );
+        }
+        Ok(())
     }
 }

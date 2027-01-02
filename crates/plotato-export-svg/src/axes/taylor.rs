@@ -230,19 +230,16 @@ pub(super) fn render_axes_taylor(
         out.push_str("</g>\n");
     }
 
-    // 3. Series & patches in Cartesian (x, y) space clipped to the arc
+    // 3. Series & patches in Cartesian (x, y) space clipped per-artist to the arc
     if !ax.series.is_empty() || !ax.patches.is_empty() {
-        let _ = writeln!(out, "<g clip-path=\"url(#{taylor_clip_id})\">");
         render_interleaved_series_and_patches(
             out,
-            spec,
-            ax,
-            series_order,
+            (spec, ax, series_order),
             &mapper,
             theme,
+            &taylor_clip_id,
             hatches,
         )?;
-        out.push_str("</g>\n");
     }
 
     // 4. Outer arc border & straight spines
