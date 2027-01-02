@@ -730,3 +730,44 @@ def test_m4_1_pdf_separable_bilinear_both_orientations(tmp_path: Path) -> None:
                 got.tolist(),
                 cpu_h.tolist(),
             )
+
+
+def test_m5_1_pdf_fractional_box_average_uniform_alternating() -> None:
+    fitz = pytest.importorskip("fitz")
+    for n in (3072, 3073, 3074):
+        for transpose in (False, True):
+            if transpose:
+                data = np.zeros((n, 2, 4), dtype=np.uint8)
+                data[::2, :] = [255, 0, 0, 255]
+            else:
+                data = np.zeros((2, n, 4), dtype=np.uint8)
+                data[:, ::2] = [255, 0, 0, 255]
+            fig, ax = _canvas()
+            ax.imshow(data, interpolation="bilinear", aspect="auto")
+            with fitz.open(stream=fig.to_pdf(), filetype="pdf") as doc:
+                page = doc[0]
+                mask = fitz.Pixmap(doc, page.get_images()[0][1])
+                alpha = np.frombuffer(mask.samples, dtype=np.uint8).reshape(
+                    mask.height, mask.width
+                )
+                assert int(alpha.min()) >= 127 and int(alpha.max()) <= 128, (
+                    n,
+                    transpose,
+                    int(alpha.min()),
+                    int(alpha.max()),
+                )
+                pix = page.get_pixmap(dpi=72)
+                green = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+                    pix.height, pix.width, 3
+                )[:, :, 1]
+                g_pair = (
+                    green[[32, 120], 76].tolist()
+                    if transpose
+                    else green[76, [32, 120]].tolist()
+                )
+                assert abs(g_pair[0] - g_pair[1]) <= 2, (n, transpose, g_pair)
+                assert 124 <= g_pair[0] <= 129 and 124 <= g_pair[1] <= 129, (
+                    n,
+                    transpose,
+                    g_pair,
+                )

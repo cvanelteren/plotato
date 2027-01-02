@@ -34,31 +34,97 @@ fn fetch_premul(rgba: &[u8], sw: usize, r: usize, c: usize) -> [f32; 4] {
     ]
 }
 
+#[derive(Clone, Copy)]
+struct BoxSpan {
+    start: usize,
+    end: usize,
+    first_w: f32,
+    last_w: f32,
+    inv_total: f32,
+}
+
+impl BoxSpan {
+    #[inline]
+    fn from_bounds(f0: f64, f1: f64, max_idx: usize) -> Self {
+        let start = (f0.floor() as usize).min(max_idx);
+        if f1 <= f0 + 1e-12 {
+            return Self {
+                start,
+                end: start,
+                first_w: 1.0,
+                last_w: 1.0,
+                inv_total: 1.0,
+            };
+        }
+        let end = ((f1.ceil() as usize).saturating_sub(1)).clamp(start, max_idx);
+        if start == end {
+            return Self {
+                start,
+                end: start,
+                first_w: 1.0,
+                last_w: 1.0,
+                inv_total: 1.0,
+            };
+        }
+        let first_w = ((start + 1) as f64 - f0).clamp(0.0, 1.0);
+        let last_w = (f1 - (end as f64)).clamp(0.0, 1.0);
+        let interior = (end - start - 1) as f64;
+        let total = first_w + interior + last_w;
+        if total <= 1e-12 {
+            return Self {
+                start,
+                end: start,
+                first_w: 1.0,
+                last_w: 1.0,
+                inv_total: 1.0,
+            };
+        }
+        Self {
+            start,
+            end,
+            first_w: first_w as f32,
+            last_w: last_w as f32,
+            inv_total: (1.0 / total) as f32,
+        }
+    }
+
+    #[inline]
+    fn weight_at(&self, idx: usize) -> f32 {
+        if idx == self.start {
+            self.first_w
+        } else if idx == self.end {
+            self.last_w
+        } else {
+            1.0
+        }
+    }
+}
+
 enum AxisFilter {
     /// 2-tap linear interpolation `(idx0, idx1, frac)` per output sample.
     Bilinear(Vec<(usize, usize, f32)>),
-    /// Inclusive source index range `[start, end]` averaged per output sample.
-    BoxAvg(Vec<(usize, usize)>),
+    /// Exact fractional-coverage box footprint averaged per output sample.
+    BoxAvg(Vec<BoxSpan>),
 }
 
 fn build_axis_filter(src_dim: usize, out_dim: usize, t0: f64, dt: f64) -> AxisFilter {
     let max_idx = src_dim.saturating_sub(1);
-    if dt * (src_dim as f64) > (out_dim as f64) * 1.5 {
+    let src_f = src_dim as f64;
+    if dt * src_f > (out_dim as f64) * 1.5 {
         let mut spans = Vec::with_capacity(out_dim);
         for o in 0..out_dim {
             let ta = t0 + (o as f64) / (out_dim as f64) * dt;
             let tb = t0 + ((o + 1) as f64) / (out_dim as f64) * dt;
-            let i0 = ((ta * src_dim as f64).floor() as isize).clamp(0, max_idx as isize) as usize;
-            let i1 = (((tb * src_dim as f64).ceil() as isize - 1).max(i0 as isize))
-                .clamp(0, max_idx as isize) as usize;
-            spans.push((i0, i1));
+            let f0 = (ta * src_f).clamp(0.0, src_f);
+            let f1 = (tb * src_f).clamp(f0, src_f);
+            spans.push(BoxSpan::from_bounds(f0, f1, max_idx));
         }
         AxisFilter::BoxAvg(spans)
     } else {
         let mut taps = Vec::with_capacity(out_dim);
         for o in 0..out_dim {
             let t = t0 + (o as f64 + 0.5) / (out_dim as f64) * dt;
-            let f = (t * (src_dim as f64) - 0.5).clamp(0.0, max_idx as f64);
+            let f = (t * src_f - 0.5).clamp(0.0, max_idx as f64);
             let i0 = f.floor() as usize;
             let i1 = (i0 + 1).min(max_idx);
             let frac = (f - i0 as f64) as f32;
@@ -94,20 +160,21 @@ fn filter_row_premul(
             }
         }
         AxisFilter::BoxAvg(spans) => {
-            for (slot, &(c0, c1)) in dst.iter_mut().zip(spans.iter()) {
+            for (slot, span) in dst.iter_mut().zip(spans.iter()) {
                 let mut pr = 0.0f32;
                 let mut pg = 0.0f32;
                 let mut pb = 0.0f32;
                 let mut pa = 0.0f32;
-                for c in c0..=c1 {
+                for c in span.start..=span.end {
+                    let w = span.weight_at(c);
                     let p = fetch_premul(src_rgba, sw, row, c);
-                    pr += p[0];
-                    pg += p[1];
-                    pb += p[2];
-                    pa += p[3];
+                    pr += p[0] * w;
+                    pg += p[1] * w;
+                    pb += p[2] * w;
+                    pa += p[3] * w;
                 }
-                let inv_n = 1.0 / ((c1 - c0 + 1) as f32);
-                *slot = [pr * inv_n, pg * inv_n, pb * inv_n, pa * inv_n];
+                let inv = span.inv_total;
+                *slot = [pr * inv, pg * inv, pb * inv, pa * inv];
             }
         }
     }
@@ -206,27 +273,28 @@ pub(super) fn premul_bilinear_resample_for_pdf(
             }
         }
         AxisFilter::BoxAvg(y_spans) => {
-            let mut tmp_row = vec![[0.0f32; 4]; ow];
+            let mut cached_row: (Option<usize>, Vec<[f32; 4]>) = (None, vec![[0.0; 4]; ow]);
             let mut acc_row = vec![[0.0f32; 4]; ow];
-            for (oy, &(r0, r1)) in y_spans.iter().enumerate() {
+            for (oy, span) in y_spans.iter().enumerate() {
                 acc_row.fill([0.0; 4]);
-                for r in r0..=r1 {
-                    filter_row_premul(src_rgba, sw, r, &x_filter, &mut tmp_row);
-                    for (acc, &v) in acc_row.iter_mut().zip(tmp_row.iter()) {
-                        acc[0] += v[0];
-                        acc[1] += v[1];
-                        acc[2] += v[2];
-                        acc[3] += v[3];
+                for r in span.start..=span.end {
+                    let w = span.weight_at(r);
+                    if cached_row.0 != Some(r) {
+                        filter_row_premul(src_rgba, sw, r, &x_filter, &mut cached_row.1);
+                        cached_row.0 = Some(r);
+                    }
+                    for (acc, &v) in acc_row.iter_mut().zip(cached_row.1.iter()) {
+                        acc[0] += v[0] * w;
+                        acc[1] += v[1] * w;
+                        acc[2] += v[2] * w;
+                        acc[3] += v[3] * w;
                     }
                 }
-                let inv_n = 1.0 / ((r1 - r0 + 1) as f32);
+                let inv = span.inv_total;
                 let dst_row = &mut out[oy * ow * 4..(oy + 1) * ow * 4];
                 for (ox, px) in dst_row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                     let a = acc_row[ox];
-                    write_unpremul_pixel(
-                        [a[0] * inv_n, a[1] * inv_n, a[2] * inv_n, a[3] * inv_n],
-                        px,
-                    );
+                    write_unpremul_pixel([a[0] * inv, a[1] * inv, a[2] * inv, a[3] * inv], px);
                 }
             }
         }
@@ -315,6 +383,45 @@ mod tests {
                 g_q1 > 40 && g_q1 < 90 && g_q3 > 165 && g_q3 < 215,
                 "height={height}: expected smooth horizontal gradient, got q1={g_q1}, mid={g_mid}, q3={g_q3}"
             );
+        }
+    }
+
+    #[test]
+    fn fractional_box_average_keeps_uniform_alternating_alpha_both_orientations() {
+        for n in [3072u32, 3073, 3074] {
+            let mut h_rgba = vec![0u8; 2 * (n as usize) * 4];
+            for r in 0..2 {
+                for c in (0..(n as usize)).step_by(2) {
+                    let i = (r * (n as usize) + c) * 4;
+                    h_rgba[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+                }
+            }
+            let (ow, _oh, out_h) =
+                premul_bilinear_resample_for_pdf(&h_rgba, n, 2, (0.0, 1.0, 0.0, 1.0), 144.0, 144.0);
+            for ox in 0..(ow as usize) {
+                let a = out_h[ox * 4 + 3];
+                assert!(
+                    (127..=128).contains(&a),
+                    "2x{n} col {ox}: expected alpha in 127..=128, got {a}"
+                );
+            }
+
+            let mut v_rgba = vec![0u8; (n as usize) * 2 * 4];
+            for r in (0..(n as usize)).step_by(2) {
+                for c in 0..2 {
+                    let i = (r * 2 + c) * 4;
+                    v_rgba[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+                }
+            }
+            let (ow_v, oh_v, out_v) =
+                premul_bilinear_resample_for_pdf(&v_rgba, 2, n, (0.0, 1.0, 0.0, 1.0), 144.0, 144.0);
+            for oy in 0..(oh_v as usize) {
+                let a = out_v[oy * (ow_v as usize) * 4 + 3];
+                assert!(
+                    (127..=128).contains(&a),
+                    "{n}x2 row {oy}: expected alpha in 127..=128, got {a}"
+                );
+            }
         }
     }
 }
