@@ -6,6 +6,7 @@ import json
 import re
 import warnings
 import xml.etree.ElementTree as ET
+import zlib
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -26,8 +27,30 @@ def _optional_fitz() -> Any | None:
         return None
 
 
-def _assert_pdf_valid(pdf_bytes: bytes) -> None:
-    assert pdf_bytes.startswith(b"%PDF-") and len(pdf_bytes) > 500
+def _assert_pdf_valid(pdf_bytes: bytes, *, require_text: bool = False) -> None:
+    assert pdf_bytes.startswith(b"%PDF-") and b"%%EOF" in pdf_bytes
+    assert len(pdf_bytes) > 500
+    decoded_chunks: list[bytes] = []
+    for match in re.finditer(rb"stream\r?\n(.*?)\r?\n?endstream", pdf_bytes, re.DOTALL):
+        raw = match.group(1)
+        try:
+            decoded_chunks.append(zlib.decompress(raw))
+        except zlib.error:
+            decoded_chunks.append(raw)
+    combined = b"\n".join(decoded_chunks)
+    has_path_geom = bool(re.search(rb"(?:^|[\s])(?:m|l|c|re)(?:[\s]|$)", combined))
+    has_paint = bool(
+        re.search(rb"(?:^|[\s])(?:f|f\*|S|s|B|B\*|Do)(?:[\s]|$)", combined)
+    )
+    assert has_path_geom and has_paint, (
+        "PDF content stream lacks vector drawing/paint operators"
+    )
+    if require_text:
+        has_bt = bool(re.search(rb"(?:^|[\s])BT(?:[\s]|$)", combined))
+        has_tj = bool(re.search(rb"(?:^|[\s\]>\)])(?:Tj|TJ)(?:[\s]|$)", combined))
+        assert b"/Font" in pdf_bytes and has_bt and has_tj, (
+            "PDF content stream lacks text drawing operators"
+        )
 
 
 def _assert_svg_text_bounds_and_no_overlaps(
@@ -740,6 +763,10 @@ class TestRound2ReviewRegressions:
             blue = (arr[:, :, 2] > 170) & (arr[:, :, 0] < 90) & (arr[:, :, 1] < 120)
             assert int(red.sum()) > 1000
             assert int(blue.sum()) > 500
+        svg = fig.to_svg()
+        assert svg.lower().count("<circle") >= 5
+        assert "#ff0000" in svg.lower()
+        assert "#0000ff" in svg.lower()
         pdf_bytes = fig.to_pdf()
         _assert_pdf_valid(pdf_bytes)
         fitz = _optional_fitz()
@@ -834,7 +861,7 @@ class TestRound2ReviewRegressions:
             ref_wgpu = _png_array(fig_ref, dpi=120, backend="wgpu")
             ref_svg = fig_ref.to_svg()
             ref_pdf_bytes = fig_ref.to_pdf()
-            _assert_pdf_valid(ref_pdf_bytes)
+            _assert_pdf_valid(ref_pdf_bytes, require_text=True)
             ref_pdf: np.ndarray | None = None
             if fitz is not None:
                 ref_doc = fitz.open(stream=ref_pdf_bytes, filetype="pdf")
@@ -882,7 +909,7 @@ class TestRound2ReviewRegressions:
                 )
                 assert fig_t.to_svg() != ref_svg
                 t_pdf_bytes = fig_t.to_pdf()
-                _assert_pdf_valid(t_pdf_bytes)
+                _assert_pdf_valid(t_pdf_bytes, require_text=True)
                 assert t_pdf_bytes != ref_pdf_bytes
                 if fitz is not None and ref_pdf is not None:
                     t_doc = fitz.open(stream=t_pdf_bytes, filetype="pdf")
@@ -966,7 +993,7 @@ class TestRound2ReviewRegressions:
                 context=f"fw={fw} az={az}",
             )
             pdf_v = fig_v.to_pdf()
-            _assert_pdf_valid(pdf_v)
+            _assert_pdf_valid(pdf_v, require_text=True)
             if fitz is not None:
                 doc = fitz.open(stream=pdf_v, filetype="pdf")
                 page = doc[0]
@@ -980,6 +1007,12 @@ class TestRound2ReviewRegressions:
                     for ln in blk.get("lines", [])
                     if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
                 ]
+                assert words, f"no PDF text extracted at az={az}"
+                extracted_texts = {t for t, _ in words}
+                for req in ("X axis", "Y axis", "Z metric"):
+                    assert req in extracted_texts, (
+                        f"missing PDF label {req!r} at az={az}"
+                    )
                 for txt, (x0, y0, x1, y1) in words:
                     assert (
                         x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
@@ -1009,6 +1042,8 @@ class TestRound2ReviewRegressions:
             red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
             assert int(red.sum()) > 10000
             assert int(red[h // 2 + 6 :, w // 2 + 6 :].sum()) == 0
+        svg_s = fig_s.to_svg()
+        assert "clipPath" in svg_s and "#ff0000" in svg_s.lower()
 
         fig_a, ax_a = plt.subplots(projection="polar", figwidth=4.0, figheight=4.0)
         ax_a.fill(theta, np.full_like(theta, 0.8), color="red", alpha=0.8)
@@ -1020,12 +1055,16 @@ class TestRound2ReviewRegressions:
             red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
             assert int(red.sum()) > 10000
             assert int(red[h // 2 - 8 : h // 2 + 8, w // 2 - 8 : w // 2 + 8].sum()) == 0
+        svg_a = fig_a.to_svg()
+        assert "evenodd" in svg_a and "#ff0000" in svg_a.lower()
 
         for lim in ((0.0, 90.0), (0.0, 180.0)):
             fig_p, ax_p = plt.subplots(projection="polar", figwidth=4.0, figheight=4.0)
             ax_p.fill(theta, np.full_like(theta, 0.9), color="red", alpha=0.8)
             ax_p.set_ylim(0.0, 1.0)
             ax_p.format(thetalim=lim)
+            svg_p = fig_p.to_svg()
+            assert "clipPath" in svg_p and "#ff0000" in svg_p.lower()
             cpu_arr = _png_array(fig_p, dpi=120, backend="cpu")
             wgpu_arr = _png_array(fig_p, dpi=120, backend="wgpu")
             pdf_p = fig_p.to_pdf()
@@ -1190,6 +1229,9 @@ class TestRound2ReviewRegressions:
         ax_thin.fill(theta, np.full_like(theta, 0.98), color="red", alpha=0.5)
         cx, cy, r_out = _polar_geom(fig_thin, 144.0)
         r_in = 0.95 * r_out
+        svg_thin = fig_thin.to_svg()
+        assert "clipPath" in svg_thin and "#ff0000" in svg_thin.lower()
+        assert f"{r_in / 2.0:.1f}" in svg_thin or f"{r_in / 2.0:.2f}" in svg_thin
         thin_pdf = fig_thin.to_pdf()
         _assert_pdf_valid(thin_pdf)
         thin_arrays: list[np.ndarray] = [
@@ -1226,6 +1268,9 @@ class TestRound2ReviewRegressions:
                 linewidth=5.0,
             )
             cx, cy, r_out = _polar_geom(fig_st, 144.0)
+            svg_st = fig_st.to_svg()
+            assert "clipPath" in svg_st and 'stroke="#ff0000"' in svg_st.lower()
+            assert 'stroke-width="5.00"' in svg_st
             for bk in ("cpu", "wgpu"):
                 arr = _png_array(fig_st, dpi=144, backend=bk)
                 rm = _red_mask(arr)
@@ -1278,10 +1323,14 @@ class TestRound2ReviewRegressions:
                 required_labels=("X metric", "Y metric", "Z metric"),
                 context=f"{(ortho, fw, fh, elev, azim)}",
             )
-            cpu_img = _png_array(fig, dpi=96, backend="cpu")
-            assert int(((cpu_img[:, :, 0] > 180) & (cpu_img[:, :, 1] < 80)).sum()) > 10
+            for bk in ("cpu", "wgpu"):
+                img_3d = _png_array(fig, dpi=96, backend=bk)
+                r3 = img_3d[:, :, 0].astype(int)
+                g3 = img_3d[:, :, 1].astype(int)
+                b3 = img_3d[:, :, 2].astype(int)
+                assert int(((r3 - g3 > 40) & (r3 - b3 > 40)).sum()) > 50
             pdf_bytes = fig.to_pdf()
-            _assert_pdf_valid(pdf_bytes)
+            _assert_pdf_valid(pdf_bytes, require_text=True)
             if fitz is not None:
                 doc = fitz.open(stream=pdf_bytes, filetype="pdf")
                 page = doc[0]
@@ -1295,6 +1344,12 @@ class TestRound2ReviewRegressions:
                     for ln in blk.get("lines", [])
                     if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
                 ]
+                assert words, f"no PDF text extracted for {(ortho, fw, fh, elev, azim)}"
+                extracted_texts = {t for t, _ in words}
+                for req in ("X metric", "Y metric", "Z metric"):
+                    assert req in extracted_texts, (
+                        f"missing PDF label {req!r} for {(ortho, fw, fh, elev, azim)}"
+                    )
                 for txt, (x0, y0, x1, y1) in words:
                     assert (
                         x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
@@ -1377,7 +1432,7 @@ class TestRound2ReviewRegressions:
             ref_wgpu = _png_array(fc, dpi=120, backend="wgpu")
             ref_svg = fc.to_svg()
             ref_pdf_bytes = fc.to_pdf()
-            _assert_pdf_valid(ref_pdf_bytes)
+            _assert_pdf_valid(ref_pdf_bytes, require_text=True)
             ref_pdf: np.ndarray | None = None
             if fitz is not None:
                 ref_doc = fitz.open(stream=ref_pdf_bytes, filetype="pdf")
@@ -1415,7 +1470,7 @@ class TestRound2ReviewRegressions:
             )
             assert ft.to_svg().count(">0.5<") == ref_svg.count(">0.5<") - 1
             t_pdf_bytes = ft.to_pdf()
-            _assert_pdf_valid(t_pdf_bytes)
+            _assert_pdf_valid(t_pdf_bytes, require_text=True)
             assert t_pdf_bytes != ref_pdf_bytes
             if fitz is not None and ref_pdf is not None:
                 t_doc = fitz.open(stream=t_pdf_bytes, filetype="pdf")
