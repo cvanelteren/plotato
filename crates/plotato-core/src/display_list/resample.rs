@@ -8,7 +8,7 @@
 //! receive pixel-exact nonlinear registration.
 
 use super::command::DisplayRect;
-use super::ordering::MappedRect;
+use super::ordering::{MappedRect, rotate_screen_pt};
 use crate::scale::{ScaleKind, scale_forward, scale_inverse};
 use crate::spec::Interpolation;
 
@@ -179,6 +179,8 @@ pub(crate) struct NonlinearResampleInput<'a> {
     pub rect: DisplayRect,
     pub mapped: MappedRect,
     pub plot_box: (f64, f64, f64, f64),
+    pub clip_on: bool,
+    pub rotation_deg: f64,
     pub scales: AxisScaleTransform<'a>,
     pub src_w: u32,
     pub src_h: u32,
@@ -188,14 +190,22 @@ pub(crate) struct NonlinearResampleInput<'a> {
 }
 
 /// Resample a data-space RGBA8 raster onto an output grid aligned with `scales`.
+///
+/// Intersects the destination sampling box with the visible viewport (exact `plot_box`
+/// when `clip_on`, or generous margin bounds when unclipped and heavily zoomed) while
+/// mapping inverse coordinates against the original full `rect`, so zoomed log/symlog
+/// plots retain full display resolution without wasting samples off-screen.
+/// Returns `(emit_rect, out_w, out_h, emit_rotation_deg)`.
 pub(crate) fn resample_raster_nonlinear(
     input: &NonlinearResampleInput<'_>,
     out: &mut Vec<u8>,
-) -> Option<(u32, u32)> {
+) -> Option<(MappedRect, u32, u32, f64)> {
     let NonlinearResampleInput {
         rect,
         mapped,
         plot_box: (plot_x, plot_y, plot_w, plot_h),
+        clip_on,
+        rotation_deg,
         scales,
         src_w,
         src_h,
@@ -214,56 +224,177 @@ pub(crate) fn resample_raster_nonlinear(
         return None;
     }
 
+    let vis_bounds: Option<(f64, f64, f64, f64)> = if clip_on {
+        Some((plot_x, plot_y, plot_x + plot_w, plot_y + plot_h))
+    } else if mapped.width > 4.0 * plot_w || mapped.height > 4.0 * plot_h {
+        Some((
+            plot_x - plot_w,
+            plot_y - plot_h,
+            plot_x + 2.0 * plot_w,
+            plot_y + 2.0 * plot_h,
+        ))
+    } else {
+        None
+    };
+
+    let rotated = rotation_deg.abs() > 1e-6;
+    let bake_rotation = rotated && (mapped.width > 3.0 * plot_w || mapped.height > 3.0 * plot_h);
+
+    let (sample_x, sample_y, sample_w, sample_h, emit_rot) = if bake_rotation {
+        let pivot = [
+            mapped.x + 0.5 * mapped.width,
+            mapped.y + 0.5 * mapped.height,
+        ];
+        let corners = [
+            rotate_screen_pt([mapped.x, mapped.y], pivot, rotation_deg),
+            rotate_screen_pt([mapped.x + mapped.width, mapped.y], pivot, rotation_deg),
+            rotate_screen_pt(
+                [mapped.x + mapped.width, mapped.y + mapped.height],
+                pivot,
+                rotation_deg,
+            ),
+            rotate_screen_pt([mapped.x, mapped.y + mapped.height], pivot, rotation_deg),
+        ];
+        let mut bx0 = f64::INFINITY;
+        let mut by0 = f64::INFINITY;
+        let mut bx1 = f64::NEG_INFINITY;
+        let mut by1 = f64::NEG_INFINITY;
+        for [cx, cy] in corners {
+            bx0 = bx0.min(cx);
+            by0 = by0.min(cy);
+            bx1 = bx1.max(cx);
+            by1 = by1.max(cy);
+        }
+        if let Some((vx0, vy0, vx1, vy1)) = vis_bounds {
+            bx0 = bx0.max(vx0);
+            by0 = by0.max(vy0);
+            bx1 = bx1.min(vx1);
+            by1 = by1.min(vy1);
+        }
+        if bx1 <= bx0 || by1 <= by0 {
+            return None;
+        }
+        (bx0, by0, bx1 - bx0, by1 - by0, 0.0)
+    } else if !rotated && let Some((vx0, vy0, vx1, vy1)) = vis_bounds {
+        let sx0 = mapped.x.max(vx0);
+        let sy0 = mapped.y.max(vy0);
+        let sx1 = (mapped.x + mapped.width).min(vx1);
+        let sy1 = (mapped.y + mapped.height).min(vy1);
+        if sx1 <= sx0 || sy1 <= sy0 {
+            return None;
+        }
+        (sx0, sy0, sx1 - sx0, sy1 - sy0, 0.0)
+    } else {
+        (
+            mapped.x,
+            mapped.y,
+            mapped.width,
+            mapped.height,
+            rotation_deg,
+        )
+    };
+
     const MIN_OUT_DIM: u32 = 128;
     const MAX_OUT_DIM: u32 = 1024;
-    let target_w = ((mapped.width * 3.0).ceil().clamp(1.0, MAX_OUT_DIM as f64) as u32)
-        .max(src_w.min(MAX_OUT_DIM));
-    let target_h = ((mapped.height * 3.0).ceil().clamp(1.0, MAX_OUT_DIM as f64) as u32)
-        .max(src_h.min(MAX_OUT_DIM));
+    let target_w =
+        ((sample_w * 3.0).ceil().clamp(1.0, MAX_OUT_DIM as f64) as u32).max(src_w.min(MAX_OUT_DIM));
+    let target_h =
+        ((sample_h * 3.0).ceil().clamp(1.0, MAX_OUT_DIM as f64) as u32).max(src_h.min(MAX_OUT_DIM));
     let out_w = target_w.clamp(MIN_OUT_DIM, MAX_OUT_DIM);
     let out_h = target_h.clamp(MIN_OUT_DIM, MAX_OUT_DIM);
     let sw = src_w as usize;
     let sh = src_h as usize;
 
-    // Precompute source u per output column and source v per output row.
-    let mut u_col = vec![f64::NAN; out_w as usize];
-    for (ox, u_slot) in u_col.iter_mut().enumerate() {
-        let px = mapped.x + ((ox as f64) + 0.5) / (out_w as f64) * mapped.width;
-        let dx = scales.unmap_x(px, plot_x, plot_w, fmin_x, fmax_x);
-        if dx.is_finite() {
-            *u_slot = (dx - rect.x) / rect.width;
-        }
-    }
-
-    let mut v_row = vec![f64::NAN; out_h as usize];
-    for (oy, v_slot) in v_row.iter_mut().enumerate() {
-        let py = mapped.y + ((oy as f64) + 0.5) / (out_h as f64) * mapped.height;
-        let dy = scales.unmap_y(py, plot_y, plot_h, fmin_y, fmax_y);
-        if dy.is_finite() {
-            *v_slot = 1.0 - (dy - rect.y) / rect.height;
-        }
-    }
-
     out.clear();
     out.resize((out_w as usize) * (out_h as usize) * 4, 0);
 
-    for (oy, &v) in v_row.iter().enumerate() {
-        if !v.is_finite() || !(0.0..=1.0).contains(&v) {
-            continue;
+    if bake_rotation {
+        let pivot = [
+            mapped.x + 0.5 * mapped.width,
+            mapped.y + 0.5 * mapped.height,
+        ];
+        let mx1 = mapped.x + mapped.width;
+        let my1 = mapped.y + mapped.height;
+        for oy in 0..(out_h as usize) {
+            let py = sample_y + ((oy as f64) + 0.5) / (out_h as f64) * sample_h;
+            let row_off = oy * (out_w as usize) * 4;
+            for ox in 0..(out_w as usize) {
+                let px = sample_x + ((ox as f64) + 0.5) / (out_w as f64) * sample_w;
+                let [ux, uy] = rotate_screen_pt([px, py], pivot, -rotation_deg);
+                if ux < mapped.x || ux > mx1 || uy < mapped.y || uy > my1 {
+                    continue;
+                }
+                let dx = scales.unmap_x(ux, plot_x, plot_w, fmin_x, fmax_x);
+                let dy = scales.unmap_y(uy, plot_y, plot_h, fmin_y, fmax_y);
+                let u = (dx - rect.x) / rect.width;
+                let v = 1.0 - (dy - rect.y) / rect.height;
+                if !u.is_finite()
+                    || !v.is_finite()
+                    || !(0.0..=1.0).contains(&u)
+                    || !(0.0..=1.0).contains(&v)
+                {
+                    continue;
+                }
+                let sample = match interpolation {
+                    Interpolation::Nearest => sample_nearest(rgba, sw, sh, u, v, eff_alpha),
+                    Interpolation::Bilinear => {
+                        sample_bilinear_premul(rgba, sw, sh, u, v, eff_alpha)
+                    }
+                };
+                let idx = row_off + ox * 4;
+                out[idx..idx + 4].copy_from_slice(&sample);
+            }
         }
-        let row_off = oy * (out_w as usize) * 4;
-        for (ox, &u) in u_col.iter().enumerate() {
-            if !u.is_finite() || !(0.0..=1.0).contains(&u) {
+    } else {
+        // Precompute source u per output column and source v per output row.
+        let mut u_col = vec![f64::NAN; out_w as usize];
+        for (ox, u_slot) in u_col.iter_mut().enumerate() {
+            let px = sample_x + ((ox as f64) + 0.5) / (out_w as f64) * sample_w;
+            let dx = scales.unmap_x(px, plot_x, plot_w, fmin_x, fmax_x);
+            if dx.is_finite() {
+                *u_slot = (dx - rect.x) / rect.width;
+            }
+        }
+
+        let mut v_row = vec![f64::NAN; out_h as usize];
+        for (oy, v_slot) in v_row.iter_mut().enumerate() {
+            let py = sample_y + ((oy as f64) + 0.5) / (out_h as f64) * sample_h;
+            let dy = scales.unmap_y(py, plot_y, plot_h, fmin_y, fmax_y);
+            if dy.is_finite() {
+                *v_slot = 1.0 - (dy - rect.y) / rect.height;
+            }
+        }
+
+        for (oy, &v) in v_row.iter().enumerate() {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
                 continue;
             }
-            let px = match interpolation {
-                Interpolation::Nearest => sample_nearest(rgba, sw, sh, u, v, eff_alpha),
-                Interpolation::Bilinear => sample_bilinear_premul(rgba, sw, sh, u, v, eff_alpha),
-            };
-            let idx = row_off + ox * 4;
-            out[idx..idx + 4].copy_from_slice(&px);
+            let row_off = oy * (out_w as usize) * 4;
+            for (ox, &u) in u_col.iter().enumerate() {
+                if !u.is_finite() || !(0.0..=1.0).contains(&u) {
+                    continue;
+                }
+                let px = match interpolation {
+                    Interpolation::Nearest => sample_nearest(rgba, sw, sh, u, v, eff_alpha),
+                    Interpolation::Bilinear => {
+                        sample_bilinear_premul(rgba, sw, sh, u, v, eff_alpha)
+                    }
+                };
+                let idx = row_off + ox * 4;
+                out[idx..idx + 4].copy_from_slice(&px);
+            }
         }
     }
 
-    Some((out_w, out_h))
+    let emit_rect = MappedRect {
+        x: sample_x,
+        y: sample_y,
+        width: sample_w,
+        height: sample_h,
+        flip_x: false,
+        flip_y: false,
+        p0: [sample_x, sample_y + sample_h],
+        p1: [sample_x + sample_w, sample_y],
+    };
+    Some((emit_rect, out_w, out_h, emit_rot))
 }

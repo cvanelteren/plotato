@@ -30,19 +30,6 @@ use super::display_list_raster::{
 };
 use super::{DataMapper2D, SceneBuilder, color_to_arr};
 
-fn intersect_rects(a: Rect, b: Rect) -> Rect {
-    let x0 = a.x.max(b.x);
-    let y0 = a.y.max(b.y);
-    let x1 = a.right().min(b.right());
-    let y1 = a.bottom().min(b.bottom());
-    Rect {
-        x: x0,
-        y: y0,
-        width: (x1 - x0).max(0.0),
-        height: (y1 - y0).max(0.0),
-    }
-}
-
 /// Tessellate a [`DisplayList`] within a 2D Cartesian axes viewport.
 pub(crate) fn paint_display_list(
     sb: &mut SceneBuilder<'_>,
@@ -708,7 +695,7 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
                 height: m.height,
             };
             Some(match active_clip {
-                Some(a) => intersect_rects(a, r),
+                Some(a) => a.intersect(r),
                 None => r,
             })
         } else {

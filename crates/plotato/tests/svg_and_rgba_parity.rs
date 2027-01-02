@@ -396,3 +396,113 @@ fn large_nonlinear_raster_and_nonpositive_log_extent_render_without_panic() {
         );
     }
 }
+
+#[test]
+fn zoomed_log_and_zoomed_varying_alpha_and_svg_smooth_hint_parity() {
+    // B3.1: zoomed 2048-col narrow red strip on log axis must appear in CPU, SVG, and PDF
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((2.0, 2.0));
+    fig.axes[0].config.axis_on = false;
+    fig.axes[0].config.xscale = plotato_core::ScaleKind::Log { base: 10.0 };
+    fig.axes[0].config.xlim = Some((50.0, 52.0));
+    fig.axes[0].config.ylim = Some((1.0, 101.0));
+    let mut rgba = vec![255u8; 2 * 2048 * 4];
+    for row in 0..2 {
+        for col in 1021..1024 {
+            let idx = (row * 2048 + col) * 4;
+            rgba[idx] = 255;
+            rgba[idx + 1] = 0;
+            rgba[idx + 2] = 0;
+            rgba[idx + 3] = 255;
+        }
+    }
+    fig.axes[0].add_series(SeriesSpec::DisplayList {
+        display_list: DisplayList {
+            commands: vec![PaintCmd::Raster {
+                rect: DisplayRect::new(1.0, 1.0, 100.0, 100.0),
+                width: 2048,
+                height: 2,
+                rgba,
+                alpha: 1.0,
+                interpolation: Interpolation::Nearest,
+                rotation_deg: 0.0,
+                space: CoordSpace::Data,
+            }],
+            clip_on: true,
+            ..DisplayList::default()
+        },
+        label: None,
+        legend_color: None,
+        zorder: 0,
+    });
+    let png = render_png_cpu(&fig, 72.0).expect("zoomed log cpu");
+    let (w, h, rgb) = decode_png_rgb(&png);
+    let min_g = rgb
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| p[1])
+        .min()
+        .unwrap_or(255);
+    assert_eq!(
+        min_g, 0,
+        "zoomed log red strip must survive in CPU output ({w}x{h})"
+    );
+    assert!(
+        render_pdf(&fig)
+            .expect("zoomed log pdf")
+            .starts_with(b"%PDF-")
+    );
+
+    // B3.2 + M3.1: zoomed 4096-col transparent-bg narrow opaque red strip on bilinear linear axis
+    let mut fig2 = FigureSpec::subplots(1, 1);
+    fig2.size_in = Some((2.0, 2.0));
+    fig2.axes[0].config.axis_on = false;
+    fig2.axes[0].config.xlim = Some((50.0, 52.0));
+    fig2.axes[0].config.ylim = Some((1.0, 101.0));
+    let mut rgba2 = vec![0u8; 2 * 4096 * 4];
+    for px in rgba2.as_chunks_mut::<4>().0 {
+        px[0] = 255;
+        px[1] = 255;
+        px[2] = 255;
+        px[3] = 0;
+    }
+    for row in 0..2 {
+        for col in 2047..2049 {
+            let idx = (row * 4096 + col) * 4;
+            rgba2[idx] = 255;
+            rgba2[idx + 1] = 0;
+            rgba2[idx + 2] = 0;
+            rgba2[idx + 3] = 255;
+        }
+    }
+    fig2.axes[0].add_series(SeriesSpec::DisplayList {
+        display_list: DisplayList {
+            commands: vec![PaintCmd::Raster {
+                rect: DisplayRect::new(1.0, 1.0, 100.0, 100.0),
+                width: 4096,
+                height: 2,
+                rgba: rgba2,
+                alpha: 1.0,
+                interpolation: Interpolation::Bilinear,
+                rotation_deg: 0.0,
+                space: CoordSpace::Data,
+            }],
+            clip_on: true,
+            ..DisplayList::default()
+        },
+        label: None,
+        legend_color: None,
+        zorder: 0,
+    });
+    let svg2 = render_svg(&fig2).expect("bilinear svg");
+    assert!(
+        svg2.contains("style=\"image-rendering:smooth\""),
+        "bilinear SVG image must emit smooth rendering hint"
+    );
+    assert!(
+        render_pdf(&fig2)
+            .expect("zoomed varying alpha pdf")
+            .starts_with(b"%PDF-")
+    );
+}

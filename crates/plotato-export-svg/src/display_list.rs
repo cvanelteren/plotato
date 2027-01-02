@@ -367,9 +367,14 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
                 -raster.rotation_deg
             );
         }
-        if raster.interpolation == Interpolation::Nearest {
-            self.out
-                .push_str(" image-rendering=\"pixelated\" style=\"image-rendering:pixelated\"");
+        match raster.interpolation {
+            Interpolation::Nearest => {
+                self.out
+                    .push_str(" image-rendering=\"pixelated\" style=\"image-rendering:pixelated\"");
+            }
+            Interpolation::Bilinear => {
+                self.out.push_str(" style=\"image-rendering:smooth\"");
+            }
         }
         self.out.push_str("/>\n");
         Ok(())

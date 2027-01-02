@@ -110,6 +110,7 @@ pub struct WalkScratch {
     path_segs: Vec<PathSeg>,
     rot_stack: Vec<([f64; 2], f64)>,
     resampled_rgba: Vec<u8>,
+    clip_on: bool,
 }
 
 #[inline]
@@ -264,7 +265,10 @@ where
     if dl.commands.is_empty() {
         return Ok(());
     }
-    let mut scratch = WalkScratch::default();
+    let mut scratch = WalkScratch {
+        clip_on: dl.clip_on,
+        ..WalkScratch::default()
+    };
     walk_slice(&dl.commands, viewport, visitor, &mut scratch)
 }
 
@@ -282,6 +286,7 @@ where
     if dl.commands.is_empty() {
         return Ok(());
     }
+    scratch.clip_on = dl.clip_on;
     walk_slice(&dl.commands, viewport, visitor, scratch)
 }
 
@@ -730,11 +735,13 @@ where
                 && let Some(scales) = vp.scales()
                 && scales.is_nonlinear()
             {
-                let Some((rw, rh)) = resample_raster_nonlinear(
+                let Some((emit_rect, rw, rh, emit_rot)) = resample_raster_nonlinear(
                     &NonlinearResampleInput {
                         rect: *rect,
                         mapped,
                         plot_box: (vp.plot_x, vp.plot_y, vp.plot_width, vp.plot_height),
+                        clip_on: scratch.clip_on,
+                        rotation_deg: total_rot,
                         scales,
                         src_w: *width,
                         src_h: *height,
@@ -746,18 +753,14 @@ where
                 ) else {
                     return Ok(());
                 };
-                mapped.flip_x = false;
-                mapped.flip_y = false;
-                mapped.p0 = [mapped.x, mapped.y + mapped.height];
-                mapped.p1 = [mapped.x + mapped.width, mapped.y];
                 return visitor.raster(ResolvedRaster {
-                    rect: mapped,
+                    rect: emit_rect,
                     width: rw,
                     height: rh,
                     rgba: &scratch.resampled_rgba,
                     effective_alpha: 1.0,
                     interpolation: *interpolation,
-                    rotation_deg: total_rot,
+                    rotation_deg: emit_rot,
                 });
             }
             visitor.raster(ResolvedRaster {

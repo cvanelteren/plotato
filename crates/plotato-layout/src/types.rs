@@ -34,6 +34,20 @@ impl Rect {
     }
 
     #[inline]
+    pub fn intersect(self, other: Self) -> Self {
+        let x0 = self.x.max(other.x);
+        let y0 = self.y.max(other.y);
+        let x1 = self.right().min(other.right());
+        let y1 = self.bottom().min(other.bottom());
+        Self {
+            x: x0,
+            y: y0,
+            width: (x1 - x0).max(0.0),
+            height: (y1 - y0).max(0.0),
+        }
+    }
+
+    #[inline]
     pub fn center_x(&self) -> f64 {
         self.x + 0.5 * self.width
     }

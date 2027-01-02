@@ -490,19 +490,29 @@ def test_m4_pdf_bilinear_varying_alpha_and_mixed_neighbors(tmp_path: Path) -> No
             mid = tuple(map(int, arr[76, 76]))
             assert _close_rgb(mid, cpu_mid, tol=2), (alpha, backend, mid, cpu_mid)
 
-    # 3x3 red / transparent-green / blue must not leak purple onto the red side
+    # 3x3 red / transparent-green / blue must keep transparent center white and clean
+    # transitions on both sides across ALL 4 backends plus inset-triggered CPU fallback (M3.1)
     tri = np.array(
         [[[255, 0, 0, 255], [0, 255, 0, 0], [0, 0, 255, 255]]] * 3, dtype=np.uint8
     )
     fig_tri, ax_tri = _canvas()
     ax_tri.imshow(tri, interpolation="bilinear")
     renders_tri = _all_renders(fig_tri, tmp_path)
-    for backend in ("cpu", "wgpu", "pdf"):
-        if backend not in renders_tri:
-            continue
-        px = tuple(map(int, renders_tri[backend][76, 52]))
-        assert _close_rgb(px, (255, 128, 128), tol=3), (backend, px)
-        assert abs(px[1] - px[2]) <= 2, f"{backend}: color cast in {px}"
+    for backend, arr in renders_tri.items():
+        left = tuple(map(int, arr[104, 52]))
+        mid = tuple(map(int, arr[104, 76]))
+        right = tuple(map(int, arr[104, 100]))
+        assert _close_rgb(left, (255, 128, 128), tol=3), (backend, left)
+        assert _close_rgb(mid, (255, 255, 255), tol=2), (backend, mid)
+        assert _close_rgb(right, (128, 128, 255), tol=3), (backend, right)
+        assert abs(left[1] - left[2]) <= 2, f"{backend}: color cast in {left}"
+        assert abs(right[0] - right[1]) <= 2, f"{backend}: color cast in {right}"
+
+    ax_tri.inset_axes([0.8, 0.8, 0.1, 0.1]).set_axis_off()
+    inset_arr = _pixels_png(fig_tri, "cpu")
+    assert _close_rgb(tuple(map(int, inset_arr[104, 52])), (255, 128, 128), tol=3)
+    assert _close_rgb(tuple(map(int, inset_arr[104, 76])), (255, 255, 255), tol=2)
+    assert _close_rgb(tuple(map(int, inset_arr[104, 100])), (128, 128, 255), tol=3)
 
 
 def test_m6_shape_level_opacity_matches_group_opacity_on_fill_stroke_overlap(
@@ -536,4 +546,80 @@ def test_m6_shape_level_opacity_matches_group_opacity_on_fill_stroke_overlap(
         assert _close_rgb(samples["shape"][backend], (153, 138, 240), tol=2), (
             backend,
             samples["shape"][backend],
+        )
+
+
+def test_b3_1_zoomed_nonlinear_raster_preserves_narrow_strip_and_alternating_columns(
+    tmp_path: Path,
+) -> None:
+    strip = np.full((2, 2048, 3), 255, dtype=np.uint8)
+    strip[:, 1021:1024] = [255, 0, 0]
+    for scale in ("log", "symlog"):
+        for interp in ("nearest", "bilinear"):
+            fig, ax = _canvas()
+            ax.imshow(
+                strip, extent=(1, 101, 1, 101), interpolation=interp, aspect="auto"
+            )
+            ax.format(xlim=(50, 52), ylim=(1, 101), xscale=scale)
+            for backend, arr in _all_renders(fig, tmp_path).items():
+                assert _close_rgb(tuple(map(int, arr[76, 71])), (255, 0, 0)), (
+                    scale,
+                    interp,
+                    backend,
+                )
+                assert int(arr[..., 1].min()) == 0, (scale, interp, backend)
+                width_px = int((arr[76, :, 1] < 128).sum())
+                assert 9 <= width_px <= 12, (scale, interp, backend, width_px)
+
+    # Alternating columns under log zoom must preserve all visible interior transitions
+    alt = np.full((2, 2048, 3), 255, dtype=np.uint8)
+    alt[:, ::2] = [255, 0, 0]
+    fig_alt, ax_alt = _canvas()
+    ax_alt.imshow(alt, extent=(1, 101, 1, 101), interpolation="nearest", aspect="auto")
+    ax_alt.format(xlim=(50, 52), ylim=(1, 101), xscale="log")
+    for backend, arr in _all_renders(fig_alt, tmp_path).items():
+        is_red = arr[76, 10:143, 1] < 128
+        transitions = int(np.sum(is_red[1:] != is_red[:-1]))
+        assert transitions >= 35, (backend, transitions)
+
+    # Unclipped zoomed log image must also retain narrow strip
+    fig_unclip, ax_unclip = _canvas()
+    ax_unclip.add_image(
+        strip, extent=(1, 101, 1, 101), interpolation="nearest", clip_on=False
+    )
+    ax_unclip.format(xlim=(50, 52), ylim=(1, 101), xscale="log")
+    for backend, arr in _all_renders(fig_unclip, tmp_path).items():
+        assert _close_rgb(tuple(map(int, arr[76, 71])), (255, 0, 0)), backend
+
+
+def test_b3_2_pdf_varying_alpha_bilinear_prefilter_under_zoom(tmp_path: Path) -> None:
+    for n in (2048, 4096):
+        arr = np.full((2, n, 4), 255, dtype=np.uint8)
+        arr[..., 3] = 0
+        arr[:, n // 2 - 1 : n // 2 + 1] = [255, 0, 0, 255]
+        fig, ax = _canvas()
+        ax.imshow(arr, extent=(1, 101, 1, 101), interpolation="bilinear", aspect="auto")
+        ax.format(xlim=(50, 52), ylim=(1, 101))
+        for backend, img in _all_renders(fig, tmp_path).items():
+            assert _close_rgb(tuple(map(int, img[76, 76])), (255, 0, 0)), (n, backend)
+            assert int(img[..., 1].min()) == 0, (n, backend)
+
+    # Rotated varying-alpha bilinear image preserves exact premultiplied midpoint on PDF
+    edge = np.array([[[255, 0, 0, 255], [0, 0, 255, 64]]] * 2, dtype=np.uint8)
+    fig_rot, ax_rot = _canvas()
+    ax_rot.add_image(
+        edge,
+        extent=(0.2, 0.8, 0.4, 0.6),
+        transform=ax_rot.transAxes,
+        rotation=90,
+        interpolation="bilinear",
+        clip_on=False,
+    )
+    renders_rot = _all_renders(fig_rot, tmp_path)
+    cpu_mid = tuple(map(int, renders_rot["cpu"][76, 76]))
+    for backend, img in renders_rot.items():
+        assert _close_rgb(tuple(map(int, img[76, 76])), cpu_mid, tol=3), (
+            backend,
+            img[76, 76],
+            cpu_mid,
         )

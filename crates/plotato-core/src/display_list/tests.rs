@@ -391,3 +391,90 @@ fn text_only_visitor_skips_geometry_and_honors_zorder() {
     let _ = walk_display_list(&dl, &vp, &mut v);
     assert_eq!(v.0, vec!["A", "B"]);
 }
+
+#[test]
+fn walker_zoomed_log_raster_clips_resampling_to_visible_plot_box() {
+    struct RasterCapture {
+        rect: Option<MappedRect>,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    }
+    impl<'a> DisplayListVisitor<'a> for RasterCapture {
+        type Error = std::convert::Infallible;
+        fn raster(&mut self, r: ResolvedRaster<'_>) -> Result<(), Self::Error> {
+            self.rect = Some(r.rect);
+            self.width = r.width;
+            self.height = r.height;
+            self.rgba = r.rgba.to_vec();
+            Ok(())
+        }
+    }
+
+    let mut rgba = vec![255u8; 2 * 2048 * 4];
+    for row in 0..2 {
+        for col in 1021..1024 {
+            let i = (row * 2048 + col) * 4;
+            rgba[i] = 255;
+            rgba[i + 1] = 0;
+            rgba[i + 2] = 0;
+            rgba[i + 3] = 255;
+        }
+    }
+    let dl = DisplayList {
+        commands: vec![PaintCmd::Raster {
+            rect: DisplayRect::new(1.0, 1.0, 100.0, 100.0),
+            width: 2048,
+            height: 2,
+            rgba,
+            alpha: 1.0,
+            interpolation: Interpolation::Nearest,
+            rotation_deg: 0.0,
+            space: CoordSpace::Data,
+        }],
+        clip_on: true,
+        ..DisplayList::default()
+    };
+
+    let xscale = crate::scale::ScaleKind::Log { base: 10.0 };
+    let yscale = crate::scale::ScaleKind::Linear;
+    let x_bounds = (50.0, 52.0);
+    let y_bounds = (1.0, 101.0);
+    let vp = DisplayListViewport::new(0.0, 0.0, 144.0, 144.0, |x, y| {
+        let tx = crate::scale::scale_normalize(x, x_bounds.0, x_bounds.1, &xscale);
+        let ty = crate::scale::scale_normalize(y, y_bounds.0, y_bounds.1, &yscale);
+        (tx.is_finite() && ty.is_finite()).then_some([tx * 144.0, (1.0 - ty) * 144.0])
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: &xscale,
+        yscale: &yscale,
+        x_bounds,
+        y_bounds,
+        invert_x: false,
+        invert_y: false,
+    });
+
+    let mut cap = RasterCapture {
+        rect: None,
+        width: 0,
+        height: 0,
+        rgba: Vec::new(),
+    };
+    let _ = walk_display_list(&dl, &vp, &mut cap);
+    let emitted = cap.rect.expect("resampled raster emitted");
+    assert!(
+        (emitted.width - 144.0).abs() < 1e-6,
+        "emitted rect must be clipped to visible plot_box width, got {}",
+        emitted.width
+    );
+    let red_cols = (0..cap.width as usize)
+        .filter(|&c| {
+            let idx = c * 4;
+            cap.rgba[idx] == 255 && cap.rgba[idx + 1] == 0 && cap.rgba[idx + 2] == 0
+        })
+        .count();
+    assert!(
+        red_cols >= 40,
+        "narrow red strip must survive zoom with high resolution, got {red_cols} cols"
+    );
+}
