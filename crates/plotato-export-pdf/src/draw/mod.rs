@@ -2,6 +2,7 @@
 
 mod axes_2d;
 mod display_list;
+mod display_list_raster;
 mod geo;
 mod geo_series;
 mod guides;

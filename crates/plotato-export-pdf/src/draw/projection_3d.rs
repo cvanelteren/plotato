@@ -115,6 +115,7 @@ pub(super) fn render_axes_globe3d(
     };
     let mapper = DataMapper2D {
         plot_box: disc_box,
+        figure_size_pt: ax_layout.figure_size_pt,
         x_bounds: (-1.0, 1.0),
         y_bounds: (-1.0, 1.0),
         xscale: &ScaleKind::Linear,

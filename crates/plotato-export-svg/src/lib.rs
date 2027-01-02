@@ -310,6 +310,7 @@ fn render_svg_with_layout_and_mode(
     }
     let _svg_font_guard = util::ActiveSvgFontGuard::set(&font_stack);
     let _svg_text_mode_guard = util::ActiveSvgTextModeGuard::set(text_mode);
+    let _svg_canvas_guard = util::ActiveSvgCanvasSizeGuard::set((w, h));
     body.push_str("<g font-family=\"");
     write_escaped_xml(&mut body, &font_stack);
     body.push_str("\">\n");

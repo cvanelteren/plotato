@@ -392,25 +392,26 @@ fn text_only_visitor_skips_geometry_and_honors_zorder() {
     assert_eq!(v.0, vec!["A", "B"]);
 }
 
+struct RasterCapture {
+    rect: Option<MappedRect>,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+impl<'a> DisplayListVisitor<'a> for RasterCapture {
+    type Error = std::convert::Infallible;
+    fn raster(&mut self, r: ResolvedRaster<'_>) -> Result<(), Self::Error> {
+        self.rect = Some(r.rect);
+        self.width = r.width;
+        self.height = r.height;
+        self.rgba = r.rgba.to_vec();
+        Ok(())
+    }
+}
+
 #[test]
 fn walker_zoomed_log_raster_clips_resampling_to_visible_plot_box() {
-    struct RasterCapture {
-        rect: Option<MappedRect>,
-        width: u32,
-        height: u32,
-        rgba: Vec<u8>,
-    }
-    impl<'a> DisplayListVisitor<'a> for RasterCapture {
-        type Error = std::convert::Infallible;
-        fn raster(&mut self, r: ResolvedRaster<'_>) -> Result<(), Self::Error> {
-            self.rect = Some(r.rect);
-            self.width = r.width;
-            self.height = r.height;
-            self.rgba = r.rgba.to_vec();
-            Ok(())
-        }
-    }
-
     let mut rgba = vec![255u8; 2 * 2048 * 4];
     for row in 0..2 {
         for col in 1021..1024 {
@@ -476,5 +477,87 @@ fn walker_zoomed_log_raster_clips_resampling_to_visible_plot_box() {
     assert!(
         red_cols >= 40,
         "narrow red strip must survive zoom with high resolution, got {red_cols} cols"
+    );
+}
+
+#[test]
+fn walker_unclipped_zoomed_log_raster_uses_full_canvas_bounds() {
+    let mut rgba = vec![0u8; 2048 * 2 * 4];
+    for r in 0..2 {
+        for c in 1122..1130 {
+            let i = (r * 2048 + c) * 4;
+            rgba[i] = 255;
+            rgba[i + 3] = 255;
+        }
+    }
+    let dl = DisplayList {
+        commands: vec![PaintCmd::Raster {
+            rect: DisplayRect::new(1.0, 1.0, 100.0, 100.0),
+            width: 2048,
+            height: 2,
+            rgba,
+            alpha: 1.0,
+            interpolation: Interpolation::Bilinear,
+            rotation_deg: 0.0,
+            space: CoordSpace::Data,
+        }],
+        clip_on: false,
+        ..DisplayList::default()
+    };
+
+    let xscale = crate::scale::ScaleKind::Log { base: 10.0 };
+    let yscale = crate::scale::ScaleKind::Linear;
+    let x_bounds = (50.0, 52.0);
+    let y_bounds = (1.0, 101.0);
+    let plot_x = 43.2;
+    let plot_y = 21.6;
+    let plot_w = 86.4;
+    let plot_h = 100.8;
+    let vp = DisplayListViewport::new(plot_x, plot_y, plot_w, plot_h, |x, y| {
+        let tx = crate::scale::scale_normalize(x, x_bounds.0, x_bounds.1, &xscale);
+        let ty = crate::scale::scale_normalize(y, y_bounds.0, y_bounds.1, &yscale);
+        (tx.is_finite() && ty.is_finite())
+            .then_some([plot_x + tx * plot_w, plot_y + (1.0 - ty) * plot_h])
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: &xscale,
+        yscale: &yscale,
+        x_bounds,
+        y_bounds,
+        invert_x: false,
+        invert_y: false,
+    })
+    .with_canvas_bounds(0.0, 0.0, 432.0, 144.0);
+
+    let mut cap = RasterCapture {
+        rect: None,
+        width: 0,
+        height: 0,
+        rgba: Vec::new(),
+    };
+    let _ = walk_display_list(&dl, &vp, &mut cap);
+    let emitted = cap.rect.expect("unclipped resampled raster emitted");
+    assert!(
+        emitted.x.abs() < 1e-6 && (emitted.width - 432.0).abs() < 1e-6,
+        "unclipped raster must span full canvas width 0..432, got x={} w={}",
+        emitted.x,
+        emitted.width
+    );
+    let red_xs: Vec<f64> = (0..cap.width as usize)
+        .filter_map(|c| {
+            let idx = c * 4;
+            (cap.rgba[idx] > 200 && cap.rgba[idx + 3] > 200)
+                .then_some(emitted.x + ((c as f64) + 0.5) / (cap.width as f64) * emitted.width)
+        })
+        .collect();
+    assert!(
+        !red_xs.is_empty(),
+        "off-axes red strip must survive inside full canvas bounds"
+    );
+    let min_x = red_xs[0];
+    let max_x = *red_xs.last().expect("non-empty red_xs");
+    assert!(
+        (min_x - 284.4).abs() < 1.5 && (max_x - 299.8).abs() < 1.5,
+        "expected off-axes strip near 284.4..299.8 pt, got {min_x:.2}..{max_x:.2}"
     );
 }

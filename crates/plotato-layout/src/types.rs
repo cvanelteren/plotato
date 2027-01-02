@@ -187,6 +187,8 @@ pub struct AxesLayout {
     pub axes_id: usize,
     pub plot_box: Rect,
     pub outer_box: Rect,
+    #[serde(default)]
+    pub figure_size_pt: (f64, f64),
     pub x_bounds: (f64, f64),
     pub y_bounds: (f64, f64),
     pub z_bounds: Option<(f64, f64)>,

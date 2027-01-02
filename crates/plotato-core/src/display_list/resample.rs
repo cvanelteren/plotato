@@ -179,6 +179,7 @@ pub(crate) struct NonlinearResampleInput<'a> {
     pub rect: DisplayRect,
     pub mapped: MappedRect,
     pub plot_box: (f64, f64, f64, f64),
+    pub canvas_bounds: Option<(f64, f64, f64, f64)>,
     pub clip_on: bool,
     pub rotation_deg: f64,
     pub scales: AxisScaleTransform<'a>,
@@ -192,9 +193,10 @@ pub(crate) struct NonlinearResampleInput<'a> {
 /// Resample a data-space RGBA8 raster onto an output grid aligned with `scales`.
 ///
 /// Intersects the destination sampling box with the visible viewport (exact `plot_box`
-/// when `clip_on`, or generous margin bounds when unclipped and heavily zoomed) while
-/// mapping inverse coordinates against the original full `rect`, so zoomed log/symlog
-/// plots retain full display resolution without wasting samples off-screen.
+/// when `clip_on`, or full figure/page `canvas_bounds` when unclipped) while mapping
+/// inverse coordinates against the original full `rect`, so zoomed log/symlog plots
+/// retain full display resolution without wasting samples off-screen or truncating
+/// unclipped features inside the figure page.
 /// Returns `(emit_rect, out_w, out_h, emit_rotation_deg)`.
 pub(crate) fn resample_raster_nonlinear(
     input: &NonlinearResampleInput<'_>,
@@ -204,6 +206,7 @@ pub(crate) fn resample_raster_nonlinear(
         rect,
         mapped,
         plot_box: (plot_x, plot_y, plot_w, plot_h),
+        canvas_bounds,
         clip_on,
         rotation_deg,
         scales,
@@ -226,19 +229,17 @@ pub(crate) fn resample_raster_nonlinear(
 
     let vis_bounds: Option<(f64, f64, f64, f64)> = if clip_on {
         Some((plot_x, plot_y, plot_x + plot_w, plot_y + plot_h))
-    } else if mapped.width > 4.0 * plot_w || mapped.height > 4.0 * plot_h {
-        Some((
-            plot_x - plot_w,
-            plot_y - plot_h,
-            plot_x + 2.0 * plot_w,
-            plot_y + 2.0 * plot_h,
-        ))
     } else {
-        None
+        canvas_bounds
+            .filter(|&(_, _, w, h)| w > 0.0 && h > 0.0)
+            .map(|(x, y, w, h)| (x, y, x + w, y + h))
     };
 
     let rotated = rotation_deg.abs() > 1e-6;
-    let bake_rotation = rotated && (mapped.width > 3.0 * plot_w || mapped.height > 3.0 * plot_h);
+    let bake_rotation = rotated
+        && vis_bounds.is_some_and(|(vx0, vy0, vx1, vy1)| {
+            mapped.width > (vx1 - vx0) * 1.5 || mapped.height > (vy1 - vy0) * 1.5
+        });
 
     let (sample_x, sample_y, sample_w, sample_h, emit_rot) = if bake_rotation {
         let pivot = [
@@ -295,7 +296,7 @@ pub(crate) fn resample_raster_nonlinear(
     };
 
     const MIN_OUT_DIM: u32 = 128;
-    const MAX_OUT_DIM: u32 = 1024;
+    const MAX_OUT_DIM: u32 = 1536;
     let target_w =
         ((sample_w * 3.0).ceil().clamp(1.0, MAX_OUT_DIM as f64) as u32).max(src_w.min(MAX_OUT_DIM));
     let target_h =

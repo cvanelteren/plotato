@@ -157,6 +157,8 @@ fn paint_display_list_opt_clip(
     base_clip_mask: Option<&Mask>,
 ) -> Result<(), WgpuError> {
     let pb = mapper.plot_box;
+    let canvas_w_pt = pixmap.width() as f64 / mapper.sx;
+    let canvas_h_pt = pixmap.height() as f64 / mapper.sy;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point_pt(x, y).map(|(px, py)| [px, py])
     })
@@ -167,7 +169,8 @@ fn paint_display_list_opt_clip(
         y_bounds: mapper.y_bounds,
         invert_x: mapper.invert_x,
         invert_y: mapper.invert_y,
-    });
+    })
+    .with_canvas_bounds(0.0, 0.0, canvas_w_pt, canvas_h_pt);
     let mut painter = CpuDisplayPainter {
         pixmap,
         sx: mapper.sx,

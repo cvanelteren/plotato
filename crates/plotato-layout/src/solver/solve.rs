@@ -134,6 +134,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         theme,
     });
 
+    stamp_figure_size(
+        &mut axes_layouts,
+        (dims.figure_width_pt, dims.figure_height_pt),
+    );
+
     Ok(LayoutResult {
         figure_width_pt: dims.figure_width_pt,
         figure_height_pt: dims.figure_height_pt,
@@ -145,6 +150,22 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         colorbars,
         legends,
     })
+}
+
+fn stamp_figure_size_single(al: &mut AxesLayout, size_pt: (f64, f64)) {
+    al.figure_size_pt = size_pt;
+    for panel in &mut al.panels {
+        stamp_figure_size_single(&mut panel.axes, size_pt);
+    }
+    for inset in &mut al.insets {
+        stamp_figure_size_single(&mut inset.axes, size_pt);
+    }
+}
+
+fn stamp_figure_size(axes_layouts: &mut [AxesLayout], size_pt: (f64, f64)) {
+    for al in axes_layouts {
+        stamp_figure_size_single(al, size_pt);
+    }
 }
 
 fn estimate_track_sizes(

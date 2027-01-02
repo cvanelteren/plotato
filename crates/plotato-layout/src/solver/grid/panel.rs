@@ -369,6 +369,7 @@ pub(in super::super) fn build_panel_axes_layout(
         axes_id: ax.id,
         plot_box: panel_box,
         outer_box: panel_box,
+        figure_size_pt: (0.0, 0.0),
         x_bounds: panel_rb.x_bounds,
         y_bounds: panel_rb.y_bounds,
         z_bounds: panel_rb.z_bounds,

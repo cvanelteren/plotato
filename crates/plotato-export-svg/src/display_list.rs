@@ -5,7 +5,10 @@
 
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch, resolve_hatch_color};
-use crate::util::{DataMapper2D, SvgTextStyle, push_opacity_attr, push_text, write_escaped_xml};
+use crate::util::{
+    DataMapper2D, SvgTextStyle, active_svg_canvas_size, push_opacity_attr, push_text,
+    write_escaped_xml,
+};
 use base64::Engine as _;
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
@@ -41,6 +44,7 @@ pub(crate) fn paint_display_list(
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
     let pb = mapper.plot_box;
+    let (cw, ch) = active_svg_canvas_size();
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
     })
@@ -51,7 +55,8 @@ pub(crate) fn paint_display_list(
         y_bounds: mapper.y_bounds,
         invert_x: mapper.invert_x,
         invert_y: mapper.invert_y,
-    });
+    })
+    .with_canvas_bounds(0.0, 0.0, cw, ch);
     let mut painter = SvgPainter {
         out,
         plot_box: pb,

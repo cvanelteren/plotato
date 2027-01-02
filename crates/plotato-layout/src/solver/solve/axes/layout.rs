@@ -497,6 +497,7 @@ fn build_single_axes_layout(
         axes_id: ax.id,
         plot_box,
         outer_box,
+        figure_size_pt: (figure_rect.width, figure_rect.height),
         x_bounds: rb.x_bounds,
         y_bounds: rb.y_bounds,
         z_bounds: rb.z_bounds,

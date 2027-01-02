@@ -623,3 +623,110 @@ def test_b3_2_pdf_varying_alpha_bilinear_prefilter_under_zoom(tmp_path: Path) ->
             img[76, 76],
             cpu_mid,
         )
+
+
+def test_b4_1_unclipped_off_axes_strip_and_full_page_bounds(tmp_path: Path) -> None:
+    expected = {
+        "linear": (293, 309),
+        "log": (284, 299),
+        "symlog": (284, 299),
+    }
+    for scale, (exp_lo, exp_hi) in expected.items():
+        for tight in (False, True):
+            fig = plt.figure(figsize=(6, 2))
+            ax = fig.add_axes([0.1, 0.15, 0.2, 0.7])
+            ax.set_axis_off()
+            data = np.zeros((2, 2048, 4), dtype=np.uint8)
+            data[:, 1122:1130] = [255, 0, 0, 255]
+            extent = (1.0, 101.0, 1.0, 101.0)
+            if tight:
+                data = data[:, 1122:1130]
+                extent = (
+                    1.0 + 100.0 * 1122 / 2048,
+                    1.0 + 100.0 * 1130 / 2048,
+                    1.0,
+                    101.0,
+                )
+            ax.add_image(data, extent=extent, interpolation="bilinear", clip_on=False)
+            ax.format(xlim=(50, 52), ylim=(1, 101), xscale=scale)
+            renders = _all_renders(fig, tmp_path)
+            ax.inset_axes([0.8, 0.8, 0.1, 0.1], zoom=False).set_axis_off()
+            renders["fallback"] = _pixels_png(fig)
+            for backend, img in renders.items():
+                cols = np.where(img[72, :, 1] < 128)[0]
+                assert len(cols) > 0, (scale, tight, backend)
+                assert abs(int(cols[0]) - exp_lo) <= 1, (scale, tight, backend, cols)
+                assert abs(int(cols[-1]) - exp_hi) <= 1, (scale, tight, backend, cols)
+
+        # Solid-red unclipped control with a single off-screen transparent column
+        # must span the full 432 px (0..431) page width on every backend.
+        fig_full = plt.figure(figsize=(6, 2))
+        ax_full = fig_full.add_axes([0.1, 0.15, 0.2, 0.7])
+        ax_full.set_axis_off()
+        solid = np.full((2, 2048, 4), [255, 0, 0, 255], dtype=np.uint8)
+        solid[:, 0, 3] = 0
+        ax_full.add_image(
+            solid, extent=(1, 101, 1, 101), interpolation="bilinear", clip_on=False
+        )
+        ax_full.format(xlim=(50, 52), ylim=(1, 101), xscale=scale)
+        for backend, img in _all_renders(fig_full, tmp_path).items():
+            cols = np.where(img[72, :, 1] < 128)[0]
+            assert int(cols[0]) == 0 and int(cols[-1]) == 431, (
+                scale,
+                backend,
+                cols[0],
+                cols[-1],
+            )
+
+    # Clipped control must keep the off-axes strip strictly hidden
+    fig_clip = plt.figure(figsize=(6, 2))
+    ax_clip = fig_clip.add_axes([0.1, 0.15, 0.2, 0.7])
+    ax_clip.set_axis_off()
+    strip = np.zeros((2, 2048, 4), dtype=np.uint8)
+    strip[:, 1122:1130] = [255, 0, 0, 255]
+    ax_clip.add_image(
+        strip, extent=(1, 101, 1, 101), interpolation="bilinear", clip_on=True
+    )
+    ax_clip.format(xlim=(50, 52), ylim=(1, 101), xscale="log")
+    for backend, img in _all_renders(fig_clip, tmp_path).items():
+        assert len(np.where(img[72, :, 1] < 128)[0]) == 0, backend
+
+
+def test_m4_1_pdf_separable_bilinear_both_orientations(tmp_path: Path) -> None:
+    probes = [52, 64, 76, 88, 100]
+    for n in (1536, 1537, 2048, 4096):
+        # 2 x n: horizontal minification must preserve vertical bilinear gradient
+        fig_v, ax_v = _canvas()
+        data_v = np.empty((2, n, 4), dtype=np.uint8)
+        data_v[0] = [255, 0, 0, 255]
+        data_v[1] = [0, 255, 0, 0]
+        ax_v.imshow(data_v, interpolation="bilinear", aspect="auto")
+        renders_v = _all_renders(fig_v, tmp_path)
+        cpu_v = renders_v["cpu"][probes, 76, 1].astype(int)
+        for backend, img in renders_v.items():
+            got = img[probes, 76, 1].astype(int)
+            assert int(np.max(np.abs(got - cpu_v))) <= 1, (
+                "vertical",
+                n,
+                backend,
+                got.tolist(),
+                cpu_v.tolist(),
+            )
+
+        # n x 2: vertical minification must preserve horizontal bilinear gradient
+        fig_h, ax_h = _canvas()
+        data_h = np.empty((n, 2, 4), dtype=np.uint8)
+        data_h[:, 0] = [255, 0, 0, 255]
+        data_h[:, 1] = [0, 255, 0, 0]
+        ax_h.imshow(data_h, interpolation="bilinear", aspect="auto")
+        renders_h = _all_renders(fig_h, tmp_path)
+        cpu_h = renders_h["cpu"][76, probes, 1].astype(int)
+        for backend, img in renders_h.items():
+            got = img[76, probes, 1].astype(int)
+            assert int(np.max(np.abs(got - cpu_h))) <= 1, (
+                "horizontal",
+                n,
+                backend,
+                got.tolist(),
+                cpu_h.tolist(),
+            )

@@ -51,6 +51,7 @@ pub struct DisplayListViewport<'a, F = fn(f64, f64) -> Option<[f64; 2]>> {
     pub plot_height: f64,
     map_data: Option<F>,
     scales: Option<AxisScaleTransform<'a>>,
+    canvas_bounds: Option<(f64, f64, f64, f64)>,
 }
 
 impl<'a, F> DisplayListViewport<'a, F>
@@ -67,6 +68,7 @@ where
             plot_height,
             map_data: Some(map_data),
             scales: None,
+            canvas_bounds: None,
         }
     }
 
@@ -81,6 +83,29 @@ where
     #[inline]
     pub fn scales(&self) -> Option<AxisScaleTransform<'a>> {
         self.scales
+    }
+
+    /// Attach full figure/page canvas bounds `(x, y, width, height)` in points so
+    /// unclipped (`clip_on == false`) non-affine rasters resample across the full
+    /// visible page rather than truncating at an artificial margin.
+    #[inline]
+    pub fn with_canvas_bounds(mut self, x: f64, y: f64, width: f64, height: f64) -> Self {
+        if x.is_finite()
+            && y.is_finite()
+            && width.is_finite()
+            && height.is_finite()
+            && width > 0.0
+            && height > 0.0
+        {
+            self.canvas_bounds = Some((x, y, width, height));
+        }
+        self
+    }
+
+    /// Borrow attached figure/page canvas bounds `(x, y, width, height)`, if any.
+    #[inline]
+    pub fn canvas_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        self.canvas_bounds
     }
 
     /// Map a point from `space` into y-down typographic points.
@@ -181,6 +206,7 @@ impl DisplayListViewport<'static, fn(f64, f64) -> Option<[f64; 2]>> {
             plot_height,
             map_data: None,
             scales: None,
+            canvas_bounds: None,
         }
     }
 }

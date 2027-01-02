@@ -223,6 +223,7 @@ pub(in super::super) fn render_axes_taylor(
 
     let taylor_mapper = DataMapper2D {
         plot_box: taylor_box,
+        figure_size_pt: ax_layout.figure_size_pt,
         x_bounds: geom.x_bounds,
         y_bounds: geom.y_bounds,
         xscale: &ScaleKind::Linear,

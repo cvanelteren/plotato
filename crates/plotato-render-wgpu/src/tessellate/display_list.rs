@@ -38,6 +38,7 @@ pub(crate) fn paint_display_list(
     default_hatch: HatchPattern,
 ) -> Result<(), WgpuError> {
     let pb = mapper.plot_box;
+    let (fw, fh) = sb.fig_size_pt;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
     })
@@ -48,7 +49,8 @@ pub(crate) fn paint_display_list(
         y_bounds: mapper.y_bounds,
         invert_x: mapper.invert_x,
         invert_y: mapper.invert_y,
-    });
+    })
+    .with_canvas_bounds(0.0, 0.0, fw, fh);
     paint_with_viewport(sb, dl, Some(pb), &vp, default_hatch)
 }
 
@@ -60,6 +62,7 @@ pub(crate) fn paint_display_list_unclipped(
     default_hatch: HatchPattern,
 ) -> Result<(), WgpuError> {
     let pb = mapper.plot_box;
+    let (fw, fh) = sb.fig_size_pt;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
     })
@@ -70,7 +73,8 @@ pub(crate) fn paint_display_list_unclipped(
         y_bounds: mapper.y_bounds,
         invert_x: mapper.invert_x,
         invert_y: mapper.invert_y,
-    });
+    })
+    .with_canvas_bounds(0.0, 0.0, fw, fh);
     paint_with_viewport(sb, dl, None, &vp, default_hatch)
 }
 

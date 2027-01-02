@@ -81,6 +81,7 @@ pub(crate) fn color_to_arr(c: Color, extra_alpha: f32) -> [f32; 4] {
 pub(crate) struct SceneBuilder<'a> {
     pub b2: MeshBuilder2D,
     pub b3: MeshBuilder3D,
+    pub fig_size_pt: (f64, f64),
     pub marker_instances: Vec<MarkerInstance>,
     pub items: Vec<SceneItem>,
     pub labels: Vec<TextLabel>,
@@ -114,6 +115,7 @@ impl<'a> SceneBuilder<'a> {
                 pooled.indices_2d,
             ),
             b3,
+            fig_size_pt: (fig_width_pt, fig_height_pt),
             marker_instances: pooled.marker_instances,
             items: pooled.items,
             labels: pooled.labels,

@@ -740,6 +740,7 @@ where
                         rect: *rect,
                         mapped,
                         plot_box: (vp.plot_x, vp.plot_y, vp.plot_width, vp.plot_height),
+                        canvas_bounds: vp.canvas_bounds(),
                         clip_on: scratch.clip_on,
                         rotation_deg: total_rot,
                         scales,

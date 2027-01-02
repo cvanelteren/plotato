@@ -30,6 +30,7 @@ use twins::{extra_twin_mapper, twin_x_mapper, twin_y_mapper};
 
 pub(super) struct DataMapper2D<'a> {
     pub(super) plot_box: Rect,
+    pub(super) figure_size_pt: (f64, f64),
     pub(super) x_bounds: (f64, f64),
     pub(super) y_bounds: (f64, f64),
     pub(super) xscale: &'a ScaleKind,
@@ -42,6 +43,7 @@ impl<'a> DataMapper2D<'a> {
     pub(super) fn from_axes(ax: &'a AxesSpec, layout: &AxesLayout) -> Self {
         Self {
             plot_box: layout.plot_box,
+            figure_size_pt: layout.figure_size_pt,
             x_bounds: layout.x_bounds,
             y_bounds: layout.y_bounds,
             xscale: &ax.config.xscale,
