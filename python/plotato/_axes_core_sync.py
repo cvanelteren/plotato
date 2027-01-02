@@ -272,29 +272,112 @@ def _axes_sync_artist_facecolors(
         if not rgba_list:
             return
 
-        cur_idxs = getattr(artist, "_series_indices", None)
-        if len(rgba_list) == 1 and cur_idxs and len(cur_idxs) > 1:
-            r, g, b, a = rgba_list[0]
-            self._handle.set_series_color(
-                self._id, [int(i) for i in cur_idxs], r, g, b, a
+        def _q(tup: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
+            return (
+                round(max(0.0, min(1.0, tup[0])) * 255.0),
+                round(max(0.0, min(1.0, tup[1])) * 255.0),
+                round(max(0.0, min(1.0, tup[2])) * 255.0),
+                round(max(0.0, min(1.0, tup[3])) * 255.0),
             )
+
+        cur_idxs_raw = getattr(artist, "_series_indices", None)
+        cur_idxs = [int(i) for i in cur_idxs_raw] if cur_idxs_raw else [int(s_idx)]
+
+        # Uniform color (single scalar or repeated identical list): recolor every active
+        # native scatter series in place without altering series indices or row masks.
+        first_q = _q(rgba_list[0])
+        if len(rgba_list) == 1 or all(_q(t) == first_q for t in rgba_list[1:]):
+            r, g, b, a = rgba_list[0]
+            self._handle.set_series_color(self._id, cur_idxs, r, g, b, a)
             return
 
-        res = self._handle.set_scatter_facecolors(self._id, int(s_idx), rgba_list)
+        fin_rows = getattr(artist, "_finite_orig_rows", None)
+        n_orig = getattr(artist, "_n_original_rows", None)
+        n_fin = len(fin_rows) if fin_rows is not None else int(artist._offsets.shape[0])
+        if len(rgba_list) == n_fin:
+            rgba_fin = rgba_list
+        elif n_orig is not None and len(rgba_list) == n_orig and fin_rows is not None:
+            rgba_fin = [rgba_list[r] for r in fin_rows]
+        else:
+            return
+
+        cur_masks_fin = getattr(artist, "_split_masks_finite", None)
+        cur_masks_orig = getattr(artist, "_split_masks", None)
+        if (
+            len(cur_idxs) > 1
+            and cur_masks_fin is not None
+            and len(cur_masks_fin) == len(cur_idxs)
+        ):
+            if cur_masks_orig is None or len(cur_masks_orig) != len(cur_idxs):
+                cur_masks_orig = (
+                    [
+                        [fin_rows[i] for i in m if i < len(fin_rows)]
+                        for m in cur_masks_fin
+                    ]
+                    if fin_rows is not None
+                    else [list(m) for m in cur_masks_fin]
+                )
+            new_idxs: list[int] = []
+            new_masks_fin: list[list[int]] = []
+            new_masks_orig: list[list[int]] = []
+            for ser_i, fm, om in zip(
+                cur_idxs, cur_masks_fin, cur_masks_orig, strict=True
+            ):
+                sub_rgba = [rgba_fin[p] for p in fm if p < len(rgba_fin)]
+                if not sub_rgba:
+                    new_idxs.append(ser_i)
+                    new_masks_fin.append(list(fm))
+                    new_masks_orig.append(list(om))
+                    continue
+                sub_q0 = _q(sub_rgba[0])
+                if len(sub_rgba) == 1 or all(_q(t) == sub_q0 for t in sub_rgba[1:]):
+                    r, g, b, a = sub_rgba[0]
+                    self._handle.set_series_color(self._id, [ser_i], r, g, b, a)
+                    new_idxs.append(ser_i)
+                    new_masks_fin.append(list(fm))
+                    new_masks_orig.append(list(om))
+                else:
+                    sub_res = self._handle.set_scatter_facecolors(
+                        self._id, ser_i, sub_rgba
+                    )
+                    if sub_res is None:
+                        new_idxs.append(ser_i)
+                        new_masks_fin.append(list(fm))
+                        new_masks_orig.append(list(om))
+                        continue
+                    sub_new_idxs, sub_local_masks = sub_res
+                    if sub_local_masks is not None and len(sub_local_masks) == len(
+                        sub_new_idxs
+                    ):
+                        for s_new, loc_m in zip(
+                            sub_new_idxs, sub_local_masks, strict=True
+                        ):
+                            new_idxs.append(int(s_new))
+                            new_masks_fin.append([fm[k] for k in loc_m if k < len(fm)])
+                            new_masks_orig.append([om[k] for k in loc_m if k < len(om)])
+                    else:
+                        new_idxs.append(ser_i)
+                        new_masks_fin.append(list(fm))
+                        new_masks_orig.append(list(om))
+            artist._series_indices = new_idxs
+            artist._split_masks_finite = new_masks_fin
+            artist._split_masks = new_masks_orig
+            return
+
+        res = self._handle.set_scatter_facecolors(self._id, int(cur_idxs[0]), rgba_fin)
         if res is None:
             self._sync_artist_color(artist, c)
             return
         new_indices, split_masks = res
-        artist._series_indices = list(new_indices)
-        fin_rows = getattr(artist, "_finite_orig_rows", None)
-        if split_masks is not None and fin_rows is not None and len(fin_rows) > 0:
+        if split_masks is not None:
+            artist._series_indices = [int(i) for i in new_indices]
             artist._split_masks_finite = [list(m) for m in split_masks]
-            artist._split_masks = [
-                [fin_rows[i] for i in m if i < len(fin_rows)] for m in split_masks
-            ]
-        else:
-            artist._split_masks = split_masks
-            artist._split_masks_finite = split_masks
+            if fin_rows is not None and len(fin_rows) > 0:
+                artist._split_masks = [
+                    [fin_rows[i] for i in m if i < len(fin_rows)] for m in split_masks
+                ]
+            else:
+                artist._split_masks = [list(m) for m in split_masks]
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
         _LOGGER.debug("Failed to sync scatter facecolors to native handle: %s", exc)
 

@@ -1001,6 +1001,121 @@ def test_scatter_grouped_hue_and_nan_filtered_set_offsets() -> None:
         plt.close(fig2)
 
 
+def test_scatter_set_facecolors_preserves_series_and_row_masks_for_set_offsets() -> (
+    None
+):
+    """Recoloring scatter via uniform, repeated-list, or distinct set_facecolors preserves set_offsets mapping."""
+    import io
+
+    from PIL import Image
+
+    def _ser_pts(fig_obj: object) -> list[tuple[float, float]]:
+        spec_d = json.loads(fig_obj.to_json())  # type: ignore[attr-defined]
+        return sorted(
+            (pt[0], pt[1])
+            for s in spec_d["axes"][0]["series"]
+            for pt in zip(s["Scatter"]["x"], s["Scatter"]["y"], strict=True)
+        )
+
+    cases: list[tuple[dict[str, object], object, bool]] = [
+        (
+            {"facecolors": "white", "edgecolors": ["red", "green", "blue", "purple"]},
+            ["white"] * 3,
+            False,
+        ),
+        (
+            {
+                "hue": ["A", "B", "A", "B"],
+                "facecolors": "white",
+                "edgecolors": ["red", "green", "blue", "purple"],
+            },
+            ["white"] * 3,
+            False,
+        ),
+        (
+            {"facecolors": "white", "edgecolors": ["red", "green", "blue", "purple"]},
+            ["#ffaa00", "#00aa88", "#2266cc"],
+            True,
+        ),
+        (
+            {"hue": ["A", "B", "A", "B"]},
+            ["#ffaa00", "#00aa88", "#2266cc"],
+            True,
+        ),
+        (
+            {
+                "hue": ["A", "B", "A", "B"],
+                "facecolors": "white",
+                "edgecolors": ["red", "green", "blue", "purple"],
+            },
+            ["#ffaa00", "#00aa88", "#2266cc"],
+            True,
+        ),
+        ({"color": "red"}, "red", False),
+        ({"color": "red"}, ["#ffaa00", "#00aa88", "#2266cc"], True),
+    ]
+
+    for extra_kw, fc_arg, expect_distinct in cases:
+        fig, ax = plt.subplots(figsize=(4.0, 3.0))
+        ax.format(xlim=(0.0, 5.0), ylim=(0.0, 2.0), grid=False)
+        h = ax.scatter(
+            [1.0, 2.0, 3.0, 4.0],
+            [1.0, np.nan, 1.0, 1.0],
+            s=150,
+            lw=2,
+            **extra_kw,
+        )
+        h.set_facecolors(fc_arg)
+
+        png0 = fig.to_png(dpi=144, backend="cpu")
+        svg0 = fig.to_svg()
+        pdf0 = fig.to_pdf()
+        pts0 = h.get_offsets()
+        assert pts0.shape == (3, 2)
+
+        # Identity write-back preserves serialized series and rendered pixels.
+        h.set_offsets(pts0)
+        assert _ser_pts(fig) == [(1.0, 1.0), (3.0, 1.0), (4.0, 1.0)]
+        img0 = np.asarray(Image.open(io.BytesIO(png0)).convert("RGBA"))
+        img1 = np.asarray(
+            Image.open(io.BytesIO(fig.to_png(dpi=144, backend="cpu"))).convert("RGBA")
+        )
+        assert int(np.any(img0 != img1, axis=-1).sum()) == 0
+        assert fig.to_svg() == svg0
+        assert fig.to_pdf() == pdf0
+
+        # Translation shifts all finite markers cleanly.
+        h.set_offsets(pts0 + np.array([0.0, 0.3]))
+        assert _ser_pts(fig) == [(1.0, 1.3), (3.0, 1.3), (4.0, 1.3)]
+        assert np.allclose(h.get_offsets(), [[1.0, 1.3], [3.0, 1.3], [4.0, 1.3]])
+
+        # Original-length (4-row) update maps original rows 0, 2, 3.
+        h.set_offsets([[1.0, 0.5], [2.0, 0.6], [3.0, 0.7], [4.0, 0.8]])
+        assert _ser_pts(fig) == [(1.0, 0.5), (3.0, 0.7), (4.0, 0.8)]
+        assert np.allclose(h.get_offsets(), [[1.0, 0.5], [3.0, 0.7], [4.0, 0.8]])
+
+        if expect_distinct:
+            cols = {
+                (
+                    round(s["Scatter"]["color"]["r"], 2),
+                    round(s["Scatter"]["color"]["g"], 2),
+                    round(s["Scatter"]["color"]["b"], 2),
+                )
+                for s in json.loads(fig.to_json())["axes"][0]["series"]
+            }
+            assert len(cols) == 3
+
+        # 2-row and 5-row updates raise ValueError atomically without mutating state.
+        json_guard = fig.to_json()
+        offs_guard = h.get_offsets()
+        for bad in ([[1.0, 1.0], [2.0, 2.0]], [[1.0, 1.0]] * 5):
+            with pytest.raises(ValueError):
+                h.set_offsets(bad)
+        assert fig.to_json() == json_guard
+        assert np.array_equal(h.get_offsets(), offs_guard)
+        plt.close(fig)
+
+
 def test_3d_dashed_line_crisp_on_cpu_png_at_multiple_dpis_and_dense_curve() -> None:
     """3D dashed lines render crisp dashes in screen-point space on CPU PNG, SVG, and PDF."""
     import io
