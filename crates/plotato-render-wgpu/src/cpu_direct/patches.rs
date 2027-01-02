@@ -134,15 +134,25 @@ where
     for (_, kind, idx) in items {
         match kind {
             1 => {
-                render_single_series_direct(
-                    pixmap,
-                    spec,
-                    &ax.series[idx],
-                    ax.config.hatch,
-                    mapper,
-                    ctx,
-                    clip,
-                )?;
+                if let Some((display_list, _)) = ax.series[idx].as_unclipped_display_list() {
+                    super::display_list::paint_display_list_unclipped(
+                        pixmap,
+                        display_list,
+                        ax.config.hatch,
+                        mapper,
+                        ctx,
+                    )?;
+                } else {
+                    render_single_series_direct(
+                        pixmap,
+                        spec,
+                        &ax.series[idx],
+                        ax.config.hatch,
+                        mapper,
+                        ctx,
+                        clip,
+                    )?;
+                }
             }
             4 => {
                 if let Some(ref mut f) = mid_grid {

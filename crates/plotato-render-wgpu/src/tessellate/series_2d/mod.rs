@@ -223,6 +223,7 @@ pub(super) fn emit_external_png_overlay(
         width,
         height,
         rgba_pixels,
+        rotation_deg: 0.0,
     });
 }
 
@@ -344,6 +345,7 @@ pub(super) fn emit_gpu_image_quad(
         width: tex_w,
         height: tex_h,
         rgba_pixels,
+        rotation_deg: 0.0,
     });
     Ok(())
 }
@@ -540,6 +542,7 @@ pub(crate) fn tessellate_geo_raster(
             width: tex_w,
             height: tex_h,
             rgba_pixels,
+            rotation_deg: 0.0,
         });
         return Ok(());
     }

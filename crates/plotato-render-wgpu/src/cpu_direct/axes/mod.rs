@@ -289,7 +289,7 @@ pub(super) fn render_axes_direct(
     };
     twins::render_all_twin_chrome(pixmap, labels, ax, al, host_spines, ctx);
 
-    // 7. Annotations (host + twins, using combined host+twin shared-axis transforms)
+    // 7. Annotations
     render_axes_annotations_direct(pixmap, labels, ax, al, &mapper, ctx)?;
     twins::render_all_twin_annotations(pixmap, labels, ax, al, ctx)?;
 

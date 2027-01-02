@@ -254,13 +254,50 @@ class _Axes2DImshowMixin(_MixinBase):
                     if cy_raw.dtype.kind in "iuf" and cy_raw.size >= 2:
                         y_coord_im = cy_raw.astype(np.float64)
             src_obj = getattr(da_im, "values")
-        arr = np.asarray(src_obj, dtype=np.float64)
+        raw_arr = np.asarray(src_obj)
         if slices is not None:
-            arr = _slice_nd_plane(arr, slices)
-        if arr.ndim != 2:
+            if raw_arr.ndim >= 4 and raw_arr.shape[-1] in (3, 4):
+                # Slice leading dimensions while preserving trailing (H, W, 3|4) RGB/RGBA plane.
+                n_lead = raw_arr.ndim - 3
+                if len(slices) == n_lead and all(
+                    isinstance(i, (int, np.integer)) for i in slices
+                ):
+                    lead_idx = tuple(int(i) for i in slices)
+                    raw_arr = raw_arr[lead_idx]
+                else:
+                    raw_arr = _slice_nd_plane(raw_arr, slices)
+            else:
+                raw_arr = _slice_nd_plane(raw_arr, slices)
+        if raw_arr.ndim == 3:
+            if raw_arr.shape[2] in (3, 4):
+                from ._media_overlays import _axes_imshow_rgba
+
+                clip_on_im = bool(extra_kwargs.pop("clip_on", True))
+                req_aspect = extra_kwargs.get("aspect", None)
+                return _axes_imshow_rgba(
+                    self,  # type: ignore[arg-type]
+                    raw_arr,
+                    extent=extent,
+                    origin=origin,
+                    origin_lower=origin_lower,
+                    interpolation=interpolation,
+                    transform=transform,
+                    alpha=float(alpha),
+                    label=label,
+                    zorder=zorder,
+                    clip_on=clip_on_im,
+                    aspect=req_aspect,
+                )
             raise ValueError(
-                f"imshow() expects a 2D array (or ND array with slices=), got {arr.ndim}D"
+                "imshow() expects a 2D scalar array or 3D RGB/RGBA array with "
+                f"3 or 4 channels, got shape {raw_arr.shape}"
             )
+        if raw_arr.ndim != 2:
+            raise ValueError(
+                "imshow() expects a 2D scalar array or 3D RGB/RGBA array "
+                f"(or ND array with slices=), got {raw_arr.ndim}D"
+            )
+        arr = np.asarray(raw_arr, dtype=np.float64)
         orig_low = (
             bool(origin_lower)
             if origin_lower is not None

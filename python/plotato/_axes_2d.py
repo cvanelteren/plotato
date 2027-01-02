@@ -14,6 +14,7 @@ from ._axes_2d_fields import _Axes2DFieldsMixin
 from ._axes_2d_tri import _Axes2DTriMixin
 from ._axes_2d_tricontourf import _Axes2DTricontourfMixin
 from ._axes_2d_3d import _Axes2D3DMixin
+from ._axes_media import _AxesMediaMixin
 from ._layers3d import _AxesLayers3DMixin
 
 
@@ -31,6 +32,7 @@ class _Axes2DMixin(
     _Axes2DTricontourfMixin,
     _Axes2D3DMixin,
     _AxesLayers3DMixin,
+    _AxesMediaMixin,
 ):
     """2D field, image, contour, vector, triangulation, and 3D plotting methods for Plotato Axes."""
 

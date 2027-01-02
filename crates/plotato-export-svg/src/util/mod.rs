@@ -25,6 +25,29 @@ thread_local! {
     static ACTIVE_SVG_FONT_FAMILY: RefCell<String> = const { RefCell::new(String::new()) };
     static ACTIVE_SVG_TEXT_MODE: Cell<TextMode> = const { Cell::new(TextMode::MathText) };
     static SKIP_ANNOTATION_BBOX: Cell<bool> = const { Cell::new(false) };
+    static ACTIVE_SVG_CANVAS_SIZE: Cell<(f64, f64)> = const { Cell::new((0.0, 0.0)) };
+}
+
+pub(crate) struct ActiveSvgCanvasSizeGuard {
+    prev: (f64, f64),
+}
+
+impl ActiveSvgCanvasSizeGuard {
+    pub(crate) fn set(size_pt: (f64, f64)) -> Self {
+        let prev = ACTIVE_SVG_CANVAS_SIZE.with(|cell| cell.replace(size_pt));
+        Self { prev }
+    }
+}
+
+impl Drop for ActiveSvgCanvasSizeGuard {
+    fn drop(&mut self) {
+        ACTIVE_SVG_CANVAS_SIZE.with(|cell| cell.set(self.prev));
+    }
+}
+
+#[inline]
+pub(crate) fn active_svg_canvas_size() -> (f64, f64) {
+    ACTIVE_SVG_CANVAS_SIZE.with(Cell::get)
 }
 
 pub(crate) struct SkipAnnotationBboxGuard {

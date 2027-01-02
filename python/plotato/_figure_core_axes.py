@@ -6,6 +6,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING, cast
 
+from ._axes_media import _FigureMediaMixin
 from ._typing import ArrayLike
 
 
@@ -34,7 +35,7 @@ else:
 _LOGGER = logging.getLogger("plotato")
 
 
-class _FigureCoreAxesMixin(_MixinBase):
+class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
     """Sizing, journal presets, clearing, `add_subplot`, `add_patch`, `add_artist`, and `add_axes`."""
 
     def set_size_inches(self, w: ArrayLike, h: float | None = None) -> Figure:

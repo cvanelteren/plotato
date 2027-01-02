@@ -15,6 +15,7 @@ pub(super) fn twin_x_mapper<'a>(
 ) -> DataMapper2D<'a> {
     DataMapper2D {
         plot_box: host_layout.plot_box,
+        figure_size_pt: host_layout.figure_size_pt,
         x_bounds: host_layout.x_bounds,
         y_bounds: tx_layout.bounds,
         xscale: &host.config.xscale,
@@ -32,6 +33,7 @@ pub(super) fn twin_y_mapper<'a>(
 ) -> DataMapper2D<'a> {
     DataMapper2D {
         plot_box: host_layout.plot_box,
+        figure_size_pt: host_layout.figure_size_pt,
         x_bounds: ty_layout.bounds,
         y_bounds: host_layout.y_bounds,
         xscale: &ty.config.xscale,

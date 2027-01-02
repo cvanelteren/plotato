@@ -235,7 +235,8 @@ pub(crate) struct Uniforms3D {
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub(crate) struct UniformsImage {
     pub fig_size: [f32; 2],
-    pub _pad0: [f32; 2],
+    /// `[cos(theta), sin(theta)]` for CCW rotation around `rect_pt` center (`[1.0, 0.0]` = unrotated).
+    pub rot_cos_sin: [f32; 2],
     pub rect_pt: [f32; 4], // [x, y, w, h]
     pub uv_rect: [f32; 4], // [u0, v0, u1, v1]
 }

@@ -706,6 +706,10 @@ class FigureHandle:
         label: str | None = None,
         legend_color: str | None = None,
         zorder: int | None = None,
+        rotation_deg: float = 0.0,
+        clip_on: bool = True,
+        exclude_from_bounds: bool = False,
+        tight_bounds: bool = False,
     ) -> int: ...
     def add_dose_response(
         self,
@@ -2392,6 +2396,29 @@ class FigureHandle:
         label: str | None = None,
         vertex_colors: Any = None,
     ) -> None: ...
+    def add_svg_overlay(
+        self,
+        axes_id: int,
+        svg_xml: str,
+        mode: str = "anchored",
+        x: float = 0.0,
+        y: float = 0.0,
+        x1: float = 1.0,
+        y1: float = 1.0,
+        space: str = "data",
+        size_pt: float | None = None,
+        width_pt: float | None = None,
+        height_pt: float | None = None,
+        anchor: str = "center",
+        color: str | None = None,
+        alpha: float = 1.0,
+        rotation_deg: float = 0.0,
+        clip_on: bool = True,
+        exclude_from_bounds: bool | None = None,
+        reference_size_pt: float = 24.0,
+        zorder: int | None = None,
+        label: str | None = None,
+    ) -> int: ...
     def add_swimmer(
         self,
         axes_id: int,
@@ -3671,6 +3698,7 @@ def compute_sankey_layout(
 def compute_segment_ratios_py(segments: Any) -> list[float]: ...
 def curated_palettes_metadata() -> Any: ...
 def cycle_colors(name: str) -> list[str]: ...
+def decode_png_rgba(data: bytes) -> tuple[int, int, bytes]: ...
 def default_natural_earth_cache_dir() -> str: ...
 def embed_html_runtime_js() -> str: ...
 def encode_animation_apng(

@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from . import geo_seismo_strat as geo_seismo_strat
     from . import grammar_plus as grammar_plus
     from . import gridspec as gridspec
+    from . import icons as icons
     from . import legends as legends
     from . import magic as magic
     from . import palettes as palettes
@@ -104,6 +105,10 @@ if TYPE_CHECKING:
     from .bio.survival_dose import kaplan_meier as kaplan_meier
     from .card import CardHandle as CardHandle
     from .card import draw_card as draw_card
+    from .icons import get_icon_svg as get_icon_svg
+    from .icons import list_icons as list_icons
+    from .icons import register_icon as register_icon
+    from .icons import unregister_icon as unregister_icon
     from .chem.electrochem import bode as bode
     from .chem.formula import ce as ce
     from .colors import Colormap as Colormap

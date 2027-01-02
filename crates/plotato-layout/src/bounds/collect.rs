@@ -315,6 +315,9 @@ pub(super) fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 if !display_list.exclude_from_bounds
                     && let Some((xb, yb)) = display_list.data_bounds()
                 {
+                    if display_list.tight_bounds {
+                        has_tight_series = true;
+                    }
                     x_acc.push_non_bar(xb[0]);
                     x_acc.push_non_bar(xb[1]);
                     y_acc.push_non_bar(yb[0]);

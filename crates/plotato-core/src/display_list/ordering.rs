@@ -1,6 +1,7 @@
 //! Shared pure geometry, viewport mapping, bounds, and draw-order helpers for [`super::DisplayList`].
 
-use super::command::{CoordSpace, DisplayRect, PaintCmd};
+use super::command::{CoordSpace, DisplayRect, PaintCmd, PathSeg};
+use super::resample::AxisScaleTransform;
 use std::f64::consts::PI;
 
 /// Axis-aligned rectangle resolved into y-down screen points.
@@ -43,15 +44,17 @@ impl MappedRect {
 }
 
 /// Coordinate viewport resolving [`CoordSpace`] geometry into y-down typographic points.
-pub struct DisplayListViewport<F = fn(f64, f64) -> Option<[f64; 2]>> {
+pub struct DisplayListViewport<'a, F = fn(f64, f64) -> Option<[f64; 2]>> {
     pub plot_x: f64,
     pub plot_y: f64,
     pub plot_width: f64,
     pub plot_height: f64,
     map_data: Option<F>,
+    scales: Option<AxisScaleTransform<'a>>,
+    canvas_bounds: Option<(f64, f64, f64, f64)>,
 }
 
-impl<F> DisplayListViewport<F>
+impl<'a, F> DisplayListViewport<'a, F>
 where
     F: Fn(f64, f64) -> Option<[f64; 2]>,
 {
@@ -64,7 +67,45 @@ where
             plot_width,
             plot_height,
             map_data: Some(map_data),
+            scales: None,
+            canvas_bounds: None,
         }
+    }
+
+    /// Attach exact axis scale metadata so non-affine rasters resample accurately.
+    #[inline]
+    pub fn with_scales(mut self, scales: AxisScaleTransform<'a>) -> Self {
+        self.scales = Some(scales);
+        self
+    }
+
+    /// Borrow attached axis scale metadata, if any.
+    #[inline]
+    pub fn scales(&self) -> Option<AxisScaleTransform<'a>> {
+        self.scales
+    }
+
+    /// Attach full figure/page canvas bounds `(x, y, width, height)` in points so
+    /// unclipped (`clip_on == false`) non-affine rasters resample across the full
+    /// visible page rather than truncating at an artificial margin.
+    #[inline]
+    pub fn with_canvas_bounds(mut self, x: f64, y: f64, width: f64, height: f64) -> Self {
+        if x.is_finite()
+            && y.is_finite()
+            && width.is_finite()
+            && height.is_finite()
+            && width > 0.0
+            && height > 0.0
+        {
+            self.canvas_bounds = Some((x, y, width, height));
+        }
+        self
+    }
+
+    /// Borrow attached figure/page canvas bounds `(x, y, width, height)`, if any.
+    #[inline]
+    pub fn canvas_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        self.canvas_bounds
     }
 
     /// Map a point from `space` into y-down typographic points.
@@ -82,6 +123,13 @@ where
             }
             CoordSpace::PointsOffsetFromData { x: ax, y: ay } => {
                 let [ox, oy] = (self.map_data.as_ref()?)(ax, ay)?;
+                let px = ox + x;
+                let py = oy - y;
+                (px.is_finite() && py.is_finite()).then_some([px, py])
+            }
+            CoordSpace::PointsOffsetFromAxesFraction { x: ax, y: ay } => {
+                let ox = self.plot_x + ax * self.plot_width;
+                let oy = self.plot_y + (1.0 - ay) * self.plot_height;
                 let px = ox + x;
                 let py = oy - y;
                 (px.is_finite() && py.is_finite()).then_some([px, py])
@@ -113,7 +161,8 @@ where
                 let ry = r * self.plot_height;
                 (rx.is_finite() && ry.is_finite() && rx > 0.0 && ry > 0.0).then_some([rx, ry])
             }
-            CoordSpace::PointsOffsetFromData { .. } => Some([r, r]),
+            CoordSpace::PointsOffsetFromData { .. }
+            | CoordSpace::PointsOffsetFromAxesFraction { .. } => Some([r, r]),
         }
     }
 
@@ -146,7 +195,7 @@ where
     }
 }
 
-impl DisplayListViewport<fn(f64, f64) -> Option<[f64; 2]>> {
+impl DisplayListViewport<'static, fn(f64, f64) -> Option<[f64; 2]>> {
     /// Plot-rect-only viewport (suitable for 3D axes or `AxesFraction` overlays).
     #[inline]
     pub fn plot_rect_only(plot_x: f64, plot_y: f64, plot_width: f64, plot_height: f64) -> Self {
@@ -156,8 +205,20 @@ impl DisplayListViewport<fn(f64, f64) -> Option<[f64; 2]>> {
             plot_width,
             plot_height,
             map_data: None,
+            scales: None,
+            canvas_bounds: None,
         }
     }
+}
+
+/// Rotate a y-down screen point counter-clockwise by `ccw_deg` around `pivot`.
+#[inline]
+pub fn rotate_screen_pt(p: [f64; 2], pivot: [f64; 2], ccw_deg: f64) -> [f64; 2] {
+    let rad = ccw_deg.to_radians();
+    let (sn, cs) = rad.sin_cos();
+    let lx = p[0] - pivot[0];
+    let ly = p[1] - pivot[1];
+    [pivot[0] + lx * cs + ly * sn, pivot[1] - lx * sn + ly * cs]
 }
 
 /// Re-orient straight-alpha RGBA8 pixels according to axis inversion flags and modulate alpha.
@@ -227,7 +288,7 @@ fn collect_cmd_bounds(commands: &[PaintCmd], acc: &mut BoundsAcc) {
                     }
                 }
                 CoordSpace::PointsOffsetFromData { x, y } => acc.push(x, y),
-                CoordSpace::AxesFraction => {}
+                CoordSpace::AxesFraction | CoordSpace::PointsOffsetFromAxesFraction { .. } => {}
             },
             PaintCmd::Polygon {
                 exterior,
@@ -246,7 +307,7 @@ fn collect_cmd_bounds(commands: &[PaintCmd], acc: &mut BoundsAcc) {
                     }
                 }
                 CoordSpace::PointsOffsetFromData { x, y } => acc.push(x, y),
-                CoordSpace::AxesFraction => {}
+                CoordSpace::AxesFraction | CoordSpace::PointsOffsetFromAxesFraction { .. } => {}
             },
             PaintCmd::Circle {
                 cx,
@@ -277,7 +338,7 @@ fn collect_cmd_bounds(commands: &[PaintCmd], acc: &mut BoundsAcc) {
                     }
                 }
                 CoordSpace::PointsOffsetFromData { x, y } => acc.push(x, y),
-                CoordSpace::AxesFraction => {}
+                CoordSpace::AxesFraction | CoordSpace::PointsOffsetFromAxesFraction { .. } => {}
             },
             PaintCmd::Rect { rect, space, .. } | PaintCmd::Raster { rect, space, .. } => {
                 match *space {
@@ -289,13 +350,36 @@ fn collect_cmd_bounds(commands: &[PaintCmd], acc: &mut BoundsAcc) {
                         }
                     }
                     CoordSpace::PointsOffsetFromData { x, y } => acc.push(x, y),
-                    CoordSpace::AxesFraction => {}
+                    CoordSpace::AxesFraction | CoordSpace::PointsOffsetFromAxesFraction { .. } => {}
                 }
             }
+            PaintCmd::Path {
+                segments, space, ..
+            } => match *space {
+                CoordSpace::Data => {
+                    for seg in segments {
+                        match *seg {
+                            PathSeg::MoveTo([x, y]) | PathSeg::LineTo([x, y]) => acc.push(x, y),
+                            PathSeg::QuadTo([cx, cy], [x, y]) => {
+                                acc.push(cx, cy);
+                                acc.push(x, y);
+                            }
+                            PathSeg::CubicTo([c1x, c1y], [c2x, c2y], [x, y]) => {
+                                acc.push(c1x, c1y);
+                                acc.push(c2x, c2y);
+                                acc.push(x, y);
+                            }
+                            PathSeg::Close => {}
+                        }
+                    }
+                }
+                CoordSpace::PointsOffsetFromData { x, y } => acc.push(x, y),
+                CoordSpace::AxesFraction | CoordSpace::PointsOffsetFromAxesFraction { .. } => {}
+            },
             PaintCmd::Text { x, y, space, .. } => match *space {
                 CoordSpace::Data => acc.push(*x, *y),
                 CoordSpace::PointsOffsetFromData { x: ax, y: ay } => acc.push(ax, ay),
-                CoordSpace::AxesFraction => {}
+                CoordSpace::AxesFraction | CoordSpace::PointsOffsetFromAxesFraction { .. } => {}
             },
             PaintCmd::PushClip { .. } | PaintCmd::PopClip => {}
             PaintCmd::Group { commands, .. } => collect_cmd_bounds(commands, acc),
@@ -502,6 +586,126 @@ pub fn split_finite_subpaths(points: &[[f64; 2]]) -> Vec<Vec<[f64; 2]>> {
     }
     if !cur.is_empty() {
         subpaths.push(cur);
+    }
+    subpaths
+}
+
+fn flatten_quad_rec(
+    p0: [f64; 2],
+    p1: [f64; 2],
+    p2: [f64; 2],
+    tol_sq: f64,
+    depth: u8,
+    out: &mut Vec<[f64; 2]>,
+) {
+    let dx = p2[0] - p0[0];
+    let dy = p2[1] - p0[1];
+    let len_sq = dx * dx + dy * dy;
+    let d_sq = if len_sq > 1e-18 {
+        let cross = (p1[0] - p0[0]) * dy - (p1[1] - p0[1]) * dx;
+        (cross * cross) / len_sq
+    } else {
+        (p1[0] - p0[0]).powi(2) + (p1[1] - p0[1]).powi(2)
+    };
+    if depth >= 8 || d_sq <= tol_sq {
+        out.push(p2);
+        return;
+    }
+    let m01 = [0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])];
+    let m12 = [0.5 * (p1[0] + p2[0]), 0.5 * (p1[1] + p2[1])];
+    let mid = [0.5 * (m01[0] + m12[0]), 0.5 * (m01[1] + m12[1])];
+    flatten_quad_rec(p0, m01, mid, tol_sq, depth + 1, out);
+    flatten_quad_rec(mid, m12, p2, tol_sq, depth + 1, out);
+}
+
+fn flatten_cubic_rec(
+    p0: [f64; 2],
+    p1: [f64; 2],
+    p2: [f64; 2],
+    p3: [f64; 2],
+    tol_sq: f64,
+    depth: u8,
+    out: &mut Vec<[f64; 2]>,
+) {
+    let dx = p3[0] - p0[0];
+    let dy = p3[1] - p0[1];
+    let len_sq = dx * dx + dy * dy;
+    let (d1_sq, d2_sq) = if len_sq > 1e-18 {
+        let c1 = (p1[0] - p0[0]) * dy - (p1[1] - p0[1]) * dx;
+        let c2 = (p2[0] - p0[0]) * dy - (p2[1] - p0[1]) * dx;
+        ((c1 * c1) / len_sq, (c2 * c2) / len_sq)
+    } else {
+        (
+            (p1[0] - p0[0]).powi(2) + (p1[1] - p0[1]).powi(2),
+            (p2[0] - p0[0]).powi(2) + (p2[1] - p0[1]).powi(2),
+        )
+    };
+    if depth >= 8 || d1_sq.max(d2_sq) <= tol_sq {
+        out.push(p3);
+        return;
+    }
+    let m01 = [0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])];
+    let m12 = [0.5 * (p1[0] + p2[0]), 0.5 * (p1[1] + p2[1])];
+    let m23 = [0.5 * (p2[0] + p3[0]), 0.5 * (p2[1] + p3[1])];
+    let m012 = [0.5 * (m01[0] + m12[0]), 0.5 * (m01[1] + m12[1])];
+    let m123 = [0.5 * (m12[0] + m23[0]), 0.5 * (m12[1] + m23[1])];
+    let mid = [0.5 * (m012[0] + m123[0]), 0.5 * (m012[1] + m123[1])];
+    flatten_cubic_rec(p0, m01, m012, mid, tol_sq, depth + 1, out);
+    flatten_cubic_rec(mid, m123, m23, p3, tol_sq, depth + 1, out);
+}
+
+/// Flatten Bezier [`PathSeg`] commands into `(points, closed)` polygonal subpaths.
+pub fn flatten_path_subpaths(segments: &[PathSeg], tolerance: f64) -> Vec<(Vec<[f64; 2]>, bool)> {
+    let tol = tolerance.max(1e-3);
+    let tol_sq = tol * tol;
+    let mut subpaths: Vec<(Vec<[f64; 2]>, bool)> = Vec::new();
+    let mut cur: Vec<[f64; 2]> = Vec::new();
+    let mut last = [0.0, 0.0];
+    let mut start = [0.0, 0.0];
+    for &seg in segments {
+        match seg {
+            PathSeg::MoveTo(p) => {
+                if !cur.is_empty() {
+                    subpaths.push((std::mem::take(&mut cur), false));
+                }
+                cur.push(p);
+                last = p;
+                start = p;
+            }
+            PathSeg::LineTo(p) => {
+                if cur.is_empty() {
+                    cur.push(last);
+                    start = last;
+                }
+                cur.push(p);
+                last = p;
+            }
+            PathSeg::QuadTo(c, p) => {
+                if cur.is_empty() {
+                    cur.push(last);
+                    start = last;
+                }
+                flatten_quad_rec(last, c, p, tol_sq, 0, &mut cur);
+                last = p;
+            }
+            PathSeg::CubicTo(c1, c2, p) => {
+                if cur.is_empty() {
+                    cur.push(last);
+                    start = last;
+                }
+                flatten_cubic_rec(last, c1, c2, p, tol_sq, 0, &mut cur);
+                last = p;
+            }
+            PathSeg::Close => {
+                if !cur.is_empty() {
+                    subpaths.push((std::mem::take(&mut cur), true));
+                }
+                last = start;
+            }
+        }
+    }
+    if !cur.is_empty() {
+        subpaths.push((cur, false));
     }
     subpaths
 }

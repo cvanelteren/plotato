@@ -7,17 +7,22 @@
 mod builder;
 mod command;
 mod ordering;
+mod resample;
 pub mod walker;
 
 #[cfg(test)]
 mod tests;
 
 pub use builder::{DisplayList, DisplayListBuilder};
-pub use command::{CoordSpace, DisplayRect, FillStyle, LineJoin, PaintCmd, StrokeStyle, TextStyle};
-pub use ordering::{
-    ordered_command_indices, sample_arc_points, sample_ellipse_points, sample_wedge_polygon,
-    split_finite_subpaths,
+pub use command::{
+    CoordSpace, DisplayRect, FillStyle, GroupPivot, LineJoin, PaintCmd, PathFillRule, PathSeg,
+    StrokeStyle, TextStyle,
 };
+pub use ordering::{
+    flatten_path_subpaths, ordered_command_indices, rotate_screen_pt, sample_arc_points,
+    sample_ellipse_points, sample_wedge_polygon, split_finite_subpaths,
+};
+pub use resample::AxisScaleTransform;
 pub use walker::{
     DisplayListViewport, DisplayListVisitor, MappedRect, PolygonRings, ResolvedRaster,
     ResolvedText, WalkScratch, orient_raster_rgba, walk_display_list,

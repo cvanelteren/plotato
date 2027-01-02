@@ -1,16 +1,16 @@
 {
   "counts": {
-    "python_top": 454,
-    "python_figure": 84,
-    "python_axes": 331,
+    "python_top": 459,
+    "python_figure": 87,
+    "python_axes": 334,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1050,
+    "python_total": 1061,
     "rust": 454,
     "julia": 189,
     "r": 177,
     "c_abi": 159,
-    "all": 2029
+    "all": 2040
   },
   "python": {
     "top_level": [
@@ -11691,6 +11691,30 @@
         ]
       },
       {
+        "slug": "plt-get_icon_svg",
+        "symbol": "plt.get_icon_svg",
+        "name": "get_icon_svg",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.get_icon_svg(name)",
+        "full_signature": "plt.get_icon_svg(name)",
+        "desc": "Resolve an icon name to its SVG XML markup.",
+        "full_desc": "Resolve an icon name to its SVG XML markup.\n\nResolution priority:\n\n1. Runtime registrations added via `register_icon`.\n\n2. User `.svg` files in `$PLOTATO_ICON_DIR` or `~/.config/plotato/icons/`.\n\n3. Built-in Apache-2.0 Plotato scientific icons.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Icon identifier (case-insensitive; hyphens and spaces map to underscores)."
+          }
+        ],
+        "returns": "str SVG XML document string.",
+        "example": "import plotato as plt\nmarkup = plt.get_icon_svg(\"dna\")\nfig, ax = plt.subplots()\n_ = ax.add_svg(markup, xy=(0.5, 0.5), size=18.0, transform=ax.transAxes)\nassert markup.startswith(\"<svg\") and \"<path\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
         "slug": "plt-get_notebook_format",
         "symbol": "plt.get_notebook_format",
         "name": "get_notebook_format",
@@ -11902,6 +11926,23 @@
         "params": [],
         "returns": "list of str Hypsometric colormap names suited for terrain and sea-level shading.",
         "example": "import numpy as np\nimport plotato as plt\n\ncmaps = plt.hypsometric_colormaps()\nx = np.linspace(-3.0, 3.0, 48)\nX, Y = np.meshgrid(x, x)\ndem = 2200.0 * np.exp(-0.35 * (X ** 2 + Y ** 2)) - 350.0\nfig, ax = plt.subplots(refwidth=3.8)\nm = ax.hillshade(dem, cmap=cmaps[0], vert_exag=2.0)\nax.colorbar(m, loc=\"r\", label=\"Elevation ($z$, m)\")\nfig.save(\"hypsometric.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-icons",
+        "symbol": "plt.icons",
+        "name": "icons",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.icons",
+        "full_signature": "plt.icons",
+        "desc": "Built-in Apache-2.0 scientific SVG icon registry and user-icon discovery.",
+        "full_desc": "Built-in Apache-2.0 scientific SVG icon registry and user-icon discovery.\n\nPlotato ships a curated set of minimal Apache-2.0 scientific and editorial vector icons and automatically discovers custom read-only `.svg` files from `$PLOTATO_ICON_DIR` or `$XDG_CONFIG_HOME/plotato/icons/` (falling back to `~/.config/plotato/icons/`).",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\nnames = plt.list_icons()\nassert \"sun\" in names and \"dna\" in names\nsvg = plt.get_icon_svg(\"sun\")\nassert \"<svg\" in svg",
         "icon": ""
       },
       {
@@ -12486,6 +12527,30 @@
         ],
         "returns": "list of str Feature layer names registered in `gpkg_contents` / `gpkg_geometry_columns`.",
         "example": "import sqlite3, tempfile\nfrom pathlib import Path\nimport plotato as plt\nwith tempfile.TemporaryDirectory() as tmpdir:\n    gpkg = Path(tmpdir) / \"buoys.gpkg\"\n    con = sqlite3.connect(gpkg)\n    con.execute(\"CREATE TABLE gpkg_contents (table_name TEXT PRIMARY KEY, data_type TEXT, identifier TEXT, description TEXT, last_change TEXT, min_x REAL, min_y REAL, max_x REAL, max_y REAL, srs_id INTEGER)\")\n    con.execute(\"INSERT INTO gpkg_contents VALUES ('buoys', 'features', 'buoys', '', '', -125, 35, -120, 40, 4326)\")\n    con.commit(); con.close()\n    layers = plt.list_geopackage_layers(gpkg)\nassert layers == [\"buoys\"]",
+        "icon": ""
+      },
+      {
+        "slug": "plt-list_icons",
+        "symbol": "plt.list_icons",
+        "name": "list_icons",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.list_icons(include_user=True)",
+        "full_signature": "plt.list_icons(include_user=True)",
+        "desc": "List available Plotato vector icon names.",
+        "full_desc": "List available Plotato vector icon names.",
+        "params": [
+          {
+            "name": "include_user",
+            "type": "bool",
+            "default": "True",
+            "desc": "When `True`, include icons registered via `register_icon` and `.svg` files discovered in `~/.config/plotato/icons/` (or `$PLOTATO_ICON_DIR`)."
+          }
+        ],
+        "returns": "list of str Sorted list of available icon names.",
+        "example": "import plotato as plt\nicons = plt.list_icons(include_user=False)\nfig, ax = plt.subplots()\n_ = ax.add_icon(icons[0], xy=(0.5, 0.5), size=18.0, transform=ax.transAxes)\nassert \"sun\" in icons and \"flask\" in icons",
         "icon": ""
       },
       {
@@ -13449,6 +13514,36 @@
         ],
         "returns": "int Total number of newly registered font files.",
         "example": "import plotato as plt\n\nplt.register_fonts(\"/usr/share/fonts/truetype/dejavu\")\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 3, 5])\nax.set_title(\"Custom Fonts\")\nfig.save(\"fonts.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-register_icon",
+        "symbol": "plt.register_icon",
+        "name": "register_icon",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.register_icon(name, svg_or_path)",
+        "full_signature": "plt.register_icon(name, svg_or_path)",
+        "desc": "Register a custom vector SVG icon in memory for `ax.add_icon()`.",
+        "full_desc": "Register a custom vector SVG icon in memory for `ax.add_icon()`.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Icon identifier under which the SVG will be registered."
+          },
+          {
+            "name": "svg_or_path",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Inline SVG XML markup (containing `<svg`) or a filesystem path to an existing `.svg` file."
+          }
+        ],
+        "returns": "str Normalized icon name stored in the registry.",
+        "example": "import plotato as plt\nkey = plt.register_icon(\n    \"custom_ring\",\n    '<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"none\" stroke=\"currentColor\"/></svg>',\n)\nassert key in plt.list_icons()\n_ = plt.unregister_icon(key)",
         "icon": ""
       },
       {
@@ -15987,6 +16082,30 @@
         ],
         "returns": "bool `True` if removed, `False` otherwise.",
         "example": "import plotato as plt\nplt.register_control(\"tmp_ctrl\", js_factory=\"function(el, c, api) {}\", overwrite=True)\nremoved = plt.unregister_control(\"tmp_ctrl\")\nassert removed is True",
+        "icon": ""
+      },
+      {
+        "slug": "plt-unregister_icon",
+        "symbol": "plt.unregister_icon",
+        "name": "unregister_icon",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.unregister_icon(name)",
+        "full_signature": "plt.unregister_icon(name)",
+        "desc": "Remove a previously registered runtime icon from memory.",
+        "full_desc": "Remove a previously registered runtime icon from memory.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Registered icon name to remove."
+          }
+        ],
+        "returns": "bool `True` if a runtime registration was removed, `False` otherwise.",
+        "example": "import plotato as plt\nsvg_src = '<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"4\"/></svg>'\nkey = plt.register_icon(\"temp_dot\", svg_src)\nremoved = plt.unregister_icon(key)\nassert removed is True",
         "icon": ""
       },
       {
@@ -28650,6 +28769,210 @@
         "icon": ""
       },
       {
+        "slug": "fig-add_icon",
+        "symbol": "fig.add_icon",
+        "name": "add_icon",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_icon(name, xy=(0.5, 0.5), size=16.0, width=None, height=None, color=None, alpha=1.0, rotation=, ...)",
+        "full_signature": "fig.add_icon(name, xy=(0.5, 0.5), size=16.0, width=None, height=None, color=None, alpha=1.0, rotation=0.0, anchor='center', transform=None, zorder=None, clip_on=False, label=None)",
+        "desc": "Place a named true-vector scientific icon in figure coordinates.",
+        "full_desc": "Place a named true-vector scientific icon in figure coordinates.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Registered, user-directory, or built-in icon name."
+          },
+          {
+            "name": "xy",
+            "type": "Sequence[float]",
+            "default": "(0.5, 0.5)",
+            "desc": "Anchor position `(x, y)` in `transform` coordinates."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "16.0",
+            "desc": "Maximum dimension in typographic points."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit width in typographic points."
+          },
+          {
+            "name": "height",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit height in typographic points."
+          },
+          {
+            "name": "color",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "Optional palette tint color."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity multiplier in `[0.0, 1.0]`."
+          },
+          {
+            "name": "rotation",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Counter-clockwise rotation angle in degrees."
+          },
+          {
+            "name": "anchor",
+            "type": "str",
+            "default": "'center'",
+            "desc": "Alignment point on the icon box."
+          },
+          {
+            "name": "transform",
+            "type": "TransformLike | None",
+            "default": "None",
+            "desc": "Coordinate transform (default `fig.transFigure`)."
+          },
+          {
+            "name": "zorder",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Drawing order on the figure overlay layer."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool",
+            "default": "False",
+            "desc": "Whether to clip the icon to the figure overlay bounds."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional artist label."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the figure-level vector icon layer.",
+        "example": "import plotato as plt\nfig, ax = plt.subplots()\nax.plot([0.0, 5.0], [1.0, 3.0])\n_ = fig.add_icon(\"globe\", xy=(0.94, 0.92), size=18.0, color=\"#8f3d5e\")\nassert \"<path\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
+        "slug": "fig-add_image",
+        "symbol": "fig.add_image",
+        "name": "add_image",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_image(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', transf, ...)",
+        "full_signature": "fig.add_image(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', transform=None, alpha=1.0, rotation=0.0, interpolation='bilinear', origin='upper', zorder=None, clip_on=False, label=None)",
+        "desc": "Place a raster RGB/RGBA image overlay in figure coordinates.",
+        "full_desc": "Place a raster RGB/RGBA image overlay in figure coordinates.\n\nDefaults to `transform=fig.transFigure` and `clip_on=False` so logos, watermarks, or inset imagery can be positioned anywhere across the figure canvas.",
+        "params": [
+          {
+            "name": "source",
+            "type": "str, os.PathLike, bytes, or ndarray",
+            "default": "",
+            "desc": "Path to a PNG/JPEG/WebP image file, raw encoded bytes, or an `(H, W, 3)` / `(H, W, 4)` NumPy array."
+          },
+          {
+            "name": "xy",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Anchor position `(x, y)` in `transform` coordinates (default `fig.transFigure`)."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Bounding box `(xmin, xmax, ymin, ymax)` in `transform` coordinates."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Maximum dimension in typographic points for anchored placement."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit width in typographic points."
+          },
+          {
+            "name": "height",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit height in typographic points."
+          },
+          {
+            "name": "anchor",
+            "type": "str",
+            "default": "'center'",
+            "desc": "Alignment point on the image box."
+          },
+          {
+            "name": "transform",
+            "type": "TransformLike | None",
+            "default": "None",
+            "desc": "Coordinate transform (default `fig.transFigure`)."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity multiplier in `[0.0, 1.0]`."
+          },
+          {
+            "name": "rotation",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Counter-clockwise rotation angle in degrees."
+          },
+          {
+            "name": "interpolation",
+            "type": "str",
+            "default": "'bilinear'",
+            "desc": "Resampling filter for scaled pixels."
+          },
+          {
+            "name": "origin",
+            "type": "str",
+            "default": "'upper'",
+            "desc": "Row-0 placement (top or bottom edge)."
+          },
+          {
+            "name": "zorder",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Drawing order on the figure overlay layer."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool",
+            "default": "False",
+            "desc": "Whether to clip the image to the figure overlay bounds."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional artist label."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the figure-level image overlay.",
+        "example": "import numpy as np\nimport plotato as plt\nbadge = np.full((12, 12, 4), [30, 78, 121, 200], dtype=np.uint8)\nfig, ax = plt.subplots()\nax.plot([0.0, 5.0], [1.0, 3.0])\n_ = fig.add_image(badge, xy=(0.94, 0.92), size=20.0, anchor=\"upper right\")\nassert \"<image\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
         "slug": "fig-add_keyframes",
         "symbol": "fig.add_keyframes",
         "name": "add_keyframes",
@@ -28912,6 +29235,108 @@
         ],
         "returns": "AxesGrid Indexable grid container of the figure's subplots.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.add_subplots()",
+        "icon": ""
+      },
+      {
+        "slug": "fig-add_svg",
+        "symbol": "fig.add_svg",
+        "name": "add_svg",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_svg(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', color=, ...)",
+        "full_signature": "fig.add_svg(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', color=None, alpha=1.0, rotation=0.0, transform=None, zorder=None, clip_on=False, label=None)",
+        "desc": "Place a sanitized true-vector SVG graphic in figure coordinates.",
+        "full_desc": "Place a sanitized true-vector SVG graphic in figure coordinates.\n\nDefaults to `transform=fig.transFigure` and `clip_on=False`, emitting true vector paths in SVG and PDF exports.",
+        "params": [
+          {
+            "name": "source",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Inline `<svg>...</svg>` markup, path to an `.svg` file, or a registered/built-in icon name."
+          },
+          {
+            "name": "xy",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Anchor position `(x, y)` in `transform` coordinates."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Bounding box `(xmin, xmax, ymin, ymax)` in `transform` coordinates."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Maximum dimension in typographic points (default `16.0`)."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit width in typographic points."
+          },
+          {
+            "name": "height",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit height in typographic points."
+          },
+          {
+            "name": "anchor",
+            "type": "str",
+            "default": "'center'",
+            "desc": "Alignment point on the SVG box."
+          },
+          {
+            "name": "color",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "Optional palette tint color."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity multiplier in `[0.0, 1.0]`."
+          },
+          {
+            "name": "rotation",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Counter-clockwise rotation angle in degrees."
+          },
+          {
+            "name": "transform",
+            "type": "TransformLike | None",
+            "default": "None",
+            "desc": "Coordinate transform (default `fig.transFigure`)."
+          },
+          {
+            "name": "zorder",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Drawing order on the figure overlay layer."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool",
+            "default": "False",
+            "desc": "Whether to clip the SVG graphic to the figure overlay bounds."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional artist label."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the figure-level SVG layer.",
+        "example": "import plotato as plt\nfig, ax = plt.subplots()\nax.plot([0.0, 5.0], [1.0, 3.0])\n_ = fig.add_svg(\"compass\", xy=(0.94, 0.92), size=18.0, color=\"#1e4e79\")\nassert \"<path\" in fig.to_svg()",
         "icon": ""
       },
       {
@@ -32656,6 +33081,210 @@
         "icon": ""
       },
       {
+        "slug": "ax-add_icon",
+        "symbol": "ax.add_icon",
+        "name": "add_icon",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.add_icon(name, xy=(0.5, 0.5), size=16.0, width=None, height=None, color=None, alpha=1.0, rotation=, ...)",
+        "full_signature": "ax.add_icon(name, xy=(0.5, 0.5), size=16.0, width=None, height=None, color=None, alpha=1.0, rotation=0.0, anchor='center', transform=None, zorder=None, clip_on=True, label=None)",
+        "desc": "Place a named true-vector scientific icon from `plotato.icons` on this axes.",
+        "full_desc": "Place a named true-vector scientific icon from `plotato.icons` on this axes.\n\nResolves `name` against runtime-registered icons, user `.svg` files in `~/.config/plotato/icons/` (or `$PLOTATO_ICON_DIR`), and Plotato's built-in Apache-2.0 scientific icon registry.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Registered, user-directory, or built-in icon name (for example `'sun'`, `'dna'`, `'flask'`, `'network'`, `'wind_turbine'`)."
+          },
+          {
+            "name": "xy",
+            "type": "Sequence[float]",
+            "default": "(0.5, 0.5)",
+            "desc": "Anchor coordinates `(x, y)` interpreted by `transform`."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "16.0",
+            "desc": "Maximum icon dimension in typographic points (ignored when `width` or `height` is provided)."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit rendered width in typographic points."
+          },
+          {
+            "name": "height",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit rendered height in typographic points."
+          },
+          {
+            "name": "color",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "Palette tint color applied to the icon strokes and fills."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity multiplier in `[0.0, 1.0]`."
+          },
+          {
+            "name": "rotation",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Counter-clockwise rotation angle in degrees."
+          },
+          {
+            "name": "anchor",
+            "type": "str",
+            "default": "'center'",
+            "desc": "Alignment point on the icon bounding box."
+          },
+          {
+            "name": "transform",
+            "type": "TransformLike | None",
+            "default": "None",
+            "desc": "Coordinate transform interpreting `xy` (default `ax.transData`; also accepts `ax.transAxes` or `fig.transFigure`)."
+          },
+          {
+            "name": "zorder",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Drawing order relative to other artists."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool",
+            "default": "True",
+            "desc": "Clip the icon to the axes plot box when `True`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional artist label."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the attached vector icon layer.",
+        "example": "import plotato as plt\nfig, ax = plt.subplots()\nax.plot([0.0, 6.0], [1.0, 4.0])\n_ = ax.add_icon(\"flask\", xy=(0.15, 0.85), size=18.0, color=\"#1e4e79\", transform=ax.transAxes)\nassert \"<path\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
+        "slug": "ax-add_image",
+        "symbol": "ax.add_image",
+        "name": "add_image",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.add_image(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', transf, ...)",
+        "full_signature": "ax.add_image(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', transform=None, alpha=1.0, rotation=0.0, interpolation='bilinear', origin='upper', zorder=None, clip_on=True, label=None)",
+        "desc": "Place a raster RGB/RGBA image (path, encoded bytes, or array) on this axes.",
+        "full_desc": "Place a raster RGB/RGBA image (path, encoded bytes, or array) on this axes.\n\nSupports either bounding-box placement via `extent=(xmin, xmax, ymin, ymax)` or aspect-preserving point-sized placement via `xy=(x, y)` with `size` / `width` / `height` in typographic points. Renders identically across PNG (CPU and WGPU), PDF, SVG, Typst, and interactive HTML.",
+        "params": [
+          {
+            "name": "source",
+            "type": "str, os.PathLike, bytes, or ndarray",
+            "default": "",
+            "desc": "Path to a PNG/JPEG/WebP image file, raw encoded image bytes, or an `(H, W, 3)` RGB / `(H, W, 4)` RGBA NumPy array."
+          },
+          {
+            "name": "xy",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Anchor position `(x, y)` in `transform` coordinates for point-sized placement (mutually exclusive with `extent`)."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Bounding box `(xmin, xmax, ymin, ymax)` in `transform` coordinates (mutually exclusive with `xy`)."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Maximum dimension in typographic points when placing with `xy` (default `48.0` when neither `width` nor `height` is given)."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit rendered width in typographic points (preserves aspect ratio if `height` is omitted)."
+          },
+          {
+            "name": "height",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit rendered height in typographic points (preserves aspect ratio if `width` is omitted)."
+          },
+          {
+            "name": "anchor",
+            "type": "str",
+            "default": "'center'",
+            "desc": "Alignment point on the image box (`'center'`, `'lower left'`, `'upper right'`, `'lower right'`, `'upper left'`, etc.)."
+          },
+          {
+            "name": "transform",
+            "type": "TransformLike | None",
+            "default": "None",
+            "desc": "Coordinate transform interpreting `xy` or `extent` (default `ax.transData`; also accepts `ax.transAxes` or `fig.transFigure`)."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity multiplier in `[0.0, 1.0]` composited with per-pixel alpha."
+          },
+          {
+            "name": "rotation",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Counter-clockwise rotation angle in degrees around the image center."
+          },
+          {
+            "name": "interpolation",
+            "type": "str",
+            "default": "'bilinear'",
+            "desc": "Resampling filter used when scaling pixels."
+          },
+          {
+            "name": "origin",
+            "type": "str",
+            "default": "'upper'",
+            "desc": "Whether row `0` of the source image sits at the top (`'upper'`) or bottom (`'lower'`)."
+          },
+          {
+            "name": "zorder",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Drawing order relative to other artists on the axes."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool",
+            "default": "True",
+            "desc": "Clip the rendered image to the axes plot box when `True`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional artist label."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the attached image overlay.",
+        "example": "import numpy as np\nimport plotato as plt\nimg = np.zeros((16, 16, 4), dtype=np.uint8)\nimg[:, :, 0] = 30\nimg[:, :, 2] = 180\nimg[:, :, 3] = 220\nfig, ax = plt.subplots()\nax.plot([0.0, 4.0], [0.0, 4.0])\n_ = ax.add_image(img, xy=(2.0, 2.0), width=36.0, alpha=0.85)\nassert \"<image\" in fig.to_svg()",
+        "icon": ""
+      },
+      {
         "slug": "ax-add_legend",
         "symbol": "ax.add_legend",
         "name": "add_legend",
@@ -33194,6 +33823,108 @@
         "returns": "Axes This WCS axes handle for method chaining.",
         "example": "import numpy as np\nfrom astropy.wcs import WCS\nimport plotato as plt\nwcs = WCS(naxis=2)\nwcs.wcs.crpix = [32.0, 32.0]\nwcs.wcs.cdelt = [-0.01, 0.01]\nwcs.wcs.crval = [202.47, 47.20]\nwcs.wcs.ctype = [\"RA---TAN\", \"DEC--TAN\"]\nyy, xx = np.mgrid[:64, :64]\nsky = np.exp(-((xx - 32.0) ** 2 + (yy - 32.0) ** 2) / 128.0)\nfig, ax = plt.subplots(projection=wcs, refwidth=3.6)\nax.imshow(sky, origin=\"lower\", cmap=\"Magma\")\nax.add_scalebar(length=0.20, label=\"12'\")\nassert \"<svg\" in fig.to_svg()",
         "icon": "/generated/plot_types/wcs.svg"
+      },
+      {
+        "slug": "ax-add_svg",
+        "symbol": "ax.add_svg",
+        "name": "add_svg",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.add_svg(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', color=, ...)",
+        "full_signature": "ax.add_svg(source, xy=None, extent=None, size=None, width=None, height=None, anchor='center', color=None, alpha=1.0, rotation=0.0, transform=None, zorder=None, clip_on=True, label=None)",
+        "desc": "Place a sanitized true-vector SVG graphic on this axes.",
+        "full_desc": "Place a sanitized true-vector SVG graphic on this axes.\n\nParses and sanitizes inline SVG markup, an `.svg` file path, or a registered icon name into native vector paths. Emits true vector paths in PDF and SVG exports (never rasterized bitmaps) and crisp DPI-scaled vector output in PNG and interactive HTML.",
+        "params": [
+          {
+            "name": "source",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Inline `<svg>...</svg>` markup, path to an `.svg` file, or a registered/built-in icon name (see `plotato.list_icons`)."
+          },
+          {
+            "name": "xy",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Anchor position `(x, y)` in `transform` coordinates (mutually exclusive with `extent`)."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Bounding box `(xmin, xmax, ymin, ymax)` in `transform` coordinates (mutually exclusive with `xy`)."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Maximum dimension in typographic points for anchored placement (default `16.0` when `width` and `height` are omitted)."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit width in typographic points (preserves `viewBox` aspect ratio if `height` is omitted)."
+          },
+          {
+            "name": "height",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit height in typographic points (preserves `viewBox` aspect ratio if `width` is omitted)."
+          },
+          {
+            "name": "anchor",
+            "type": "str",
+            "default": "'center'",
+            "desc": "Alignment point on the SVG box (`'center'`, `'lower left'`, `'upper right'`, etc.)."
+          },
+          {
+            "name": "color",
+            "type": "ColorLike | None",
+            "default": "None",
+            "desc": "Optional palette tint replacing `currentColor` and visible strokes/fills while preserving transparency and `none` paints."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity multiplier in `[0.0, 1.0]`."
+          },
+          {
+            "name": "rotation",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Counter-clockwise rotation angle in degrees around the SVG center."
+          },
+          {
+            "name": "transform",
+            "type": "TransformLike | None",
+            "default": "None",
+            "desc": "Coordinate transform interpreting `xy` or `extent` (default `ax.transData`; also accepts `ax.transAxes` or `fig.transFigure`)."
+          },
+          {
+            "name": "zorder",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Drawing order relative to other artists on the axes."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool",
+            "default": "True",
+            "desc": "Clip the vector graphic to the axes plot box when `True`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional artist label."
+          }
+        ],
+        "returns": "_ArtistHandle Artist handle referencing the attached vector SVG layer.",
+        "example": "import plotato as plt\nfig, ax = plt.subplots()\nax.plot([0.0, 5.0], [0.0, 5.0])\n_ = ax.add_svg(\"sun\", xy=(0.88, 0.85), size=18.0, color=\"#c83e2b\", transform=ax.transAxes)\nassert \"<path\" in fig.to_svg()",
+        "icon": ""
       },
       {
         "slug": "ax-adjust_text",

@@ -79,6 +79,7 @@ pub fn flatten(
             rgba: raster.rgba,
             alpha: 1.0,
             interpolation: Interpolation::Nearest,
+            rotation_deg: 0.0,
             space: CoordSpace::AxesFraction,
         });
         return Ok(dl);

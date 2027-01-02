@@ -5,12 +5,16 @@
 
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch, resolve_hatch_color};
-use crate::util::{DataMapper2D, SvgTextStyle, push_opacity_attr, push_text, write_escaped_xml};
+use crate::util::{
+    DataMapper2D, SvgTextStyle, active_svg_canvas_size, push_opacity_attr, push_text,
+    write_escaped_xml,
+};
 use base64::Engine as _;
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
-    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, MappedRect, PolygonRings,
-    ResolvedRaster, ResolvedText, StrokeStyle, walk_display_list,
+    AxisScaleTransform, DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle,
+    MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle,
+    walk_display_list,
 };
 use plotato_layout::Rect;
 use plotato_style::{HatchPattern, Theme};
@@ -40,9 +44,19 @@ pub(crate) fn paint_display_list(
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
     let pb = mapper.plot_box;
+    let (cw, ch) = active_svg_canvas_size();
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
-    });
+    })
+    .with_scales(AxisScaleTransform {
+        xscale: mapper.xscale,
+        yscale: mapper.yscale,
+        x_bounds: mapper.x_bounds,
+        y_bounds: mapper.y_bounds,
+        invert_x: mapper.invert_x,
+        invert_y: mapper.invert_y,
+    })
+    .with_canvas_bounds(0.0, 0.0, cw, ch);
     let mut painter = SvgPainter {
         out,
         plot_box: pb,
@@ -271,6 +285,46 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         Ok(())
     }
 
+    fn path(
+        &mut self,
+        segments: &[PathSeg],
+        fill: Option<&'a FillStyle>,
+        fill_rule: PathFillRule,
+        stroke: Option<&'a StrokeStyle>,
+    ) -> Result<(), Self::Error> {
+        let mut d = String::with_capacity(segments.len() * 18);
+        for &seg in segments {
+            match seg {
+                PathSeg::MoveTo([x, y]) => {
+                    if !d.is_empty() {
+                        d.push(' ');
+                    }
+                    let _ = write!(d, "M{x:.2},{y:.2}");
+                }
+                PathSeg::LineTo([x, y]) => {
+                    let _ = write!(d, " L{x:.2},{y:.2}");
+                }
+                PathSeg::QuadTo([cx, cy], [x, y]) => {
+                    let _ = write!(d, " Q{cx:.2},{cy:.2} {x:.2},{y:.2}");
+                }
+                PathSeg::CubicTo([c1x, c1y], [c2x, c2y], [x, y]) => {
+                    let _ = write!(d, " C{c1x:.2},{c1y:.2} {c2x:.2},{c2y:.2} {x:.2},{y:.2}");
+                }
+                PathSeg::Close => d.push('Z'),
+            }
+        }
+        if d.is_empty() {
+            return Ok(());
+        }
+        self.emit_filled_stroked(fill, stroke, |buf, is_fill| {
+            let _ = write!(buf, "<path d=\"{d}\"");
+            if is_fill && fill_rule == PathFillRule::EvenOdd {
+                buf.push_str(" fill-rule=\"evenodd\"");
+            }
+        });
+        Ok(())
+    }
+
     fn text(&mut self, t: ResolvedText<'a>) -> Result<(), Self::Error> {
         push_text(
             self.out,
@@ -288,7 +342,7 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         Ok(())
     }
 
-    fn raster(&mut self, raster: ResolvedRaster<'a>) -> Result<(), Self::Error> {
+    fn raster(&mut self, raster: ResolvedRaster<'_>) -> Result<(), Self::Error> {
         let oriented = raster.to_oriented_rgba();
         let mut png_bytes = Vec::new();
         {
@@ -309,8 +363,23 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
             "<image href=\"data:image/png;base64,{b64}\" x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" preserveAspectRatio=\"none\"",
             r.x, r.y, r.width, r.height
         );
-        if raster.interpolation == Interpolation::Nearest {
-            self.out.push_str(" image-rendering=\"pixelated\"");
+        if raster.rotation_deg.abs() > 1e-6 {
+            let cx = r.x + 0.5 * r.width;
+            let cy = r.y + 0.5 * r.height;
+            let _ = write!(
+                self.out,
+                " transform=\"rotate({:.2} {cx:.2} {cy:.2})\"",
+                -raster.rotation_deg
+            );
+        }
+        match raster.interpolation {
+            Interpolation::Nearest => {
+                self.out
+                    .push_str(" image-rendering=\"pixelated\" style=\"image-rendering:pixelated\"");
+            }
+            Interpolation::Bilinear => {
+                self.out.push_str(" style=\"image-rendering:smooth\"");
+            }
         }
         self.out.push_str("/>\n");
         Ok(())
@@ -342,11 +411,20 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         id: Option<&'a str>,
         _zorder: Option<i32>,
         _clip_on: bool,
+        opacity: f32,
     ) -> Result<(), Self::Error> {
-        if let Some(gid) = id {
-            self.out.push_str("<g data-dl-group=\"");
-            write_escaped_xml(self.out, gid);
-            self.out.push_str("\">\n");
+        let has_opacity = opacity < 0.9999;
+        if id.is_some() || has_opacity {
+            self.out.push_str("<g");
+            if let Some(gid) = id {
+                self.out.push_str(" data-dl-group=\"");
+                write_escaped_xml(self.out, gid);
+                self.out.push('"');
+            }
+            if has_opacity {
+                push_opacity_attr(self.out, "opacity", opacity);
+            }
+            self.out.push_str(">\n");
         }
         Ok(())
     }
@@ -356,8 +434,9 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         id: Option<&'a str>,
         _zorder: Option<i32>,
         _clip_on: bool,
+        opacity: f32,
     ) -> Result<(), Self::Error> {
-        if id.is_some() {
+        if id.is_some() || opacity < 0.9999 {
             self.out.push_str("</g>\n");
         }
         Ok(())

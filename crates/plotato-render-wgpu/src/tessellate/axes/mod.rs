@@ -80,13 +80,24 @@ where
         items.sort_by_key(|&(z, kind, _)| (z, kind));
         for (_, kind, idx) in items {
             if kind == 1 {
-                tessellate_series_2d(
-                    sb,
-                    &ax.series[idx],
-                    mapper,
-                    &ax.config.color_norm,
-                    ax.config.hatch,
-                )?;
+                if let Some((display_list, _)) = ax.series[idx].as_unclipped_display_list() {
+                    sb.begin_2d(None);
+                    super::display_list::paint_display_list_unclipped(
+                        sb,
+                        display_list,
+                        mapper,
+                        ax.config.hatch,
+                    )?;
+                    sb.begin_2d(Some(mapper.plot_box));
+                } else {
+                    tessellate_series_2d(
+                        sb,
+                        &ax.series[idx],
+                        mapper,
+                        &ax.config.color_norm,
+                        ax.config.hatch,
+                    )?;
+                }
             } else if kind == 4 {
                 if let Some(ref mut f) = mid_grid {
                     f(sb);

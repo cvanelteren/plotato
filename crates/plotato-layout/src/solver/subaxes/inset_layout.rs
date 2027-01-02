@@ -399,6 +399,7 @@ pub(in crate::solver) fn build_inset_layout(
         axes_id: ax.id,
         plot_box: inset_box,
         outer_box: inset_box,
+        figure_size_pt: (figure_rect.width, figure_rect.height),
         x_bounds: inset_rb.x_bounds,
         y_bounds: inset_rb.y_bounds,
         z_bounds: inset_rb.z_bounds,

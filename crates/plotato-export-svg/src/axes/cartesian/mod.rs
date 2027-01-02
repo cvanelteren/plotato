@@ -79,7 +79,7 @@ pub(super) fn render_axes_2d(
         grid.emit(out, al, &mapper, clip_id, true);
     }
 
-    // 3. Host series + patches + twin_x/twin_y/extra_twins series inside host plot_box clipPath
+    // 3. Host series + patches + twin_x/twin_y/extra_twins series with per-artist clip_on
     let has_twin_x = ax.twin_x.is_some() && al.twin_x.is_some();
     let has_twin_y = ax.twin_y.is_some() && al.twin_y.is_some();
     let has_extra_twins = !ax.extra_twins.is_empty() && !al.extra_twins.is_empty();
@@ -91,13 +91,13 @@ pub(super) fn render_axes_2d(
         || has_extra_twins
         || need_mid_grid
     {
-        let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
         if need_mid_grid {
             render_interleaved_series_and_patches_with_grid(
                 out,
                 (spec, ax, series_order),
                 &mapper,
                 theme,
+                clip_id,
                 hatches,
                 Some(|o: &mut String| grid.emit(o, al, &mapper, clip_id, false)),
             )?;
@@ -107,6 +107,7 @@ pub(super) fn render_axes_2d(
                 (spec, ax, series_order),
                 &mapper,
                 theme,
+                clip_id,
                 hatches,
                 None::<fn(&mut String)>,
             )?;
@@ -123,7 +124,7 @@ pub(super) fn render_axes_2d(
                 invert_y: tx.config.invert_y,
                 color_norm: &tx.config.color_norm,
             };
-            render_axes_series_and_patches(out, spec, tx, &twin_mapper, theme, hatches)?;
+            render_axes_series_and_patches(out, spec, tx, &twin_mapper, theme, clip_id, hatches)?;
         }
         if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
             let twin_mapper = DataMapper2D {
@@ -136,7 +137,7 @@ pub(super) fn render_axes_2d(
                 invert_y: ax.config.invert_y,
                 color_norm: &ty.config.color_norm,
             };
-            render_axes_series_and_patches(out, spec, ty, &twin_mapper, theme, hatches)?;
+            render_axes_series_and_patches(out, spec, ty, &twin_mapper, theme, clip_id, hatches)?;
         }
         for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
             let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
@@ -162,9 +163,8 @@ pub(super) fn render_axes_2d(
                     color_norm: &twin.config.color_norm,
                 },
             };
-            render_axes_series_and_patches(out, spec, twin, &twin_mapper, theme, hatches)?;
+            render_axes_series_and_patches(out, spec, twin, &twin_mapper, theme, clip_id, hatches)?;
         }
-        out.push_str("</g>\n");
     }
 
     // 3b. Curved vector celestial graticule, frame overlays, beam, and scalebar for native FITS WCS axes
