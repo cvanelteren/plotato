@@ -219,6 +219,7 @@ fn hexbin_stem_pie_streamplot_patches_color_norm_and_mathtext_render() {
             vmin: None,
             vmax: None,
             linewidth_range: None,
+            density_y: None,
             linewidth_field: None,
         });
     }
@@ -248,6 +249,7 @@ fn hexbin_stem_pie_streamplot_patches_color_norm_and_mathtext_render() {
             vmin: None,
             vmax: None,
             linewidth_range: None,
+            density_y: None,
             linewidth_field: None,
         });
     }

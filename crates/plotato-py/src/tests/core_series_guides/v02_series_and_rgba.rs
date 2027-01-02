@@ -86,6 +86,7 @@ pub(super) fn assert_v02_series_patches_and_rgba(
         None,
         None,
         None,
+        None,
     )
     .unwrap();
 

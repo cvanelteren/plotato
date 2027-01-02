@@ -238,6 +238,8 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
         map_projection = kwargs.pop("map_projection", None)
         kwargs.pop("basemap", None)
         extent = kwargs.pop("extent", None)
+        sharex = kwargs.pop("sharex", None)
+        sharey = kwargs.pop("sharey", None)
         if map_projection is not None and (
             proj is None or (isinstance(proj, str) and proj.strip().lower() == "geo")
         ):
@@ -392,6 +394,22 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
                     type(_exc).__name__,
                     _exc,
                 )
+        if sharex is not None and sharex is not False:
+            ax._sharex = sharex
+            if hasattr(sharex, "_id") and sharex is not ax:
+                if getattr(sharex, "_user_xlim", False):
+                    ax.set_xlim(*sharex.get_xlim())
+                cur_sx, cur_sy = self.get_axis_sharing()
+                if cur_sx == 0:
+                    self._handle.set_share_levels(2, cur_sy)
+        if sharey is not None and sharey is not False:
+            ax._sharey = sharey
+            if hasattr(sharey, "_id") and sharey is not ax:
+                if getattr(sharey, "_user_ylim", False):
+                    ax.set_ylim(*sharey.get_ylim())
+                cur_sx, cur_sy = self.get_axis_sharing()
+                if cur_sy == 0:
+                    self._handle.set_share_levels(cur_sx, 2)
         if kwargs:
             ax.format(**kwargs)
         if (
@@ -637,6 +655,8 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
         zoom = kwargs.pop("indicate_zoom", kwargs.pop("zoom", False))
         transform = kwargs.pop("transform", "figure")
         frameon = kwargs.pop("frameon", kwargs.pop("frame_on", None))
+        sharex = kwargs.pop("sharex", None)
+        sharey = kwargs.pop("sharey", None)
         rect_vals = [float(v) for v in rect]
         host = self._axes[0]
         ax = host.inset_axes(
@@ -650,6 +670,22 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
             _apply_axes_projection(
                 ax, self._handle, proj, proj_kw, None, None, None, None, None
             )
+        if sharex is not None and sharex is not False:
+            ax._sharex = sharex
+            if hasattr(sharex, "_id") and sharex is not ax:
+                if getattr(sharex, "_user_xlim", False):
+                    ax.set_xlim(*sharex.get_xlim())
+                cur_sx, cur_sy = self.get_axis_sharing()
+                if cur_sx == 0:
+                    self._handle.set_share_levels(2, cur_sy)
+        if sharey is not None and sharey is not False:
+            ax._sharey = sharey
+            if hasattr(sharey, "_id") and sharey is not ax:
+                if getattr(sharey, "_user_ylim", False):
+                    ax.set_ylim(*sharey.get_ylim())
+                cur_sx, cur_sy = self.get_axis_sharing()
+                if cur_sy == 0:
+                    self._handle.set_share_levels(cur_sx, 2)
         if kwargs:
             ax.format(**kwargs)
         if frameon is not None:

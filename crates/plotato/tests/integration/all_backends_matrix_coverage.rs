@@ -201,6 +201,7 @@ fn build_kitchen_sink_spec() -> FigureSpec {
                 vmin: None,
                 vmax: None,
                 linewidth_range: Some((0.6, 2.0)),
+                density_y: None,
                 linewidth_field: None,
             });
     }

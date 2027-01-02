@@ -74,6 +74,7 @@ def _plot_fast_1d_numpy(
     markerfacecolor: ColorLike | None,
     mew: float | None,
     markeredgewidth: float | None,
+    markevery: object = None,
     alpha: float,
     step: StepWhere | str | None,
     drawstyle: str | None,
@@ -158,6 +159,7 @@ def _plot_fast_1d_numpy(
         markerfacecolor=f_mfc,
         markeredgecolor=f_mec,
         markeredgewidth=f_mew,
+        markevery=markevery,
         dash_pattern=f_dp,
         dash_offset=f_do,
         capstyle=f_cap,
@@ -213,6 +215,7 @@ class _Axes1DEmitMixin(_MixinBase):
         markerfacecolor: str | None = None,
         markeredgecolor: str | None = None,
         markeredgewidth: float | None = None,
+        markevery: object = None,
         dash_pattern: list[float] | None = None,
         dash_offset: float | None = None,
         capstyle: str | None = None,
@@ -223,6 +226,37 @@ class _Axes1DEmitMixin(_MixinBase):
         negcolor: str | None,
         poscolor: str | None,
     ) -> int:
+        if (
+            markevery is not None
+            and marker is not None
+            and str(marker).strip().lower() not in ("", "none")
+        ):
+            from ._axes_1d_parse import _emit_line_with_markevery
+
+            return _emit_line_with_markevery(
+                self,
+                x_num,
+                y_num,
+                markevery=markevery,
+                marker=marker,
+                label=label,
+                color=color,
+                linewidth=linewidth,
+                linestyle=linestyle,
+                markersize=markersize,
+                markerfacecolor=markerfacecolor,
+                markeredgecolor=markeredgecolor,
+                markeredgewidth=markeredgewidth,
+                dash_pattern=dash_pattern,
+                dash_offset=dash_offset,
+                capstyle=capstyle,
+                alpha=alpha,
+                step=step,
+                zorder=zorder,
+                negpos=negpos,
+                negcolor=negcolor,
+                poscolor=poscolor,
+            )
         if not negpos:
             x_arr = (
                 x_num

@@ -417,6 +417,9 @@ pub enum SeriesSpec {
         nrows: usize,
         ncols: usize,
         density: f64,
+        /// Optional vertical streamline density when anisotropic `(dx, dy)` density is requested.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        density_y: Option<f64>,
         color: Option<Color>,
         colormap: Option<String>,
         linewidth: f64,

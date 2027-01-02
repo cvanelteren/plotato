@@ -191,6 +191,7 @@ fn marks_quiver_barbs_streamplot_pie_stem_and_arrow_lowering() {
         nrows: 4,
         ncols: 4,
         density: 1.2,
+        density_y: None,
         color: Some(Color::from_hex("#0f766e").unwrap()),
         colormap: Some("Viridis"),
         vmin: Some(0.0),
@@ -473,6 +474,7 @@ fn spec_validation_and_patch_error_paths() {
             vmin: None,
             vmax: None,
             linewidth_range: None,
+            density_y: None,
             linewidth_field: None,
         });
     assert!(fig.validate().is_err());

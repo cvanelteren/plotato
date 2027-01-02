@@ -291,6 +291,7 @@ fn svg_all_24_markers_fields_secondary_axes_and_overlays() {
             vmin: None,
             vmax: None,
             linewidth_range: Some((0.6, 2.0)),
+            density_y: None,
             linewidth_field: None,
         });
         ax.series.push(SeriesSpec::Barbs {

@@ -212,6 +212,34 @@ class _AxesStatsHistMixin(_MixinBase):
             else str(orientation).strip().lower().startswith("h")
         )
         call_colors = self._resolve_call_cycle(cycle, cycle_kw)
+        color_seq: list[str] | None = None
+        if isinstance(color, (list, tuple, np.ndarray)) and not isinstance(
+            color, (str, bytes)
+        ):
+            is_single_rgba = (
+                (not isinstance(color, np.ndarray) or color.ndim == 1)
+                and len(color) in (3, 4)
+                and all(isinstance(v, (int, float, np.number)) for v in color)
+            )
+            if not is_single_rgba:
+                color_seq = [
+                    str(
+                        _coerce_single_color(
+                            cast("ColorLike | ColorSequence | None", c_item)
+                        )
+                        or c_item
+                    )
+                    for c_item in color
+                ]
+
+        def _series_color(idx: int) -> ColorLike | ColorSequence | None:
+            if color_seq is not None and color_seq:
+                return color_seq[idx % len(color_seq)]
+            if color is not None:
+                return color
+            if call_colors:
+                return call_colors[idx % len(call_colors)]
+            return None
 
         def _emit_step_hist(
             series_list: list[np.ndarray], series_labels: list[str | None]
@@ -239,13 +267,9 @@ class _AxesStatsHistMixin(_MixinBase):
                     eff_ec
                     if eff_ec is not None
                     else (
-                        color
-                        if color is not None
-                        else (
-                            call_colors[idx % len(call_colors)]
-                            if call_colors
-                            else default_cycle.color_at(idx)
-                        )
+                        _series_color(idx)
+                        if _series_color(idx) is not None
+                        else default_cycle.color_at(idx)
                     )
                 )
                 self.stairs(
@@ -284,11 +308,7 @@ class _AxesStatsHistMixin(_MixinBase):
                     vals_f = np.cumsum(vals_f)
                 if density and total_area > 0.0:
                     vals_f = vals_f / total_area
-                s_col = (
-                    color
-                    if color is not None
-                    else (call_colors[idx % len(call_colors)] if call_colors else None)
-                )
+                s_col = _series_color(idx)
                 self._handle.add_bar(
                     self._id,
                     centers,
@@ -333,11 +353,7 @@ class _AxesStatsHistMixin(_MixinBase):
                     vals_f = np.cumsum(vals_f)
                 if density and v_fin.size > 0 and bin_w > 0.0:
                     vals_f = vals_f / (float(v_fin.size) * bin_w)
-                s_col = (
-                    color
-                    if color is not None
-                    else (call_colors[idx % len(call_colors)] if call_colors else None)
-                )
+                s_col = _series_color(idx)
                 self._handle.add_bar(
                     self._id,
                     centers + offsets[idx],

@@ -16785,8 +16785,8 @@
         "kind": "constant",
         "signature": "plotato.sci_proj.ColorLike",
         "full_signature": "plotato.sci_proj.ColorLike",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\nfrom plotato.sci_proj import ColorLike\n\nstroke: ColorLike = \"#0284c7\"\nfig, ax = plt.subplots(refwidth=3.5)\nplt.sci_proj.stereonet_grid(ax, kind=\"schmidt\")\nplt.sci_proj.stereonet_planes(ax, [40.0, 155.0], [52.0, 36.0], color=stroke)\nfig.save(\"sci_proj_colorlike.svg\")",
@@ -17760,7 +17760,7 @@
         "group": "Scientific projections (plotato.sci_proj)",
         "kind": "function",
         "signature": "plotato.sci_proj.poincare_nodes(ax, points, labels=None, color=None, colors=None, marker='o', marker_size=42.0, s=None, s, ...)",
-        "full_signature": "plotato.sci_proj.poincare_nodes(ax, points, labels=None, color=None, colors=None, marker='o', marker_size=42.0, s=None, scale_by_conformal_factor=False, min_marker_size=6.0, edgecolor=None, ec=None, edgewidth=0.8, ew=None, alpha=0.95, label=None, show_labels=True, label_fontsize=8.0, label_color=None, label_offset=0.045, origin=None, zorder=15, legend=None, legend_kw=None)",
+        "full_signature": "plotato.sci_proj.poincare_nodes(ax, points, labels=None, color=None, colors=None, marker='o', marker_size=42.0, s=None, scale_by_conformal_factor=False, min_marker_size=6.0, edgecolor=None, ec=None, edgewidth=0.8, ew=None, linewidth=None, lw=None, alpha=0.95, label=None, show_labels=True, label_fontsize=8.0, label_color=None, label_offset=0.045, origin=None, zorder=15, legend=None, legend_kw=None)",
         "desc": "Plot hyperbolic nodes and optional annotations in the Poincare disk.",
         "full_desc": "Plot hyperbolic nodes and optional annotations in the Poincare disk.\n\nRenders embedded tree, taxonomy, or representation-learning points inside the unit disk `|z| < 1`, with optional conformal-metric size scaling proportional to `(1 - |z|^2)^2` so peripheral nodes shrink naturally near the ideal boundary.",
         "params": [
@@ -17784,9 +17784,9 @@
           },
           {
             "name": "color",
-            "type": "ColorLike | None",
+            "type": "ColorLike | ColorSequenceLike | None",
             "default": "None",
-            "desc": "Uniform node fill color (hex string, named color, or RGB/RGBA tuple)."
+            "desc": "Uniform node fill color (hex string, named color, or RGB/RGBA tuple) or per-node color sequence (forwarded to `colors` when `colors` is `None`)."
           },
           {
             "name": "colors",
@@ -17808,9 +17808,9 @@
           },
           {
             "name": "s",
-            "type": "float | None",
+            "type": "float | Sequence[float] | np.ndarray | None",
             "default": "None",
-            "desc": "Short alias for `marker_size`; takes precedence when provided."
+            "desc": "Short alias for `marker_size` accepting a scalar or per-node sequence of marker areas in points^2; takes precedence when provided."
           },
           {
             "name": "scale_by_conformal_factor",
@@ -17847,6 +17847,18 @@
             "type": "float | None",
             "default": "None",
             "desc": "Short alias for `edgewidth`; takes precedence when provided."
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible alias for `edgewidth` in points."
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Short Matplotlib-compatible alias for `edgewidth` in points."
           },
           {
             "name": "alpha",
@@ -20092,8 +20104,8 @@
         "kind": "constant",
         "signature": "plotato.chem.ColorSpec",
         "full_signature": "plotato.chem.ColorSpec",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\nfrom plotato.chem import ColorSpec, EnergyState\n\naccent: ColorSpec = \"#0284c7\"\nstates = [EnergyState(\"SM\", 0.0, color=accent), EnergyState(\"TS\", 16.5, is_transition_state=True), EnergyState(\"P\", -9.0)]\nfig, ax = plt.subplots(refwidth=3.8)\nplt.chem.energy_diagram(ax, states)\nfig.save(\"chem_colorspec.svg\")",
@@ -20560,8 +20572,8 @@
         "kind": "constant",
         "signature": "plotato.chem.IrBandInput",
         "full_signature": "plotato.chem.IrBandInput",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.chem import IrBandInput\n\nwn = np.linspace(400.0, 4000.0, 400)\ntrans = 96.0 - 52.0 * np.exp(-((wn - 1715.0) / 30.0) ** 2)\nband: IrBandInput = (1650.0, 1780.0, \"C=O stretch\")\nfig, ax = plt.subplots(refwidth=4.2)\nplt.chem.ir_spectrum(ax, wn, trans, regions=[band])\nfig.save(\"ir_band_input.svg\")",
@@ -20606,8 +20618,8 @@
         "kind": "constant",
         "signature": "plotato.chem.IrSplitScaleInput",
         "full_signature": "plotato.chem.IrSplitScaleInput",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.chem import IrSplitScaleInput\n\nwn = np.linspace(400.0, 4000.0, 400)\ntrans = 95.0 - 48.0 * np.exp(-((wn - 1710.0) / 30.0) ** 2) - 35.0 * np.exp(-((wn - 2950.0) / 60.0) ** 2)\nsplit: IrSplitScaleInput = (2000.0, 0.5)\nfig, ax = plt.subplots(refwidth=4.2)\nplt.chem.ir_spectrum(ax, wn, trans, split_scale=split)\nfig.save(\"ir_split_scale.svg\")",
@@ -20662,8 +20674,8 @@
         "kind": "constant",
         "signature": "plotato.chem.MsNeutralLossInput",
         "full_signature": "plotato.chem.MsNeutralLossInput",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.chem import MsNeutralLossInput\n\nmz_q = np.array([77.0, 105.0, 122.0, 150.0])\nint_q = np.array([25.0, 100.0, 48.0, 64.0])\nloss: MsNeutralLossInput = (122.0, 150.0, \"-CO (28 Da)\")\nfig, ax = plt.subplots(refwidth=4.2)\nplt.chem.ms_mirror(ax, mz_q, int_q, mz_q, int_q * 0.9, losses=[loss])\nfig.save(\"ms_neutral_loss.svg\")",
@@ -20723,8 +20735,8 @@
         "kind": "constant",
         "signature": "plotato.chem.NmrIntegralInput",
         "full_signature": "plotato.chem.NmrIntegralInput",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.chem import NmrIntegralInput\n\nppm = np.linspace(0.5, 8.5, 400)\nspec = np.exp(-((ppm - 7.26) / 0.08) ** 2) + 0.7 * np.exp(-((ppm - 2.35) / 0.08) ** 2)\nregion: NmrIntegralInput = (2.0, 2.7, \"3H\")\nfig, ax = plt.subplots(refwidth=4.2)\nplt.chem.nmr_spectrum(ax, ppm, spec, integrals=[region])\nfig.save(\"nmr_integral.svg\")",
@@ -20740,8 +20752,8 @@
         "kind": "constant",
         "signature": "plotato.chem.NmrMultipletInput",
         "full_signature": "plotato.chem.NmrMultipletInput",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.chem import NmrMultipletInput\n\nppm = np.linspace(0.5, 5.0, 400)\nspec = np.exp(-((ppm - 3.65) / 0.05) ** 2) + 0.8 * np.exp(-((ppm - 1.24) / 0.05) ** 2)\nmult: NmrMultipletInput = (3.65, [7.1, 7.1, 7.1])\nfig, ax = plt.subplots(refwidth=4.2)\nplt.chem.nmr_spectrum(ax, ppm, spec, multiplets=[mult])\nfig.save(\"nmr_multiplet.svg\")",
@@ -23144,8 +23156,8 @@
         "kind": "constant",
         "signature": "plotato.bio.CladeHighlightItem",
         "full_signature": "plotato.bio.CladeHighlightItem",
-        "desc": "Represent a PEP 604 union type",
-        "full_desc": "Represent a PEP 604 union type\n\nE.g. for int | str",
+        "desc": "Represent a union type",
+        "full_desc": "Represent a union type\n\nE.g. for int | str",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\nfrom plotato.bio import CladeHighlightItem\n\nnewick = \"((Human:0.12,Chimp:0.11):0.18,(Mouse:0.25,Rat:0.22):0.15);\"\nhighlight: CladeHighlightItem = ([\"Human\", \"Chimp\"], \"#dbeafe\", \"Primates\")\nfig, ax = plt.subplots(refwidth=4.0)\nplt.bio.phylo_tree(ax, newick, highlights=[highlight])\nfig.save(\"phylo_clade.svg\")",
@@ -34956,10 +34968,10 @@
         "section": "Python Axes",
         "group": "Text & patches",
         "kind": "method",
-        "signature": "ax.arrow(x, y, dx, dy, color=None, width=None, head_width=None, head_length=None, alpha=1.0, label, ...)",
-        "full_signature": "ax.arrow(x, y, dx, dy, color=None, width=None, head_width=None, head_length=None, alpha=1.0, label=None)",
+        "signature": "ax.arrow(x, y, dx, dy, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, width=None, l, ...)",
+        "full_signature": "ax.arrow(x, y, dx, dy, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, width=None, linewidth=None, lw=None, head_width=None, head_length=None, length_includes_head=False, alpha=1.0, label=None, zorder=None)",
         "desc": "Draw a vector arrow from `(x, y)` to `(x + dx, y + dy)`.",
-        "full_desc": "Draw a vector arrow from `(x, y)` to `(x + dx, y + dy)`.\n\nAdds a native Plotato arrow annotation starting at `(x, y)` and pointing by displacement `(dx, dy)` in data coordinates.",
+        "full_desc": "Draw a vector arrow from `(x, y)` to `(x + dx, y + dy)`.\n\nAdds a native Plotato arrow annotation starting at `(x, y)` and pointing by displacement `(dx, dy)` in data coordinates. Explicit `head_width` and `head_length` values are interpreted in data units (matching Matplotlib's `Axes.arrow`) and converted into display points using the axes layout metrics.",
         "params": [
           {
             "name": "x",
@@ -34992,22 +35004,64 @@
             "desc": "Stroke and arrowhead fill color; defaults to the first color in the active cycle."
           },
           {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional fill color override when `color` is omitted."
+          },
+          {
+            "name": "fc",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Short alias for `facecolor`."
+          },
+          {
+            "name": "edgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional stroke color fallback when `color` and `facecolor` are omitted."
+          },
+          {
+            "name": "ec",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Short alias for `edgecolor`."
+          },
+          {
             "name": "width",
             "type": "float | None",
             "default": "None",
             "desc": "Arrow shaft width in points (defaults to `1.5`)."
           },
           {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible shaft stroke width in points (overrides `width` when explicitly provided)."
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Short alias for `linewidth` in points."
+          },
+          {
             "name": "head_width",
             "type": "float | None",
             "default": "None",
-            "desc": "Arrowhead base width in points (defaults to `4.5`)."
+            "desc": "Arrowhead base width in data units (defaults to a crisp 4.5 pt head when omitted)."
           },
           {
             "name": "head_length",
             "type": "float | None",
             "default": "None",
-            "desc": "Arrowhead length in points (defaults to `6.5`)."
+            "desc": "Arrowhead length in data units (defaults to `1.5 * head_width` when `head_width` is set, or 6.5 pt when both are omitted)."
+          },
+          {
+            "name": "length_includes_head",
+            "type": "bool",
+            "default": "False",
+            "desc": "If `True`, treat `(dx, dy)` as including the arrowhead length (accepted for Matplotlib API compatibility)."
           },
           {
             "name": "alpha",
@@ -35020,6 +35074,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Optional legend label for the arrow."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Optional drawing order for the arrow."
           }
         ],
         "returns": "Axes This axes for chaining.",
@@ -35191,13 +35251,13 @@
           },
           {
             "name": "linestyle",
-            "type": "str | None",
+            "type": "LineStyleLike | None",
             "default": "None",
             "desc": "Line dash pattern (e.g. `'--'`, `':'`, `'-.'`)."
           },
           {
             "name": "ls",
-            "type": "str | None",
+            "type": "LineStyleLike | None",
             "default": "None",
             "desc": "Short alias for `linestyle`."
           },
@@ -35509,13 +35569,13 @@
           },
           {
             "name": "linestyle",
-            "type": "str | None",
+            "type": "LineStyleLike | None",
             "default": "None",
             "desc": "Line dash pattern (e.g. `'--'`, `':'`, `'-.'`)."
           },
           {
             "name": "ls",
-            "type": "str | None",
+            "type": "LineStyleLike | None",
             "default": "None",
             "desc": "Short alias for `linestyle`."
           },
@@ -35703,7 +35763,7 @@
             "name": "width",
             "type": "NumericScalar | ArrayLike",
             "default": "0.8",
-            "desc": "Bar width in data units (or total cluster width when dodging multiple series)."
+            "desc": "Relative bar width as a fraction of the median x-step spacing when `absolute_width` is `False`/`None` (UltraPlot default), or raw data-unit width when `absolute_width=True`, `align='edge'`, or an array of per-bar widths is supplied."
           },
           {
             "name": "bottom",
@@ -36100,7 +36160,7 @@
             "name": "padding",
             "type": "float | None",
             "default": "None",
-            "desc": "Data-unit gap between each bar tip and its label text. Automatically scaled to the data span when `None`."
+            "desc": "Gap in typographic points between each bar tip and its label text (matching Matplotlib's `Axes.bar_label`). Automatically scaled when `None`."
           },
           {
             "name": "fontsize",
@@ -37554,9 +37614,9 @@
           },
           {
             "name": "widths",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Box width in category-axis units (overridden by `width` when set)."
+            "desc": "Scalar or per-box widths in category-axis units (overridden by `width` when set)."
           },
           {
             "name": "vert",
@@ -37566,9 +37626,9 @@
           },
           {
             "name": "width",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Alias overriding `widths` for box width in category units."
+            "desc": "Alias overriding `widths` for scalar or per-box widths in category units."
           },
           {
             "name": "horizontal",
@@ -37848,15 +37908,15 @@
           },
           {
             "name": "widths",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Box width in category-axis units (overridden by `width` when set)."
+            "desc": "Scalar or per-box widths in category-axis units (overridden by `width` when set)."
           },
           {
             "name": "width",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Alias overriding `widths` for box width in category units."
+            "desc": "Alias overriding `widths` for scalar or per-box widths in category units."
           },
           {
             "name": "horizontal",
@@ -38130,9 +38190,9 @@
           },
           {
             "name": "widths",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Box width in category-axis units (overridden by `width` when set)."
+            "desc": "Scalar or per-box widths in category-axis units (overridden by `width` when set)."
           },
           {
             "name": "vert",
@@ -38142,9 +38202,9 @@
           },
           {
             "name": "width",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Alias overriding `widths` for box width in category units."
+            "desc": "Alias overriding `widths` for scalar or per-box widths in category units."
           },
           {
             "name": "horizontal",
@@ -38425,15 +38485,15 @@
           },
           {
             "name": "widths",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Box width in category-axis units (overridden by `width` when set)."
+            "desc": "Scalar or per-box widths in category-axis units (overridden by `width` when set)."
           },
           {
             "name": "width",
-            "type": "float | None",
+            "type": "float | Sequence[float] | ArrayLike | None",
             "default": "None",
-            "desc": "Alias overriding `widths` for box width in category units."
+            "desc": "Alias overriding `widths` for scalar or per-box widths in category units."
           },
           {
             "name": "horizontal",
@@ -40089,7 +40149,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.clabel(cs=None, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, co, ...)",
-        "full_signature": "ax.clabel(cs=None, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, color=None, inline=True, inline_spacing=5.0, border=None)",
+        "full_signature": "ax.clabel(cs=None, cs_or_data=None, levels=None, fmt=None, fontsize=7.5, size=None, colors=None, color=None, inline=True, inline_spacing=5.0, border=None, manual=False)",
         "desc": "Place crisp haloed inline contour labels along computed contour isolines.",
         "full_desc": "Place crisp haloed inline contour labels along computed contour isolines.\n\nTraces isolines on a contour mappable or `(X, Y, Z)` tuple and places readable level annotations along interior segments with an optional contrasting halo border.",
         "params": [
@@ -40113,9 +40173,9 @@
           },
           {
             "name": "fmt",
-            "type": "str, callable, or None",
+            "type": "str, mapping, callable, or None",
             "default": "None",
-            "desc": "Label formatter: a format string (e.g. `'{:.1f}'` or `'%.2f'`), a callable `(level) -> str`, or `None` for compact numeric display."
+            "desc": "Label formatter: a format string (e.g. `'{:.1f}'` or `'%.2f'`), a dict mapping contour level values to label strings, a callable `(level) -> str`, or `None` for compact numeric display."
           },
           {
             "name": "fontsize",
@@ -40158,6 +40218,12 @@
             "type": "bool | None",
             "default": "None",
             "desc": "Whether to draw a crisp background halo around each contour label for legibility over contour lines and fills. Defaults to `bool(inline)`."
+          },
+          {
+            "name": "manual",
+            "type": "bool | Sequence[Sequence[float]]",
+            "default": "False",
+            "desc": "Optional sequence of `(x, y)` data coordinates specifying manual label locations; each coordinate snaps to the nearest contour isoline."
           }
         ],
         "returns": "Axes This axes for chaining.",
@@ -46955,9 +47021,9 @@
           },
           {
             "name": "density",
-            "type": "float",
+            "type": "float | Sequence[float]",
             "default": "1.0",
-            "desc": "Streamline seeding density multiplier controlling curve spacing."
+            "desc": "Streamline seeding density multiplier (scalar or `(dx, dy)` pair) controlling horizontal and vertical curve spacing."
           },
           {
             "name": "linewidth",
@@ -48105,7 +48171,7 @@
         "group": "Vectors, networks & trees",
         "kind": "method",
         "signature": "ax.graph(edges_or_adj, nodes=None, pos=None, layout='spring', node_color=None, node_size=140.0, ed, ...)",
-        "full_signature": "ax.graph(edges_or_adj, nodes=None, pos=None, layout='spring', node_color=None, node_size=140.0, edge_color='#6b7280', edge_width=1.1, edge_alpha=0.65, directed=False, labels=None, with_labels=None, fontsize=8.0, seed=42, edges=None, node_kw=None, edge_kw=None, layout_kw=None, rescale=True)",
+        "full_signature": "ax.graph(edges_or_adj, nodes=None, pos=None, layout='spring', node_color=None, node_size=140.0, edge_color='#6b7280', edge_width=1.1, edge_alpha=0.65, directed=False, labels=None, with_labels=None, fontsize=8.0, seed=42, edges=None, node_kw=None, edge_kw=None, layout_kw=None, rescale=None)",
         "desc": "Plot a network graph from an edge list, adjacency matrix, or NetworkX-like graph.",
         "full_desc": "Plot a network graph from an edge list, adjacency matrix, or NetworkX-like graph.\n\nComputes 2D node positions via built-in layout algorithms (or uses explicit `pos` coordinates), draws undirected edges, self-loops, or directed arrows, overlays styled node markers, and optionally annotates node labels.",
         "params": [
@@ -48219,9 +48285,9 @@
           },
           {
             "name": "rescale",
-            "type": "bool",
-            "default": "True",
-            "desc": "If `True`, normalize computed node positions into `[0.05, 0.95]` and apply clean `[-0.05, 1.05]` square framing."
+            "type": "bool | None",
+            "default": "None",
+            "desc": "If `True`, normalize computed node positions into `[0.05, 0.95]` and apply clean `[-0.05, 1.05]` square framing. Defaults to `True` when computing a layout (`pos is None`) and `False` when explicit `pos` coordinates are supplied."
           }
         ],
         "returns": "Tuple of (node_proxy, edge_proxy, positions_dict).",
@@ -51953,7 +52019,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -52112,6 +52178,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Outline stroke width in points for vertex markers."
+          },
+          {
+            "name": "markevery",
+            "type": "int, float, slice, tuple, sequence of int, or None",
+            "default": "None",
+            "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
           },
           {
             "name": "alpha",
@@ -52379,7 +52451,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.linex(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth, ...)",
-        "full_signature": "ax.linex(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.linex(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -52526,6 +52598,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Outline stroke width in points for vertex markers."
+          },
+          {
+            "name": "markevery",
+            "type": "int, float, slice, tuple, sequence of int, or None",
+            "default": "None",
+            "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
           },
           {
             "name": "alpha",
@@ -57002,7 +57080,7 @@
         "group": "1D & relational",
         "kind": "method",
         "signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -57161,6 +57239,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Outline stroke width in points for vertex markers."
+          },
+          {
+            "name": "markevery",
+            "type": "int, float, slice, tuple, sequence of int, or None",
+            "default": "None",
+            "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
           },
           {
             "name": "alpha",
@@ -57765,7 +57849,7 @@
         "group": "1D & relational",
         "kind": "method",
         "signature": "ax.plotx(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth, ...)",
-        "full_signature": "ax.plotx(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
+        "full_signature": "ax.plotx(y=None, x=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, markevery=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.",
         "full_desc": "Plot 2D lines and/or markers with cycling, `data`/`hue` grouping, and uncertainty bands.\n\nSupports Matplotlib positional forms `(y,)`, `(x, y)`, `(x, y, fmt)`, and repeated groups, as well as DataFrame/xarray `data=` columns, `hue=`/`by=` grouping, UltraPlot column-wise summary bands (`mean`/`median` + `shadestds`/`barstds`), `negpos` coloring, and high-speed Rust `rasterize=True` datashading.",
         "params": [
@@ -57912,6 +57996,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Outline stroke width in points for vertex markers."
+          },
+          {
+            "name": "markevery",
+            "type": "int, float, slice, tuple, sequence of int, or None",
+            "default": "None",
+            "desc": "Subsample specification selecting which vertices receive markers (e.g. `5`, `[0, 2, 4]`, `slice(1, None, 3)`, or arc-length fraction `0.1`)."
           },
           {
             "name": "alpha",
@@ -58353,7 +58443,7 @@
         "group": "Scientific projections",
         "kind": "method",
         "signature": "ax.poincare_nodes(points, labels=None, color=None, colors=None, marker='o', marker_size=42.0, s=None, scale, ...)",
-        "full_signature": "ax.poincare_nodes(points, labels=None, color=None, colors=None, marker='o', marker_size=42.0, s=None, scale_by_conformal_factor=False, min_marker_size=6.0, edgecolor=None, ec=None, edgewidth=0.8, ew=None, alpha=0.95, label=None, show_labels=True, label_fontsize=8.0, label_color=None, label_offset=0.045, origin=None, zorder=15, legend=None, legend_kw=None)",
+        "full_signature": "ax.poincare_nodes(points, labels=None, color=None, colors=None, marker='o', marker_size=42.0, s=None, scale_by_conformal_factor=False, min_marker_size=6.0, edgecolor=None, ec=None, edgewidth=0.8, ew=None, linewidth=None, lw=None, alpha=0.95, label=None, show_labels=True, label_fontsize=8.0, label_color=None, label_offset=0.045, origin=None, zorder=15, legend=None, legend_kw=None)",
         "desc": "Plot hyperbolic nodes and optional annotations in the Poincare disk.",
         "full_desc": "Plot hyperbolic nodes and optional annotations in the Poincare disk.\n\nRenders embedded tree, taxonomy, or representation-learning points inside the unit disk `|z| < 1`, with optional conformal-metric size scaling proportional to `(1 - |z|^2)^2` so peripheral nodes shrink naturally near the ideal boundary.",
         "params": [
@@ -58371,9 +58461,9 @@
           },
           {
             "name": "color",
-            "type": "ColorLike | None",
+            "type": "ColorLike | ColorSequenceLike | None",
             "default": "None",
-            "desc": "Uniform node fill color (hex string, named color, or RGB/RGBA tuple)."
+            "desc": "Uniform node fill color (hex string, named color, or RGB/RGBA tuple) or per-node color sequence (forwarded to `colors` when `colors` is `None`)."
           },
           {
             "name": "colors",
@@ -58395,9 +58485,9 @@
           },
           {
             "name": "s",
-            "type": "float | None",
+            "type": "float | Sequence[float] | np.ndarray | None",
             "default": "None",
-            "desc": "Short alias for `marker_size`; takes precedence when provided."
+            "desc": "Short alias for `marker_size` accepting a scalar or per-node sequence of marker areas in points^2; takes precedence when provided."
           },
           {
             "name": "scale_by_conformal_factor",
@@ -58434,6 +58524,18 @@
             "type": "float | None",
             "default": "None",
             "desc": "Short alias for `edgewidth`; takes precedence when provided."
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible alias for `edgewidth` in points."
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Short Matplotlib-compatible alias for `edgewidth` in points."
           },
           {
             "name": "alpha",
@@ -61885,7 +61987,7 @@
         "group": "3D plotting",
         "kind": "method",
         "signature": "ax.scatter3d(x, y, z, s=None, c=None, color=None, cmap=None, colormap=None, vmin=None, vmax=None, alph, ...)",
-        "full_signature": "ax.scatter3d(x, y, z, s=None, c=None, color=None, cmap=None, colormap=None, vmin=None, vmax=None, alpha=1.0, label=None)",
+        "full_signature": "ax.scatter3d(x, y, z, s=None, c=None, color=None, cmap=None, colormap=None, vmin=None, vmax=None, alpha=1.0, label=None, marker=None)",
         "desc": "Plot 3D scatter markers in Cartesian `(x, y, z)` space.",
         "full_desc": "Plot 3D scatter markers in Cartesian `(x, y, z)` space.\n\nProjects and depth-sorts 3D points with optional per-point marker sizes `s` and scalar colormap encoding `c` through `cmap`.",
         "params": [
@@ -61960,6 +62062,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Legend label for the 3D scatter series."
+          },
+          {
+            "name": "marker",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional marker glyph symbol (accepted for Matplotlib 3D parity)."
           }
         ],
         "returns": "Mappable or Axes `Mappable` when color-mapped via numeric `c`, otherwise this `Axes`.",
@@ -66382,9 +66490,9 @@
           },
           {
             "name": "density",
-            "type": "float",
+            "type": "float | Sequence[float]",
             "default": "1.0",
-            "desc": "Streamline seeding density multiplier controlling curve spacing."
+            "desc": "Streamline seeding density multiplier (scalar or `(dx, dy)` pair) controlling horizontal and vertical curve spacing."
           },
           {
             "name": "linewidth",
@@ -66766,9 +66874,9 @@
           },
           {
             "name": "density",
-            "type": "float",
+            "type": "float | Sequence[float]",
             "default": "1.0",
-            "desc": "Streamline seeding density multiplier controlling curve spacing."
+            "desc": "Streamline seeding density multiplier (scalar or `(dx, dy)` pair) controlling horizontal and vertical curve spacing."
           },
           {
             "name": "linewidth",

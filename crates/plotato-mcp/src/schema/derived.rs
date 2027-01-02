@@ -213,7 +213,7 @@ pub(crate) const SERIES_VARIANTS: &[VariantDescriptor] = &[
     vd!("HexBin", ["x", "y", "gridsize", "colormap", "vmin", "vmax", "norm", "alpha", "label", "zorder"], "Hexagonal 2D density binning"),
     vd!("Stem", ["x", "y", "baseline", "line_color", "marker_color", "linewidth", "markersize", "alpha", "label", "zorder"], "Discrete stem / lollipop plot"),
     vd!("Pie", ["values", "labels", "colors", "explode", "start_angle_deg", "show_pct", "alpha", "zorder"], "Circular proportional wedge chart"),
-    vd!("StreamPlot", ["x", "y", "u", "v", "nrows", "ncols", "density", "color", "colormap", "linewidth", "arrow_size", "alpha", "label", "zorder", "vmin", "vmax", "linewidth_range", "linewidth_field"], "2D/spherical streamline integral curves"),
+    vd!("StreamPlot", ["x", "y", "u", "v", "nrows", "ncols", "density", "density_y", "color", "colormap", "linewidth", "arrow_size", "alpha", "label", "zorder", "vmin", "vmax", "linewidth_range", "linewidth_field"], "2D/spherical streamline integral curves"),
     vd!("Barbs", ["x", "y", "u", "v", "color", "length_pt", "linewidth", "alpha", "label", "zorder", "increments", "flip_barb", "c_values", "colormap", "vmin", "vmax"], "Meteorological WMO wind barbs with optional scalar coloring"),
     vd!("TriColor", ["x", "y", "z", "triangles", "colormap", "vmin", "vmax", "edgecolor", "edgewidth", "alpha", "label", "zorder"], "Unstructured Delaunay or explicit triangle pseudocolor mesh"),
     vd!("TriContour", ["x", "y", "z", "triangles", "levels", "filled", "colormap", "vmin", "vmax", "linewidth", "alpha", "label", "zorder"], "Unstructured triangular line or filled contours"),

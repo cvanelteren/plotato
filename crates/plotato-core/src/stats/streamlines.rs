@@ -1,7 +1,7 @@
 use super::Streamline;
 
 /// RK2 bidirectional streamline integration on a bilinearly interpolated `(u, v)` vector field
-/// with an occupancy mask grid of `(30 * density) x (30 * density)`.
+/// with an isotropic occupancy mask grid of `(30 * density) x (30 * density)`.
 pub fn compute_streamlines(
     x: &[f64],
     y: &[f64],
@@ -10,6 +10,22 @@ pub fn compute_streamlines(
     nrows: usize,
     ncols: usize,
     density: f64,
+) -> Vec<Streamline> {
+    compute_streamlines_xy(x, y, u, v, nrows, ncols, density, density)
+}
+
+/// RK2 bidirectional streamline integration on a bilinearly interpolated `(u, v)` vector field
+/// with an anisotropic occupancy mask grid of `(30 * density_x) x (30 * density_y)`.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_streamlines_xy(
+    x: &[f64],
+    y: &[f64],
+    u: &[f64],
+    v: &[f64],
+    nrows: usize,
+    ncols: usize,
+    density_x: f64,
+    density_y: f64,
 ) -> Vec<Streamline> {
     let Some(n_cells) = nrows.checked_mul(ncols) else {
         return Vec::new();
@@ -129,24 +145,30 @@ pub fn compute_streamlines(
         Some((uu, vv))
     };
 
-    let d = if density.is_finite() && density > 0.0 {
-        density.clamp(0.1, 10.0)
+    let dx_d = if density_x.is_finite() && density_x > 0.0 {
+        density_x.clamp(0.1, 10.0)
     } else {
         1.0
     };
-    let mask_n = ((30.0 * d).round() as usize).clamp(3, 300);
-    let mut mask = vec![false; mask_n * mask_n];
+    let dy_d = if density_y.is_finite() && density_y > 0.0 {
+        density_y.clamp(0.1, 10.0)
+    } else {
+        dx_d
+    };
+    let mask_nx = ((30.0 * dx_d).round() as usize).clamp(3, 300);
+    let mask_ny = ((30.0 * dy_d).round() as usize).clamp(3, 300);
+    let mut mask = vec![false; mask_nx * mask_ny];
 
     let to_mask_cell = |px: f64, py: f64| -> Option<(usize, usize)> {
         if px < xmin || px > xmax || py < ymin || py > ymax {
             return None;
         }
-        let mx = (((px - xmin) / dx) * mask_n as f64)
+        let mx = (((px - xmin) / dx) * mask_nx as f64)
             .floor()
-            .clamp(0.0, (mask_n - 1) as f64) as usize;
-        let my = (((py - ymin) / dy) * mask_n as f64)
+            .clamp(0.0, (mask_nx - 1) as f64) as usize;
+        let my = (((py - ymin) / dy) * mask_ny as f64)
             .floor()
-            .clamp(0.0, (mask_n - 1) as f64) as usize;
+            .clamp(0.0, (mask_ny - 1) as f64) as usize;
         Some((mx, my))
     };
 
@@ -171,8 +193,9 @@ pub fn compute_streamlines(
         ]
     };
 
-    let ds_n = 0.25 / mask_n as f64;
-    let max_steps = (mask_n * 8).max(500);
+    let mask_max = mask_nx.max(mask_ny);
+    let ds_n = 0.25 / mask_max as f64;
+    let max_steps = (mask_max * 8).max(500);
 
     type TraceResult = (Vec<[f64; 2]>, Vec<f64>, Vec<(usize, usize)>);
     let trace_dir = |start_x: f64,
@@ -243,7 +266,7 @@ pub fn compute_streamlines(
             };
 
             if next_cell != cur_cell {
-                if mask[next_cell.1 * mask_n + next_cell.0] {
+                if mask[next_cell.1 * mask_nx + next_cell.0] {
                     break;
                 }
                 let self_prefix = trail.len().saturating_sub(3);
@@ -270,11 +293,11 @@ pub fn compute_streamlines(
     };
 
     // Spiral seed order from boundary inward so streamlines fill the domain evenly.
-    let mut seeds = Vec::with_capacity(mask_n * mask_n);
+    let mut seeds = Vec::with_capacity(mask_nx * mask_ny);
     let mut top = 0usize;
-    let mut bottom = mask_n;
+    let mut bottom = mask_ny;
     let mut left = 0usize;
-    let mut right = mask_n;
+    let mut right = mask_nx;
     while left < right && top < bottom {
         for c in left..right {
             seeds.push((c, top));
@@ -300,11 +323,11 @@ pub fn compute_streamlines(
 
     let mut out = Vec::new();
     for (mx, my) in seeds {
-        if mask[my * mask_n + mx] {
+        if mask[my * mask_nx + mx] {
             continue;
         }
-        let seed_x = xmin + (mx as f64 + 0.5) * dx / mask_n as f64;
-        let seed_y = ymin + (my as f64 + 0.5) * dy / mask_n as f64;
+        let seed_x = xmin + (mx as f64 + 0.5) * dx / mask_nx as f64;
+        let seed_y = ymin + (my as f64 + 0.5) * dy / mask_ny as f64;
         let Some((su, sv)) = sample_uv(seed_x, seed_y) else {
             continue;
         };
@@ -337,7 +360,7 @@ pub fn compute_streamlines(
         }
 
         for &(cx, cy) in fwd_trail.iter().chain(back_trail.iter()) {
-            mask[cy * mask_n + cx] = true;
+            mask[cy * mask_nx + cx] = true;
         }
 
         out.push(Streamline {

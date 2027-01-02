@@ -16,6 +16,7 @@ from ._typing import (
 import numpy as np
 from ._axes_helpers import (
     Mappable,
+    _coerce_single_color,
 )
 
 if TYPE_CHECKING:
@@ -251,6 +252,7 @@ class _Axes2D3DMixin(_MixinBase):
         vmax: float | None = None,
         alpha: float = 1.0,
         label: str | None = None,
+        marker: str | None = None,
     ) -> Mappable | Axes:
         r"""Plot 3D scatter markers in Cartesian ``(x, y, z)`` space.
 
@@ -284,6 +286,8 @@ class _Axes2D3DMixin(_MixinBase):
             Marker opacity in ``[0, 1]``.
         label : str or None, optional
             Legend label for the 3D scatter series.
+        marker : str or None, optional
+            Optional marker glyph symbol (accepted for Matplotlib 3D parity).
 
         Returns
         -------
@@ -306,11 +310,18 @@ class _Axes2D3DMixin(_MixinBase):
         >>> fig.save("scatter3d_helix.svg")
         """
         self._is_3d = True
+        _ = marker
         c_values = None
-        resolved_color = color
+        resolved_color = _coerce_single_color(color) if color is not None else None
         if c is not None:
             if isinstance(c, str):
                 resolved_color = c
+            elif (
+                isinstance(c, (tuple, list))
+                and len(c) in (3, 4)
+                and all(isinstance(v, (int, float, np.number)) for v in c)
+            ):
+                resolved_color = _coerce_single_color(c)
             else:
                 c_values = np.asarray(c, dtype=np.float64)
 

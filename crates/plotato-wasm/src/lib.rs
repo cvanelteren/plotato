@@ -659,6 +659,7 @@ mod tests {
             vmin: None,
             vmax: None,
             linewidth_range: None,
+            density_y: None,
             linewidth_field: None,
         });
 

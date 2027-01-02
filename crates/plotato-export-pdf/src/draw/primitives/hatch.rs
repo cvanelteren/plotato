@@ -95,23 +95,26 @@ fn draw_hatch_primitives(
         return;
     }
 
-    let step = 5.0_f64;
+    let base_step = 5.0_f64;
     let x0 = bounds.x;
     let y0 = bounds.y;
     let x1 = bounds.right();
     let y1 = bounds.bottom();
     let w = bounds.width;
     let h = bounds.height;
+    let counts = hatch.counts();
 
-    if matches!(hatch, HatchPattern::Dots) {
-        let est_dots = ((w / step) + 2.0) * ((h / step) + 2.0);
+    if counts.dots > 0 {
+        let dot_k = counts.dots.min(4) as f64;
+        let dot_step = (base_step / dot_k).max(1.25);
+        let est_dots = ((w / dot_step) + 2.0) * ((h / dot_step) + 2.0);
         let eff_step = if est_dots > MAX_HATCH_DOTS as f64 {
-            step * (est_dots / MAX_HATCH_DOTS as f64).sqrt()
+            dot_step * (est_dots / MAX_HATCH_DOTS as f64).sqrt()
         } else {
-            step
+            dot_step
         };
         let mut pb = PathBuilder::new();
-        let r = 0.65_f32;
+        let r = (0.65_f32 / (dot_k as f32).sqrt()).max(0.38);
         let mut row = 0usize;
         let mut count = 0usize;
         let mut cy = y0 + 0.5 * eff_step;
@@ -135,13 +138,13 @@ fn draw_hatch_primitives(
             surface.set_stroke(None);
             surface.draw_path(&path);
         }
-        return;
     }
 
     let mut pb = PathBuilder::new();
     let mut has_segments = false;
 
-    if matches!(hatch, HatchPattern::Slash | HatchPattern::Cross) {
+    if counts.slash > 0 {
+        let step = (base_step / counts.slash.min(6) as f64).max(0.9);
         let diag_span = w + 2.0 * h;
         let eff_step = step.max(diag_span / MAX_HATCH_LINES as f64);
         let mut d = -h;
@@ -154,7 +157,8 @@ fn draw_hatch_primitives(
             count += 1;
         }
     }
-    if matches!(hatch, HatchPattern::BackSlash | HatchPattern::Cross) {
+    if counts.backslash > 0 {
+        let step = (base_step / counts.backslash.min(6) as f64).max(0.9);
         let diag_span = w + 2.0 * h;
         let eff_step = step.max(diag_span / MAX_HATCH_LINES as f64);
         let mut d = -h;
@@ -167,7 +171,8 @@ fn draw_hatch_primitives(
             count += 1;
         }
     }
-    if matches!(hatch, HatchPattern::Horizontal | HatchPattern::Plus) {
+    if counts.horizontal > 0 {
+        let step = (base_step / counts.horizontal.min(6) as f64).max(0.9);
         let eff_step = step.max(h / MAX_HATCH_LINES as f64);
         let mut y = y0 + 0.5 * eff_step;
         let mut count = 0usize;
@@ -179,7 +184,8 @@ fn draw_hatch_primitives(
             count += 1;
         }
     }
-    if matches!(hatch, HatchPattern::Vertical | HatchPattern::Plus) {
+    if counts.vertical > 0 {
+        let step = (base_step / counts.vertical.min(6) as f64).max(0.9);
         let eff_step = step.max(w / MAX_HATCH_LINES as f64);
         let mut x = x0 + 0.5 * eff_step;
         let mut count = 0usize;
@@ -192,9 +198,20 @@ fn draw_hatch_primitives(
         }
     }
 
+    let line_max_d = counts
+        .slash
+        .max(counts.backslash)
+        .max(counts.horizontal)
+        .max(counts.vertical)
+        .max(1) as f64;
+    let stroke_w = if line_max_d <= 1.0 {
+        0.55
+    } else {
+        (0.55 / line_max_d.powf(0.30)).clamp(0.32, 0.55)
+    };
     if has_segments
         && let Some(path) = pb.finish()
-        && let Some(stroke) = make_stroke(color, 0.55, &[], LineCap::Butt, LineJoin::Miter)
+        && let Some(stroke) = make_stroke(color, stroke_w, &[], LineCap::Butt, LineJoin::Miter)
     {
         surface.set_fill(None);
         surface.set_stroke(Some(stroke));

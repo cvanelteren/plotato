@@ -102,8 +102,10 @@ class _AxesBarsBarMixin(_MixinBase):
             Bar heights (1D for a single series, 2D for grouped/stacked bars,
             or column name when ``data`` is provided).
         width : float or array-like, default 0.8
-            Bar width in data units (or total cluster width when dodging
-            multiple series).
+            Relative bar width as a fraction of the median x-step spacing when
+            ``absolute_width`` is ``False``/``None`` (UltraPlot default), or raw
+            data-unit width when ``absolute_width=True``, ``align='edge'``, or
+            an array of per-bar widths is supplied.
         bottom : float or array-like or None, optional
             Baseline y-coordinate(s) from which vertical bars start (defaults
             to ``0.0``).

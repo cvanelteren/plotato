@@ -271,6 +271,7 @@ fn v02_projections_patches_twins_and_series_round_trip() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
 
@@ -355,6 +356,7 @@ fn v02_series_validation_errors() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
     assert!(matches!(

@@ -140,36 +140,21 @@ def _coerce_colorbar_length(value: Any, *, is_inset: bool = False) -> float | No
 
 
 def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
-    """Normalize Matplotlib hatch specs (e.g. `'xxx'`, `'**'`, `'...'`) to Rust-supported hatch tokens."""
+    """Normalize Matplotlib hatch specs (preserving repeated/combined density tokens)."""
     if hatch is None:
         return None
     s = str(hatch).strip()
     if not s or s.lower() == "none":
         return None
     low = s.lower()
-    if low in (
-        "/",
-        "//",
-        "\\",
-        "\\\\",
-        "x",
-        "xx",
-        "+",
-        "++",
-        "-",
-        "--",
-        "|",
-        "||",
-        ".",
-        "o",
-    ):
+    if low in ("slash", "backslash", "cross", "plus", "horizontal", "vertical", "dots"):
         return low
-    for ch in low:
-        if ch in ("/", "\\", "x", "+", "-", "|", ".", "o"):
-            return ch
-        if ch == "*":
-            return "+"
-    return "/"
+    kept = "".join(
+        "+" if ch == "*" else ch
+        for ch in low
+        if ch in ("/", "\\", "x", "+", "-", "|", ".", "o", "*")
+    )
+    return kept or "/"
 
 
 def _coerce_fontsize_pt(value: object) -> float | None:

@@ -484,6 +484,7 @@ fn hexbin_stem_pie_streamplot_and_all_eight_patches() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
 

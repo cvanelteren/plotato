@@ -126,6 +126,93 @@ fn build_hatch_tile(
                 }
             }
         }
+        HatchPattern::Custom { .. } => {
+            let c = hatch.counts();
+            let max_d = c.max_density().max(1) as f32;
+            let lw_pt = (0.75 / max_d.powf(0.35)).clamp(0.40, 0.75);
+            let custom_stroke = Stroke {
+                width: (lw_pt * s).max(0.6),
+                line_cap: LineCap::Square,
+                ..Stroke::default()
+            };
+            let mut segs: Vec<(f32, f32, f32, f32)> = Vec::new();
+            if c.slash > 0 {
+                let k = c.slash.min(6) as i32;
+                let step = 6.0_f32 / k as f32;
+                for m in 0..=(2 * k) {
+                    let s_sum = m as f32 * step;
+                    let x0 = (-1.5_f32).max(s_sum - 7.5);
+                    let x1 = (7.5_f32).min(s_sum + 1.5);
+                    if x1 > x0 + 1e-4 {
+                        segs.push((x0, s_sum - x0, x1, s_sum - x1));
+                    }
+                }
+            }
+            if c.backslash > 0 {
+                let k = c.backslash.min(6) as i32;
+                let step = 6.0_f32 / k as f32;
+                for m in -k..=k {
+                    let diff = m as f32 * step;
+                    let x0 = (-1.5_f32).max(-1.5 - diff);
+                    let x1 = (7.5_f32).min(7.5 - diff);
+                    if x1 > x0 + 1e-4 {
+                        segs.push((x0, x0 + diff, x1, x1 + diff));
+                    }
+                }
+            }
+            if c.horizontal > 0 {
+                let k = c.horizontal.min(6) as usize;
+                let step = 6.0_f32 / k as f32;
+                for m in 0..k {
+                    let y = (m as f32 + 0.5) * step;
+                    segs.push((0.0, y, 6.0, y));
+                }
+            }
+            if c.vertical > 0 {
+                let k = c.vertical.min(6) as usize;
+                let step = 6.0_f32 / k as f32;
+                for m in 0..k {
+                    let x = (m as f32 + 0.5) * step;
+                    segs.push((x, 0.0, x, 6.0));
+                }
+            }
+            if !segs.is_empty() {
+                let mut pb = PathBuilder::new();
+                for &(x0, y0, x1, y1) in &segs {
+                    pb.move_to(x0 * s, y0 * s);
+                    pb.line_to(x1 * s, y1 * s);
+                }
+                if let Some(path) = pb.finish() {
+                    tile.stroke_path(&path, &paint, &custom_stroke, Transform::identity(), None);
+                }
+            }
+            if c.dots > 0 {
+                let k = c.dots.min(4) as usize;
+                let step = 6.0_f32 / k as f32;
+                let r = ((0.85 / (k as f32).sqrt()).max(0.42) * s).max(0.5);
+                for ry in 0..k {
+                    for rx in 0..k {
+                        let bx = rx as f32 * step;
+                        let by = ry as f32 * step;
+                        for (ox, oy) in [(0.25_f32, 0.25_f32), (0.75, 0.75)] {
+                            if let Some(circle) = PathBuilder::from_circle(
+                                (bx + ox * step) * s,
+                                (by + oy * step) * s,
+                                r,
+                            ) {
+                                tile.fill_path(
+                                    &circle,
+                                    &paint,
+                                    FillRule::Winding,
+                                    Transform::identity(),
+                                    None,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Some((tile, s))

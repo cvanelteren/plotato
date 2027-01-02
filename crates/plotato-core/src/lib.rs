@@ -178,8 +178,8 @@ pub use stat_plots::{
 pub use stats::{
     BoxStats, ContourLevel, HexCell, HistogramResult, Streamline, ViolinStats, compute_box_stats,
     compute_contours, compute_dodged_offsets, compute_hexbin, compute_histogram, compute_kde,
-    compute_streamlines, compute_tricontour_filled_bands, compute_tricontours,
-    compute_violin_stats, delaunay_triangulate,
+    compute_streamlines, compute_streamlines_xy, compute_tricontour_filled_bands,
+    compute_tricontours, compute_violin_stats, delaunay_triangulate,
 };
 pub use streaming::{
     AutoscaleY, AxesStreamState, DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS,

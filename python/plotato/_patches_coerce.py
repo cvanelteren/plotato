@@ -203,17 +203,21 @@ def _normalize_marker(marker: object) -> str | None:
 
 
 def _normalize_hatch(hatch: object) -> str | None:
-    """Normalize Matplotlib hatch strings to Plotato's supported hatch patterns."""
+    """Normalize Matplotlib hatch strings (preserving repeated/combined density tokens)."""
     if hatch is None:
         return None
     s = str(hatch).strip()
     if not s or s.lower() == "none":
         return None
     low = s.lower()
-    for ch in low:
-        if ch in _SUPPORTED_HATCH_CHARS:
-            return ch
-    return None
+    if low in ("slash", "backslash", "cross", "plus", "horizontal", "vertical", "dots"):
+        return low
+    kept = "".join(
+        "+" if ch == "*" else ch
+        for ch in low
+        if ch in _SUPPORTED_HATCH_CHARS or ch == "*"
+    )
+    return kept or None
 
 
 def _is_axes_transform(ax: Axes | _AxesMixinHost, transform: TransformLike) -> bool:

@@ -1762,6 +1762,7 @@ class FigureHandle:
         label_offset: float = 0.045,
         origin: tuple[float, float] | None = None,
         zorder: int = 15,
+        marker_sizes: Any = None,
     ) -> None: ...
     def add_polygon(
         self,
@@ -2381,6 +2382,7 @@ class FigureHandle:
         vmax: float | None = None,
         linewidth_range: tuple[float, float] | None = None,
         linewidth_field: Any = None,
+        density_y: float | None = None,
     ) -> None: ...
     def add_surface3d(
         self,

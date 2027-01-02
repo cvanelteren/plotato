@@ -2,7 +2,7 @@
 
 use super::{Ink, MarkSink, QuiverDialect, Role, Scalar, ShapeStyle, StreamDialect};
 use crate::{
-    ColorNorm, CoreError, FigureSpec, compute_streamlines, resolve_stream_segment_linewidth,
+    ColorNorm, CoreError, FigureSpec, compute_streamlines_xy, resolve_stream_segment_linewidth,
     sample_regular_grid_2d,
 };
 use plotato_style::{Color, HatchPattern, Theme};
@@ -209,6 +209,7 @@ pub struct StreamPlotMark<'a> {
     pub nrows: usize,
     pub ncols: usize,
     pub density: f64,
+    pub density_y: Option<f64>,
     pub color: Option<Color>,
     pub colormap: Option<&'a str>,
     pub linewidth: f64,
@@ -231,7 +232,16 @@ pub fn lower_streamplot<K: MarkSink>(
     if k.try_streamplot_fast(m, spec, color_norm, theme)? {
         return Ok(());
     }
-    let streams = compute_streamlines(m.x, m.y, m.u, m.v, m.nrows, m.ncols, m.density);
+    let streams = compute_streamlines_xy(
+        m.x,
+        m.y,
+        m.u,
+        m.v,
+        m.nrows,
+        m.ncols,
+        m.density,
+        m.density_y.unwrap_or(m.density),
+    );
     if streams.is_empty() {
         return Ok(());
     }
@@ -395,7 +405,7 @@ pub fn lower_streamplot<K: MarkSink>(
 
 #[allow(clippy::too_many_arguments)]
 fn emit_stream_arrow<K: MarkSink>(
-    dialect: StreamDialect,
+    _dialect: StreamDialect,
     mapped: &[(f64, f64, f64, Option<f64>)],
     arrow_size: f64,
     cmap: Option<&plotato_style::Colormap>,
@@ -406,164 +416,74 @@ fn emit_stream_arrow<K: MarkSink>(
     color_norm: &ColorNorm,
     k: &mut K,
 ) {
-    match dialect {
-        StreamDialect::Svg => {
-            if arrow_size <= 0.0 {
-                return;
-            }
-            let head_len = arrow_size.max(3.5);
-            let head_hw = 0.42 * head_len;
-            let mid = mapped.len() / 2;
-            let (ax, ay, sp, _) = mapped[mid];
-            let prev = mapped[mid.saturating_sub(1)];
-            let next = mapped[(mid + 1).min(mapped.len() - 1)];
-            let dx = next.0 - prev.0;
-            let dy = next.1 - prev.1;
-            let len = dx.hypot(dy);
-            if len > 1e-3 && len.is_finite() {
-                let ux = dx / len;
-                let uy = dy / len;
-                let (px, py) = (-uy, ux);
-                let tip_x = ax + 0.5 * head_len * ux;
-                let tip_y = ay + 0.5 * head_len * uy;
-                let base_x = ax - 0.5 * head_len * ux;
-                let base_y = ay - 0.5 * head_len * uy;
-                let acol = cmap
-                    .map(|cm| cm.sample(color_norm.normalize(sp, smin, smax)))
-                    .unwrap_or(base_col);
-                if (acol.a * eff_alpha).clamp(0.0, 1.0) > 0.0 {
-                    let head = [
-                        (K::S::from_f64(tip_x), K::S::from_f64(tip_y)),
-                        (
-                            K::S::from_f64(base_x + px * head_hw),
-                            K::S::from_f64(base_y + py * head_hw),
-                        ),
-                        (
-                            K::S::from_f64(base_x - px * head_hw),
-                            K::S::from_f64(base_y - py * head_hw),
-                        ),
-                    ];
-                    k.convex_polygon(
-                        &head,
-                        ShapeStyle::new(acol, None, eff_alpha, HatchPattern::None),
-                    );
-                }
-            }
+    if !arrow_size.is_finite() || arrow_size <= 0.0 || mapped.len() < 2 {
+        return;
+    }
+    // Unified arrowhead sizing across SVG, PDF, CPU PNG, and WGPU PNG:
+    // supports both Matplotlib scale multipliers (<= 2.5, e.g. arrowsize=1.0 -> 5.2 pt)
+    // and Plotato point sizes (> 2.5, e.g. default arrow_size=4.0 -> 5.5 pt).
+    let scaled = if arrow_size <= 2.5 {
+        arrow_size * 5.2
+    } else {
+        arrow_size * 1.375
+    };
+    let head_len = scaled.clamp(3.6, 6.5);
+    let head_w = head_len * 0.62;
+    let mut total_len = 0.0_f64;
+    for seg in mapped.windows(2) {
+        total_len += (seg[1].0 - seg[0].0).hypot(seg[1].1 - seg[0].1);
+    }
+    if total_len < 12.0 {
+        return;
+    }
+    let half_len = 0.5 * total_len;
+    let mut accum = 0.0_f64;
+    for seg_idx in 0..(mapped.len() - 1) {
+        let p0 = mapped[seg_idx];
+        let p1 = mapped[seg_idx + 1];
+        let dx = p1.0 - p0.0;
+        let dy = p1.1 - p0.1;
+        let seg_len = dx.hypot(dy);
+        if seg_len <= 1e-6 {
+            continue;
         }
-        StreamDialect::Pdf => {
-            let hl = (5.0 * arrow_size.max(0.4)).clamp(2.5, 14.0);
-            let hw = (3.6 * arrow_size.max(0.4)).clamp(1.8, 10.0);
-            let mid_idx = (mapped.len() / 2).clamp(1, mapped.len() - 1);
-            let p_prev = mapped[mid_idx - 1];
-            let p_curr = mapped[mid_idx];
+        if accum + seg_len >= half_len || seg_idx == mapped.len() - 2 {
+            let t = ((half_len - accum) / seg_len).clamp(0.0, 1.0);
+            let mx = p0.0 + dx * t;
+            let my = p0.1 + dy * t;
+            let ux = dx / seg_len;
+            let uy = dy / seg_len;
+            let (px, py) = (-uy, ux);
+            let tip_x = mx + ux * (0.5 * head_len);
+            let tip_y = my + uy * (0.5 * head_len);
+            let base_x = tip_x - ux * head_len;
+            let base_y = tip_y - uy * head_len;
+            let hw = 0.5 * head_w;
             let acol = cmap
                 .map(|cm| {
-                    let s_mid = 0.5 * (p_prev.2 + p_curr.2);
-                    cm.sample(color_norm.normalize(s_mid, smin, smax))
+                    let sp = (1.0 - t) * p0.2 + t * p1.2;
+                    cm.sample(color_norm.normalize(sp, smin, smax))
                 })
                 .unwrap_or(base_col);
-            let dx = p_curr.0 - p_prev.0;
-            let dy = p_curr.1 - p_prev.1;
-            let seg_len = dx.hypot(dy);
-            if seg_len > 1e-3 {
-                let ux = dx / seg_len;
-                let uy = dy / seg_len;
-                let tip_x = p_curr.0 + ux * 0.5 * hl;
-                let tip_y = p_curr.1 + uy * 0.5 * hl;
-                let tdx = tip_x - p_prev.0;
-                let tdy = tip_y - p_prev.1;
-                let tlen = tdx.hypot(tdy);
-                if tlen.is_finite() && tlen >= 1e-3 {
-                    let tux = tdx / tlen;
-                    let tuy = tdy / tlen;
-                    let (nx, ny) = (-tuy, tux);
-                    let eff_hl = hl.min(tlen * 0.95);
-                    let bx = tip_x - tux * eff_hl;
-                    let by = tip_y - tuy * eff_hl;
-                    let head = [
-                        (K::S::from_f64(tip_x), K::S::from_f64(tip_y)),
-                        (
-                            K::S::from_f64(bx + nx * 0.5 * hw),
-                            K::S::from_f64(by + ny * 0.5 * hw),
-                        ),
-                        (
-                            K::S::from_f64(bx - nx * 0.5 * hw),
-                            K::S::from_f64(by - ny * 0.5 * hw),
-                        ),
-                    ];
-                    k.convex_polygon(
-                        &head,
-                        ShapeStyle::new(acol, None, eff_alpha, HatchPattern::None),
-                    );
-                }
+            if (acol.a * eff_alpha).clamp(0.0, 1.0) > 0.0 {
+                let head = [
+                    (K::S::from_f64(tip_x), K::S::from_f64(tip_y)),
+                    (
+                        K::S::from_f64(base_x + px * hw),
+                        K::S::from_f64(base_y + py * hw),
+                    ),
+                    (
+                        K::S::from_f64(base_x - px * hw),
+                        K::S::from_f64(base_y - py * hw),
+                    ),
+                ];
+                k.convex_polygon(
+                    &head,
+                    ShapeStyle::new(acol, None, eff_alpha, HatchPattern::None),
+                );
             }
+            break;
         }
-        StreamDialect::Wgpu => {
-            if !arrow_size.is_finite() || arrow_size <= 0.0 {
-                return;
-            }
-            let scaled = if arrow_size <= 2.5 {
-                arrow_size * 5.2
-            } else {
-                arrow_size * 0.75
-            };
-            let head_len = scaled.clamp(3.6, 6.5);
-            let head_w = head_len * 0.62;
-            let mut total_len = 0.0_f64;
-            for seg in mapped.windows(2) {
-                total_len += (seg[1].0 - seg[0].0).hypot(seg[1].1 - seg[0].1);
-            }
-            if total_len < 12.0 {
-                return;
-            }
-            let half_len = 0.5 * total_len;
-            let mut accum = 0.0_f64;
-            for seg_idx in 0..(mapped.len() - 1) {
-                let p0 = mapped[seg_idx];
-                let p1 = mapped[seg_idx + 1];
-                let dx = p1.0 - p0.0;
-                let dy = p1.1 - p0.1;
-                let seg_len = dx.hypot(dy);
-                if seg_len <= 1e-6 {
-                    continue;
-                }
-                if accum + seg_len >= half_len || seg_idx == mapped.len() - 2 {
-                    let t = ((half_len - accum) / seg_len).clamp(0.0, 1.0);
-                    let mx = p0.0 + dx * t;
-                    let my = p0.1 + dy * t;
-                    let ux = dx / seg_len;
-                    let uy = dy / seg_len;
-                    let (px, py) = (-uy, ux);
-                    let tip_x = mx + ux * (0.5 * head_len);
-                    let tip_y = my + uy * (0.5 * head_len);
-                    let base_x = tip_x - ux * head_len;
-                    let base_y = tip_y - uy * head_len;
-                    let hw = 0.5 * head_w;
-                    let acol = cmap
-                        .map(|cm| {
-                            let sp = (1.0 - t) * p0.2 + t * p1.2;
-                            cm.sample(color_norm.normalize(sp, smin, smax))
-                        })
-                        .unwrap_or(base_col);
-                    let head = [
-                        (K::S::from_f64(tip_x), K::S::from_f64(tip_y)),
-                        (
-                            K::S::from_f64(base_x + px * hw),
-                            K::S::from_f64(base_y + py * hw),
-                        ),
-                        (
-                            K::S::from_f64(base_x - px * hw),
-                            K::S::from_f64(base_y - py * hw),
-                        ),
-                    ];
-                    k.convex_polygon(
-                        &head,
-                        ShapeStyle::new(acol, None, eff_alpha, HatchPattern::None),
-                    );
-                    break;
-                }
-                accum += seg_len;
-            }
-        }
+        accum += seg_len;
     }
 }

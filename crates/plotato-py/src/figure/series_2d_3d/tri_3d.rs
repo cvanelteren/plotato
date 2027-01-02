@@ -479,7 +479,8 @@ impl FigureHandle {
         vmin = None,
         vmax = None,
         linewidth_range = None,
-        linewidth_field = None
+        linewidth_field = None,
+        density_y = None
     ))]
     pub fn add_streamplot(
         &mut self,
@@ -500,6 +501,7 @@ impl FigureHandle {
         vmax: Option<f64>,
         linewidth_range: Option<(f64, f64)>,
         linewidth_field: Option<&Bound<'_, PyAny>>,
+        density_y: Option<f64>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -552,6 +554,7 @@ impl FigureHandle {
             nrows,
             ncols,
             density,
+            density_y,
             color: col,
             colormap,
             linewidth: lw,

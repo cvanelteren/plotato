@@ -234,6 +234,8 @@ class Axes(
         _is_internal_backing_canvas: bool
         _is_figure_overlay: bool
         _lollipop_cycle_idx: int
+        _sharex: object
+        _sharey: object
 
     def __init__(
         self,

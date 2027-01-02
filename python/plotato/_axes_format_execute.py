@@ -21,6 +21,7 @@ from ._typing import (
     TickDir,
     TitleLoc,
 )
+from ._patches_coerce import _normalize_linestyle
 from ._axes_helpers import (
     _coerce_mpl_rotation_to_svg_deg,
     _coerce_unit_pt,
@@ -40,6 +41,11 @@ else:
     _MixinBase = object
 
 _LOGGER = logging.getLogger("plotato")
+
+
+def _coerce_opt_label_rot(primary: object, fallback: object) -> float | None:
+    raw = primary if primary is not None else fallback
+    return _coerce_mpl_rotation_to_svg_deg(raw) if raw is not None else None
 
 
 class _AxesFormatExecuteMixin(_MixinBase):
@@ -63,8 +69,28 @@ class _AxesFormatExecuteMixin(_MixinBase):
         eff_ylim: tuple[float, float] | None,
         has_scale_update: bool,
         extra_titles: Mapping[str, str | None],
+        deferred_x: Any = None,
+        deferred_y: Any = None,
     ) -> None:
-        """Apply post-format state hooks (color norm, spine offsets, insets, datashade, extra titles)."""
+        """Apply post-format state hooks (deferred formatters, color norm, spine offsets, insets, datashade, extra titles)."""
+        if deferred_x is not None or deferred_y is not None:
+            fresh_lay = self._format_lookup_ax_layout() or {}
+            deferred_kw: dict[str, Any] = {}
+            for axis_key, lbl_key, fmt_obj in (
+                ("x_ticks", "xticklabels", deferred_x),
+                ("y_ticks", "yticklabels", deferred_y),
+            ):
+                if fmt_obj is None:
+                    continue
+                ticks_obj = fresh_lay.get(axis_key)
+                maj = (
+                    ticks_obj.get("major") if isinstance(ticks_obj, dict) else None
+                ) or []
+                lbls = fmt_obj.format_ticks([float(t["value"]) for t in maj])
+                self._format_meta[lbl_key] = list(lbls)
+                deferred_kw[lbl_key] = lbls
+            if deferred_kw:
+                self._handle.format_axes(self._id, **deferred_kw)
         if resolved_norm is not None:
             self._record_color_norm_kind(resolved_norm)
         for oside, afrac, opt in pending_spine_offsets:
@@ -629,29 +655,11 @@ class _AxesFormatExecuteMixin(_MixinBase):
             ),
             xlabel_color=xlabelcolor if xlabelcolor is not None else labelcolor,
             ylabel_color=ylabelcolor if ylabelcolor is not None else labelcolor,
-            xlabel_rotation=(
-                _coerce_mpl_rotation_to_svg_deg(
-                    xlabelrotation
-                    if xlabelrotation is not None
-                    else extra_kw.get("xlabel_rotation")
-                )
-                if (
-                    xlabelrotation is not None
-                    or extra_kw.get("xlabel_rotation") is not None
-                )
-                else None
+            xlabel_rotation=_coerce_opt_label_rot(
+                xlabelrotation, extra_kw.get("xlabel_rotation")
             ),
-            ylabel_rotation=(
-                _coerce_mpl_rotation_to_svg_deg(
-                    ylabelrotation
-                    if ylabelrotation is not None
-                    else extra_kw.get("ylabel_rotation")
-                )
-                if (
-                    ylabelrotation is not None
-                    or extra_kw.get("ylabel_rotation") is not None
-                )
-                else None
+            ylabel_rotation=_coerce_opt_label_rot(
+                ylabelrotation, extra_kw.get("ylabel_rotation")
             ),
             tick_label_size_x=_coerce_unit_pt(
                 xticklabelsize if xticklabelsize is not None else eff_ticklabelsize
@@ -679,7 +687,11 @@ class _AxesFormatExecuteMixin(_MixinBase):
             title_bbox=bool(titlebbox) if titlebbox is not None else None,
             abc_border=bool(abcborder) if abcborder is not None else None,
             abc_bbox=bool(abcbbox) if abcbbox is not None else None,
-            grid_linestyle=str(eff_grid_ls) if eff_grid_ls is not None else None,
+            grid_linestyle=(
+                eff_grid_ls
+                if isinstance(eff_grid_ls, str) or eff_grid_ls is None
+                else _normalize_linestyle(eff_grid_ls)
+            ),
             grid_linewidth=float(eff_grid_lw) if eff_grid_lw is not None else None,
             grid_alpha=float(eff_grid_alpha) if eff_grid_alpha is not None else None,
             grid_color_x=extra_styles["eff_grid_color"],
@@ -715,5 +727,7 @@ class _AxesFormatExecuteMixin(_MixinBase):
                 or fmt_call_kw.get("yscale") is not None
             ),
             extra_titles=extra_titles,
+            deferred_x=tick_info.get("deferred_x_formatter"),
+            deferred_y=tick_info.get("deferred_y_formatter"),
         )
         return cast("Axes", self)

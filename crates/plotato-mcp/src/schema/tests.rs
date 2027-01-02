@@ -167,7 +167,7 @@ fn all_27_advertised_series_variants_deserialize_and_validate() {
                     | "scale" | "dash_pattern" | "dash_offset" | "capstyle" | "markerfacecolor"
                     | "markeredgecolor" | "markeredgewidth" | "bounds_override" | "source_crs"
                     | "affine" | "linewidths" | "linestyles" | "vertex_colors" | "linewidth_range"
-                    | "linewidth_field" | "increments" | "flip_barb",
+                    | "linewidth_field" | "density_y" | "increments" | "flip_barb",
                 ) => Value::Null,
                 other => panic!("Unhandled field {other:?} in SeriesSpec test"),
             };

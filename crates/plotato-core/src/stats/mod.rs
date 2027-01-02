@@ -11,7 +11,7 @@ pub use binning::{compute_dodged_offsets, compute_hexbin};
 pub use contours::compute_contours;
 pub use delaunay::delaunay_triangulate;
 pub use distributions::{compute_box_stats, compute_histogram, compute_kde, compute_violin_stats};
-pub use streamlines::compute_streamlines;
+pub use streamlines::{compute_streamlines, compute_streamlines_xy};
 pub use tricontours::{compute_tricontour_filled_bands, compute_tricontours};
 
 use serde::{Deserialize, Serialize};

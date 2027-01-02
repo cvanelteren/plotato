@@ -40,10 +40,10 @@ class _AxesStatsBoxMixin(_MixinBase):
         self,
         x: DataKeyOrArray | None = None,
         positions: DataKeyOrArray | None = None,
-        widths: float | None = None,
+        widths: float | Sequence[float] | ArrayLike | None = None,
         vert: bool = True,
         *,
-        width: float | None = None,
+        width: float | Sequence[float] | ArrayLike | None = None,
         horizontal: bool | None = None,
         showfliers: bool = True,
         show_fliers: bool | None = None,
@@ -99,12 +99,14 @@ class _AxesStatsBoxMixin(_MixinBase):
             dict of arrays, or DataFrame column name when ``data`` is given).
         positions : sequence of float or None, optional
             Center coordinates along the category axis for each box.
-        widths : float or None, optional
-            Box width in category-axis units (overridden by ``width`` when set).
+        widths : float, sequence of float, or None, optional
+            Scalar or per-box widths in category-axis units (overridden by
+            ``width`` when set).
         vert : bool, default True
             Draw vertical boxes when ``True`` or horizontal boxes when ``False``.
-        width : float or None, optional
-            Alias overriding ``widths`` for box width in category units.
+        width : float, sequence of float, or None, optional
+            Alias overriding ``widths`` for scalar or per-box widths in
+            category units.
         horizontal : bool or None, optional
             Explicit boolean orientation flag overriding ``vert`` when provided.
         showfliers : bool, default True

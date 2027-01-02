@@ -270,6 +270,7 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             vmin: None,
             vmax: None,
             linewidth_range: None,
+            density_y: None,
             linewidth_field: None,
         });
     }

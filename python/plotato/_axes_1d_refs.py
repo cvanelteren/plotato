@@ -9,6 +9,7 @@ from ._typing import (
     ColorSequence,
     GuidePlacement,
     LabelLike,
+    LineStyleLike,
     NumericScalar,
 )
 import numpy as np
@@ -45,8 +46,8 @@ class _Axes1DRefsMixin(_MixinBase):
         c: str | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        linestyle: str | None = None,
-        ls: str | None = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: float | None = None,
@@ -111,7 +112,15 @@ class _Axes1DRefsMixin(_MixinBase):
             self._is_datetime_y = True
         eff_col = color if color is not None else c
         eff_lw = linewidth if linewidth is not None else lw
-        eff_ls = linestyle if linestyle is not None else ls
+        eff_ls_raw = linestyle if linestyle is not None else ls
+        if eff_ls_raw is None and "dashes" in extra_kwargs:
+            eff_ls_raw = (0, extra_kwargs["dashes"])
+        if eff_ls_raw is not None and not isinstance(eff_ls_raw, str):
+            from ._patches_coerce import _normalize_linestyle
+
+            eff_ls = _normalize_linestyle(eff_ls_raw)
+        else:
+            eff_ls = eff_ls_raw
         self._handle.add_hline(
             self._id,
             _mp_data.coerce_coord_scalar(y),
@@ -147,8 +156,8 @@ class _Axes1DRefsMixin(_MixinBase):
         c: str | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
-        linestyle: str | None = None,
-        ls: str | None = None,
+        linestyle: LineStyleLike | None = None,
+        ls: LineStyleLike | None = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: float | None = None,
@@ -213,7 +222,15 @@ class _Axes1DRefsMixin(_MixinBase):
             self._is_datetime_x = True
         eff_col = color if color is not None else c
         eff_lw = linewidth if linewidth is not None else lw
-        eff_ls = linestyle if linestyle is not None else ls
+        eff_ls_raw = linestyle if linestyle is not None else ls
+        if eff_ls_raw is None and "dashes" in extra_kwargs:
+            eff_ls_raw = (0, extra_kwargs["dashes"])
+        if eff_ls_raw is not None and not isinstance(eff_ls_raw, str):
+            from ._patches_coerce import _normalize_linestyle
+
+            eff_ls = _normalize_linestyle(eff_ls_raw)
+        else:
+            eff_ls = eff_ls_raw
         self._handle.add_vline(
             self._id,
             _mp_data.coerce_coord_scalar(x),

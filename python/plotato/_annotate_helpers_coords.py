@@ -341,18 +341,48 @@ def _resolve_axis_coord(
             ax_frac, lo, hi, scale_spec=scale_spec, inverted=inverted
         )
     if key == "offset points":
-        return ref_val + val * (span / span_pt)
+        ref_frac = _data_to_axes_frac(
+            ref_val, lo, hi, scale_spec=scale_spec, inverted=inverted
+        )
+        return _frac_to_data_coord(
+            ref_frac + val / span_pt,
+            lo,
+            hi,
+            scale_spec=scale_spec,
+            inverted=inverted,
+        )
     if key == "offset pixels":
-        return ref_val + (val * 72.0 / dpi) * (span / span_pt)
+        ref_frac = _data_to_axes_frac(
+            ref_val, lo, hi, scale_spec=scale_spec, inverted=inverted
+        )
+        return _frac_to_data_coord(
+            ref_frac + (val * 72.0 / dpi) / span_pt,
+            lo,
+            hi,
+            scale_spec=scale_spec,
+            inverted=inverted,
+        )
     if key == "axes points":
-        return lo + val * (span / span_pt)
+        return _frac_to_data_coord(
+            val / span_pt,
+            lo,
+            hi,
+            scale_spec=scale_spec,
+            inverted=inverted,
+        )
     if key == "figure points":
         ax_frac = (val - box_origin_pt) / span_pt
         return _frac_to_data_coord(
             ax_frac, lo, hi, scale_spec=scale_spec, inverted=inverted
         )
     if key == "axes pixels":
-        return lo + (val * 72.0 / dpi) * (span / span_pt)
+        return _frac_to_data_coord(
+            (val * 72.0 / dpi) / span_pt,
+            lo,
+            hi,
+            scale_spec=scale_spec,
+            inverted=inverted,
+        )
     if key == "figure pixels":
         ax_frac = (val * 72.0 / dpi - box_origin_pt) / span_pt
         return _frac_to_data_coord(

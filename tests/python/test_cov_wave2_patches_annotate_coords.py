@@ -101,7 +101,7 @@ def test_patches_coerce_colors_styles_and_transforms() -> None:
 
     assert _normalize_hatch(None) is None
     assert _normalize_hatch("none") is None
-    assert _normalize_hatch("///") == "/"
+    assert _normalize_hatch("///") == "///"
     assert _normalize_hatch("???") is None
 
     # Geo/WCS transform detection & _axes_limits fallback

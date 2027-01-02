@@ -179,6 +179,9 @@ pub struct PoincareNodesConfig {
     pub marker: MarkerShape,
     /// Base marker area in `pt^2` (default `42.0`).
     pub marker_size: f64,
+    /// Optional per-node marker areas in `pt^2` (overrides `marker_size` per node).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marker_sizes: Option<Vec<f64>>,
     /// When `true`, scale each marker's area by the squared Poincare conformal
     /// factor `(1 - |z|^2)^2` down to `min_marker_size` (default `false`).
     pub scale_by_conformal_factor: bool,
@@ -213,6 +216,7 @@ impl Default for PoincareNodesConfig {
             colors: None,
             marker: MarkerShape::Circle,
             marker_size: 42.0,
+            marker_sizes: None,
             scale_by_conformal_factor: false,
             min_marker_size: 6.0,
             edgecolor: None,

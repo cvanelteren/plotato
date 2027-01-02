@@ -70,6 +70,7 @@ fn geo_streamplot_renders_valid_pdf() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
     let pdf_u = render_pdf(&fig_u).expect("geo uniform StreamPlot PDF should render");
@@ -101,6 +102,7 @@ fn geo_streamplot_renders_valid_pdf() {
         vmin: None,
         vmax: None,
         linewidth_range: None,
+        density_y: None,
         linewidth_field: None,
     });
     let pdf_c = render_pdf(&fig_c).expect("geo colormapped StreamPlot PDF should render");

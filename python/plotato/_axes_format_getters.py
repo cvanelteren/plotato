@@ -318,7 +318,12 @@ class _AxesFormatGettersMixin(_MixinBase):
         raw_lw = kwargs.get("linewidth", kwargs.get("lw"))
         raw_alpha = kwargs.get("alpha")
         raw_color = kwargs.get("color", kwargs.get("c"))
-        ls_str = str(raw_ls) if raw_ls is not None else None
+        if raw_ls is not None and not isinstance(raw_ls, str):
+            from ._patches_coerce import _normalize_linestyle
+
+            ls_str = _normalize_linestyle(raw_ls)
+        else:
+            ls_str = str(raw_ls) if raw_ls is not None else None
         lw_val = float(raw_lw) if raw_lw is not None else None
         alpha_val = float(raw_alpha) if raw_alpha is not None else None
         col_str = (

@@ -146,6 +146,7 @@ fn pdf_renders_all_2d_geo_and_3d_series_types_and_mathtext() {
                 vmin: None,
                 vmax: None,
                 linewidth_range: Some((0.5, 2.0)),
+                density_y: None,
                 linewidth_field: None,
             });
     }
