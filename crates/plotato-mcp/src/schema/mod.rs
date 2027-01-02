@@ -167,7 +167,7 @@ pub(super) const TOPIC_CATALOG: &[TopicEntry] = &[
     },
     TopicEntry {
         name: "display_list",
-        summary: "Backend-agnostic 2D DisplayList and all 11 PaintCmd primitives for recipes and plugins",
+        summary: "Backend-agnostic 2D DisplayList and all 12 PaintCmd primitives for recipes and plugins",
         keywords: &[
             "display_list",
             "displaylist",

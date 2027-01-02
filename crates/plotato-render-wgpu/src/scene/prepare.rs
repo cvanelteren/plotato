@@ -236,9 +236,10 @@ fn prepare_image_batch(
         )
     };
     let tex = ctx.get_or_upload_image(upload_key, upload_w, upload_h, upload_pixels)?;
+    let rad = bi.rotation_deg.to_radians();
     let ui = UniformsImage {
         fig_size: [fig_size_pt.0 as f32, fig_size_pt.1 as f32],
-        _pad0: [0.0, 0.0],
+        rot_cos_sin: [rad.cos(), rad.sin()],
         rect_pt: [
             bi.rect_pt.x as f32,
             bi.rect_pt.y as f32,

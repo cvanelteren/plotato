@@ -50,6 +50,9 @@ where
     let mut items: Vec<(i32, u8, usize)> =
         Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
     for (i, s) in ax.series.iter().enumerate() {
+        if s.is_unclipped_display_list() {
+            continue;
+        }
         items.push((series_zorder(s), 1, i));
     }
     for (j, p) in ax.patches.iter().enumerate() {

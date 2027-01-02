@@ -13,10 +13,13 @@ pub mod walker;
 mod tests;
 
 pub use builder::{DisplayList, DisplayListBuilder};
-pub use command::{CoordSpace, DisplayRect, FillStyle, LineJoin, PaintCmd, StrokeStyle, TextStyle};
+pub use command::{
+    CoordSpace, DisplayRect, FillStyle, LineJoin, PaintCmd, PathFillRule, PathSeg, StrokeStyle,
+    TextStyle,
+};
 pub use ordering::{
-    ordered_command_indices, sample_arc_points, sample_ellipse_points, sample_wedge_polygon,
-    split_finite_subpaths,
+    flatten_path_subpaths, ordered_command_indices, sample_arc_points, sample_ellipse_points,
+    sample_wedge_polygon, split_finite_subpaths,
 };
 pub use walker::{
     DisplayListViewport, DisplayListVisitor, MappedRect, PolygonRings, ResolvedRaster,

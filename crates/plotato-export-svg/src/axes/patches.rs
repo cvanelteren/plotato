@@ -37,6 +37,9 @@ where
         let mut items: Vec<(i32, u8, usize)> =
             Vec::with_capacity(series_order.len() + ax.patches.len() + 1);
         for &idx in series_order {
+            if ax.series[idx].is_unclipped_display_list() {
+                continue;
+            }
             items.push((series_zorder(&ax.series[idx]), 1, idx));
         }
         for (pidx, patch) in ax.patches.iter().enumerate() {
@@ -87,6 +90,9 @@ where
         }
     } else {
         for &idx in series_order {
+            if ax.series[idx].is_unclipped_display_list() {
+                continue;
+            }
             render_series_2d(
                 out,
                 spec,

@@ -5,7 +5,7 @@
 //! `plotato-core` so every rendering backend implements only thin primitive emission.
 
 use super::builder::DisplayList;
-use super::command::{FillStyle, PaintCmd, StrokeStyle, TextStyle};
+use super::command::{FillStyle, PaintCmd, PathFillRule, PathSeg, StrokeStyle, TextStyle};
 pub use super::ordering::{DisplayListViewport, MappedRect, orient_raster_rgba};
 use super::ordering::{
     needs_zorder_sort, push_ordered_indices, sample_arc_points_into, sample_wedge_polygon_into,
@@ -77,6 +77,8 @@ pub struct ResolvedRaster<'a> {
     pub rgba: &'a [u8],
     pub effective_alpha: f32,
     pub interpolation: Interpolation,
+    /// Counter-clockwise rotation angle in degrees around the mapped rect center.
+    pub rotation_deg: f64,
 }
 
 impl<'a> ResolvedRaster<'a> {
@@ -101,6 +103,7 @@ pub struct WalkScratch {
     points: Vec<[f64; 2]>,
     hole_points: Vec<[f64; 2]>,
     hole_spans: Vec<(usize, usize)>,
+    path_segs: Vec<PathSeg>,
 }
 
 /// Backend visitor driven by [`walk_display_list`].
@@ -163,6 +166,17 @@ pub trait DisplayListVisitor<'a> {
         &mut self,
         _rect: MappedRect,
         _fill: Option<&'a FillStyle>,
+        _stroke: Option<&'a StrokeStyle>,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    /// Emit a mapped general vector Bezier path.
+    fn path(
+        &mut self,
+        _segments: &[PathSeg],
+        _fill: Option<&'a FillStyle>,
+        _fill_rule: PathFillRule,
         _stroke: Option<&'a StrokeStyle>,
     ) -> Result<(), Self::Error> {
         Ok(())
@@ -496,6 +510,59 @@ where
             };
             visitor.rect(mapped, fill.as_ref(), stroke.as_ref())
         }
+        PaintCmd::Path {
+            segments,
+            fill,
+            fill_rule,
+            stroke,
+            space,
+        } => {
+            if segments.is_empty() {
+                return Ok(());
+            }
+            scratch.path_segs.clear();
+            scratch.path_segs.reserve(segments.len());
+            for &seg in segments {
+                match seg {
+                    PathSeg::MoveTo([x, y]) => {
+                        if let Some(p) = vp.map_point(x, y, *space) {
+                            scratch.path_segs.push(PathSeg::MoveTo(p));
+                        }
+                    }
+                    PathSeg::LineTo([x, y]) => {
+                        if let Some(p) = vp.map_point(x, y, *space) {
+                            scratch.path_segs.push(PathSeg::LineTo(p));
+                        }
+                    }
+                    PathSeg::QuadTo([cx, cy], [x, y]) => {
+                        if let (Some(c), Some(p)) =
+                            (vp.map_point(cx, cy, *space), vp.map_point(x, y, *space))
+                        {
+                            scratch.path_segs.push(PathSeg::QuadTo(c, p));
+                        }
+                    }
+                    PathSeg::CubicTo([c1x, c1y], [c2x, c2y], [x, y]) => {
+                        if let (Some(c1), Some(c2), Some(p)) = (
+                            vp.map_point(c1x, c1y, *space),
+                            vp.map_point(c2x, c2y, *space),
+                            vp.map_point(x, y, *space),
+                        ) {
+                            scratch.path_segs.push(PathSeg::CubicTo(c1, c2, p));
+                        }
+                    }
+                    PathSeg::Close => scratch.path_segs.push(PathSeg::Close),
+                }
+            }
+            if scratch.path_segs.is_empty() {
+                return Ok(());
+            }
+            visitor.path(
+                &scratch.path_segs,
+                fill.as_ref(),
+                *fill_rule,
+                stroke.as_ref(),
+            )
+        }
         PaintCmd::Raster {
             rect,
             width,
@@ -503,6 +570,7 @@ where
             rgba,
             alpha,
             interpolation,
+            rotation_deg,
             space,
         } => {
             let w = *width as usize;
@@ -517,6 +585,11 @@ where
             let Some(mapped) = vp.map_rect(*rect, *space) else {
                 return Ok(());
             };
+            let rot = if rotation_deg.is_finite() {
+                *rotation_deg
+            } else {
+                0.0
+            };
             visitor.raster(ResolvedRaster {
                 rect: mapped,
                 width: *width,
@@ -524,6 +597,7 @@ where
                 rgba,
                 effective_alpha,
                 interpolation: *interpolation,
+                rotation_deg: rot,
             })
         }
         PaintCmd::PushClip { rect, space } => {

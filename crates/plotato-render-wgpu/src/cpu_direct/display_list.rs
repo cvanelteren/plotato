@@ -4,7 +4,8 @@
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
     DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, LineJoin as DlLineJoin,
-    MappedRect, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle, walk_display_list,
+    MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle,
+    walk_display_list,
 };
 use plotato_style::{HatchPattern, LineCap as StyleLineCap, Theme};
 use resvg::tiny_skia::{
@@ -123,6 +124,38 @@ pub(super) fn paint_display_list(
     ctx: &RenderCtx<'_>,
     clip: ClipCtx<'_>,
 ) -> Result<(), WgpuError> {
+    paint_display_list_opt_clip(
+        pixmap,
+        dl,
+        axes_hatch,
+        mapper,
+        ctx,
+        clip.box_px,
+        Some(clip.mask),
+    )
+}
+
+/// Paint an unclipped [`DisplayList`] (`clip_on == false`) within a 2D Cartesian axes viewport.
+pub(super) fn paint_display_list_unclipped(
+    pixmap: &mut Pixmap,
+    dl: &DisplayList,
+    axes_hatch: HatchPattern,
+    mapper: &DirectMapper<'_>,
+    ctx: &RenderCtx<'_>,
+) -> Result<(), WgpuError> {
+    let full = (0.0, 0.0, pixmap.width() as f32, pixmap.height() as f32);
+    paint_display_list_opt_clip(pixmap, dl, axes_hatch, mapper, ctx, full, None)
+}
+
+fn paint_display_list_opt_clip(
+    pixmap: &mut Pixmap,
+    dl: &DisplayList,
+    axes_hatch: HatchPattern,
+    mapper: &DirectMapper<'_>,
+    ctx: &RenderCtx<'_>,
+    base_clip_box: (f32, f32, f32, f32),
+    base_clip_mask: Option<&Mask>,
+) -> Result<(), WgpuError> {
     let pb = mapper.plot_box;
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point_pt(x, y).map(|(px, py)| [px, py])
@@ -136,8 +169,8 @@ pub(super) fn paint_display_list(
         scale: ctx.scale,
         dpi: ctx.dpi,
         font_stack: ctx.font_stack,
-        base_clip_box: clip.box_px,
-        base_clip_mask: clip.mask,
+        base_clip_box,
+        base_clip_mask,
         clip_stack: Vec::new(),
     };
     walk_display_list(dl, &vp, &mut painter)
@@ -158,8 +191,13 @@ struct CpuDisplayPainter<'a> {
     dpi: f64,
     font_stack: &'a str,
     base_clip_box: (f32, f32, f32, f32),
-    base_clip_mask: &'a Mask,
+    base_clip_mask: Option<&'a Mask>,
     clip_stack: Vec<ClipLayer>,
+}
+
+#[inline]
+fn active_mask<'a>(stack: &'a [ClipLayer], base: Option<&'a Mask>) -> Option<&'a Mask> {
+    stack.last().map(|layer| &layer.mask).or(base)
 }
 
 impl CpuDisplayPainter<'_> {
@@ -178,30 +216,18 @@ impl CpuDisplayPainter<'_> {
         fill: Option<&FillStyle>,
         stroke: Option<&StrokeStyle>,
     ) {
-        let mask = self
-            .clip_stack
-            .last()
-            .map(|layer| &layer.mask)
-            .unwrap_or(self.base_clip_mask);
+        let mask = active_mask(&self.clip_stack, self.base_clip_mask);
         if let Some(f) = fill {
             let eff_alpha = f.effective_alpha();
             if eff_alpha > 0.0 {
                 let paint = solid_paint(f.color, f.alpha, true);
                 self.pixmap
-                    .fill_path(path, &paint, rule, Transform::identity(), Some(mask));
+                    .fill_path(path, &paint, rule, Transform::identity(), mask);
                 let eff_h = resolve_hatch(f.effective_hatch(), self.axes_hatch);
                 if !eff_h.is_none() {
                     let edge_col = stroke.filter(|s| s.is_visible()).map(|s| s.color);
                     let hcol = resolve_hatch_color(f.color, eff_alpha, edge_col, self.theme);
-                    fill_path_with_hatch(
-                        self.pixmap,
-                        path,
-                        eff_h,
-                        hcol,
-                        f.alpha,
-                        self.scale,
-                        Some(mask),
-                    );
+                    fill_path_with_hatch(self.pixmap, path, eff_h, hcol, f.alpha, self.scale, mask);
                 }
             }
         }
@@ -210,7 +236,7 @@ impl CpuDisplayPainter<'_> {
         {
             let paint = solid_paint(st.color, st.alpha, true);
             self.pixmap
-                .stroke_path(path, &paint, &sk_stroke, Transform::identity(), Some(mask));
+                .stroke_path(path, &paint, &sk_stroke, Transform::identity(), mask);
         }
     }
 }
@@ -233,13 +259,9 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
         }
         if let Some(path) = pb.finish() {
             let paint = solid_paint(stroke.color, stroke.alpha, true);
-            let mask = self
-                .clip_stack
-                .last()
-                .map(|layer| &layer.mask)
-                .unwrap_or(self.base_clip_mask);
+            let mask = active_mask(&self.clip_stack, self.base_clip_mask);
             self.pixmap
-                .stroke_path(&path, &paint, &sk_stroke, Transform::identity(), Some(mask));
+                .stroke_path(&path, &paint, &sk_stroke, Transform::identity(), mask);
         }
         Ok(())
     }
@@ -311,6 +333,53 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
         Ok(())
     }
 
+    fn path(
+        &mut self,
+        segments: &[PathSeg],
+        fill: Option<&'a FillStyle>,
+        fill_rule: PathFillRule,
+        stroke: Option<&'a StrokeStyle>,
+    ) -> Result<(), Self::Error> {
+        let mut pb = PathBuilder::new();
+        for &seg in segments {
+            match seg {
+                PathSeg::MoveTo([x, y]) => {
+                    pb.move_to((x * self.sx) as f32, (y * self.sy) as f32);
+                }
+                PathSeg::LineTo([x, y]) => {
+                    pb.line_to((x * self.sx) as f32, (y * self.sy) as f32);
+                }
+                PathSeg::QuadTo([cx, cy], [x, y]) => {
+                    pb.quad_to(
+                        (cx * self.sx) as f32,
+                        (cy * self.sy) as f32,
+                        (x * self.sx) as f32,
+                        (y * self.sy) as f32,
+                    );
+                }
+                PathSeg::CubicTo([c1x, c1y], [c2x, c2y], [x, y]) => {
+                    pb.cubic_to(
+                        (c1x * self.sx) as f32,
+                        (c1y * self.sy) as f32,
+                        (c2x * self.sx) as f32,
+                        (c2y * self.sy) as f32,
+                        (x * self.sx) as f32,
+                        (y * self.sy) as f32,
+                    );
+                }
+                PathSeg::Close => pb.close(),
+            }
+        }
+        if let Some(path) = pb.finish() {
+            let rule = match fill_rule {
+                PathFillRule::NonZero => FillRule::Winding,
+                PathFillRule::EvenOdd => FillRule::EvenOdd,
+            };
+            self.fill_and_hatch_path(&path, rule, fill, stroke);
+        }
+        Ok(())
+    }
+
     fn text(&mut self, t: ResolvedText<'a>) -> Result<(), Self::Error> {
         let label = TextLabel {
             text: t.text.to_string(),
@@ -329,11 +398,7 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
         };
         let w = self.pixmap.width();
         let h = self.pixmap.height();
-        let mask_data = self
-            .clip_stack
-            .last()
-            .map(|layer| layer.mask.data())
-            .unwrap_or_else(|| self.base_clip_mask.data());
+        let mask_data = active_mask(&self.clip_stack, self.base_clip_mask).map(|m| m.data());
         crate::text::composite_labels_premul_with_family(
             self.pixmap.data_mut(),
             w,
@@ -341,7 +406,7 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
             &[label],
             self.dpi,
             self.font_stack,
-            Some(mask_data),
+            mask_data,
         )?;
         Ok(())
     }
@@ -395,15 +460,16 @@ impl<'a> DisplayListVisitor<'a> for CpuDisplayPainter<'_> {
                 Interpolation::Bilinear => FilterQuality::Bilinear,
             },
         };
-        let ts = Transform::from_scale(rw / (raster.width as f32), rh / (raster.height as f32))
+        let mut ts = Transform::from_scale(rw / (raster.width as f32), rh / (raster.height as f32))
             .post_translate(rx, ry);
-        let mask = self
-            .clip_stack
-            .last()
-            .map(|layer| &layer.mask)
-            .unwrap_or(self.base_clip_mask);
+        if raster.rotation_deg.abs() > 1e-6 {
+            let cx = rx + 0.5 * rw;
+            let cy = ry + 0.5 * rh;
+            ts = ts.post_rotate_at((-raster.rotation_deg) as f32, cx, cy);
+        }
+        let mask = active_mask(&self.clip_stack, self.base_clip_mask);
         self.pixmap
-            .draw_pixmap(0, 0, img_pm.as_ref(), &paint, ts, Some(mask));
+            .draw_pixmap(0, 0, img_pm.as_ref(), &paint, ts, mask);
         Ok(())
     }
 

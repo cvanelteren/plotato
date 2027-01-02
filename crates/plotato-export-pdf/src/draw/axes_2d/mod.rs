@@ -236,7 +236,24 @@ pub(super) fn render_axes_2d(
         render_secondary_axes(surface, ax_layout, &ctx.mapper, theme, fonts);
     }
 
-    // 4c. Unclipped annotations (host + twins, rendered outside plot_box clip)
+    // 4c. Unclipped DisplayList layers (`clip_on == false`) and unclipped annotations
+    let mut unclipped_dls: Vec<(i32, usize, &plotato_core::DisplayList)> = ax
+        .series
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, s)| s.as_unclipped_display_list().map(|(dl, z)| (z, idx, dl)))
+        .collect();
+    unclipped_dls.sort_by_key(|&(z, idx, _)| (z, idx));
+    for (_, _, display_list) in unclipped_dls {
+        super::display_list::paint_display_list(
+            surface,
+            display_list,
+            &ctx.mapper,
+            ax.config.hatch,
+            theme,
+            fonts,
+        )?;
+    }
     render_unclipped_annotations(surface, &ctx);
 
     // 5. Labels & titles

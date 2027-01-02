@@ -125,7 +125,7 @@ def test_schema_delegates_rust_topics_and_multi_language_idioms() -> None:
 
     dl = plotato_schema(topic="display_list")
     assert dl["topic"] == "display_list"
-    assert dl["count"] == 11
+    assert dl["count"] == 12
 
     series = plotato_schema(topic="series")
     assert series["topic"] == "series"

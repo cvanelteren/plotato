@@ -33,4 +33,5 @@ plotato-mcp = { path = "../plotato-mcp", default-features = false }
 plotato-window = { workspace = true, optional = true }
 pyo3 = { workspace = true, features = ["abi3-py310", "multiple-pymethods"] }
 numpy.workspace = true
+png.workspace = true
 serde_json.workspace = true

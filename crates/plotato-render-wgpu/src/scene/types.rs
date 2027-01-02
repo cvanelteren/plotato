@@ -71,6 +71,7 @@ pub struct DrawBatchImage {
     pub width: u32,
     pub height: u32,
     pub rgba_pixels: Option<Arc<Vec<u8>>>,
+    pub rotation_deg: f32,
 }
 
 #[derive(Debug, Clone)]

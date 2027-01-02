@@ -33,6 +33,85 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
+/// Decode PNG bytes into `(height, width, rgba_bytes)` straight RGBA8 pixels in pure Rust.
+///
+/// Parameters
+/// ----------
+/// data : bytes
+///     Raw PNG-encoded byte buffer.
+///
+/// Returns
+/// -------
+/// tuple of (int, int, bytes)
+///     Image ``(height, width, rgba_bytes)`` with ``height * width * 4`` bytes.
+#[pyfunction]
+fn decode_png_rgba<'py>(
+    py: Python<'py>,
+    data: &[u8],
+) -> PyResult<(u32, u32, Bound<'py, pyo3::types::PyBytes>)> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder
+        .read_info()
+        .map_err(|e| errors::data_err(py, format!("PNG header decode failed: {e}")))?;
+    let buf_size = reader
+        .output_buffer_size()
+        .ok_or_else(|| errors::data_err(py, "PNG output buffer size overflow"))?;
+    let mut raw = vec![0u8; buf_size];
+    let info = reader
+        .next_frame(&mut raw)
+        .map_err(|e| errors::data_err(py, format!("PNG frame decode failed: {e}")))?;
+    let w = info.width;
+    let h = info.height;
+    if w == 0 || h == 0 {
+        return Err(errors::data_err(
+            py,
+            "PNG image dimensions must be positive",
+        ));
+    }
+    let npix = (w as usize)
+        .checked_mul(h as usize)
+        .ok_or_else(|| errors::data_err(py, "PNG pixel count overflow"))?;
+    let pixels = &raw[..info.buffer_size()];
+    let mut rgba = vec![0u8; npix * 4];
+    match info.color_type {
+        png::ColorType::Rgba => rgba.copy_from_slice(&pixels[..npix * 4]),
+        png::ColorType::Rgb => {
+            for i in 0..npix {
+                rgba[i * 4] = pixels[i * 3];
+                rgba[i * 4 + 1] = pixels[i * 3 + 1];
+                rgba[i * 4 + 2] = pixels[i * 3 + 2];
+                rgba[i * 4 + 3] = 255;
+            }
+        }
+        png::ColorType::GrayscaleAlpha => {
+            for i in 0..npix {
+                let g = pixels[i * 2];
+                rgba[i * 4] = g;
+                rgba[i * 4 + 1] = g;
+                rgba[i * 4 + 2] = g;
+                rgba[i * 4 + 3] = pixels[i * 2 + 1];
+            }
+        }
+        png::ColorType::Grayscale => {
+            for i in 0..npix {
+                let g = pixels[i];
+                rgba[i * 4] = g;
+                rgba[i * 4 + 1] = g;
+                rgba[i * 4 + 2] = g;
+                rgba[i * 4 + 3] = 255;
+            }
+        }
+        other => {
+            return Err(errors::data_err(
+                py,
+                format!("unsupported PNG color type: {other:?}"),
+            ));
+        }
+    }
+    Ok((h, w, pyo3::types::PyBytes::new(py, &rgba)))
+}
+
 /// Return the installed Plotato package version string (e.g. ``"0.7.0"``).
 ///
 /// Returns
@@ -439,6 +518,7 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(wcag_contrast_ratio_rgba_py, m)?)?;
     m.add_function(wrap_pyfunction!(perceptual_delta_e_py, m)?)?;
     m.add_function(wrap_pyfunction!(check_palette_cvd_py, m)?)?;
+    m.add_function(wrap_pyfunction!(decode_png_rgba, m)?)?;
     sci_bindings::register_sci_functions(m)?;
     grammar_bindings::register_grammar_functions(m)?;
     mcp_bridge::register_mcp_functions(m)?;

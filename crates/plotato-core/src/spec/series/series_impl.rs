@@ -374,6 +374,25 @@ impl SeriesSpec {
         self.is_raster_backdrop() || matches!(self, Self::Contour { filled: true, .. })
     }
 
+    /// Return `true` when this series is a [`SeriesSpec::DisplayList`] with `clip_on == false`.
+    #[inline]
+    pub fn is_unclipped_display_list(&self) -> bool {
+        matches!(self, Self::DisplayList { display_list, .. } if !display_list.clip_on)
+    }
+
+    /// Borrow `(display_list, zorder)` when this series is an unclipped [`SeriesSpec::DisplayList`].
+    #[inline]
+    pub fn as_unclipped_display_list(&self) -> Option<(&crate::display_list::DisplayList, i32)> {
+        match self {
+            Self::DisplayList {
+                display_list,
+                zorder,
+                ..
+            } if !display_list.clip_on => Some((display_list, *zorder)),
+            _ => None,
+        }
+    }
+
     /// Return `(x, y, color, alpha)` when this series is a 2D [`SeriesSpec::Line`].
     #[inline]
     pub fn as_line_xy_color(&self) -> Option<(&[f64], &[f64], Color, f32)> {

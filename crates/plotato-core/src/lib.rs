@@ -42,6 +42,7 @@ pub mod spec;
 pub mod stat_plots;
 pub mod stats;
 pub mod streaming;
+pub mod svg;
 pub mod ternary;
 pub mod ticks;
 
@@ -93,7 +94,7 @@ pub use datashade::{
 };
 pub use display_list::{
     CoordSpace, DisplayList, DisplayListBuilder, DisplayRect, FillStyle, LineJoin, PaintCmd,
-    StrokeStyle, TextStyle,
+    PathFillRule, PathSeg, StrokeStyle, TextStyle,
 };
 pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
 pub use dynamical::{
@@ -186,6 +187,10 @@ pub use streaming::{
     StreamChannelConfig, StreamChannelDelta, StreamConfig, StreamDeltaBatch, StreamFrameDelta,
     StreamRegistry, StreamSeries, StreamSyncReport, StreamWindowBounds, YRangeTracker,
     downsample_ring_into, parse_stream_color,
+};
+pub use svg::{
+    MAX_SVG_BYTES, MAX_SVG_DEPTH, MAX_SVG_ELEMENTS, ParsedSvg, SvgAnchor, SvgAnchorSpace, SvgNode,
+    SvgOptions, SvgPlacement, compile_svg_to_display_list, parse_and_sanitize_svg,
 };
 pub use ternary::{
     SQRT3_OVER_2, TernaryConfig, add_ternary_vertex_label, apply_ternary_frame,

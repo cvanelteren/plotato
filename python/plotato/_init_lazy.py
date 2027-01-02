@@ -269,6 +269,11 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "RegularPolygon": (".patches", "RegularPolygon"),
     "Wedge": (".patches", "Wedge"),
     "draw_card": (".card", "draw_card"),
+    # Scientific SVG icon registry
+    "list_icons": (".icons", "list_icons"),
+    "get_icon_svg": (".icons", "get_icon_svg"),
+    "register_icon": (".icons", "register_icon"),
+    "unregister_icon": (".icons", "unregister_icon"),
     # Geographic & cartographic helpers
     "add_cyclic": (".geo_io", "add_cyclic"),
     "available_basemaps": ("._plotato", "available_basemaps"),
@@ -364,6 +369,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "geo_seismo_strat",
         "grammar_plus",
         "gridspec",
+        "icons",
         "legends",
         "magic",
         "palettes",

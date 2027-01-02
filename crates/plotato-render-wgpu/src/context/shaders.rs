@@ -374,7 +374,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 pub(super) const SHADER_IMAGE_WGSL: &str = r#"
 struct UniformsImage {
     fig_size: vec2<f32>,
-    _pad0: vec2<f32>,
+    rot_cos_sin: vec2<f32>,
     rect_pt: vec4<f32>,
     uv_rect: vec4<f32>,
 };
@@ -404,8 +404,14 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
         vec2<f32>(0.0, 1.0),
     );
     let c = corners[vid];
-    let px = ui.rect_pt.x + c.x * ui.rect_pt.z;
-    let py = ui.rect_pt.y + c.y * ui.rect_pt.w;
+    let cx = ui.rect_pt.x + 0.5 * ui.rect_pt.z;
+    let cy = ui.rect_pt.y + 0.5 * ui.rect_pt.w;
+    let lx = (c.x - 0.5) * ui.rect_pt.z;
+    let ly = (c.y - 0.5) * ui.rect_pt.w;
+    let cs = ui.rot_cos_sin.x;
+    let sn = ui.rot_cos_sin.y;
+    let px = cx + lx * cs + ly * sn;
+    let py = cy - lx * sn + ly * cs;
     let w = max(ui.fig_size.x, 1e-6);
     let h = max(ui.fig_size.y, 1e-6);
     var out: VsOut;

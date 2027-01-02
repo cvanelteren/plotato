@@ -176,6 +176,20 @@ pub(super) fn render_axes_2d(
         grid.emit(out, al, &mapper, clip_id, true);
     }
 
+    // 3c. Unclipped DisplayList layers (`clip_on == false`) drawn outside the plot_box clip
+    for &idx in series_order {
+        if let Some((display_list, _)) = ax.series[idx].as_unclipped_display_list() {
+            crate::display_list::paint_display_list(
+                out,
+                display_list,
+                &mapper,
+                theme,
+                ax.config.hatch,
+                hatches,
+            )?;
+        }
+    }
+
     // 4. Adaptive embed chrome decisions + Clean UltraPlot spines
     let chrome = adaptive_chrome_ctx()
         .map(|ctx| crate::chrome::cartesian_chrome_flags(&ctx, theme, ax, al, is_inset))

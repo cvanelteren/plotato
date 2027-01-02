@@ -413,12 +413,13 @@ pub(super) fn prepare_interactive_item_bgs<'a>(
                             bi.rect_pt.height,
                         )
                     };
+                    let rad = bi.rotation_deg.to_radians();
                     let ui = UniformsImage {
                         fig_size: [
                             retained.scene.fig_width_pt as f32,
                             retained.scene.fig_height_pt as f32,
                         ],
-                        _pad0: [0.0, 0.0],
+                        rot_cos_sin: [rad.cos(), rad.sin()],
                         rect_pt: [rx as f32, ry as f32, rw as f32, rh as f32],
                         uv_rect: bi.uv_rect,
                     };

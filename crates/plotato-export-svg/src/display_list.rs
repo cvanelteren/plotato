@@ -9,8 +9,8 @@ use crate::util::{DataMapper2D, SvgTextStyle, push_opacity_attr, push_text, writ
 use base64::Engine as _;
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
-    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, MappedRect, PolygonRings,
-    ResolvedRaster, ResolvedText, StrokeStyle, walk_display_list,
+    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, MappedRect, PathFillRule,
+    PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle, walk_display_list,
 };
 use plotato_layout::Rect;
 use plotato_style::{HatchPattern, Theme};
@@ -271,6 +271,46 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
         Ok(())
     }
 
+    fn path(
+        &mut self,
+        segments: &[PathSeg],
+        fill: Option<&'a FillStyle>,
+        fill_rule: PathFillRule,
+        stroke: Option<&'a StrokeStyle>,
+    ) -> Result<(), Self::Error> {
+        let mut d = String::with_capacity(segments.len() * 18);
+        for &seg in segments {
+            match seg {
+                PathSeg::MoveTo([x, y]) => {
+                    if !d.is_empty() {
+                        d.push(' ');
+                    }
+                    let _ = write!(d, "M{x:.2},{y:.2}");
+                }
+                PathSeg::LineTo([x, y]) => {
+                    let _ = write!(d, " L{x:.2},{y:.2}");
+                }
+                PathSeg::QuadTo([cx, cy], [x, y]) => {
+                    let _ = write!(d, " Q{cx:.2},{cy:.2} {x:.2},{y:.2}");
+                }
+                PathSeg::CubicTo([c1x, c1y], [c2x, c2y], [x, y]) => {
+                    let _ = write!(d, " C{c1x:.2},{c1y:.2} {c2x:.2},{c2y:.2} {x:.2},{y:.2}");
+                }
+                PathSeg::Close => d.push('Z'),
+            }
+        }
+        if d.is_empty() {
+            return Ok(());
+        }
+        self.emit_filled_stroked(fill, stroke, |buf, is_fill| {
+            let _ = write!(buf, "<path d=\"{d}\"");
+            if is_fill && fill_rule == PathFillRule::EvenOdd {
+                buf.push_str(" fill-rule=\"evenodd\"");
+            }
+        });
+        Ok(())
+    }
+
     fn text(&mut self, t: ResolvedText<'a>) -> Result<(), Self::Error> {
         push_text(
             self.out,
@@ -309,6 +349,15 @@ impl<'a> DisplayListVisitor<'a> for SvgPainter<'_> {
             "<image href=\"data:image/png;base64,{b64}\" x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" preserveAspectRatio=\"none\"",
             r.x, r.y, r.width, r.height
         );
+        if raster.rotation_deg.abs() > 1e-6 {
+            let cx = r.x + 0.5 * r.width;
+            let cy = r.y + 0.5 * r.height;
+            let _ = write!(
+                self.out,
+                " transform=\"rotate({:.2} {cx:.2} {cy:.2})\"",
+                -raster.rotation_deg
+            );
+        }
         if raster.interpolation == Interpolation::Nearest {
             self.out.push_str(" image-rendering=\"pixelated\"");
         }

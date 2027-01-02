@@ -101,6 +101,7 @@ pub fn paint_cmd_variant_name(cmd: &PaintCmd) -> &'static str {
         PaintCmd::Wedge { .. } => "Wedge",
         PaintCmd::Rect { .. } => "Rect",
         PaintCmd::Text { .. } => "Text",
+        PaintCmd::Path { .. } => "Path",
         PaintCmd::Raster { .. } => "Raster",
         PaintCmd::PushClip { .. } => "PushClip",
         PaintCmd::PopClip => "PopClip",
@@ -239,7 +240,7 @@ pub(crate) const CONTROL_VARIANTS: &[VariantDescriptor] = &[
     vd!("custom", ["id", "label", "plugin_kind", "value", "config", "bindings", "host_callback"], "Forward-compatible plugin extension control with arbitrary JSON value/config"),
 ];
 
-/// Canonical descriptors for all 11 [`PaintCmd`] variants.
+/// Canonical descriptors for all 12 [`PaintCmd`] variants.
 #[rustfmt::skip]
 pub(crate) const PAINT_CMD_VARIANTS: &[VariantDescriptor] = &[
     vd!("Polyline", ["points", "stroke", "closed", "space"], "Open or closed stroked polyline (NaN breaks subpaths)"),
@@ -249,7 +250,8 @@ pub(crate) const PAINT_CMD_VARIANTS: &[VariantDescriptor] = &[
     vd!("Wedge", ["cx", "cy", "radius", "inner_radius", "start_deg", "end_deg", "fill", "stroke", "space"], "Solid sector or annular wedge"),
     vd!("Rect", ["rect", "fill", "stroke", "space"], "Axis-aligned rectangle {x, y, width, height}"),
     vd!("Text", ["x", "y", "text", "style", "space"], "Positioned plain or mathtext label"),
-    vd!("Raster", ["rect", "width", "height", "rgba", "alpha", "interpolation", "space"], "Inline straight-alpha RGBA8 raster"),
+    vd!("Path", ["segments", "fill", "fill_rule", "stroke", "space"], "General vector path with lines and quadratic/cubic Beziers"),
+    vd!("Raster", ["rect", "width", "height", "rgba", "alpha", "interpolation", "rotation_deg", "space"], "Inline straight-alpha RGBA8 raster"),
     vd!("PushClip", ["rect", "space"], "Push rectangular clip region (must pair with PopClip)"),
     vd!("PopClip", [], "Pop most recent clip region"),
     vd!("Group", ["id", "zorder", "clip_on", "commands"], "Logical command group with optional id, zorder, and clip flag"),
@@ -335,8 +337,8 @@ pub(crate) fn topic_display_list() -> Value {
     let sample_dl = dl_builder.build();
     json!({
         "topic": "display_list",
-        "encoding": "DisplayList { commands: Vec<PaintCmd>, bounds_override?, exclude_from_bounds? }",
-        "coord_spaces": ["Data", "AxesFraction", "PointsOffsetFromData { x, y }"],
+        "encoding": "DisplayList { commands: Vec<PaintCmd>, bounds_override?, exclude_from_bounds?, clip_on?, tight_bounds? }",
+        "coord_spaces": ["Data", "AxesFraction", "PointsOffsetFromData { x, y }", "PointsOffsetFromAxesFraction { x, y }"],
         "count": commands.len(),
         "commands": commands,
         "exec_usage": "Pass `display_list` directly to plotato_exec (standalone or combined with spec/figure_id + optional axes_id).",

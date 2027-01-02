@@ -127,6 +127,7 @@ fn validation_catches_unbalanced_clips_and_bad_raster() {
             rgba: vec![0; 12],
             alpha: 1.0,
             interpolation: Interpolation::Nearest,
+            rotation_deg: 0.0,
             space: CoordSpace::AxesFraction,
         }],
         ..DisplayList::default()

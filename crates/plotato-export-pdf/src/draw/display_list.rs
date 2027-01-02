@@ -11,7 +11,8 @@ use super::primitives::{
 };
 use plotato_core::display_list::{
     DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, LineJoin as DlLineJoin,
-    MappedRect, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle, walk_display_list,
+    MappedRect, PathFillRule, PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle,
+    walk_display_list,
 };
 
 #[inline]
@@ -265,6 +266,66 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
         self.draw_filled_hatched_stroked(&path, FillRule::NonZero, fill, stroke, Some(r), true)
     }
 
+    fn path(
+        &mut self,
+        segments: &[PathSeg],
+        fill: Option<&'a FillStyle>,
+        fill_rule: PathFillRule,
+        stroke: Option<&'a StrokeStyle>,
+    ) -> Result<(), Self::Error> {
+        let mut pb = PathBuilder::new();
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        let mut track = |x: f64, y: f64| {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        };
+        for &seg in segments {
+            match seg {
+                PathSeg::MoveTo([x, y]) => {
+                    track(x, y);
+                    pb.move_to(x as f32, y as f32);
+                }
+                PathSeg::LineTo([x, y]) => {
+                    track(x, y);
+                    pb.line_to(x as f32, y as f32);
+                }
+                PathSeg::QuadTo([cx, cy], [x, y]) => {
+                    track(cx, cy);
+                    track(x, y);
+                    pb.quad_to(cx as f32, cy as f32, x as f32, y as f32);
+                }
+                PathSeg::CubicTo([c1x, c1y], [c2x, c2y], [x, y]) => {
+                    track(c1x, c1y);
+                    track(c2x, c2y);
+                    track(x, y);
+                    pb.cubic_to(
+                        c1x as f32, c1y as f32, c2x as f32, c2y as f32, x as f32, y as f32,
+                    );
+                }
+                PathSeg::Close => pb.close(),
+            }
+        }
+        let Some(path) = pb.finish() else {
+            return Ok(());
+        };
+        let rule = match fill_rule {
+            PathFillRule::NonZero => FillRule::NonZero,
+            PathFillRule::EvenOdd => FillRule::EvenOdd,
+        };
+        let bounds = (min_x.is_finite() && max_x > min_x && max_y > min_y).then_some(Rect {
+            x: min_x,
+            y: min_y,
+            width: max_x - min_x,
+            height: max_y - min_y,
+        });
+        self.draw_filled_hatched_stroked(&path, rule, fill, stroke, bounds, false)
+    }
+
     fn text(&mut self, t: ResolvedText<'a>) -> Result<(), Self::Error> {
         draw_annotation_styled(
             self.surface,
@@ -299,7 +360,18 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
             return Ok(());
         };
         let oriented = raster.to_oriented_rgba();
-        crate::fast_pack::draw_rgba_image_fast(
+        let rotated = raster.rotation_deg.abs() > 1e-6;
+        if rotated {
+            let cx = (r.x + 0.5 * r.width) as f32;
+            let cy = (r.y + 0.5 * r.height) as f32;
+            self.surface
+                .push_transform(&krilla::geom::Transform::from_rotate_at(
+                    (-raster.rotation_deg) as f32,
+                    cx,
+                    cy,
+                ));
+        }
+        let res = crate::fast_pack::draw_rgba_image_fast(
             self.surface,
             &oriented,
             crate::fast_pack::PdfImagePlacement {
@@ -309,7 +381,11 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
                 dest_xy: [r.x as f32, r.y as f32],
                 dest_size,
             },
-        )
+        );
+        if rotated {
+            self.surface.pop();
+        }
+        res
     }
 
     fn push_clip(&mut self, rect: Option<MappedRect>) -> Result<bool, Self::Error> {

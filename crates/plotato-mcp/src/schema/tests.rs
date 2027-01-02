@@ -569,6 +569,16 @@ fn schema_exhaustively_covers_series_layers_controls_paint_cmds_scales_and_langs
             style: Default::default(),
             space: Default::default(),
         },
+        PaintCmd::Path {
+            segments: vec![
+                plotato_core::PathSeg::MoveTo([0.0, 0.0]),
+                plotato_core::PathSeg::LineTo([1.0, 1.0]),
+            ],
+            fill: None,
+            fill_rule: Default::default(),
+            stroke: Some(Default::default()),
+            space: Default::default(),
+        },
         PaintCmd::Raster {
             rect: DisplayRect::new(0.0, 0.0, 1.0, 1.0),
             width: 1,
@@ -576,6 +586,7 @@ fn schema_exhaustively_covers_series_layers_controls_paint_cmds_scales_and_langs
             rgba: vec![255, 0, 0, 255],
             alpha: 1.0,
             interpolation: plotato_core::Interpolation::Nearest,
+            rotation_deg: 0.0,
             space: Default::default(),
         },
         PaintCmd::PushClip {
@@ -596,11 +607,10 @@ fn schema_exhaustively_covers_series_layers_controls_paint_cmds_scales_and_langs
     }
     let dl = DisplayList {
         commands: cmds,
-        bounds_override: None,
-        exclude_from_bounds: false,
+        ..DisplayList::default()
     };
     dl.validate()
-        .expect("DisplayList with all 11 PaintCmd variants must validate");
+        .expect("DisplayList with all 12 PaintCmd variants must validate");
 
     // 6. ScaleKind exhaustiveness
     let scales_doc = query_schema(Some("scales"), None, 50).unwrap();

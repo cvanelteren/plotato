@@ -96,6 +96,36 @@ pub enum CoordSpace {
     AxesFraction,
     /// Typographic point offsets `(dx, dy)` (with `+x` right, `+y` up) relative to data anchor `(x, y)`.
     PointsOffsetFromData { x: f64, y: f64 },
+    /// Typographic point offsets `(dx, dy)` (with `+x` right, `+y` up) relative to axes-fraction anchor `(x, y)`.
+    PointsOffsetFromAxesFraction { x: f64, y: f64 },
+}
+
+/// Winding fill rule for [`PaintCmd::Path`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum PathFillRule {
+    #[default]
+    NonZero,
+    EvenOdd,
+}
+
+impl PathFillRule {
+    /// SVG `fill-rule` attribute string.
+    pub fn as_svg_str(self) -> &'static str {
+        match self {
+            Self::NonZero => "nonzero",
+            Self::EvenOdd => "evenodd",
+        }
+    }
+}
+
+/// Atomic vector path segment inside [`PaintCmd::Path`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum PathSeg {
+    MoveTo([f64; 2]),
+    LineTo([f64; 2]),
+    QuadTo([f64; 2], [f64; 2]),
+    CubicTo([f64; 2], [f64; 2], [f64; 2]),
+    Close,
 }
 
 /// Stroke corner join style.
@@ -490,8 +520,21 @@ pub enum PaintCmd {
         #[serde(default)]
         space: CoordSpace,
     },
+    /// General vector path supporting lines, quadratic/cubic Beziers, subpaths, and fill rules.
+    Path {
+        segments: Vec<PathSeg>,
+        #[serde(default)]
+        fill: Option<FillStyle>,
+        #[serde(default)]
+        fill_rule: PathFillRule,
+        #[serde(default)]
+        stroke: Option<StrokeStyle>,
+        #[serde(default)]
+        space: CoordSpace,
+    },
     /// Inline straight-alpha RGBA8 raster mapped to `rect` in `space` (supports `Data`,
-    /// `AxesFraction`, and `PointsOffsetFromData`). Row 0 is the top edge (`y + height`).
+    /// `AxesFraction`, `PointsOffsetFromData`, and `PointsOffsetFromAxesFraction`).
+    /// Row 0 is the top edge (`y + height`). `rotation_deg` rotates CCW around the rect center.
     Raster {
         rect: DisplayRect,
         width: u32,
@@ -501,6 +544,8 @@ pub enum PaintCmd {
         alpha: f32,
         #[serde(default = "default_interpolation")]
         interpolation: Interpolation,
+        #[serde(default)]
+        rotation_deg: f64,
         #[serde(default)]
         space: CoordSpace,
     },

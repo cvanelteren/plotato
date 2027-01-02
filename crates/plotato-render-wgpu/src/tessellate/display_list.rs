@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use plotato_core::Interpolation;
 use plotato_core::display_list::{
-    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, MappedRect, PolygonRings,
-    ResolvedRaster, ResolvedText, StrokeStyle, sample_ellipse_points, walk_display_list,
+    DisplayList, DisplayListViewport, DisplayListVisitor, FillStyle, MappedRect, PathFillRule,
+    PathSeg, PolygonRings, ResolvedRaster, ResolvedText, StrokeStyle, flatten_path_subpaths,
+    sample_ellipse_points, walk_display_list,
 };
 use plotato_layout::Rect;
 use plotato_style::{HatchPattern, LineStyle};
@@ -50,13 +51,27 @@ pub(crate) fn paint_display_list(
     let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
         mapper.map_point(x, y).map(|(px, py)| [px, py])
     });
-    paint_with_viewport(sb, dl, pb, &vp, default_hatch)
+    paint_with_viewport(sb, dl, Some(pb), &vp, default_hatch)
+}
+
+/// Tessellate an unclipped [`DisplayList`] (`clip_on == false`) within a 2D Cartesian axes viewport.
+pub(crate) fn paint_display_list_unclipped(
+    sb: &mut SceneBuilder<'_>,
+    dl: &DisplayList,
+    mapper: &DataMapper2D<'_>,
+    default_hatch: HatchPattern,
+) -> Result<(), WgpuError> {
+    let pb = mapper.plot_box;
+    let vp = DisplayListViewport::new(pb.x, pb.y, pb.width, pb.height, |x, y| {
+        mapper.map_point(x, y).map(|(px, py)| [px, py])
+    });
+    paint_with_viewport(sb, dl, None, &vp, default_hatch)
 }
 
 fn paint_with_viewport<F>(
     sb: &mut SceneBuilder<'_>,
     dl: &DisplayList,
-    plot_box: Rect,
+    base_clip: Option<Rect>,
     vp: &DisplayListViewport<F>,
     default_hatch: HatchPattern,
 ) -> Result<(), WgpuError>
@@ -68,12 +83,12 @@ where
     }
     let mut painter = WgpuDisplayPainter {
         sb,
-        plot_box,
+        base_clip,
         default_hatch,
-        clip_stack: vec![plot_box],
+        clip_stack: vec![base_clip],
     };
     walk_display_list(dl, vp, &mut painter)?;
-    painter.sb.begin_2d(Some(plot_box));
+    painter.sb.begin_2d(base_clip);
     Ok(())
 }
 
@@ -121,6 +136,24 @@ fn point_in_tri(p: (f64, f64), a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> b
     let has_neg = (d1 < -1e-12) || (d2 < -1e-12) || (d3 < -1e-12);
     let has_pos = (d1 > 1e-12) || (d2 > 1e-12) || (d3 > 1e-12);
     !(has_neg && has_pos)
+}
+
+fn point_in_polygon(p: (f64, f64), ring: &[(f64, f64)]) -> bool {
+    let mut inside = false;
+    let n = ring.len();
+    if n < 3 {
+        return false;
+    }
+    let mut j = n - 1;
+    for i in 0..n {
+        let (xi, yi) = ring[i];
+        let (xj, yj) = ring[j];
+        if ((yi > p.1) != (yj > p.1)) && (p.0 < (xj - xi) * (p.1 - yi) / (yj - yi) + xi) {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
 }
 
 /// Merge interior holes into a simple outer polygon via horizontal visibility bridges
@@ -275,15 +308,15 @@ fn raster_fingerprint(width: u32, height: u32, rgba: &[u8], alpha: f32) -> u64 {
 
 struct WgpuDisplayPainter<'a, 's> {
     sb: &'a mut SceneBuilder<'s>,
-    plot_box: Rect,
+    base_clip: Option<Rect>,
     default_hatch: HatchPattern,
-    clip_stack: Vec<Rect>,
+    clip_stack: Vec<Option<Rect>>,
 }
 
 impl WgpuDisplayPainter<'_, '_> {
     #[inline]
-    fn active_clip(&self) -> Rect {
-        *self.clip_stack.last().unwrap_or(&self.plot_box)
+    fn active_clip(&self) -> Option<Rect> {
+        self.clip_stack.last().copied().unwrap_or(self.base_clip)
     }
 }
 
@@ -443,6 +476,96 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         Ok(())
     }
 
+    fn path(
+        &mut self,
+        segments: &[PathSeg],
+        fill: Option<&'a FillStyle>,
+        _fill_rule: PathFillRule,
+        stroke: Option<&'a StrokeStyle>,
+    ) -> Result<(), Self::Error> {
+        let subpaths = flatten_path_subpaths(segments, 0.25);
+        if subpaths.is_empty() {
+            return Ok(());
+        }
+        if let Some(f) = fill
+            && f.effective_alpha() > 0.0
+        {
+            let rings: Vec<Vec<(f64, f64)>> = subpaths
+                .iter()
+                .filter(|(pts, _)| pts.len() >= 3)
+                .map(|(pts, _)| pts.iter().map(|&[x, y]| (x, y)).collect())
+                .collect();
+            if !rings.is_empty() {
+                if rings.len() == 1 {
+                    fill_polygon_with_hatch(
+                        self.sb,
+                        &rings[0],
+                        &[],
+                        fill,
+                        stroke,
+                        self.default_hatch,
+                    );
+                } else {
+                    // Group rings with largest-area exterior and contained interior holes.
+                    let mut areas: Vec<(usize, f64)> = rings
+                        .iter()
+                        .enumerate()
+                        .map(|(i, r)| (i, signed_area(r).abs()))
+                        .collect();
+                    areas.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    let mut used = vec![false; rings.len()];
+                    for &(idx, _) in &areas {
+                        if used[idx] {
+                            continue;
+                        }
+                        used[idx] = true;
+                        let ext = &rings[idx];
+                        let mut holes = Vec::new();
+                        for &(j, _) in &areas {
+                            if !used[j] && point_in_polygon(rings[j][0], ext) {
+                                used[j] = true;
+                                holes.push(rings[j].clone());
+                            }
+                        }
+                        fill_polygon_with_hatch(
+                            self.sb,
+                            ext,
+                            &holes,
+                            fill,
+                            stroke,
+                            self.default_hatch,
+                        );
+                    }
+                }
+            }
+        }
+        if let Some(st) = stroke.filter(|s| s.is_visible()) {
+            let dashes = st.normalized_dashes();
+            let dash_opt = (!dashes.is_empty()).then_some(dashes.as_slice());
+            let col = color_to_arr(st.color, st.alpha);
+            for (pts, closed) in &subpaths {
+                if pts.len() < 2 {
+                    continue;
+                }
+                let mut mapped: Vec<(f64, f64)> =
+                    Vec::with_capacity(pts.len() + usize::from(*closed));
+                mapped.extend(pts.iter().map(|&[x, y]| (x, y)));
+                if *closed {
+                    mapped.push(mapped[0]);
+                }
+                self.sb.b2.push_polyline_styled(
+                    &mapped,
+                    st.width_pt,
+                    LineStyle::Solid,
+                    (dash_opt, None),
+                    Some(st.cap),
+                    col,
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn text(&mut self, t: ResolvedText<'a>) -> Result<(), Self::Error> {
         self.sb.labels.push(TextLabel {
             text: t.text.to_string(),
@@ -473,7 +596,7 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
         let active_clip = self.active_clip();
         let m = raster.rect;
         self.sb.push_image(DrawBatchImage {
-            scissor: Some(active_clip),
+            scissor: active_clip,
             data_axes_id: None,
             rect_pt: Rect {
                 x: m.x,
@@ -488,40 +611,42 @@ impl<'a> DisplayListVisitor<'a> for WgpuDisplayPainter<'_, '_> {
             width: raster.width,
             height: raster.height,
             rgba_pixels: Some(Arc::new(oriented)),
+            rotation_deg: raster.rotation_deg as f32,
         });
-        self.sb.begin_2d(Some(active_clip));
+        self.sb.begin_2d(active_clip);
         Ok(())
     }
 
     fn push_clip(&mut self, rect: Option<MappedRect>) -> Result<bool, Self::Error> {
         let active_clip = self.active_clip();
         let next_clip = if let Some(m) = rect {
-            intersect_rects(
-                active_clip,
-                Rect {
-                    x: m.x,
-                    y: m.y,
-                    width: m.width,
-                    height: m.height,
-                },
-            )
+            let r = Rect {
+                x: m.x,
+                y: m.y,
+                width: m.width,
+                height: m.height,
+            };
+            Some(match active_clip {
+                Some(a) => intersect_rects(a, r),
+                None => r,
+            })
         } else {
-            Rect {
-                x: active_clip.x,
-                y: active_clip.y,
+            Some(Rect {
+                x: 0.0,
+                y: 0.0,
                 width: 0.0,
                 height: 0.0,
-            }
+            })
         };
         self.clip_stack.push(next_clip);
-        self.sb.begin_2d(Some(next_clip));
+        self.sb.begin_2d(next_clip);
         Ok(true)
     }
 
     fn pop_clip(&mut self) {
         self.clip_stack.pop();
         let restored = self.active_clip();
-        self.sb.begin_2d(Some(restored));
+        self.sb.begin_2d(restored);
     }
 }
 

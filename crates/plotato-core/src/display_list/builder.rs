@@ -1,6 +1,8 @@
 //! [`DisplayList`] container, bounds collection, structural validation, and [`DisplayListBuilder`].
 
-use super::command::{CoordSpace, DisplayRect, FillStyle, PaintCmd, StrokeStyle, TextStyle};
+use super::command::{
+    CoordSpace, DisplayRect, FillStyle, PaintCmd, PathFillRule, PathSeg, StrokeStyle, TextStyle,
+};
 use super::ordering::collect_display_list_bounds;
 use crate::CoreError;
 use crate::spec::Interpolation;
@@ -10,8 +12,16 @@ fn is_false(v: &bool) -> bool {
     !*v
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
 /// Complete backend-agnostic 2D paint display list.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisplayList {
     #[serde(default)]
     pub commands: Vec<PaintCmd>,
@@ -21,6 +31,24 @@ pub struct DisplayList {
     /// When `true`, this display list does not expand axes autoscale bounds.
     #[serde(default, skip_serializing_if = "is_false")]
     pub exclude_from_bounds: bool,
+    /// When `true` (default), clip this display list to the parent axes plot box.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub clip_on: bool,
+    /// When `true`, autoscale axes limits tightly (0% margin, matching `imshow`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub tight_bounds: bool,
+}
+
+impl Default for DisplayList {
+    fn default() -> Self {
+        Self {
+            commands: Vec::new(),
+            bounds_override: None,
+            exclude_from_bounds: false,
+            clip_on: true,
+            tight_bounds: false,
+        }
+    }
 }
 
 impl DisplayList {
@@ -133,16 +161,27 @@ fn validate_cmd_slice(commands: &[PaintCmd]) -> Result<(), CoreError> {
                     )));
                 }
             }
+            PaintCmd::Path { stroke, .. } => {
+                if let Some(s) = stroke {
+                    validate_stroke(s)?;
+                }
+            }
             PaintCmd::Raster {
                 rect,
                 width,
                 height,
                 rgba,
+                rotation_deg,
                 ..
             } => {
                 if !rect.is_finite() {
                     return Err(CoreError::InvalidSpec(
                         "DisplayList: raster rect coordinates must be finite".to_string(),
+                    ));
+                }
+                if !rotation_deg.is_finite() {
+                    return Err(CoreError::InvalidSpec(
+                        "DisplayList: raster rotation_deg must be finite".to_string(),
                     ));
                 }
                 let expected = (*width as usize)
@@ -188,11 +227,25 @@ fn validate_cmd_slice(commands: &[PaintCmd]) -> Result<(), CoreError> {
 }
 
 /// Fluent builder for constructing a [`DisplayList`].
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct DisplayListBuilder {
     commands: Vec<PaintCmd>,
     bounds_override: Option<([f64; 2], [f64; 2])>,
     exclude_from_bounds: bool,
+    clip_on: bool,
+    tight_bounds: bool,
+}
+
+impl Default for DisplayListBuilder {
+    fn default() -> Self {
+        Self {
+            commands: Vec::new(),
+            bounds_override: None,
+            exclude_from_bounds: false,
+            clip_on: true,
+            tight_bounds: false,
+        }
+    }
 }
 
 impl DisplayListBuilder {
@@ -485,6 +538,24 @@ impl DisplayListBuilder {
         )
     }
 
+    pub fn path_in(
+        &mut self,
+        space: CoordSpace,
+        segments: Vec<PathSeg>,
+        fill: Option<FillStyle>,
+        fill_rule: PathFillRule,
+        stroke: Option<StrokeStyle>,
+    ) -> &mut Self {
+        self.commands.push(PaintCmd::Path {
+            segments,
+            fill,
+            fill_rule,
+            stroke,
+            space,
+        });
+        self
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn raster_in(
         &mut self,
@@ -503,8 +574,19 @@ impl DisplayListBuilder {
             rgba,
             alpha,
             interpolation,
+            rotation_deg: 0.0,
             space,
         });
+        self
+    }
+
+    pub fn clip_on(&mut self, clip: bool) -> &mut Self {
+        self.clip_on = clip;
+        self
+    }
+
+    pub fn tight_bounds(&mut self, tight: bool) -> &mut Self {
+        self.tight_bounds = tight;
         self
     }
 
@@ -555,6 +637,8 @@ impl DisplayListBuilder {
             commands: self.commands,
             bounds_override: self.bounds_override,
             exclude_from_bounds: self.exclude_from_bounds,
+            clip_on: self.clip_on,
+            tight_bounds: self.tight_bounds,
         }
     }
 }
