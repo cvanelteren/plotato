@@ -55,13 +55,32 @@ class _AxesFormatTicksMixin(_MixinBase):
         lbl_list = [str(s) for s in labels] if labels is not None else None
         if tick_list is not None:
             self._format_meta["xticks"] = tick_list
+        else:
+            self._format_meta.pop("xticks", None)
         if lbl_list is not None:
             self._format_meta["xticklabels"] = lbl_list
+        elif ticks is None:
+            self._format_meta.pop("xticklabels", None)
         self._handle.format_axes(
             self._id,
             xticks=tick_list,
             xticklabels=lbl_list,
         )
+        grp_x = getattr(self, "_sharex_group", None)
+        if grp_x and not getattr(self, "_syncing_shared_x", False):
+            self._syncing_shared_x = True
+            try:
+                for peer in grp_x:
+                    if peer is not self and not getattr(
+                        peer, "_syncing_shared_x", False
+                    ):
+                        peer._syncing_shared_x = True
+                        try:
+                            peer.set_xticks(tick_list, labels=lbl_list)
+                        finally:
+                            peer._syncing_shared_x = False
+            finally:
+                self._syncing_shared_x = False
         return cast("Axes", self)
 
     def set_yticks(
@@ -90,13 +109,32 @@ class _AxesFormatTicksMixin(_MixinBase):
         lbl_list = [str(s) for s in labels] if labels is not None else None
         if tick_list is not None:
             self._format_meta["yticks"] = tick_list
+        else:
+            self._format_meta.pop("yticks", None)
         if lbl_list is not None:
             self._format_meta["yticklabels"] = lbl_list
+        elif ticks is None:
+            self._format_meta.pop("yticklabels", None)
         self._handle.format_axes(
             self._id,
             yticks=tick_list,
             yticklabels=lbl_list,
         )
+        grp_y = getattr(self, "_sharey_group", None)
+        if grp_y and not getattr(self, "_syncing_shared_y", False):
+            self._syncing_shared_y = True
+            try:
+                for peer in grp_y:
+                    if peer is not self and not getattr(
+                        peer, "_syncing_shared_y", False
+                    ):
+                        peer._syncing_shared_y = True
+                        try:
+                            peer.set_yticks(tick_list, labels=lbl_list)
+                        finally:
+                            peer._syncing_shared_y = False
+            finally:
+                self._syncing_shared_y = False
         return cast("Axes", self)
 
     def set_xticklabels(

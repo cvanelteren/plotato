@@ -345,6 +345,26 @@ fn collect_scatter_prims(
     Ok(())
 }
 
+fn segment_has_dash_ink(start_phase: f64, seg_len: f64, dashes: &[f64], cycle: f64) -> bool {
+    if dashes.is_empty() || cycle <= 0.0 || seg_len <= 1e-6 {
+        return seg_len > 1e-6;
+    }
+    if seg_len >= cycle {
+        return true;
+    }
+    let mut rem = start_phase.rem_euclid(cycle);
+    let mut idx = 0usize;
+    let mut drawing = true;
+    while rem >= dashes[idx] {
+        rem -= dashes[idx];
+        idx = (idx + 1) % dashes.len();
+        drawing = !drawing;
+    }
+    let left_in_current = dashes[idx] - rem;
+    // Either already in an "on" dash, or segment crosses past the current gap into an "on" dash.
+    drawing || seg_len > left_in_current + 1e-5
+}
+
 fn collect_line_prims(
     ctx: &PainterCtx<'_>,
     series: &SeriesSpec,
@@ -378,65 +398,52 @@ fn collect_line_prims(
     } else {
         *color
     };
-    let is_dashed = *linestyle != LineStyle::Solid || dash_pattern.is_some();
+    let (resolved_dashes, _) =
+        crate::render_math::resolve_dashes_pt(*linestyle, *linewidth, dash_pattern.as_deref());
+    let dash_cycle: f64 = resolved_dashes.iter().sum();
+    let is_dashed = !resolved_dashes.is_empty() && dash_cycle > 0.0;
     let base_off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
     let mut cum_len = 0.0_f64;
     let mut prev: Option<Vec3> = None;
+    let mut emit_seg = |sa: Vec3, sb: Vec3, cum: &mut f64| {
+        let pa = ctx.frame.project_pt_with_vp(ctx.vp, sa);
+        let pb = ctx.frame.project_pt_with_vp(ctx.vp, sb);
+        let seg_len = (pb[0] - pa[0]).hypot(pb[1] - pa[1]);
+        if !is_dashed
+            || segment_has_dash_ink(base_off + *cum, seg_len, &resolved_dashes, dash_cycle)
+        {
+            let seg_off = if is_dashed {
+                Some((base_off + *cum).rem_euclid(dash_cycle))
+            } else {
+                *dash_offset
+            };
+            prims.push(Prim3d {
+                depth: 0.5 * (pa[2] + pb[2]),
+                kind: Prim3dKind::Line {
+                    p0: [pa[0], pa[1]],
+                    p1: [pb[0], pb[1]],
+                    color: out_col,
+                    width: *linewidth,
+                    alpha: *alpha,
+                    linestyle: *linestyle,
+                    dash_pattern: dash_pattern.clone(),
+                    dash_offset: seg_off,
+                },
+            });
+        }
+        if seg_len.is_finite() {
+            *cum += seg_len;
+        }
+    };
     for i in 0..n {
         if let Some(cur) = ctx.frame.to_unit([x[i], y[i], z[i]]) {
             if let Some(p0) = prev {
                 if let Some(sp) = splitter {
                     for (sa, sb) in sp.split(p0, cur) {
-                        let pa = ctx.frame.project_pt_with_vp(ctx.vp, sa);
-                        let pb = ctx.frame.project_pt_with_vp(ctx.vp, sb);
-                        let seg_len = (pb[0] - pa[0]).hypot(pb[1] - pa[1]);
-                        let seg_off = if is_dashed {
-                            Some(base_off + cum_len)
-                        } else {
-                            *dash_offset
-                        };
-                        prims.push(Prim3d {
-                            depth: 0.5 * (pa[2] + pb[2]),
-                            kind: Prim3dKind::Line {
-                                p0: [pa[0], pa[1]],
-                                p1: [pb[0], pb[1]],
-                                color: out_col,
-                                width: *linewidth,
-                                alpha: *alpha,
-                                linestyle: *linestyle,
-                                dash_pattern: dash_pattern.clone(),
-                                dash_offset: seg_off,
-                            },
-                        });
-                        if seg_len.is_finite() {
-                            cum_len += seg_len;
-                        }
+                        emit_seg(sa, sb, &mut cum_len);
                     }
                 } else {
-                    let pa = ctx.frame.project_pt_with_vp(ctx.vp, p0);
-                    let pb = ctx.frame.project_pt_with_vp(ctx.vp, cur);
-                    let seg_len = (pb[0] - pa[0]).hypot(pb[1] - pa[1]);
-                    let seg_off = if is_dashed {
-                        Some(base_off + cum_len)
-                    } else {
-                        *dash_offset
-                    };
-                    prims.push(Prim3d {
-                        depth: 0.5 * (pa[2] + pb[2]),
-                        kind: Prim3dKind::Line {
-                            p0: [pa[0], pa[1]],
-                            p1: [pb[0], pb[1]],
-                            color: out_col,
-                            width: *linewidth,
-                            alpha: *alpha,
-                            linestyle: *linestyle,
-                            dash_pattern: dash_pattern.clone(),
-                            dash_offset: seg_off,
-                        },
-                    });
-                    if seg_len.is_finite() {
-                        cum_len += seg_len;
-                    }
+                    emit_seg(p0, cur, &mut cum_len);
                 }
             }
             prev = Some(cur);

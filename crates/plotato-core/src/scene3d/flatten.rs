@@ -629,12 +629,14 @@ pub fn lower_axes_3d_content(
                 let mut run: Vec<Vec3> = Vec::with_capacity(n);
                 let mut flush = |pts: &mut Vec<Vec3>| {
                     if pts.len() >= 2 {
-                        for [p0, p1] in crate::scene3d::series_lower::dash_3d_polyline_segments(
+                        for [p0, p1] in crate::scene3d::series_lower::dash_3d_polyline_projected(
                             pts,
+                            frame,
                             *linestyle,
                             *linewidth,
                             dash_pattern.as_deref(),
                             *dash_offset,
+                            0.5 * *linewidth,
                         ) {
                             segments.push([p0.to_array(), p1.to_array()]);
                         }

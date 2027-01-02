@@ -41,6 +41,49 @@ class _FigureGuidesSyncMixin(_MixinBase):
             for a in self._axes
         )
         if has_scoped_share:
+            # Clear any transient auto-shared limits applied during a prior render
+            # so layout_json() computes unconstrained bounds from current data.
+            stale_auto: list[tuple[int, bool, bool]] = []
+            for a in self._axes:
+                clr_x = bool(
+                    getattr(a, "_auto_shared_xlim_applied", False)
+                    and not getattr(a, "_user_xlim", False)
+                )
+                clr_y = bool(
+                    getattr(a, "_auto_shared_ylim_applied", False)
+                    and not getattr(a, "_user_ylim", False)
+                )
+                if clr_x or clr_y:
+                    stale_auto.append((int(a._id), clr_x, clr_y))
+            if stale_auto:
+                try:
+                    spec_reset = json.loads(self._handle.to_json())
+                    from ._spec_tree import find_axes_spec as _find_ax_spec
+
+                    reset_dirty = False
+                    for aid, clr_x, clr_y in stale_auto:
+                        ax_sp = _find_ax_spec(spec_reset, aid)
+                        if isinstance(ax_sp, dict):
+                            cfg_sp = ax_sp.get("config")
+                            if isinstance(cfg_sp, dict):
+                                if clr_x and cfg_sp.get("xlim") is not None:
+                                    cfg_sp["xlim"] = None
+                                    reset_dirty = True
+                                if clr_y and cfg_sp.get("ylim") is not None:
+                                    cfg_sp["ylim"] = None
+                                    reset_dirty = True
+                    if reset_dirty:
+                        self._handle.restore_from_json(json.dumps(spec_reset))
+                except (
+                    AttributeError,
+                    KeyError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
+                    _LOGGER.debug(
+                        "Failed to reset transient auto-shared limits: %s", exc
+                    )
             try:
                 share_lay = json.loads(self._handle.layout_json())
                 from ._axes_helpers import _find_axes_layout_entry
@@ -57,9 +100,9 @@ class _FigureGuidesSyncMixin(_MixinBase):
             if share_lay is not None and _find_axes_layout_entry is not None:
                 seen_groups: set[tuple[str, int]] = set()
                 for a in self._axes:
-                    for axis, bounds_key, user_attr in (
-                        ("x", "x_bounds", "_user_xlim"),
-                        ("y", "y_bounds", "_user_ylim"),
+                    for axis, bounds_key, user_attr, auto_attr in (
+                        ("x", "x_bounds", "_user_xlim", "_auto_shared_xlim_applied"),
+                        ("y", "y_bounds", "_user_ylim", "_auto_shared_ylim_applied"),
                     ):
                         grp = getattr(a, f"_share{axis}_group", None)
                         if not grp or len(grp) < 2:
@@ -69,6 +112,8 @@ class _FigureGuidesSyncMixin(_MixinBase):
                             continue
                         seen_groups.add(gkey)
                         if any(getattr(m, user_attr, False) for m in grp):
+                            for m in grp:
+                                setattr(m, auto_attr, False)
                             continue
                         lo_vals: list[float] = []
                         hi_vals: list[float] = []
@@ -85,6 +130,7 @@ class _FigureGuidesSyncMixin(_MixinBase):
                                     self._handle.format_axes(int(m._id), xlim=uni)
                                 else:
                                     self._handle.format_axes(int(m._id), ylim=uni)
+                                setattr(m, auto_attr, True)
 
         # 1. Propagate suptitle/figtitle set via `ax.format(..., suptitle=...)` via typed setter
         if not self._handle.has_suptitle():

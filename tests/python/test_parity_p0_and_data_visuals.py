@@ -730,3 +730,225 @@ def test_deferred_annotate_offset_points_and_bar_label_padding() -> None:
     l6_5, l6_7 = _bar_label_coords(6.0, logy=True)
     assert (l0_5[1] - l6_5[1]) == pytest.approx(6.0, abs=0.05)
     assert (l0_7[1] - l6_7[1]) == pytest.approx(6.0, abs=0.05)
+
+
+def test_scoped_share_intermediate_render_does_not_freeze_autoscale() -> None:
+    """Rendering a shared axes group once must not freeze subsequent autoscale bounds."""
+    x = np.linspace(0.0, 5.0, 10)
+
+    def _run(*, mid_render: bool) -> tuple[list[list[float]], str]:
+        fig = plt.figure(figsize=(7.0, 2.5), share=False)
+        gs = plt.GridSpec(1, 3)
+        a = fig.add_subplot(gs[0, 0])
+        b = fig.add_subplot(gs[0, 1], sharex=a, sharey=a)
+        c = fig.add_subplot(gs[0, 2])
+        a.plot(x, x)
+        b.plot(x + 10.0, x + 10.0)
+        c.plot(x + 100.0, x + 100.0)
+        if mid_render:
+            _ = fig.to_svg()
+        b.plot(x + 25.0, x + 25.0, color="#ff00ff")
+        svg = fig.to_svg()
+        lims = [list(a.get_xlim()), list(b.get_xlim()), list(c.get_xlim())]
+        plt.close(fig)
+        return lims, svg
+
+    lims_direct, svg_direct = _run(mid_render=False)
+    lims_mid, svg_mid = _run(mid_render=True)
+    for got, exp in zip(lims_mid, lims_direct, strict=True):
+        assert got == pytest.approx(exp, abs=1e-6)
+    assert lims_mid[0][1] > 30.0
+    assert lims_mid[1][1] > 30.0
+    assert lims_mid[2][0] > 99.0 and lims_mid[2][1] < 106.0
+    assert "#ff00ff" in svg_direct.lower()
+    assert "#ff00ff" in svg_mid.lower()
+
+    # Explicit user limits after an intermediate render must still stick.
+    fig2 = plt.figure(figsize=(7.0, 2.5), share=False)
+    gs2 = plt.GridSpec(1, 3)
+    a2 = fig2.add_subplot(gs2[0, 0])
+    b2 = fig2.add_subplot(gs2[0, 1], sharex=a2, sharey=a2)
+    c2 = fig2.add_subplot(gs2[0, 2])
+    a2.plot(x, x)
+    b2.plot(x + 10.0, x + 10.0)
+    c2.plot(x + 100.0, x + 100.0)
+    _ = fig2.to_svg()
+    a2.set_xlim(0.0, 50.0)
+    _ = fig2.to_svg()
+    assert a2.get_xlim() == pytest.approx((0.0, 50.0), abs=1e-6)
+    assert b2.get_xlim() == pytest.approx((0.0, 50.0), abs=1e-6)
+    assert c2.get_xlim()[0] > 99.0
+    plt.close(fig2)
+
+
+def test_bar_label_autoscaled_log_bars_and_barh() -> None:
+    """Autoscaled log bar() and barh() keep positive limits and exact 6 pt bar_label padding."""
+
+    def _run(
+        pad: float, *, horiz: bool
+    ) -> tuple[tuple[float, float], list[tuple[float, float]], str]:
+        fig, ax = plt.subplots(figsize=(4.0, 3.0))
+        if horiz:
+            ax.format(xscale="log")
+            ax.barh([2.0, 4.0], [5.0, 7.0], height=0.5)
+        else:
+            ax.format(yscale="log")
+            ax.bar([2.0, 4.0], [5.0, 7.0], width=0.5)
+        ax.bar_label([2.0, 4.0], [5.0, 7.0], padding=pad, fmt="%.0f", horizontal=horiz)
+        svg = fig.to_svg()
+        lim = ax.get_xlim() if horiz else ax.get_ylim()
+        pts = []
+        for lbl in ("5", "7"):
+            m = re.findall(rf'x="([0-9.]+)" y="([0-9.]+)"[^>]*>{lbl}<', svg)[-1]
+            pts.append((float(m[0]), float(m[1])))
+        plt.close(fig)
+        return lim, pts, svg
+
+    for horiz in (False, True):
+        lim0, pts0, svg0 = _run(0.0, horiz=horiz)
+        lim6, pts6, svg6 = _run(6.0, horiz=horiz)
+        assert lim0[0] > 0.0 and lim0[1] > 7.0
+        assert lim6[0] > 0.0 and lim6[1] > 7.0
+        # Bars must be drawn with positive height/width inside SVG.
+        assert "<rect " in svg0 and "<rect " in svg6
+        if horiz:
+            assert (pts6[0][0] - pts0[0][0]) == pytest.approx(6.0, abs=0.05)
+            assert (pts6[1][0] - pts0[1][0]) == pytest.approx(6.0, abs=0.05)
+        else:
+            assert (pts0[0][1] - pts6[0][1]) == pytest.approx(6.0, abs=0.05)
+            assert (pts0[1][1] - pts6[1][1]) == pytest.approx(6.0, abs=0.05)
+
+
+def test_scoped_share_direct_set_xticks_and_set_yticks_bidirectional() -> None:
+    """Direct set_xticks()/set_yticks() propagate bidirectionally across scoped shared axes only."""
+    x = np.linspace(0.0, 5.0, 10)
+    fig = plt.figure(figsize=(7.0, 2.5), share=False)
+    gs = plt.GridSpec(1, 3)
+    a = fig.add_subplot(gs[0, 0])
+    b = fig.add_subplot(gs[0, 1], sharex=a, sharey=a)
+    c = fig.add_subplot(gs[0, 2])
+    a.plot(x, x)
+    b.plot(x + 10.0, x + 10.0)
+    c.plot(x + 100.0, x + 100.0)
+
+    a.set_xticks([1.0, 4.0, 9.0])
+    a.set_yticks([2.0, 5.0, 8.0])
+    assert b.get_xticks() == pytest.approx([1.0, 4.0, 9.0])
+    assert b.get_yticks() == pytest.approx([2.0, 5.0, 8.0])
+    assert min(c.get_xticks()) > 99.0
+    assert min(c.get_yticks()) > 99.0
+
+    b.set_xticks([1.0, 3.0, 5.0], labels=["p", "q", "r"])
+    b.set_yticks([-1.0, 1.0, 6.0])
+    assert a.get_xticks() == pytest.approx([1.0, 3.0, 5.0])
+    assert a.get_yticks() == pytest.approx([-1.0, 1.0, 6.0])
+    assert min(c.get_xticks()) > 99.0
+    assert min(c.get_yticks()) > 99.0
+
+    a.set_xticks(None)
+    assert "xticks" not in b._format_meta
+    plt.close(fig)
+
+
+def test_scatter_grouped_hue_and_nan_filtered_set_offsets() -> None:
+    """Grouped (hue=) and NaN-filtered scatter with per-point edgecolors map set_offsets() to original rows."""
+    fig, ax = plt.subplots(figsize=(4.0, 3.0))
+    h = ax.scatter(
+        [1.0, 2.0, 3.0, 4.0],
+        [1.0, 1.0, 1.0, 1.0],
+        hue=["A", "B", "A", "B"],
+        edgecolors=["red", "green", "blue", "purple"],
+    )
+    h.set_offsets([[1.0, 0.5], [2.0, 0.6], [3.0, 0.7], [4.0, 0.8]])
+    spec = json.loads(fig.to_json())
+    pts = sorted(
+        (pt[0], pt[1])
+        for s in spec["axes"][0]["series"]
+        for pt in zip(s["Scatter"]["x"], s["Scatter"]["y"], strict=True)
+    )
+    assert pts == [(1.0, 0.5), (2.0, 0.6), (3.0, 0.7), (4.0, 0.8)]
+    plt.close(fig)
+
+    fig2, ax2 = plt.subplots(figsize=(4.0, 3.0))
+    h2 = ax2.scatter(
+        [1.0, 2.0, 3.0, 4.0],
+        [1.0, np.nan, 1.0, 1.0],
+        edgecolors=["red", "green", "blue", "purple"],
+    )
+    h2.set_offsets([[1.0, 0.5], [2.0, 0.6], [3.0, 0.7], [4.0, 0.8]])
+    spec2 = json.loads(fig2.to_json())
+    pts2 = sorted(
+        (pt[0], pt[1])
+        for s in spec2["axes"][0]["series"]
+        for pt in zip(s["Scatter"]["x"], s["Scatter"]["y"], strict=True)
+    )
+    assert pts2 == [(1.0, 0.5), (3.0, 0.7), (4.0, 0.8)]
+    plt.close(fig2)
+
+
+def test_3d_dashed_line_crisp_on_cpu_png_at_multiple_dpis_and_dense_curve() -> None:
+    """3D dashed lines render crisp dashes in screen-point space on CPU PNG, SVG, and PDF."""
+    import io
+
+    from PIL import Image
+
+    def _red_components(png_bytes: bytes) -> int:
+        img = np.asarray(Image.open(io.BytesIO(png_bytes)).convert("RGB"))
+        mask = (img[:, :, 0] > 170) & (img[:, :, 1] < 80) & (img[:, :, 2] < 80)
+        h, w = mask.shape
+        vis = np.zeros_like(mask, dtype=bool)
+        comps = 0
+        for row in range(h):
+            for col in range(w):
+                if mask[row, col] and not vis[row, col]:
+                    comps += 1
+                    stack = [(row, col)]
+                    vis[row, col] = True
+                    while stack:
+                        cr, cc = stack.pop()
+                        for dr in (-1, 0, 1):
+                            for dc in (-1, 0, 1):
+                                nr, nc = cr + dr, cc + dc
+                                if (
+                                    0 <= nr < h
+                                    and 0 <= nc < w
+                                    and mask[nr, nc]
+                                    and not vis[nr, nc]
+                                ):
+                                    vis[nr, nc] = True
+                                    stack.append((nr, nc))
+        return comps
+
+    for n in (6, 200):
+        t = np.linspace(0.0, 1.0, n)
+        fig_d, ax_d = plt.subplots(figsize=(4.0, 3.0), proj="3d")
+        ax_d.plot(t, t, t, "r--", lw=2.0)
+        fig_s, ax_s = plt.subplots(figsize=(4.0, 3.0), proj="3d")
+        ax_s.plot(t, t, t, "r-", lw=2.0)
+
+        for dpi in (144, 288):
+            comps_d = _red_components(fig_d.to_png(dpi=dpi, backend="cpu"))
+            comps_s = _red_components(fig_s.to_png(dpi=dpi, backend="cpu"))
+            assert comps_s == 1
+            assert comps_d >= 5
+
+        svg_d = fig_d.to_svg()
+        assert "stroke-dasharray" in svg_d
+        assert len(fig_d.to_pdf()) > 500
+        plt.close(fig_d)
+        plt.close(fig_s)
+
+
+def test_bar_partial_invalid_hatch_leaves_zero_series() -> None:
+    """Invalid hatch element in a sequence raises ValueError before adding any bar series."""
+    fig, ax = plt.subplots(figsize=(4.0, 3.0))
+    with pytest.raises(ValueError, match="x\\?"):
+        ax.bar([1.0, 2.0], [1.0, 1.0], hatch=["//", "x?"])
+    spec = json.loads(fig.to_json())
+    assert spec["axes"][0]["series"] == []
+
+    with pytest.raises(ValueError, match="bad"):
+        ax.barh([1.0, 2.0], [1.0, 1.0], hatch=["//", "bad"])
+    spec2 = json.loads(fig.to_json())
+    assert spec2["axes"][0]["series"] == []
+    plt.close(fig)

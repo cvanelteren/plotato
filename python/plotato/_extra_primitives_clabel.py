@@ -146,7 +146,15 @@ def bar_label(
 
     xscale, yscale, _, _ = _get_axes_scale_and_inversion(ax)
     val_scale = xscale if horizontal else yscale
-    is_log_val = isinstance(val_scale, str) and val_scale.lower() == "log"
+    if isinstance(val_scale, str):
+        is_log_val = val_scale.strip().lower() in ("log", "symlog", "logit", "logicle")
+    elif isinstance(val_scale, Mapping):
+        is_log_val = any(
+            str(k).strip().lower() in ("log", "symlog", "logit", "logicle")
+            for k in val_scale
+        )
+    else:
+        is_log_val = False
 
     # Pad value axis limit FIRST (when not user-fixed and linear) so autoscaled bounds settle
     min_h = float(np.min(finite_h))

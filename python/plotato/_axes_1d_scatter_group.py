@@ -134,11 +134,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         mappable: Mappable | None = None
 
         hue_masks: list[np.ndarray] | None = None
-        if (hue is not None or by is not None) and (
-            c_values is not None
-            or (eff_s is not None and not np.isscalar(eff_s))
-            or per_point_edgecolors is not None
-        ):
+        if hue is not None or by is not None:
             hue_key = hue if hue is not None else by
             hue_arr = extract_1d_values(data=data, key_or_values=hue_key)
             hue_list = hue_arr.tolist()
@@ -178,6 +174,11 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         last_color = resolved_color
         last_series_idx: int | None = None
         last_offsets: np.ndarray | None = None
+        full_offsets_acc: np.ndarray | None = (
+            np.full((int(hue_masks[0].size), 2), np.nan, dtype=np.float64)
+            if (hue_masks is not None and len(groups) > 1)
+            else None
+        )
         split_series_indices: list[int] = []
         split_masks: list[list[int]] = []
         for idx, ((hue_label, grp), grp_c, grp_eff_s, grp_ec_list) in enumerate(
@@ -195,6 +196,17 @@ class _Axes1DScatterGroupMixin(_MixinBase):
 
             x_arr_f = _to_float_array(x_num).ravel()
             y_arr_f = _to_float_array(y_num).ravel()
+            if hue_masks is not None and idx < len(hue_masks):
+                grp_orig_rows = [int(r) for r in np.flatnonzero(hue_masks[idx])]
+            else:
+                grp_orig_rows = list(range(int(x_arr_f.size)))
+            if (
+                full_offsets_acc is not None
+                and len(grp_orig_rows) == x_arr_f.size
+                and x_arr_f.size > 0
+            ):
+                full_offsets_acc[grp_orig_rows, 0] = x_arr_f
+                full_offsets_acc[grp_orig_rows, 1] = y_arr_f
 
             grp_label = (
                 str(hue_label)
@@ -288,7 +300,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                     if isinstance(sub_s, np.ndarray) and sub_s.size == 1:
                         sub_s = float(sub_s.ravel()[0])
                     split_series_indices.append(self._current_series_count())
-                    split_masks.append(list(pt_idxs))
+                    split_masks.append([grp_orig_rows[p] for p in pt_idxs])
                     self._handle.add_scatter(
                         self._id,
                         x_arr_f[pt_idxs],
@@ -348,7 +360,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                     if isinstance(sub_s_col, np.ndarray) and sub_s_col.size == 1:
                         sub_s_col = float(sub_s_col.ravel()[0])
                     split_series_indices.append(self._current_series_count())
-                    split_masks.append(list(pt_idxs))
+                    split_masks.append([grp_orig_rows[p] for p in pt_idxs])
                     self._handle.add_scatter(
                         self._id,
                         x_arr_f[pt_idxs],
@@ -424,6 +436,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
             if x_arr_f.size > 0 and not np.all(fin_xy):
                 scatter_source_len = int(x_arr_f.size)
                 scatter_source_indices = [int(i) for i in np.flatnonzero(fin_xy)]
+                emit_orig_rows = [grp_orig_rows[i] for i in scatter_source_indices]
                 x_emit = x_arr_f[fin_xy]
                 y_emit = y_arr_f[fin_xy]
                 c_emit = (
@@ -437,6 +450,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                     else grp_s
                 )
             else:
+                emit_orig_rows = grp_orig_rows
                 x_emit, y_emit, c_emit, s_emit = x_arr_f, y_arr_f, eff_grp_c, grp_s
 
             last_series_idx = self._current_series_count()
@@ -492,7 +506,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                         else c_emit
                     )
                     split_series_indices.append(self._current_series_count())
-                    split_masks.append(list(pt_idxs))
+                    split_masks.append([emit_orig_rows[p] for p in pt_idxs])
                     self._handle.add_scatter(
                         self._id,
                         x_emit[pt_idxs],
@@ -516,6 +530,9 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                     )
                 continue
 
+            if len(groups) > 1 or scatter_source_indices is not None:
+                split_series_indices.append(self._current_series_count())
+                split_masks.append(list(emit_orig_rows))
             self._handle.add_scatter(
                 self._id,
                 x_emit,
@@ -556,7 +573,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
             sizes=cast("SizeLike | None", eff_s),
             alpha=eff_alpha,
             series_idx=last_series_idx,
-            offsets=last_offsets,
+            offsets=full_offsets_acc if full_offsets_acc is not None else last_offsets,
         )
         if split_series_indices:
             handle._series_indices = split_series_indices
