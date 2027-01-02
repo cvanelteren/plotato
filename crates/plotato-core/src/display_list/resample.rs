@@ -38,6 +38,52 @@ impl AxisScaleTransform<'_> {
         !is_affine_scale(self.xscale) || !is_affine_scale(self.yscale)
     }
 
+    /// Clip any out-of-domain endpoints of a data-space raster extent (such as
+    /// nonpositive limits on a log axis) against the visible axis bounds while
+    /// preserving valid endpoints. Returns `None` when no visible positive-area
+    /// overlap exists.
+    pub(crate) fn clip_data_rect_to_visible(&self, rect: DisplayRect) -> Option<DisplayRect> {
+        let rx0 = rect.x.min(rect.x + rect.width);
+        let rx1 = rect.x.max(rect.x + rect.width);
+        let ry0 = rect.y.min(rect.y + rect.height);
+        let ry1 = rect.y.max(rect.y + rect.height);
+        let vx0 = self.x_bounds.0.min(self.x_bounds.1);
+        let vx1 = self.x_bounds.0.max(self.x_bounds.1);
+        let vy0 = self.y_bounds.0.min(self.y_bounds.1);
+        let vy1 = self.y_bounds.0.max(self.y_bounds.1);
+
+        let ix0 = if scale_forward(rx0, self.xscale).is_finite() {
+            rx0
+        } else {
+            rx0.max(vx0)
+        };
+        let ix1 = if scale_forward(rx1, self.xscale).is_finite() {
+            rx1
+        } else {
+            rx1.min(vx1)
+        };
+        let iy0 = if scale_forward(ry0, self.yscale).is_finite() {
+            ry0
+        } else {
+            ry0.max(vy0)
+        };
+        let iy1 = if scale_forward(ry1, self.yscale).is_finite() {
+            ry1
+        } else {
+            ry1.min(vy1)
+        };
+        if !ix0.is_finite()
+            || !ix1.is_finite()
+            || !iy0.is_finite()
+            || !iy1.is_finite()
+            || ix1 <= ix0
+            || iy1 <= iy0
+        {
+            return None;
+        }
+        Some(DisplayRect::new(ix0, iy0, ix1 - ix0, iy1 - iy0))
+    }
+
     #[inline]
     fn unmap_x(&self, px: f64, plot_x: f64, plot_w: f64, fmin_x: f64, fmax_x: f64) -> f64 {
         let mut tx = (px - plot_x) / plot_w;
@@ -168,8 +214,14 @@ pub(crate) fn resample_raster_nonlinear(
         return None;
     }
 
-    let out_w = ((mapped.width * 3.0).ceil() as u32).clamp(src_w.max(128), 1024);
-    let out_h = ((mapped.height * 3.0).ceil() as u32).clamp(src_h.max(128), 1024);
+    const MIN_OUT_DIM: u32 = 128;
+    const MAX_OUT_DIM: u32 = 1024;
+    let target_w = ((mapped.width * 3.0).ceil().clamp(1.0, MAX_OUT_DIM as f64) as u32)
+        .max(src_w.min(MAX_OUT_DIM));
+    let target_h = ((mapped.height * 3.0).ceil().clamp(1.0, MAX_OUT_DIM as f64) as u32)
+        .max(src_h.min(MAX_OUT_DIM));
+    let out_w = target_w.clamp(MIN_OUT_DIM, MAX_OUT_DIM);
+    let out_h = target_h.clamp(MIN_OUT_DIM, MAX_OUT_DIM);
     let sw = src_w as usize;
     let sh = src_h as usize;
 

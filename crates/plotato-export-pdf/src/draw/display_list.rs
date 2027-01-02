@@ -15,88 +15,118 @@ use plotato_core::display_list::{
     ResolvedText, StrokeStyle, walk_display_list,
 };
 
-/// Inpaint RGB channels of fully-transparent (`alpha == 0`) pixels from their nearest
-/// visible (`alpha > 0`) 8-connected neighbors without altering alpha or any visible pixel.
+/// Returns `true` when the RGBA8 buffer contains at least two distinct alpha values.
+fn has_varying_alpha(rgba: &[u8]) -> bool {
+    let mut iter = rgba.as_chunks::<4>().0.iter();
+    let Some(first) = iter.next() else {
+        return false;
+    };
+    let a0 = first[3];
+    iter.any(|px| px[3] != a0)
+}
+
+/// Premultiplied-alpha bilinear resample for PDF images with spatially varying alpha.
 ///
-/// PDF viewers interpolate image RGB and soft-mask (`/SMask`) streams independently when
-/// `/Interpolate true` is set; bleeding visible edge colors into adjacent zero-alpha texels
-/// eliminates dark/colored fringes along transparent edges while keeping alpha values exact.
-fn bleed_transparent_rgb(rgba: &mut [u8], width: u32, height: u32) {
-    let w = width as usize;
-    let h = height as usize;
-    if w == 0 || h == 0 || rgba.len() != w * h * 4 {
-        return;
+/// PDF viewers interpolate image RGB and `/SMask` streams independently when `/Interpolate true`
+/// is enabled, producing dark or colored fringes across alpha transitions (including non-zero
+/// low-alpha neighbors and transparent pixels between differently colored neighbors).
+/// Pre-filtering in premultiplied RGBA space onto a display-resolution grid and emitting with
+/// `/Interpolate false` matches CPU, WGPU, and `resvg` compositing exactly.
+fn premul_bilinear_resample_for_pdf(
+    src_rgba: &[u8],
+    src_w: u32,
+    src_h: u32,
+    dest_w_pt: f64,
+    dest_h_pt: f64,
+) -> (u32, u32, Vec<u8>) {
+    const SCALE_PER_PT: f64 = 3.0;
+    const MAX_DIM: u32 = 1024;
+    let sw = src_w as usize;
+    let sh = src_h as usize;
+    let out_w = if src_w <= 1 {
+        1
+    } else {
+        ((dest_w_pt * SCALE_PER_PT).ceil().clamp(2.0, MAX_DIM as f64) as u32)
+            .max(src_w.min(MAX_DIM))
+            .clamp(2, MAX_DIM)
+    };
+    let out_h = if src_h <= 1 {
+        1
+    } else {
+        ((dest_h_pt * SCALE_PER_PT).ceil().clamp(2.0, MAX_DIM as f64) as u32)
+            .max(src_h.min(MAX_DIM))
+            .clamp(2, MAX_DIM)
+    };
+
+    // Precompute premultiplied f32 source buffer once.
+    let mut src_pm = Vec::with_capacity(sw * sh * 4);
+    for px in src_rgba.as_chunks::<4>().0 {
+        let a = f32::from(px[3]) / 255.0;
+        src_pm.push((f32::from(px[0]) / 255.0) * a);
+        src_pm.push((f32::from(px[1]) / 255.0) * a);
+        src_pm.push((f32::from(px[2]) / 255.0) * a);
+        src_pm.push(a);
     }
-    let n = w * h;
-    let mut known = vec![false; n];
-    let mut has_transparent = false;
-    let mut has_visible = false;
-    for i in 0..n {
-        if rgba[i * 4 + 3] > 0 {
-            known[i] = true;
-            has_visible = true;
-        } else {
-            has_transparent = true;
-        }
+
+    // Precompute horizontal interpolation taps.
+    let mut x_taps = Vec::with_capacity(out_w as usize);
+    for ox in 0..(out_w as usize) {
+        let u = (ox as f64 + 0.5) / (out_w as f64);
+        let fx = (u * (sw as f64) - 0.5).clamp(0.0, (sw - 1) as f64);
+        let x0 = fx.floor() as usize;
+        let x1 = (x0 + 1).min(sw - 1);
+        let tx = (fx - x0 as f64) as f32;
+        x_taps.push((x0, x1, tx));
     }
-    if !has_transparent || !has_visible {
-        return;
-    }
-    let max_passes = w.max(h).min(16);
-    let mut next_known = known.clone();
-    let mut updates: Vec<(usize, u8, u8, u8)> = Vec::new();
-    for _ in 0..max_passes {
-        updates.clear();
-        for y in 0..h {
-            let y0 = y.saturating_sub(1);
-            let y1 = (y + 1).min(h - 1);
-            for x in 0..w {
-                let idx = y * w + x;
-                if known[idx] {
-                    continue;
-                }
-                let x0 = x.saturating_sub(1);
-                let x1 = (x + 1).min(w - 1);
-                let mut sr = 0u32;
-                let mut sg = 0u32;
-                let mut sb = 0u32;
-                let mut sw = 0u32;
-                for ny in y0..=y1 {
-                    for nx in x0..=x1 {
-                        let nidx = ny * w + nx;
-                        if nidx != idx && known[nidx] {
-                            let base = nidx * 4;
-                            let weight = (rgba[base + 3] as u32).max(1);
-                            sr += (rgba[base] as u32) * weight;
-                            sg += (rgba[base + 1] as u32) * weight;
-                            sb += (rgba[base + 2] as u32) * weight;
-                            sw += weight;
-                        }
-                    }
-                }
-                if sw > 0 {
-                    let half = sw / 2;
-                    updates.push((
-                        idx,
-                        ((sr + half) / sw).min(255) as u8,
-                        ((sg + half) / sw).min(255) as u8,
-                        ((sb + half) / sw).min(255) as u8,
-                    ));
-                    next_known[idx] = true;
-                }
+
+    let mut out = vec![0u8; (out_w as usize) * (out_h as usize) * 4];
+    for oy in 0..(out_h as usize) {
+        let v = (oy as f64 + 0.5) / (out_h as f64);
+        let fy = (v * (sh as f64) - 0.5).clamp(0.0, (sh - 1) as f64);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(sh - 1);
+        let ty = (fy - y0 as f64) as f32;
+        let wy0 = 1.0 - ty;
+        let row0 = y0 * sw;
+        let row1 = y1 * sw;
+        let dst_row = oy * (out_w as usize);
+
+        for (ox, &(x0, x1, tx)) in x_taps.iter().enumerate() {
+            let wx0 = 1.0 - tx;
+            let w00 = wx0 * wy0;
+            let w10 = tx * wy0;
+            let w01 = wx0 * ty;
+            let w11 = tx * ty;
+            let i00 = (row0 + x0) * 4;
+            let i10 = (row0 + x1) * 4;
+            let i01 = (row1 + x0) * 4;
+            let i11 = (row1 + x1) * 4;
+
+            let pr = src_pm[i00] * w00 + src_pm[i10] * w10 + src_pm[i01] * w01 + src_pm[i11] * w11;
+            let pg = src_pm[i00 + 1] * w00
+                + src_pm[i10 + 1] * w10
+                + src_pm[i01 + 1] * w01
+                + src_pm[i11 + 1] * w11;
+            let pb = src_pm[i00 + 2] * w00
+                + src_pm[i10 + 2] * w10
+                + src_pm[i01 + 2] * w01
+                + src_pm[i11 + 2] * w11;
+            let pa = src_pm[i00 + 3] * w00
+                + src_pm[i10 + 3] * w10
+                + src_pm[i01 + 3] * w01
+                + src_pm[i11 + 3] * w11;
+
+            let dst_idx = (dst_row + ox) * 4;
+            if pa > 1e-6 {
+                let inv_a = 255.0 / pa;
+                out[dst_idx] = (pr * inv_a).round().clamp(0.0, 255.0) as u8;
+                out[dst_idx + 1] = (pg * inv_a).round().clamp(0.0, 255.0) as u8;
+                out[dst_idx + 2] = (pb * inv_a).round().clamp(0.0, 255.0) as u8;
+                out[dst_idx + 3] = (pa * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         }
-        if updates.is_empty() {
-            break;
-        }
-        for &(idx, r, g, b) in &updates {
-            let base = idx * 4;
-            rgba[base] = r;
-            rgba[base + 1] = g;
-            rgba[base + 2] = b;
-        }
-        known.copy_from_slice(&next_known);
     }
+    (out_w, out_h, out)
 }
 
 #[inline]
@@ -451,11 +481,21 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
         let Some(dest_size) = Size::from_wh(r.width as f32, r.height as f32) else {
             return Ok(());
         };
-        let mut oriented = raster.to_oriented_rgba();
-        let interpolate = matches!(raster.interpolation, Interpolation::Bilinear);
-        if interpolate {
-            bleed_transparent_rgb(&mut oriented, raster.width, raster.height);
-        }
+        let oriented = raster.to_oriented_rgba();
+        let want_bilinear = matches!(raster.interpolation, Interpolation::Bilinear);
+        let (emit_w, emit_h, emit_rgba, emit_interpolate) =
+            if want_bilinear && has_varying_alpha(&oriented) {
+                let (rw, rh, resampled) = premul_bilinear_resample_for_pdf(
+                    &oriented,
+                    raster.width,
+                    raster.height,
+                    r.width,
+                    r.height,
+                );
+                (rw, rh, resampled, false)
+            } else {
+                (raster.width, raster.height, oriented, want_bilinear)
+            };
         let rotated = raster.rotation_deg.abs() > 1e-6;
         if rotated {
             let cx = (r.x + 0.5 * r.width) as f32;
@@ -469,11 +509,11 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
         }
         let res = crate::fast_pack::draw_rgba_image_fast(
             self.surface,
-            &oriented,
+            &emit_rgba,
             crate::fast_pack::PdfImagePlacement {
-                width: raster.width,
-                height: raster.height,
-                interpolate,
+                width: emit_w,
+                height: emit_h,
+                interpolate: emit_interpolate,
                 dest_xy: [r.x as f32, r.y as f32],
                 dest_size,
             },

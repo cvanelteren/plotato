@@ -15,8 +15,8 @@ mod tests;
 
 pub use builder::{DisplayList, DisplayListBuilder};
 pub use command::{
-    CoordSpace, DisplayRect, FillStyle, LineJoin, PaintCmd, PathFillRule, PathSeg, StrokeStyle,
-    TextStyle,
+    CoordSpace, DisplayRect, FillStyle, GroupPivot, LineJoin, PaintCmd, PathFillRule, PathSeg,
+    StrokeStyle, TextStyle,
 };
 pub use ordering::{
     flatten_path_subpaths, ordered_command_indices, rotate_screen_pt, sample_arc_points,

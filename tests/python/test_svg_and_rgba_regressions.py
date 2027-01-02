@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -369,3 +370,170 @@ def test_security_sanitization_and_icon_traversal_and_symlink_escape(
     assert "escaped" not in names
     with pytest.raises(KeyError):
         plt.get_icon_svg("escaped")
+
+
+def test_b1a_large_nonlinear_images_and_subprocess_pdf_export(tmp_path: Path) -> None:
+    for shape in ((2, 1023, 3), (2, 1024, 3), (2, 1025, 3), (1025, 2, 3)):
+        for interp in ("nearest", "bilinear"):
+            fig, ax = _canvas()
+            ax.imshow(
+                np.full(shape, [255, 0, 0], dtype=np.uint8),
+                extent=(1, 101, 1, 101),
+                interpolation=interp,
+            )
+            ax.format(xscale="log", xlim=(1, 101), ylim=(1, 101))
+            for backend, arr in _all_renders(fig, tmp_path).items():
+                assert _close_rgb(_center(arr), (255, 0, 0)), (shape, interp, backend)
+
+    # Subprocess PDF export ensures any future panic/abort surfaces as a test failure
+    script = (
+        "import numpy as np, plotato as plt\n"
+        "for shp in ((2, 1025, 3), (1025, 2, 3)):\n"
+        "  for interp in ('nearest', 'bilinear'):\n"
+        "    f, a = plt.subplots(refwidth=2); a.set_axis_off()\n"
+        "    a.imshow(np.full(shp, [255, 0, 0], np.uint8), extent=(1, 101, 1, 101), interpolation=interp)\n"
+        "    a.format(xscale='log', xlim=(1, 101), ylim=(1, 101))\n"
+        "    pdf = f.to_pdf()\n"
+        "    assert pdf.startswith(b'%PDF-')\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+    assert proc.returncode == 0, f"subprocess PDF failed: {proc.stderr}"
+
+
+def test_b1b_nonpositive_log_extent_preserves_visible_data(tmp_path: Path) -> None:
+    red = np.array([[[255, 0, 0]]], dtype=np.uint8)
+    quad = np.array(
+        [[[255, 0, 0], [0, 255, 0]], [[0, 0, 255], [255, 255, 0]]],
+        dtype=np.uint8,
+    )
+    for lo in (-10, 0, 0.1):
+        for api in ("imshow", "add_image"):
+            fig, ax = _canvas()
+            if api == "imshow":
+                ax.imshow(red, extent=(lo, 101, 1, 101))
+            else:
+                ax.add_image(red, extent=(lo, 101, 1, 101), transform=ax.transData)
+            ax.format(xscale="log", xlim=(1, 101), ylim=(1, 101))
+            for backend, arr in _all_renders(fig, tmp_path).items():
+                assert _close_rgb(_center(arr), (255, 0, 0)), (lo, api, backend)
+
+        fig_y, ax_y = _canvas()
+        ax_y.imshow(red, extent=(1, 101, lo, 101))
+        ax_y.format(yscale="log", xlim=(1, 101), ylim=(1, 101))
+        for backend, arr in _all_renders(fig_y, tmp_path).items():
+            assert _close_rgb(_center(arr), (255, 0, 0)), ("y", lo, backend)
+
+    # 2x2 quad with (-10, 101) preserves exact full-extent UV split at x=45.5
+    for interp in ("nearest", "bilinear"):
+        fig_q, ax_q = _canvas()
+        ax_q.imshow(quad, extent=(-10, 101, 1, 101), interpolation=interp)
+        ax_q.format(xscale="log", xlim=(1, 101), ylim=(1, 101))
+        for backend, arr in _all_renders(fig_q, tmp_path).items():
+            assert _close_rgb(tuple(map(int, arr[35, 90])), (255, 0, 0)), (
+                interp,
+                backend,
+            )
+            assert _close_rgb(tuple(map(int, arr[35, 140])), (0, 255, 0)), (
+                interp,
+                backend,
+            )
+
+    # Wholly nonpositive extent renders cleanly empty
+    fig_neg, ax_neg = _canvas()
+    ax_neg.imshow(red, extent=(-10, -1, 1, 101))
+    ax_neg.format(xscale="log", xlim=(1, 101), ylim=(1, 101))
+    for backend, arr in _all_renders(fig_neg, tmp_path).items():
+        assert _center(arr) == (255, 255, 255), backend
+
+
+def test_m2_log_data_svg_extent_rotation_matches_image(tmp_path: Path) -> None:
+    red = np.array([[[255, 0, 0]]], dtype=np.uint8)
+    box = '<svg viewBox="0 0 2 1"><rect width="2" height="1" fill="red"/></svg>'
+    for rot in (0, 45, 90, -35):
+        boxes: dict[str, dict[str, tuple[int, int, int, int]]] = {}
+        for fn, obj in (("add_svg", box), ("add_image", red)):
+            fig, ax = _canvas()
+            ax.format(xlim=(1, 100), ylim=(1, 100), xscale="log")
+            getattr(ax, fn)(
+                obj,
+                extent=(2, 50, 40, 60),
+                rotation=rot,
+                transform=ax.transData,
+                clip_on=False,
+            )
+            boxes[fn] = {}
+            for backend, arr in _all_renders(fig, tmp_path).items():
+                y, x = np.where(arr[:, :, 1] < 128)
+                boxes[fn][backend] = (
+                    int(x.min()),
+                    int(y.min()),
+                    int(np.ptp(x) + 1),
+                    int(np.ptp(y) + 1),
+                )
+        for backend in boxes["add_svg"]:
+            sb = boxes["add_svg"][backend]
+            ib = boxes["add_image"][backend]
+            for i in range(4):
+                assert abs(sb[i] - ib[i]) <= 1, (rot, backend, sb, ib)
+
+
+def test_m4_pdf_bilinear_varying_alpha_and_mixed_neighbors(tmp_path: Path) -> None:
+    for alpha in (0, 1, 64):
+        edge = np.array([[[255, 0, 0, 255], [0, 0, 255, alpha]]] * 2, dtype=np.uint8)
+        fig, ax = _canvas()
+        ax.imshow(edge, interpolation="bilinear")
+        renders = _all_renders(fig, tmp_path)
+        cpu_mid = tuple(map(int, renders["cpu"][76, 76]))
+        for backend, arr in renders.items():
+            mid = tuple(map(int, arr[76, 76]))
+            assert _close_rgb(mid, cpu_mid, tol=2), (alpha, backend, mid, cpu_mid)
+
+    # 3x3 red / transparent-green / blue must not leak purple onto the red side
+    tri = np.array(
+        [[[255, 0, 0, 255], [0, 255, 0, 0], [0, 0, 255, 255]]] * 3, dtype=np.uint8
+    )
+    fig_tri, ax_tri = _canvas()
+    ax_tri.imshow(tri, interpolation="bilinear")
+    renders_tri = _all_renders(fig_tri, tmp_path)
+    for backend in ("cpu", "wgpu", "pdf"):
+        if backend not in renders_tri:
+            continue
+        px = tuple(map(int, renders_tri[backend][76, 52]))
+        assert _close_rgb(px, (255, 128, 128), tol=3), (backend, px)
+        assert abs(px[1] - px[2]) <= 2, f"{backend}: color cast in {px}"
+
+
+def test_m6_shape_level_opacity_matches_group_opacity_on_fill_stroke_overlap(
+    tmp_path: Path,
+) -> None:
+    rect = (
+        '<rect x="2" y="1" width="6" height="3" fill="red" stroke="blue" '
+        'stroke-width="1" fill-opacity=".6" stroke-opacity=".8"/>'
+    )
+    samples: dict[str, dict[str, tuple[int, int, int]]] = {}
+    for label, body in (
+        ("shape", rect.replace("<rect ", '<rect opacity=".5" ')),
+        ("group", f'<g opacity=".5">{rect}</g>'),
+    ):
+        fig, ax = _canvas()
+        ax.add_svg(
+            f'<svg viewBox="0 0 10 5">{body}</svg>',
+            xy=(0.5, 0.5),
+            size=100,
+            transform=ax.transAxes,
+        )
+        samples[label] = {
+            backend: tuple(map(int, arr[76, 48]))
+            for backend, arr in _all_renders(fig, tmp_path).items()
+        }
+    for backend in samples["shape"]:
+        assert samples["shape"][backend] == samples["group"][backend], (
+            backend,
+            samples,
+        )
+        assert _close_rgb(samples["shape"][backend], (153, 138, 240), tol=2), (
+            backend,
+            samples["shape"][backend],
+        )

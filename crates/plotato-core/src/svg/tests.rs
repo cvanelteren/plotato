@@ -1,5 +1,5 @@
 use super::*;
-use crate::display_list::{CoordSpace, PaintCmd, PathSeg};
+use crate::display_list::{CoordSpace, GroupPivot, PaintCmd, PathSeg};
 use plotato_style::Color;
 
 #[test]
@@ -147,7 +147,16 @@ fn extent_rotation_emits_display_space_pivot_group() {
             ..
         } => {
             assert!((*rotation_deg - 90.0).abs() < 1e-6);
-            assert_eq!(*pivot, Some(([0.5, 0.5], CoordSpace::AxesFraction)));
+            match pivot {
+                Some(GroupPivot::RectCenter(rect, space)) => {
+                    assert_eq!(*space, CoordSpace::AxesFraction);
+                    assert!((rect.x - 0.2).abs() < 1e-12);
+                    assert!((rect.y - 0.4).abs() < 1e-12);
+                    assert!((rect.width - 0.6).abs() < 1e-12);
+                    assert!((rect.height - 0.2).abs() < 1e-12);
+                }
+                other => panic!("expected RectCenter pivot, got {other:?}"),
+            }
             assert!(!commands.is_empty());
         }
         other => panic!("expected rotated Group, got {other:?}"),
@@ -223,4 +232,28 @@ fn sanitizes_file_urls_css_urls_and_billion_laughs() {
         r#"<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>"#,
     );
     assert!(parse_and_sanitize_svg(billion_laughs).is_err());
+}
+
+#[test]
+fn shape_level_opacity_with_fill_and_stroke_emits_isolated_group() {
+    let shape_svg = r#"
+        <svg viewBox="0 0 10 5">
+            <rect opacity="0.5" x="2" y="1" width="6" height="3"
+                  fill="red" stroke="blue" stroke-width="1"
+                  fill-opacity="0.6" stroke-opacity="0.8"/>
+        </svg>
+    "#;
+    let group_svg = r#"
+        <svg viewBox="0 0 10 5">
+            <g opacity="0.5">
+                <rect x="2" y="1" width="6" height="3"
+                      fill="red" stroke="blue" stroke-width="1"
+                      fill-opacity="0.6" stroke-opacity="0.8"/>
+            </g>
+        </svg>
+    "#;
+    let opts = SvgOptions::anchored(0.5, 0.5, SvgAnchorSpace::AxesFraction, 100.0);
+    let dl_shape = compile_svg_to_display_list(shape_svg, &opts).expect("compile shape opacity");
+    let dl_group = compile_svg_to_display_list(group_svg, &opts).expect("compile group opacity");
+    assert_eq!(dl_shape.commands, dl_group.commands);
 }

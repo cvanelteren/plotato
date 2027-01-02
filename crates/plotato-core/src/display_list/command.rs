@@ -434,6 +434,15 @@ impl DisplayRect {
     }
 }
 
+/// Rotation pivot specification for [`PaintCmd::Group`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum GroupPivot {
+    /// Rotate in display points around a single mapped point in `space`.
+    Point([f64; 2], CoordSpace),
+    /// Rotate in display points around the mapped display-space center of `rect` in `space`.
+    RectCenter(DisplayRect, CoordSpace),
+}
+
 /// Atomic paint instruction in a [`super::DisplayList`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PaintCmd {
@@ -572,7 +581,7 @@ pub enum PaintCmd {
         #[serde(default)]
         rotation_deg: f64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pivot: Option<([f64; 2], CoordSpace)>,
+        pivot: Option<GroupPivot>,
         #[serde(default)]
         commands: Vec<PaintCmd>,
     },

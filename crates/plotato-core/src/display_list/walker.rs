@@ -6,7 +6,7 @@
 
 use super::builder::DisplayList;
 use super::command::{
-    CoordSpace, FillStyle, PaintCmd, PathFillRule, PathSeg, StrokeStyle, TextStyle,
+    CoordSpace, FillStyle, GroupPivot, PaintCmd, PathFillRule, PathSeg, StrokeStyle, TextStyle,
 };
 pub use super::ordering::{DisplayListViewport, MappedRect, orient_raster_rgba, rotate_screen_pt};
 use super::ordering::{
@@ -387,10 +387,15 @@ where
                 return Ok(());
             }
             let pushed_rot = if rotation_deg.is_finite() && rotation_deg.abs() > 1e-6 {
-                if let Some((pt, space)) = pivot
-                    && let Some(mapped_pivot) = vp.map_point(pt[0], pt[1], *space)
-                {
-                    scratch.rot_stack.push((mapped_pivot, *rotation_deg));
+                let mapped_pivot = match pivot {
+                    Some(GroupPivot::Point(pt, space)) => vp.map_point(pt[0], pt[1], *space),
+                    Some(GroupPivot::RectCenter(rect, space)) => vp
+                        .map_rect(*rect, *space)
+                        .map(|m| [m.x + 0.5 * m.width, m.y + 0.5 * m.height]),
+                    None => None,
+                };
+                if let Some(p) = mapped_pivot {
+                    scratch.rot_stack.push((p, *rotation_deg));
                     true
                 } else {
                     false
@@ -689,7 +694,17 @@ where
             if effective_alpha <= 0.0 {
                 return Ok(());
             }
-            let Some(mut mapped) = vp.map_rect(*rect, *space) else {
+            let Some(mut mapped) = vp.map_rect(*rect, *space).or_else(|| {
+                if *space == CoordSpace::Data
+                    && let Some(scales) = vp.scales()
+                    && scales.is_nonlinear()
+                {
+                    let clipped = scales.clip_data_rect_to_visible(*rect)?;
+                    vp.map_rect(clipped, *space)
+                } else {
+                    None
+                }
+            }) else {
                 return Ok(());
             };
             let rot = if rotation_deg.is_finite() {

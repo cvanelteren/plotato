@@ -9,7 +9,8 @@ use super::xml::{SvgNode, parse_and_sanitize_svg};
 use super::{SvgAnchorSpace, SvgOptions, SvgPlacement};
 use crate::CoreError;
 use crate::display_list::{
-    CoordSpace, DisplayList, FillStyle, LineJoin, PaintCmd, PathFillRule, PathSeg, StrokeStyle,
+    CoordSpace, DisplayList, DisplayRect, FillStyle, GroupPivot, LineJoin, PaintCmd, PathFillRule,
+    PathSeg, StrokeStyle,
 };
 use plotato_style::{Color, LineCap};
 use std::collections::HashMap;
@@ -428,8 +429,8 @@ fn emit_items(
                 if op <= 0.0 {
                     continue;
                 }
-                let fill = resolve_paint_color(sh.style.fill, sh.style.current_color, tint)
-                    .map(|c| FillStyle::solid(c).with_alpha(op * sh.style.fill_opacity))
+                let raw_fill = resolve_paint_color(sh.style.fill, sh.style.current_color, tint)
+                    .map(|c| FillStyle::solid(c).with_alpha(sh.style.fill_opacity))
                     .filter(|f| f.effective_alpha() > 0.0);
 
                 let local_scale = sh.transform.uniform_scale().max(1e-6);
@@ -440,28 +441,65 @@ fn emit_items(
                     .iter()
                     .map(|&d| d * local_scale * stroke_pt_scale)
                     .collect();
-                let stroke = resolve_paint_color(sh.style.stroke, sh.style.current_color, tint)
+                let raw_stroke = resolve_paint_color(sh.style.stroke, sh.style.current_color, tint)
                     .map(|c| {
                         StrokeStyle::solid(c, stroke_width_pt)
-                            .with_alpha(op * sh.style.stroke_opacity)
+                            .with_alpha(sh.style.stroke_opacity)
                             .with_cap(sh.style.stroke_cap)
                             .with_join(sh.style.stroke_join)
                             .with_dashes(dashes_pt)
                     })
                     .filter(StrokeStyle::is_visible);
 
-                if fill.is_none() && stroke.is_none() {
+                if raw_fill.is_none() && raw_stroke.is_none() {
                     continue;
                 }
                 let full_xf = viewbox_to_target.concat(sh.transform);
                 let segs = transform_segments(&sh.segments, full_xf);
-                out.push(PaintCmd::Path {
-                    segments: segs,
-                    fill,
-                    fill_rule: sh.style.fill_rule,
-                    stroke,
-                    space: coord_space,
-                });
+                // When a shape has shape-level opacity < 1 and both fill and stroke,
+                // composite fill+stroke together in an isolated group before applying opacity
+                // so the fill/stroke overlap is not double-darkened.
+                if op < 0.9999 && raw_fill.is_some() && raw_stroke.is_some() {
+                    let path_cmd = PaintCmd::Path {
+                        segments: segs,
+                        fill: raw_fill,
+                        fill_rule: sh.style.fill_rule,
+                        stroke: raw_stroke,
+                        space: coord_space,
+                    };
+                    out.push(PaintCmd::Group {
+                        id: None,
+                        zorder: None,
+                        clip_on: true,
+                        opacity: op,
+                        rotation_deg: 0.0,
+                        pivot: None,
+                        commands: vec![path_cmd],
+                    });
+                } else {
+                    let fill = raw_fill
+                        .map(|f| {
+                            let a = f.alpha * op;
+                            f.with_alpha(a)
+                        })
+                        .filter(|f| f.effective_alpha() > 0.0);
+                    let stroke = raw_stroke
+                        .map(|s| {
+                            let a = s.alpha * op;
+                            s.with_alpha(a)
+                        })
+                        .filter(StrokeStyle::is_visible);
+                    if fill.is_none() && stroke.is_none() {
+                        continue;
+                    }
+                    out.push(PaintCmd::Path {
+                        segments: segs,
+                        fill,
+                        fill_rule: sh.style.fill_rule,
+                        stroke,
+                        space: coord_space,
+                    });
+                }
             }
             CollectedItem::Group { opacity, children } => {
                 let mut child_cmds = Vec::new();
@@ -543,7 +581,7 @@ pub fn compile_svg_to_display_list(
     };
     let aspect = (vb_w / vb_h).max(1e-6);
 
-    let mut extent_rot_pivot: Option<([f64; 2], CoordSpace)> = None;
+    let mut extent_rot_pivot: Option<GroupPivot> = None;
     let (coord_space, viewbox_to_target, stroke_pt_scale) = match opts.placement {
         SvgPlacement::Anchored {
             x,
@@ -645,7 +683,10 @@ pub fn compile_svg_to_display_list(
                 f: ymin,
             };
             if opts.rotation_deg.abs() > 1e-6 {
-                extent_rot_pivot = Some(([0.5 * (xmin + xmax), 0.5 * (ymin + ymax)], space));
+                extent_rot_pivot = Some(GroupPivot::RectCenter(
+                    DisplayRect::new(xmin, ymin, dx, dy),
+                    space,
+                ));
             }
             let ref_pt = if reference_size_pt.is_finite() && reference_size_pt > 0.0 {
                 reference_size_pt

@@ -218,6 +218,7 @@ fn validate_cmd_slice(commands: &[PaintCmd]) -> Result<(), CoreError> {
             PaintCmd::Group {
                 opacity,
                 rotation_deg,
+                pivot,
                 commands,
                 ..
             } => {
@@ -230,6 +231,20 @@ fn validate_cmd_slice(commands: &[PaintCmd]) -> Result<(), CoreError> {
                     return Err(CoreError::InvalidSpec(format!(
                         "DisplayList: group rotation_deg must be finite, got {rotation_deg}"
                     )));
+                }
+                if let Some(p) = pivot {
+                    let ok = match *p {
+                        super::command::GroupPivot::Point(pt, _) => {
+                            pt[0].is_finite() && pt[1].is_finite()
+                        }
+                        super::command::GroupPivot::RectCenter(rect, _) => rect.is_finite(),
+                    };
+                    if !ok {
+                        return Err(CoreError::InvalidSpec(
+                            "DisplayList: group rotation pivot coordinates must be finite"
+                                .to_string(),
+                        ));
+                    }
                 }
                 validate_cmd_slice(commands)?;
             }

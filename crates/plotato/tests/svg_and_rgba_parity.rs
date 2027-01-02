@@ -314,3 +314,85 @@ fn isolated_group_opacity_prevents_overlap_darkening_in_svg_pdf_and_cpu() {
     assert!((mid[1] as i32 - 128).abs() <= 2);
     assert!((mid[2] as i32 - 128).abs() <= 2);
 }
+
+#[test]
+fn large_nonlinear_raster_and_nonpositive_log_extent_render_without_panic() {
+    // B1a: dimensions > 1024 on log axes must never panic across SVG, PDF, and CPU
+    for (w_src, h_src) in [(1025u32, 2u32), (2u32, 1025u32)] {
+        for interp in [Interpolation::Nearest, Interpolation::Bilinear] {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.size_in = Some((2.0, 2.0));
+            fig.axes[0].config.axis_on = false;
+            fig.axes[0].config.xscale = plotato_core::ScaleKind::Log { base: 10.0 };
+            fig.axes[0].config.xlim = Some((1.0, 101.0));
+            fig.axes[0].config.ylim = Some((1.0, 101.0));
+            let mut rgba = Vec::with_capacity((w_src * h_src * 4) as usize);
+            for _ in 0..(w_src * h_src) {
+                rgba.extend_from_slice(&[255, 0, 0, 255]);
+            }
+            fig.axes[0].add_series(SeriesSpec::DisplayList {
+                display_list: DisplayList {
+                    commands: vec![PaintCmd::Raster {
+                        rect: DisplayRect::new(1.0, 1.0, 100.0, 100.0),
+                        width: w_src,
+                        height: h_src,
+                        rgba,
+                        alpha: 1.0,
+                        interpolation: interp,
+                        rotation_deg: 0.0,
+                        space: CoordSpace::Data,
+                    }],
+                    clip_on: true,
+                    tight_bounds: true,
+                    ..DisplayList::default()
+                },
+                label: None,
+                legend_color: None,
+                zorder: 0,
+            });
+            assert!(render_svg(&fig).expect("svg").contains("<image "));
+            assert!(render_pdf(&fig).expect("pdf").starts_with(b"%PDF-"));
+            let png = render_png_cpu(&fig, 72.0).expect("cpu");
+            let (w, h, rgb) = decode_png_rgb(&png);
+            assert_eq!(rgb_at(&rgb, w, w / 2, h / 2), [255, 0, 0]);
+        }
+    }
+
+    // B1b: nonpositive log extent endpoint must preserve visible positive region
+    for lo in [-10.0, 0.0] {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.size_in = Some((2.0, 2.0));
+        fig.axes[0].config.axis_on = false;
+        fig.axes[0].config.xscale = plotato_core::ScaleKind::Log { base: 10.0 };
+        fig.axes[0].config.xlim = Some((1.0, 101.0));
+        fig.axes[0].config.ylim = Some((1.0, 101.0));
+        fig.axes[0].add_series(SeriesSpec::DisplayList {
+            display_list: DisplayList {
+                commands: vec![PaintCmd::Raster {
+                    rect: DisplayRect::new(lo, 1.0, 101.0 - lo, 100.0),
+                    width: 1,
+                    height: 1,
+                    rgba: vec![255, 0, 0, 255],
+                    alpha: 1.0,
+                    interpolation: Interpolation::Nearest,
+                    rotation_deg: 0.0,
+                    space: CoordSpace::Data,
+                }],
+                clip_on: true,
+                tight_bounds: true,
+                ..DisplayList::default()
+            },
+            label: None,
+            legend_color: None,
+            zorder: 0,
+        });
+        let png = render_png_cpu(&fig, 72.0).expect("cpu nonpositive log");
+        let (w, h, rgb) = decode_png_rgb(&png);
+        assert_eq!(rgb_at(&rgb, w, w / 2, h / 2), [255, 0, 0]);
+        assert!(
+            render_pdf(&fig)
+                .expect("pdf nonpositive log")
+                .starts_with(b"%PDF-")
+        );
+    }
+}
