@@ -1150,11 +1150,13 @@ def test_3d_dashed_line_crisp_on_cpu_png_at_multiple_dpis_and_dense_curve() -> N
         return comps
 
     for n in (6, 200):
-        t = np.linspace(0.0, 1.0, n)
+        x = np.linspace(0.0, 5.0, n)
+        y = x[::-1] + 1.0
+        z = x * x
         fig_d, ax_d = plt.subplots(figsize=(4.0, 3.0), proj="3d")
-        ax_d.plot(t, t, t, "r--", lw=2.0)
+        ax_d.plot(x, y, z, "r--", lw=2.0)
         fig_s, ax_s = plt.subplots(figsize=(4.0, 3.0), proj="3d")
-        ax_s.plot(t, t, t, "r-", lw=2.0)
+        ax_s.plot(x, y, z, "r-", lw=2.0)
 
         for dpi in (144, 288):
             comps_d = _red_components(fig_d.to_png(dpi=dpi, backend="cpu"))
