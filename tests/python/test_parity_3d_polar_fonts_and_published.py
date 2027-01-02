@@ -5,14 +5,83 @@ from __future__ import annotations
 import json
 import re
 import warnings
+import xml.etree.ElementTree as ET
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 from PIL import Image
 
 import plotato as plt
+
+
+def _optional_fitz() -> Any | None:
+    try:
+        import fitz
+
+        return fitz
+    except ImportError:
+        return None
+
+
+def _assert_pdf_valid(pdf_bytes: bytes) -> None:
+    assert pdf_bytes.startswith(b"%PDF-") and len(pdf_bytes) > 500
+
+
+def _assert_svg_text_bounds_and_no_overlaps(
+    svg: str, *, required_labels: tuple[str, ...], context: str
+) -> None:
+    root = ET.fromstring(svg)
+    vb = root.attrib.get("viewBox", "")
+    parts = [float(v) for v in vb.split()]
+    assert len(parts) == 4, f"missing viewBox in SVG for {context}"
+    _, _, pw, ph = parts
+    boxes: list[tuple[str, tuple[float, float, float, float]]] = []
+    texts_seen: set[str] = set()
+    for elem in root.iter():
+        if not elem.tag.endswith("text"):
+            continue
+        txt = "".join(elem.itertext()).strip()
+        if not txt:
+            continue
+        texts_seen.add(txt)
+        x = float(elem.attrib["x"])
+        y = float(elem.attrib["y"])
+        fs = float(elem.attrib.get("font-size", "8.0"))
+        anchor = elem.attrib.get("text-anchor", "start")
+        tf = elem.attrib.get("transform", "")
+        w = max(fs * 0.5, len(txt) * fs * 0.52)
+        h = fs * 1.05
+        if "rotate(-90" in tf or "rotate(90" in tf:
+            box = (x - 0.5 * h, y - 0.5 * w, x + 0.5 * h, y + 0.5 * w)
+        else:
+            if anchor == "middle":
+                x0, x1 = x - 0.5 * w, x + 0.5 * w
+            elif anchor == "end":
+                x0, x1 = x - w, x
+            else:
+                x0, x1 = x, x + w
+            box = (x0, y - 0.8 * h, x1, y + 0.2 * h)
+        assert (
+            box[0] >= -2.0
+            and box[1] >= -2.0
+            and box[2] <= pw + 2.0
+            and box[3] <= ph + 2.0
+        ), f"SVG text {txt!r} out of bounds {box} vs ({pw}, {ph}) for {context}"
+        boxes.append((txt, box))
+    for req in required_labels:
+        assert req in texts_seen, f"missing SVG label {req!r} for {context}"
+    for i in range(len(boxes)):
+        t1, (ax0, ay0, ax1, ay1) = boxes[i]
+        for j in range(i + 1, len(boxes)):
+            t2, (bx0, by0, bx1, by1) = boxes[j]
+            ox = min(ax1, bx1) - max(ax0, bx0)
+            oy = min(ay1, by1) - max(ay0, by0)
+            assert not (ox >= 0.5 and oy >= 0.5), (
+                f"SVG text overlap {t1!r} vs {t2!r} ({ox:.1f}x{oy:.1f}) for {context}"
+            )
 
 
 def _png_array(
@@ -671,22 +740,27 @@ class TestRound2ReviewRegressions:
             blue = (arr[:, :, 2] > 170) & (arr[:, :, 0] < 90) & (arr[:, :, 1] < 120)
             assert int(red.sum()) > 1000
             assert int(blue.sum()) > 500
-        fitz = pytest.importorskip("fitz")
-        doc = fitz.open(stream=fig.to_pdf(), filetype="pdf")
-        pix = doc[0].get_pixmap(dpi=144, alpha=False)
-        pdf_arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
-            pix.height, pix.width, 3
-        )
-        pdf_red = (
-            (pdf_arr[:, :, 0] > 180) & (pdf_arr[:, :, 1] < 80) & (pdf_arr[:, :, 2] < 80)
-        )
-        pdf_blue = (
-            (pdf_arr[:, :, 2] > 170)
-            & (pdf_arr[:, :, 0] < 90)
-            & (pdf_arr[:, :, 1] < 120)
-        )
-        assert int(pdf_red.sum()) > 1000
-        assert int(pdf_blue.sum()) > 500
+        pdf_bytes = fig.to_pdf()
+        _assert_pdf_valid(pdf_bytes)
+        fitz = _optional_fitz()
+        if fitz is not None:
+            doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+            pix = doc[0].get_pixmap(dpi=144, alpha=False)
+            pdf_arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+                pix.height, pix.width, 3
+            )
+            pdf_red = (
+                (pdf_arr[:, :, 0] > 180)
+                & (pdf_arr[:, :, 1] < 80)
+                & (pdf_arr[:, :, 2] < 80)
+            )
+            pdf_blue = (
+                (pdf_arr[:, :, 2] > 170)
+                & (pdf_arr[:, :, 0] < 90)
+                & (pdf_arr[:, :, 1] < 120)
+            )
+            assert int(pdf_red.sum()) > 1000
+            assert int(pdf_blue.sum()) > 500
 
     def test_update_datalim_unions_with_plotted_native_data(self) -> None:
         fig, ax = plt.subplots(figwidth=4.0, figheight=3.0)
@@ -749,7 +823,7 @@ class TestRound2ReviewRegressions:
         assert seq_lbls == ["a.", "b.", "c.", "d."]
 
     def test_tickline_visibility_state_and_transparent_patch_with_alpha(self) -> None:
-        fitz = pytest.importorskip("fitz")
+        fitz = _optional_fitz()
         for axis_name in ("x", "y"):
             fig_ref, ax_ref = plt.subplots(figwidth=4.0, figheight=3.0)
             ax_ref.set_xlim(0.0, 1.0)
@@ -759,11 +833,15 @@ class TestRound2ReviewRegressions:
             ref_cpu = _png_array(fig_ref, dpi=120, backend="cpu")
             ref_wgpu = _png_array(fig_ref, dpi=120, backend="wgpu")
             ref_svg = fig_ref.to_svg()
-            ref_doc = fitz.open(stream=fig_ref.to_pdf(), filetype="pdf")
-            ref_pix = ref_doc[0].get_pixmap(dpi=120, alpha=False)
-            ref_pdf = np.frombuffer(ref_pix.samples, dtype=np.uint8).reshape(
-                ref_pix.height, ref_pix.width, 3
-            )
+            ref_pdf_bytes = fig_ref.to_pdf()
+            _assert_pdf_valid(ref_pdf_bytes)
+            ref_pdf: np.ndarray | None = None
+            if fitz is not None:
+                ref_doc = fitz.open(stream=ref_pdf_bytes, filetype="pdf")
+                ref_pix = ref_doc[0].get_pixmap(dpi=120, alpha=False)
+                ref_pdf = np.frombuffer(ref_pix.samples, dtype=np.uint8).reshape(
+                    ref_pix.height, ref_pix.width, 3
+                )
             for idx in (0, 2):
                 fig_t, ax_t = plt.subplots(figwidth=4.0, figheight=3.0)
                 ax_t.set_xlim(0.0, 1.0)
@@ -803,12 +881,16 @@ class TestRound2ReviewRegressions:
                     > 5
                 )
                 assert fig_t.to_svg() != ref_svg
-                t_doc = fitz.open(stream=fig_t.to_pdf(), filetype="pdf")
-                t_pix = t_doc[0].get_pixmap(dpi=120, alpha=False)
-                t_pdf = np.frombuffer(t_pix.samples, dtype=np.uint8).reshape(
-                    t_pix.height, t_pix.width, 3
-                )
-                assert int(np.any(t_pdf != ref_pdf, axis=-1).sum()) > 5
+                t_pdf_bytes = fig_t.to_pdf()
+                _assert_pdf_valid(t_pdf_bytes)
+                assert t_pdf_bytes != ref_pdf_bytes
+                if fitz is not None and ref_pdf is not None:
+                    t_doc = fitz.open(stream=t_pdf_bytes, filetype="pdf")
+                    t_pix = t_doc[0].get_pixmap(dpi=120, alpha=False)
+                    t_pdf = np.frombuffer(t_pix.samples, dtype=np.uint8).reshape(
+                        t_pix.height, t_pix.width, 3
+                    )
+                    assert int(np.any(t_pdf != ref_pdf, axis=-1).sum()) > 5
 
         fig, ax = plt.subplots(facecolor="#ffee00", figwidth=4.0, figheight=3.0)
         ax.patch.set_alpha(0.5)
@@ -818,7 +900,7 @@ class TestRound2ReviewRegressions:
         assert arr[h // 2, w // 2].tolist() == [255, 238, 0]
 
     def test_3d_cube_corner_data_and_azimuth_label_overlaps_all_backends(self) -> None:
-        fitz = pytest.importorskip("fitz")
+        fitz = _optional_fitz()
         fig, ax = plt.subplots(projection="3d", figwidth=4.0, figheight=4.0)
         ax.scatter3d(
             [0.01, 0.99, 0.5], [0.99, 0.01, 0.5], [0.99, 0.99, 0.5], c="red", s=60
@@ -877,36 +959,45 @@ class TestRound2ReviewRegressions:
                 ylabel="Y axis",
                 zlabel="Z metric",
             )
-            doc = fitz.open(stream=fig_v.to_pdf(), filetype="pdf")
-            page = doc[0]
-            pw, ph = page.rect.width, page.rect.height
-            words = [
-                (
-                    "".join(sp["text"] for sp in ln.get("spans", [])).strip(),
-                    ln["bbox"],
-                )
-                for blk in page.get_text("dict")["blocks"]
-                for ln in blk.get("lines", [])
-                if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
-            ]
-            for txt, (x0, y0, x1, y1) in words:
-                assert (
-                    x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
-                ), f"{txt} out of page at az={az}: {(x0, y0, x1, y1)} vs {(pw, ph)}"
-            for i in range(len(words)):
-                for j in range(i + 1, len(words)):
-                    _, (ax0, ay0, ax1, ay1) = words[i]
-                    _, (bx0, by0, bx1, by1) = words[j]
-                    ox = min(ax1, bx1) - max(ax0, bx0)
-                    oy = min(ay1, by1) - max(ay0, by0)
-                    assert not (ox > 0.2 and oy > 0.2), (
-                        f"overlap at az={az}: {words[i][0]} vs {words[j][0]}"
+            svg_v = fig_v.to_svg()
+            _assert_svg_text_bounds_and_no_overlaps(
+                svg_v,
+                required_labels=("X axis", "Y axis", "Z metric"),
+                context=f"fw={fw} az={az}",
+            )
+            pdf_v = fig_v.to_pdf()
+            _assert_pdf_valid(pdf_v)
+            if fitz is not None:
+                doc = fitz.open(stream=pdf_v, filetype="pdf")
+                page = doc[0]
+                pw, ph = page.rect.width, page.rect.height
+                words = [
+                    (
+                        "".join(sp["text"] for sp in ln.get("spans", [])).strip(),
+                        ln["bbox"],
                     )
+                    for blk in page.get_text("dict")["blocks"]
+                    for ln in blk.get("lines", [])
+                    if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
+                ]
+                for txt, (x0, y0, x1, y1) in words:
+                    assert (
+                        x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
+                    ), f"{txt} out of page at az={az}: {(x0, y0, x1, y1)} vs {(pw, ph)}"
+                for i in range(len(words)):
+                    for j in range(i + 1, len(words)):
+                        _, (ax0, ay0, ax1, ay1) = words[i]
+                        _, (bx0, by0, bx1, by1) = words[j]
+                        ox = min(ax1, bx1) - max(ax0, bx0)
+                        oy = min(ay1, by1) - max(ay0, by0)
+                        assert not (ox > 0.2 and oy > 0.2), (
+                            f"overlap at az={az}: {words[i][0]} vs {words[j][0]}"
+                        )
 
     def test_polar_wgpu_sector_annulus_clipping_and_pdf_partial_sector_parity(
         self,
     ) -> None:
-        fitz = pytest.importorskip("fitz")
+        fitz = _optional_fitz()
         theta = np.linspace(0.0, 2.0 * np.pi, 180)
         fig_s, ax_s = plt.subplots(projection="polar", figwidth=4.0, figheight=4.0)
         ax_s.fill(theta, 2.0 * (0.55 + 0.35 * np.cos(theta)), color="red", alpha=0.8)
@@ -937,13 +1028,19 @@ class TestRound2ReviewRegressions:
             ax_p.format(thetalim=lim)
             cpu_arr = _png_array(fig_p, dpi=120, backend="cpu")
             wgpu_arr = _png_array(fig_p, dpi=120, backend="wgpu")
-            doc = fitz.open(stream=fig_p.to_pdf(), filetype="pdf")
-            pix = doc[0].get_pixmap(dpi=120, alpha=False)
-            pdf_arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
-                pix.height, pix.width, 3
-            )
+            pdf_p = fig_p.to_pdf()
+            _assert_pdf_valid(pdf_p)
+            arrays: list[np.ndarray] = [cpu_arr, wgpu_arr]
+            if fitz is not None:
+                doc = fitz.open(stream=pdf_p, filetype="pdf")
+                pix = doc[0].get_pixmap(dpi=120, alpha=False)
+                arrays.append(
+                    np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+                        pix.height, pix.width, 3
+                    )
+                )
             boxes = []
-            for arr in (cpu_arr, wgpu_arr, pdf_arr):
+            for arr in arrays:
                 red = (arr[:, :, 0] > 180) & (arr[:, :, 1] < 80) & (arr[:, :, 2] < 80)
                 ys, xs = np.nonzero(red)
                 boxes.append(
@@ -1068,7 +1165,7 @@ class TestRound2ReviewRegressions:
         assert 40 <= span_px <= 51
 
     def test_polar_thin_annulus_stroked_boundary_and_high_dpi_clipping(self) -> None:
-        fitz = pytest.importorskip("fitz")
+        fitz = _optional_fitz()
         theta = np.linspace(0.0, 2.0 * np.pi, 181)
 
         def _polar_geom(fig: plt.Figure, dpi: float) -> tuple[float, float, float]:
@@ -1093,16 +1190,21 @@ class TestRound2ReviewRegressions:
         ax_thin.fill(theta, np.full_like(theta, 0.98), color="red", alpha=0.5)
         cx, cy, r_out = _polar_geom(fig_thin, 144.0)
         r_in = 0.95 * r_out
-        doc_t = fitz.open(stream=fig_thin.to_pdf(), filetype="pdf")
-        pix_t = doc_t[0].get_pixmap(dpi=144, alpha=False)
-        pdf_t = np.frombuffer(pix_t.samples, dtype=np.uint8).reshape(
-            pix_t.height, pix_t.width, 3
-        )
-        for arr in (
+        thin_pdf = fig_thin.to_pdf()
+        _assert_pdf_valid(thin_pdf)
+        thin_arrays: list[np.ndarray] = [
             _png_array(fig_thin, dpi=144, backend="cpu"),
             _png_array(fig_thin, dpi=144, backend="wgpu"),
-            pdf_t,
-        ):
+        ]
+        if fitz is not None:
+            doc_t = fitz.open(stream=thin_pdf, filetype="pdf")
+            pix_t = doc_t[0].get_pixmap(dpi=144, alpha=False)
+            thin_arrays.append(
+                np.frombuffer(pix_t.samples, dtype=np.uint8).reshape(
+                    pix_t.height, pix_t.width, 3
+                )
+            )
+        for arr in thin_arrays:
             rm = _red_mask(arr)
             ys, xs = np.nonzero(rm)
             assert int(rm.sum()) > 4000
@@ -1149,7 +1251,7 @@ class TestRound2ReviewRegressions:
     def test_3d_foreshortened_orthographic_and_compact_views_have_zero_tick_overlaps(
         self,
     ) -> None:
-        fitz = pytest.importorskip("fitz")
+        fitz = _optional_fitz()
         cases = (
             (True, 3.0, 5.0, 10.0, 90.0),
             (True, 4.0, 4.0, 89.0, 225.0),
@@ -1170,34 +1272,45 @@ class TestRound2ReviewRegressions:
             ax.set_ylabel("Y metric")
             ax.set_zlabel("Z metric")
             ax.plot3d([0.0, 1.0], [0.0, 1.0], [0.0, 1.0], color="red")
-            doc = fitz.open(stream=fig.to_pdf(), filetype="pdf")
-            page = doc[0]
-            pw, ph = page.rect.width, page.rect.height
-            words = [
-                (
-                    "".join(sp["text"] for sp in ln.get("spans", [])).strip(),
-                    ln["bbox"],
-                )
-                for blk in page.get_text("dict")["blocks"]
-                for ln in blk.get("lines", [])
-                if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
-            ]
-            for txt, (x0, y0, x1, y1) in words:
-                assert (
-                    x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
-                ), f"{txt} out of page for {(ortho, fw, fh, elev, azim)}"
-            for i in range(len(words)):
-                for j in range(i + 1, len(words)):
-                    _, (ax0, ay0, ax1, ay1) = words[i]
-                    _, (bx0, by0, bx1, by1) = words[j]
-                    ox = min(ax1, bx1) - max(ax0, bx0)
-                    oy = min(ay1, by1) - max(ay0, by0)
-                    assert not (ox >= 0.2 and oy >= 0.2), (
-                        f"overlap {words[i][0]} vs {words[j][0]} for {(ortho, fw, fh, elev, azim)}"
+            svg = fig.to_svg()
+            _assert_svg_text_bounds_and_no_overlaps(
+                svg,
+                required_labels=("X metric", "Y metric", "Z metric"),
+                context=f"{(ortho, fw, fh, elev, azim)}",
+            )
+            cpu_img = _png_array(fig, dpi=96, backend="cpu")
+            assert int(((cpu_img[:, :, 0] > 180) & (cpu_img[:, :, 1] < 80)).sum()) > 10
+            pdf_bytes = fig.to_pdf()
+            _assert_pdf_valid(pdf_bytes)
+            if fitz is not None:
+                doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+                page = doc[0]
+                pw, ph = page.rect.width, page.rect.height
+                words = [
+                    (
+                        "".join(sp["text"] for sp in ln.get("spans", [])).strip(),
+                        ln["bbox"],
                     )
+                    for blk in page.get_text("dict")["blocks"]
+                    for ln in blk.get("lines", [])
+                    if "".join(sp["text"] for sp in ln.get("spans", [])).strip()
+                ]
+                for txt, (x0, y0, x1, y1) in words:
+                    assert (
+                        x0 >= -0.5 and y0 >= -0.5 and x1 <= pw + 0.5 and y1 <= ph + 0.5
+                    ), f"{txt} out of page for {(ortho, fw, fh, elev, azim)}"
+                for i in range(len(words)):
+                    for j in range(i + 1, len(words)):
+                        _, (ax0, ay0, ax1, ay1) = words[i]
+                        _, (bx0, by0, bx1, by1) = words[j]
+                        ox = min(ax1, bx1) - max(ax0, bx0)
+                        oy = min(ay1, by1) - max(ay0, by0)
+                        assert not (ox >= 0.2 and oy >= 0.2), (
+                            f"overlap {words[i][0]} vs {words[j][0]} for {(ortho, fw, fh, elev, azim)}"
+                        )
 
     def test_tickline_mask_invalidation_and_per_tick_label_visibility(self) -> None:
-        fitz = pytest.importorskip("fitz")
+        fitz = _optional_fitz()
 
         # Stale tickline mask is cleared when tick locations change.
         f1, a1 = plt.subplots(figwidth=4.0, figheight=3.0)
@@ -1263,11 +1376,15 @@ class TestRound2ReviewRegressions:
             ref_cpu = _png_array(fc, dpi=120, backend="cpu")
             ref_wgpu = _png_array(fc, dpi=120, backend="wgpu")
             ref_svg = fc.to_svg()
-            ref_doc = fitz.open(stream=fc.to_pdf(), filetype="pdf")
-            ref_pix = ref_doc[0].get_pixmap(dpi=120, alpha=False)
-            ref_pdf = np.frombuffer(ref_pix.samples, dtype=np.uint8).reshape(
-                ref_pix.height, ref_pix.width, 3
-            )
+            ref_pdf_bytes = fc.to_pdf()
+            _assert_pdf_valid(ref_pdf_bytes)
+            ref_pdf: np.ndarray | None = None
+            if fitz is not None:
+                ref_doc = fitz.open(stream=ref_pdf_bytes, filetype="pdf")
+                ref_pix = ref_doc[0].get_pixmap(dpi=120, alpha=False)
+                ref_pdf = np.frombuffer(ref_pix.samples, dtype=np.uint8).reshape(
+                    ref_pix.height, ref_pix.width, 3
+                )
 
             ft, at = plt.subplots(figwidth=4.0, figheight=3.0)
             at.set_xlim(0.0, 1.0)
@@ -1297,12 +1414,16 @@ class TestRound2ReviewRegressions:
                 > 50
             )
             assert ft.to_svg().count(">0.5<") == ref_svg.count(">0.5<") - 1
-            t_doc = fitz.open(stream=ft.to_pdf(), filetype="pdf")
-            t_pix = t_doc[0].get_pixmap(dpi=120, alpha=False)
-            t_pdf = np.frombuffer(t_pix.samples, dtype=np.uint8).reshape(
-                t_pix.height, t_pix.width, 3
-            )
-            assert int(np.any(t_pdf != ref_pdf, axis=-1).sum()) > 50
+            t_pdf_bytes = ft.to_pdf()
+            _assert_pdf_valid(t_pdf_bytes)
+            assert t_pdf_bytes != ref_pdf_bytes
+            if fitz is not None and ref_pdf is not None:
+                t_doc = fitz.open(stream=t_pdf_bytes, filetype="pdf")
+                t_pix = t_doc[0].get_pixmap(dpi=120, alpha=False)
+                t_pdf = np.frombuffer(t_pix.samples, dtype=np.uint8).reshape(
+                    t_pix.height, t_pix.width, 3
+                )
+                assert int(np.any(t_pdf != ref_pdf, axis=-1).sum()) > 50
 
             # Restoring visibility reproduces the control byte-for-byte.
             re_lbls[1].set_visible(True)
