@@ -394,6 +394,8 @@ fn hexbin_stem_pie_streamplot_patches_and_colorbar_norm() {
         alpha: 1.0,
         label: None,
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let layout = solve_layout(&fig).unwrap();
@@ -433,6 +435,8 @@ fn hexbin_stem_pie_streamplot_patches_and_colorbar_norm() {
             alpha: 1.0,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
     let lh = solve_layout(&fig_hline).unwrap();
     assert_eq!(lh.axes[0].x_bounds, (0.0, 1.0));

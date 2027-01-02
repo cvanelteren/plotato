@@ -142,6 +142,8 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             alpha: 0.8,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::VLine {
             x: 2.5,
@@ -153,6 +155,8 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             alpha: 0.8,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::HSpan {
             ymin: 0.2,

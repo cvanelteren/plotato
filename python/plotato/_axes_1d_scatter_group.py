@@ -178,6 +178,8 @@ class _Axes1DScatterGroupMixin(_MixinBase):
         last_color = resolved_color
         last_series_idx: int | None = None
         last_offsets: np.ndarray | None = None
+        split_series_indices: list[int] = []
+        split_masks: list[list[int]] = []
         for idx, ((hue_label, grp), grp_c, grp_eff_s, grp_ec_list) in enumerate(
             zip(groups, c_slices, s_slices, ec_slices)
         ):
@@ -253,7 +255,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                     if grp_s is not None and np.asarray(grp_s).size == x_arr_f.size
                     else None
                 )
-                by_hex: dict[tuple[str, float, str | None], list[int]] = {}
+                runs_rgb: list[tuple[tuple[str, float, str | None], list[int]]] = []
                 for pi in range(x_arr_f.size):
                     row = grp_c[pi]
                     a_i = (
@@ -270,17 +272,23 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                         )
                         else grp_ec
                     )
-                    by_hex.setdefault((hx, round(a_i, 4), ec_i), []).append(pi)
+                    key_rgb = (hx, round(a_i, 4), ec_i)
+                    if runs_rgb and runs_rgb[-1][0] == key_rgb:
+                        runs_rgb[-1][1].append(pi)
+                    else:
+                        runs_rgb.append((key_rgb, [pi]))
                 last_series_idx = self._current_series_count()
                 last_offsets = (
                     np.column_stack([x_arr_f, y_arr_f])
                     if x_arr_f.size > 0
                     else np.empty((0, 2))
                 )
-                for k_i, ((hx, a_i, ec_i), pt_idxs) in enumerate(by_hex.items()):
+                for k_i, ((hx, a_i, ec_i), pt_idxs) in enumerate(runs_rgb):
                     sub_s: object = s_vec[pt_idxs] if s_vec is not None else grp_s
                     if isinstance(sub_s, np.ndarray) and sub_s.size == 1:
                         sub_s = float(sub_s.ravel()[0])
+                    split_series_indices.append(self._current_series_count())
+                    split_masks.append(list(pt_idxs))
                     self._handle.add_scatter(
                         self._id,
                         x_arr_f[pt_idxs],
@@ -315,7 +323,7 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                     if grp_s is not None and np.asarray(grp_s).size == x_arr_f.size
                     else None
                 )
-                by_col: dict[tuple[str, str | None], list[int]] = {}
+                runs_col: list[tuple[tuple[str, str | None], list[int]]] = []
                 for pi, c_str in enumerate(per_point_str_colors):
                     ec_i = (
                         grp_ec_list[pi]
@@ -324,17 +332,23 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                         )
                         else grp_ec
                     )
-                    by_col.setdefault((c_str, ec_i), []).append(pi)
+                    key_col = (c_str, ec_i)
+                    if runs_col and runs_col[-1][0] == key_col:
+                        runs_col[-1][1].append(pi)
+                    else:
+                        runs_col.append((key_col, [pi]))
                 last_series_idx = self._current_series_count()
                 last_offsets = (
                     np.column_stack([x_arr_f, y_arr_f])
                     if x_arr_f.size > 0
                     else np.empty((0, 2))
                 )
-                for k_i, ((c_str, ec_i), pt_idxs) in enumerate(by_col.items()):
+                for k_i, ((c_str, ec_i), pt_idxs) in enumerate(runs_col):
                     sub_s_col: object = s_vec[pt_idxs] if s_vec is not None else grp_s
                     if isinstance(sub_s_col, np.ndarray) and sub_s_col.size == 1:
                         sub_s_col = float(sub_s_col.ravel()[0])
+                    split_series_indices.append(self._current_series_count())
+                    split_masks.append(list(pt_idxs))
                     self._handle.add_scatter(
                         self._id,
                         x_arr_f[pt_idxs],
@@ -457,13 +471,16 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                     )
                     else None
                 )
-                by_ec: dict[str | None, list[int]] = {}
+                runs_ec: list[tuple[str | None, list[int]]] = []
                 for pi, ec_i in enumerate(ec_emit):
-                    by_ec.setdefault(ec_i, []).append(pi)
+                    if runs_ec and runs_ec[-1][0] == ec_i:
+                        runs_ec[-1][1].append(pi)
+                    else:
+                        runs_ec.append((ec_i, [pi]))
                 use_face_col = grp_color
                 if use_face_col is None and c_emit is None:
                     use_face_col = self._handle.next_cycle_color(self._id)
-                for k_i, (ec_i, pt_idxs) in enumerate(by_ec.items()):
+                for k_i, (ec_i, pt_idxs) in enumerate(runs_ec):
                     sub_s_ec: object = (
                         s_vec_ec[pt_idxs] if s_vec_ec is not None else s_arg
                     )
@@ -474,6 +491,8 @@ class _Axes1DScatterGroupMixin(_MixinBase):
                         if (c_emit is not None and c_emit.size == x_emit.size)
                         else c_emit
                     )
+                    split_series_indices.append(self._current_series_count())
+                    split_masks.append(list(pt_idxs))
                     self._handle.add_scatter(
                         self._id,
                         x_emit[pt_idxs],
@@ -539,6 +558,9 @@ class _Axes1DScatterGroupMixin(_MixinBase):
             series_idx=last_series_idx,
             offsets=last_offsets,
         )
+        if split_series_indices:
+            handle._series_indices = split_series_indices
+            handle._split_masks = split_masks
         self.collections.append(handle)
         return handle
 

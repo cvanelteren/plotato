@@ -139,7 +139,9 @@ def _coerce_colorbar_length(value: Any, *, is_inset: bool = False) -> float | No
     return float(value)
 
 
-def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
+def _normalize_hatch(
+    hatch: str | Sequence[str] | None, *, strict: bool = False
+) -> str | None:
     """Normalize Matplotlib hatch specs (preserving repeated/combined density tokens)."""
     if hatch is None:
         return None
@@ -149,11 +151,15 @@ def _normalize_hatch(hatch: str | Sequence[str] | None) -> str | None:
     low = s.lower()
     if low in ("slash", "backslash", "cross", "plus", "horizontal", "vertical", "dots"):
         return low
-    kept = "".join(
-        "+" if ch == "*" else ch
-        for ch in low
-        if ch in ("/", "\\", "x", "+", "-", "|", ".", "o", "*")
-    )
+    valid_chars = ("/", "\\", "x", "+", "-", "|", ".", "o", "*")
+    if strict:
+        bad = [ch for ch in low if ch not in valid_chars]
+        if bad:
+            raise ValueError(
+                f"Invalid hatch pattern {hatch!r}: unsupported character(s) {''.join(bad)!r}; "
+                "allowed characters are / \\ | - + x X o O . *"
+            )
+    kept = "".join("+" if ch == "*" else ch for ch in low if ch in valid_chars)
     return kept or "/"
 
 

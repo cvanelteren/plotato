@@ -118,6 +118,8 @@ impl<'a> AxesHandle<'a> {
             alpha: 1.0,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         self
     }
@@ -150,6 +152,8 @@ impl<'a> AxesHandle<'a> {
             alpha: 1.0,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         self
     }

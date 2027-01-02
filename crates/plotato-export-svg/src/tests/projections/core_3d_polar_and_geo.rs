@@ -61,6 +61,9 @@ fn three_d_axes_surface_mesh_scatter_line_and_painters_sort() {
         linewidth: 1.4,
         alpha: 1.0,
         label: Some("Line3D".into()),
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let svg = render_svg(&fig).unwrap();

@@ -21,12 +21,12 @@ from ._typing import (
     TickDir,
     TitleLoc,
 )
-from ._patches_coerce import _normalize_linestyle
 from ._axes_helpers import (
     _coerce_mpl_rotation_to_svg_deg,
     _coerce_unit_pt,
     _find_axes_layout_entry,
     _normalize_hatch,
+    _normalize_linestyle_and_dashes,
     _unwrap_plotato_spec,
 )
 from .colors import resolve_cycle_spec
@@ -584,6 +584,9 @@ class _AxesFormatExecuteMixin(_MixinBase):
         eff_labelsize = style_info["eff_labelsize"]
         eff_ticklabelsize = style_info["eff_ticklabelsize"]
         eff_grid_ls = extra_styles["eff_grid_ls"]
+        eff_grid_ls_str, eff_grid_dp, eff_grid_do = _normalize_linestyle_and_dashes(
+            eff_grid_ls
+        )
         eff_grid_lw = extra_styles["eff_grid_lw"]
         eff_grid_alpha = extra_styles["eff_grid_alpha"]
         eff_title_weight = extra_styles["eff_title_weight"]
@@ -630,7 +633,7 @@ class _AxesFormatExecuteMixin(_MixinBase):
             margin_y=float(marg_y) if marg_y is not None else None,
             cycle=resolved_cycle,
             color_norm=resolved_norm,
-            hatch=_normalize_hatch(hatch),
+            hatch=_normalize_hatch(hatch, strict=True),
             grid_minor_x=style_info["gmx"],
             grid_minor_y=style_info["gmy"],
             tick_rotation_y=float(rot_y) if rot_y is not None else None,
@@ -687,11 +690,9 @@ class _AxesFormatExecuteMixin(_MixinBase):
             title_bbox=bool(titlebbox) if titlebbox is not None else None,
             abc_border=bool(abcborder) if abcborder is not None else None,
             abc_bbox=bool(abcbbox) if abcbbox is not None else None,
-            grid_linestyle=(
-                eff_grid_ls
-                if isinstance(eff_grid_ls, str) or eff_grid_ls is None
-                else _normalize_linestyle(eff_grid_ls)
-            ),
+            grid_linestyle=eff_grid_ls_str,
+            grid_dash_pattern=eff_grid_dp,
+            grid_dash_offset=eff_grid_do,
             grid_linewidth=float(eff_grid_lw) if eff_grid_lw is not None else None,
             grid_alpha=float(eff_grid_alpha) if eff_grid_alpha is not None else None,
             grid_color_x=extra_styles["eff_grid_color"],

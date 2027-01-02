@@ -123,7 +123,13 @@ impl FigureHandle {
         tick_minor_color_x = None,
         tick_minor_color_y = None,
         tick_label_color_x = None,
-        tick_label_color_y = None
+        tick_label_color_y = None,
+        grid_dash_pattern = None,
+        grid_dash_offset = None,
+        grid_dash_pattern_x = None,
+        grid_dash_offset_x = None,
+        grid_dash_pattern_y = None,
+        grid_dash_offset_y = None
     ))]
     pub fn format_axes(
         &mut self,
@@ -240,6 +246,12 @@ impl FigureHandle {
         tick_minor_color_y: Option<&str>,
         tick_label_color_x: Option<&str>,
         tick_label_color_y: Option<&str>,
+        grid_dash_pattern: Option<Vec<f64>>,
+        grid_dash_offset: Option<f64>,
+        grid_dash_pattern_x: Option<Vec<f64>>,
+        grid_dash_offset_x: Option<f64>,
+        grid_dash_pattern_y: Option<Vec<f64>>,
+        grid_dash_offset_y: Option<f64>,
     ) -> PyResult<()> {
         let titles = FormatTitlesLabels {
             title,
@@ -290,6 +302,12 @@ impl FigureHandle {
             grid_linestyle: grid_linestyle.map(parse_linestyle).transpose()?,
             grid_linestyle_x: grid_linestyle_x.map(parse_linestyle).transpose()?,
             grid_linestyle_y: grid_linestyle_y.map(parse_linestyle).transpose()?,
+            grid_dash_pattern,
+            grid_dash_offset,
+            grid_dash_pattern_x,
+            grid_dash_offset_x,
+            grid_dash_pattern_y,
+            grid_dash_offset_y,
             grid_linewidth,
             grid_linewidth_x,
             grid_linewidth_y,

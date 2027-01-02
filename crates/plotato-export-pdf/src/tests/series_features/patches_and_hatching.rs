@@ -68,6 +68,8 @@ fn hexbin_stem_pie_streamplot_patches_color_norm_and_mathtext_render() {
             alpha: 0.8,
             label: Some("Threshold".to_string()),
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::VLine {
             x: 2.0,
@@ -79,6 +81,8 @@ fn hexbin_stem_pie_streamplot_patches_color_norm_and_mathtext_render() {
             alpha: 0.8,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::HSpan {
             ymin: -0.5,

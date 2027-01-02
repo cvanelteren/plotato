@@ -313,6 +313,9 @@ fn bounds_all_16_series_variants_and_scales() {
         linewidth: 1.5,
         alpha: 1.0,
         label: None,
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
     fig_3d.axes[3].series.push(SeriesSpec::Mesh3D {
         vertices: vec![[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 4.0, 8.0]],

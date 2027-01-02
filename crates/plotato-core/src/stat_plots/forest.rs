@@ -281,6 +281,8 @@ pub fn apply_forest(
             alpha: 0.78,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
     }
 
@@ -297,6 +299,8 @@ pub fn apply_forest(
             alpha: 0.55,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
     }
 

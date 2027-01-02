@@ -362,6 +362,9 @@ class _Axes2D3DMixin(_MixinBase):
         c: str | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
+        linestyle: object = None,
+        ls: object = None,
+        dashes: object = None,
         alpha: float = 1.0,
         label: str | None = None,
     ) -> Axes:
@@ -386,6 +389,12 @@ class _Axes2D3DMixin(_MixinBase):
             Line stroke width in points.
         lw : float or None, optional
             Short alias for ``linewidth`` in points.
+        linestyle : str, tuple, or None, optional
+            Line dash style (``'-'``, ``'--'``, ``':'``, ``'-.'``, or dash tuple).
+        ls : str, tuple, or None, optional
+            Short alias for ``linestyle``.
+        dashes : sequence of float or None, optional
+            Custom dash pattern sequence in points.
         alpha : float, default 1.0
             Line opacity in ``[0, 1]``.
         label : str or None, optional
@@ -410,6 +419,11 @@ class _Axes2D3DMixin(_MixinBase):
         >>> fig.save("plot3d_torus_knot.svg")
         """
         self._is_3d = True
+        from ._axes_helpers import _normalize_linestyle_and_dashes
+
+        eff_ls, eff_dp, eff_do = _normalize_linestyle_and_dashes(
+            linestyle if linestyle is not None else ls, dashes=dashes
+        )
         self._handle.add_line3d(
             self._id,
             x,
@@ -419,6 +433,9 @@ class _Axes2D3DMixin(_MixinBase):
             linewidth=linewidth if linewidth is not None else lw,
             alpha=float(alpha),
             label=label,
+            linestyle=eff_ls,
+            dash_pattern=eff_dp,
+            dash_offset=eff_do,
         )
         return cast("Axes", self)
 

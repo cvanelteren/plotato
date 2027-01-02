@@ -141,36 +141,40 @@ def bar_label(
     span = max(float(np.ptp(finite_h)), 0.5 * max_abs)
     if span <= 1e-12:
         span = max(1.0, max_abs)
+    from ._annotate_helpers_coords import _get_axes_scale_and_inversion
+    from ._annotate_helpers_sync import _register_blended_annotation_record
+
+    xscale, yscale, _, _ = _get_axes_scale_and_inversion(ax)
+    val_scale = xscale if horizontal else yscale
+    is_log_val = isinstance(val_scale, str) and val_scale.lower() == "log"
+
+    # Pad value axis limit FIRST (when not user-fixed and linear) so autoscaled bounds settle
+    min_h = float(np.min(finite_h))
+    max_h = float(np.max(finite_h))
+    if not is_log_val:
+        if horizontal:
+            if not getattr(ax, "_user_xlim", False):
+                cur_lo = min(0.0, min_h)
+                cur_hi = max(0.0, max_h)
+                pad_lo = cur_lo - (0.18 * span if min_h < 0.0 else 0.0)
+                pad_hi = cur_hi + (0.18 * span if max_h > 0.0 else 0.0)
+                if pad_hi > pad_lo:
+                    axes_bridge(ax).format(xlim=(pad_lo, pad_hi))
+        else:
+            if not getattr(ax, "_user_ylim", False):
+                cur_lo = min(0.0, min_h)
+                cur_hi = max(0.0, max_h)
+                pad_lo = cur_lo - (0.15 * span if min_h < 0.0 else 0.0)
+                pad_hi = cur_hi + (0.15 * span if max_h > 0.0 else 0.0)
+                if pad_hi > pad_lo:
+                    axes_bridge(ax).format(ylim=(pad_lo, pad_hi))
+
     if padding is None:
         offset = (0.03 if horizontal else 0.055) * span
+        pad_pt: float | None = None
     else:
-        from ._annotate_helpers_coords import _get_axes_bounds, _get_layout_metrics_pt
-
-        _, _, box_w_pt, box_h_pt, _, _, _ = _get_layout_metrics_pt(ax)
-        (xlo, xhi), (ylo, yhi) = _get_axes_bounds(ax)
-        if horizontal:
-            axis_span = (
-                abs(xhi - xlo)
-                if getattr(ax, "_user_xlim", False) and abs(xhi - xlo) > 1e-12
-                else max(
-                    span,
-                    max(0.0, float(np.max(finite_h)))
-                    - min(0.0, float(np.min(finite_h))),
-                )
-            )
-            axis_pt = max(box_w_pt, 1.0)
-        else:
-            axis_span = (
-                abs(yhi - ylo)
-                if getattr(ax, "_user_ylim", False) and abs(yhi - ylo) > 1e-12
-                else max(
-                    span,
-                    max(0.0, float(np.max(finite_h)))
-                    - min(0.0, float(np.min(finite_h))),
-                )
-            )
-            axis_pt = max(box_h_pt, 1.0)
-        offset = float(padding) * (axis_span / axis_pt)
+        pad_pt = float(padding)
+        offset = 0.0
     txt_col = str(color) if color is not None else "#22252A"
     fs = float(fontsize)
 
@@ -181,7 +185,7 @@ def bar_label(
         lbl = _format_bar_value(hf, fmt)
         sign = 1.0 if hf >= 0.0 else -1.0
         if horizontal:
-            ax.text(
+            proxy = ax.text(
                 hf + sign * offset,
                 pf,
                 lbl,
@@ -190,8 +194,23 @@ def bar_label(
                 ha="left" if sign > 0.0 else "right",
                 va="center",
             )
+            if pad_pt is not None and proxy._bind_ann_idx is not None:
+                rec: dict[str, object] = {
+                    "owner_handle": getattr(ax, "_handle", None),
+                    "kind": "offset_points",
+                    "ann_idx": proxy._bind_ann_idx,
+                    "ref_x": hf,
+                    "ref_y": pf,
+                    "raw_x": sign * pad_pt,
+                    "raw_y": pf,
+                    "x_coord": "offset points",
+                    "y_coord": "data",
+                    "layout_key": None,
+                }
+                proxy._bind_blended_record = rec
+                _register_blended_annotation_record(ax, rec)
         else:
-            ax.text(
+            proxy = ax.text(
                 pf,
                 hf + sign * offset,
                 lbl,
@@ -200,26 +219,21 @@ def bar_label(
                 ha="center",
                 va="bottom" if sign > 0.0 else "top",
             )
-
-    # Pad value axis limit so outer bar labels never clip against the spine
-    min_h = float(np.min(finite_h))
-    max_h = float(np.max(finite_h))
-    if horizontal:
-        if not getattr(ax, "_user_xlim", False):
-            cur_lo = min(0.0, min_h)
-            cur_hi = max(0.0, max_h)
-            pad_lo = cur_lo - (0.18 * span if min_h < 0.0 else 0.0)
-            pad_hi = cur_hi + (0.18 * span if max_h > 0.0 else 0.0)
-            if pad_hi > pad_lo:
-                axes_bridge(ax).format(xlim=(pad_lo, pad_hi))
-    else:
-        if not getattr(ax, "_user_ylim", False):
-            cur_lo = min(0.0, min_h)
-            cur_hi = max(0.0, max_h)
-            pad_lo = cur_lo - (0.15 * span if min_h < 0.0 else 0.0)
-            pad_hi = cur_hi + (0.15 * span if max_h > 0.0 else 0.0)
-            if pad_hi > pad_lo:
-                axes_bridge(ax).format(ylim=(pad_lo, pad_hi))
+            if pad_pt is not None and proxy._bind_ann_idx is not None:
+                rec = {
+                    "owner_handle": getattr(ax, "_handle", None),
+                    "kind": "offset_points",
+                    "ann_idx": proxy._bind_ann_idx,
+                    "ref_x": pf,
+                    "ref_y": hf,
+                    "raw_x": pf,
+                    "raw_y": sign * pad_pt,
+                    "x_coord": "data",
+                    "y_coord": "offset points",
+                    "layout_key": None,
+                }
+                proxy._bind_blended_record = rec
+                _register_blended_annotation_record(ax, rec)
     return ax
 
 

@@ -478,6 +478,9 @@ fn surface3d_scatter3d_line3d_render_cleanly() {
         linewidth: 1.8,
         alpha: 1.0,
         label: None,
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let png = render_png(&fig, 120.0).unwrap();

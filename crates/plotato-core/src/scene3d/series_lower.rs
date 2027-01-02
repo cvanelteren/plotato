@@ -3,10 +3,73 @@
 
 use crate::CoreError;
 use crate::norm::ColorNorm;
+use crate::render_math::resolve_dashes_pt;
 use crate::scene3d::Frame3D;
 use crate::spec::{FigureSpec, LayerSpec, SeriesSpec};
 use glam::Vec3;
-use plotato_style::{Color, Colormap, Theme};
+use plotato_style::{Color, Colormap, LineStyle, Theme};
+
+/// Subdivide a continuous 3D unit-cube polyline into dashed segments when `linestyle`
+/// or `dash_pattern` specifies dashes. Returns solid segments unchanged when undashed.
+pub(crate) fn dash_3d_polyline_segments(
+    pts: &[Vec3],
+    linestyle: LineStyle,
+    linewidth_pt: f64,
+    dash_pattern: Option<&[f64]>,
+    dash_offset: Option<f64>,
+) -> Vec<[Vec3; 2]> {
+    if pts.len() < 2 || (linestyle == LineStyle::None && dash_pattern.is_none()) {
+        return Vec::new();
+    }
+    let (dashes_pt, _) = resolve_dashes_pt(linestyle, linewidth_pt, dash_pattern);
+    if dashes_pt.is_empty() {
+        return pts.windows(2).map(|w| [w[0], w[1]]).collect();
+    }
+    // Scale typographic points to unit-cube space (~160 pt across cube diagonal).
+    let scale = 1.0_f64 / 160.0;
+    let dashes: Vec<f64> = dashes_pt.iter().map(|&d| (d * scale).max(1e-4)).collect();
+    let cycle: f64 = dashes.iter().sum();
+    if cycle <= 0.0 {
+        return pts.windows(2).map(|w| [w[0], w[1]]).collect();
+    }
+    let raw_off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0) * scale;
+    let mut phase = raw_off.rem_euclid(cycle);
+    let mut dash_idx = 0usize;
+    let mut drawing = true;
+    while phase >= dashes[dash_idx] {
+        phase -= dashes[dash_idx];
+        dash_idx = (dash_idx + 1) % dashes.len();
+        drawing = !drawing;
+    }
+    let mut rem_in_dash = dashes[dash_idx] - phase;
+    let mut out = Vec::new();
+    for w in pts.windows(2) {
+        let a = w[0];
+        let b = w[1];
+        let seg_len = (b - a).length() as f64;
+        if seg_len <= 1e-7 {
+            continue;
+        }
+        let mut t_cur = 0.0_f64;
+        while t_cur < seg_len - 1e-9 {
+            let step = rem_in_dash.min(seg_len - t_cur);
+            let t_next = t_cur + step;
+            if drawing && step > 1e-7 {
+                let p0 = a.lerp(b, (t_cur / seg_len) as f32);
+                let p1 = a.lerp(b, (t_next / seg_len) as f32);
+                out.push([p0, p1]);
+            }
+            t_cur = t_next;
+            rem_in_dash -= step;
+            if rem_in_dash <= 1e-9 {
+                dash_idx = (dash_idx + 1) % dashes.len();
+                drawing = !drawing;
+                rem_in_dash = dashes[dash_idx];
+            }
+        }
+    }
+    out
+}
 
 /// Lowered 3D surface grid in normalized unit-cube space `[-0.5, 0.5]^3`.
 #[derive(Debug, Clone)]
@@ -381,20 +444,38 @@ pub fn try_lower_3d_line_series(
             color,
             linewidth,
             alpha,
+            linestyle,
+            dash_pattern,
+            dash_offset,
             ..
         } => {
+            if *linestyle == LineStyle::None && dash_pattern.is_none() {
+                return true;
+            }
             let n = x.len().min(y.len()).min(z.len());
-            let mut prev: Option<Vec3> = None;
+            let mut run: Vec<Vec3> = Vec::with_capacity(n);
+            let flush = |pts: &mut Vec<Vec3>, sink: &mut dyn Scene3dSink| {
+                if pts.len() >= 2 {
+                    for [p0, p1] in dash_3d_polyline_segments(
+                        pts,
+                        *linestyle,
+                        *linewidth,
+                        dash_pattern.as_deref(),
+                        *dash_offset,
+                    ) {
+                        sink.line_segment(p0, p1, *color, *linewidth, *alpha);
+                    }
+                }
+                pts.clear();
+            };
             for i in 0..n {
                 if let Some(cur) = frame.to_unit([x[i], y[i], z[i]]) {
-                    if let Some(p0) = prev {
-                        sink.line_segment(p0, cur, *color, *linewidth, *alpha);
-                    }
-                    prev = Some(cur);
+                    run.push(cur);
                 } else {
-                    prev = None;
+                    flush(&mut run, sink);
                 }
             }
+            flush(&mut run, sink);
             true
         }
         SeriesSpec::Surface3D {

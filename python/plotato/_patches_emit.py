@@ -71,7 +71,7 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
             alpha = 1.0
         else:
             alpha = 0.0 if raw_alpha < 0.0 else (1.0 if raw_alpha > 1.0 else raw_alpha)
-        hatch = _normalize_hatch(patch._hatch)
+        hatch = _normalize_hatch(patch._hatch, strict=True)
         raw_z = patch._zorder
         zorder = round(raw_z) if (raw_z is not None and math.isfinite(raw_z)) else 1
         transform = patch._transform
@@ -135,7 +135,7 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
 
     get_hatch = getattr(patch, "get_hatch", None)
     raw_hatch = get_hatch() if callable(get_hatch) else getattr(patch, "hatch", None)
-    hatch = _normalize_hatch(raw_hatch)
+    hatch = _normalize_hatch(raw_hatch, strict=True)
 
     get_zorder = getattr(patch, "get_zorder", None)
     raw_z = get_zorder() if callable(get_zorder) else getattr(patch, "zorder", None)

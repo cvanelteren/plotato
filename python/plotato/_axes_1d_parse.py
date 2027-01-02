@@ -92,7 +92,13 @@ def _markevery_by_arclength(
     start_frac: float,
     step_frac: float,
 ) -> np.ndarray:
-    """Select indices spaced by normalized arc-length fraction ``step_frac``."""
+    """Select indices spaced by fraction ``step_frac`` of the normalized data-path arc length.
+
+    Unlike Matplotlib (which measures float ``markevery`` as a fraction of the
+    axes bounding-box diagonal in display coordinates), Plotato normalizes each
+    curve by its own finite ``(x, y)`` data span and total arc length so marker
+    spacing remains invariant to plot-box aspect changes.
+    """
     n = x_arr.size
     if n == 0:
         return np.empty(0, dtype=np.int64)
@@ -607,15 +613,21 @@ def _try_dispatch_plot_3d(
     x: object,
     y: object,
     extra_kwargs: dict[str, object],
-    color: ColorLike | ColorSequence | None,
-    c: ColorLike | ColorSequence | None,
-    linewidth: float | None,
-    lw: float | None,
-    alpha: float,
-    eff_label: object,
+    style_3d: tuple[
+        ColorLike | ColorSequence | None,
+        ColorLike | ColorSequence | None,
+        float | None,
+        float | None,
+        object,
+        object,
+        object,
+        float,
+        object,
+    ],
     guides: tuple[object, object, object, object],
 ) -> _ArtistList | None:
     """Dispatch 3D ``ax.plot(x, y, z[, fmt])`` calls to ``plot3d``."""
+    color, c, linewidth, lw, linestyle, ls, marker, alpha, eff_label = style_3d
     colorbar, colorbar_kw, legend, legend_kw = guides
     xs_kw = extra_kwargs.pop("xs", None)
     ys_kw = extra_kwargs.pop("ys", None)
@@ -650,18 +662,45 @@ def _try_dispatch_plot_3d(
         x3, y3, z3, fmt3 = args[0], args[1], args[2], args[3]
     if x3 is None or y3 is None or z3 is None:
         return None
-    fmt_col = _parse_mpl_fmt(fmt3)[0] if fmt3 is not None else None
+    fmt_col, fmt_mk, fmt_ls = (
+        _parse_mpl_fmt(fmt3) if fmt3 is not None else (None, None, None)
+    )
     raw_col: ColorLike | ColorSequence | None = (
         color if color is not None else (c if c is not None else fmt_col)
     )
     col_str = _coerce_single_color(raw_col) if raw_col is not None else None
     eff_lw = linewidth if linewidth is not None else lw
+    raw_ls = linestyle if linestyle is not None else (ls if ls is not None else fmt_ls)
+    eff_dashes = extra_kwargs.get("dashes")
+    eff_ls_str, _, _ = _normalize_linestyle_and_dashes(raw_ls, dashes=eff_dashes)
+    eff_mk = marker if marker is not None else fmt_mk
     lbl_str = (
         eff_label
         if (eff_label is None or isinstance(eff_label, str))
         else str(eff_label)
     )
-    ax.plot3d(x3, y3, z3, color=col_str, linewidth=eff_lw, alpha=alpha, label=lbl_str)
+    if eff_ls_str != "none" or eff_mk is None:
+        ax.plot3d(
+            x3,
+            y3,
+            z3,
+            color=col_str,
+            linewidth=eff_lw,
+            linestyle=raw_ls,
+            dashes=eff_dashes,
+            alpha=alpha,
+            label=lbl_str,
+        )
+    if eff_mk is not None and str(eff_mk).strip().lower() not in ("", "none"):
+        ax.scatter3d(
+            x3,
+            y3,
+            z3,
+            color=col_str,
+            marker=str(eff_mk),
+            alpha=alpha,
+            label=lbl_str if eff_ls_str == "none" else None,
+        )
     ax._maybe_add_guides(
         None,
         colorbar=colorbar,
@@ -675,6 +714,8 @@ def _try_dispatch_plot_3d(
         label=lbl_str,
         color=col_str,
         linewidth=eff_lw,
+        linestyle=eff_ls_str,
+        marker=str(eff_mk) if eff_mk is not None else None,
         alpha=alpha,
     )
     ax.lines.append(h3)

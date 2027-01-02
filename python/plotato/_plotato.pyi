@@ -1238,6 +1238,8 @@ class FigureHandle:
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
+        dash_pattern: Sequence[float] | None = None,
+        dash_offset: float | None = None,
     ) -> None: ...
     def add_hspan(
         self,
@@ -1412,6 +1414,9 @@ class FigureHandle:
         linewidth: float | None = None,
         alpha: float = 1.0,
         label: str | None = None,
+        linestyle: str | None = None,
+        dash_pattern: Sequence[float] | None = None,
+        dash_offset: float | None = None,
     ) -> None: ...
     def add_line_split(
         self,
@@ -2623,6 +2628,8 @@ class FigureHandle:
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
+        dash_pattern: Sequence[float] | None = None,
+        dash_offset: float | None = None,
     ) -> None: ...
     def add_volcano(
         self,
@@ -3031,6 +3038,12 @@ class FigureHandle:
         tick_minor_color_y: str | None = None,
         tick_label_color_x: str | None = None,
         tick_label_color_y: str | None = None,
+        grid_dash_pattern: Sequence[float] | None = None,
+        grid_dash_offset: float | None = None,
+        grid_dash_pattern_x: Sequence[float] | None = None,
+        grid_dash_offset_x: float | None = None,
+        grid_dash_pattern_y: Sequence[float] | None = None,
+        grid_dash_offset_y: float | None = None,
     ) -> None: ...
     def format_axes_basic(
         self,

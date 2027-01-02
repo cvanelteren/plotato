@@ -212,7 +212,19 @@ pub(super) fn stroke_builder(
     cap: LineCap,
     join: LineJoin,
 ) {
-    let Some(stroke) = make_stroke(color, width, dash, cap, join) else {
+    stroke_builder_with_offset(surface, pb, color, width, (dash, 0.0), cap, join);
+}
+
+pub(super) fn stroke_builder_with_offset(
+    surface: &mut Surface<'_>,
+    pb: PathBuilder,
+    color: Color,
+    width: f64,
+    dash: (&[f64], f64),
+    cap: LineCap,
+    join: LineJoin,
+) {
+    let Some(stroke) = make_stroke_with_offset(color, width, dash.0, dash.1, cap, join) else {
         return;
     };
     if let Some(path) = pb.finish() {
@@ -231,12 +243,25 @@ pub(super) fn stroke_line(
     dash: &[f64],
     cap: LineCap,
 ) {
+    stroke_line_with_offset(surface, p0, p1, color, width, (dash, 0.0), cap);
+}
+
+pub(super) fn stroke_line_with_offset(
+    surface: &mut Surface<'_>,
+    p0: [f64; 2],
+    p1: [f64; 2],
+    color: Color,
+    width: f64,
+    dash: (&[f64], f64),
+    cap: LineCap,
+) {
     let [x0, y0] = p0;
     let [x1, y1] = p1;
     if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
         return;
     }
-    let Some(stroke) = make_stroke(color, width, dash, cap, LineJoin::Miter) else {
+    let Some(stroke) = make_stroke_with_offset(color, width, dash.0, dash.1, cap, LineJoin::Miter)
+    else {
         return;
     };
     let mut pb = PathBuilder::new();

@@ -14,6 +14,10 @@ pub enum PatchSpec {
         label: Option<String>,
         #[serde(default)]
         zorder: Option<i32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dash_pattern: Option<Vec<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dash_offset: Option<f64>,
     },
     VLine {
         x: f64,
@@ -26,6 +30,10 @@ pub enum PatchSpec {
         label: Option<String>,
         #[serde(default)]
         zorder: Option<i32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dash_pattern: Option<Vec<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dash_offset: Option<f64>,
     },
     HSpan {
         ymin: f64,

@@ -801,6 +801,8 @@ mod tests {
             alpha: 0.8,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         fig.axes_mut(0)
             .unwrap()

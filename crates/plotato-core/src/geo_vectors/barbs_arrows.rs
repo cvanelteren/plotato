@@ -342,7 +342,10 @@ pub fn resolve_stream_segment_linewidth(
     smax: f64,
     norm: &ColorNorm,
 ) -> f64 {
-    if let Some(flw) = field_lw.filter(|v| v.is_finite() && *v > 0.0) {
+    if let Some(flw) = field_lw.filter(|v| v.is_finite()) {
+        if flw <= 0.0 {
+            return 0.0;
+        }
         return flw.max(0.3);
     }
     if let Some((lw_min, lw_max)) = linewidth_range

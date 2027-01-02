@@ -119,6 +119,12 @@ fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         let cfg = &h.spec.axes[0].config;
@@ -199,6 +205,12 @@ fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
             None,
             None,
             Some((f64::NAN, 1.0)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,

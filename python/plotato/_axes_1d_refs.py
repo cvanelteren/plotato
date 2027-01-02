@@ -19,6 +19,7 @@ from ._axes_helpers import (
     Mappable,
     _ArtistHandle,
     _coerce_zorder,
+    _normalize_linestyle_and_dashes,
 )
 from ._typing import StepWhere
 from .colors import Colormap, rgba_to_hex
@@ -113,14 +114,9 @@ class _Axes1DRefsMixin(_MixinBase):
         eff_col = color if color is not None else c
         eff_lw = linewidth if linewidth is not None else lw
         eff_ls_raw = linestyle if linestyle is not None else ls
-        if eff_ls_raw is None and "dashes" in extra_kwargs:
-            eff_ls_raw = (0, extra_kwargs["dashes"])
-        if eff_ls_raw is not None and not isinstance(eff_ls_raw, str):
-            from ._patches_coerce import _normalize_linestyle
-
-            eff_ls = _normalize_linestyle(eff_ls_raw)
-        else:
-            eff_ls = eff_ls_raw
+        eff_ls, eff_dp, eff_do = _normalize_linestyle_and_dashes(
+            eff_ls_raw, dashes=extra_kwargs.get("dashes")
+        )
         self._handle.add_hline(
             self._id,
             _mp_data.coerce_coord_scalar(y),
@@ -132,6 +128,8 @@ class _Axes1DRefsMixin(_MixinBase):
             alpha=float(alpha),
             label=label,
             zorder=_coerce_zorder(zorder),
+            dash_pattern=eff_dp,
+            dash_offset=eff_do,
         )
         self.lines.append(
             _ArtistHandle(
@@ -223,14 +221,9 @@ class _Axes1DRefsMixin(_MixinBase):
         eff_col = color if color is not None else c
         eff_lw = linewidth if linewidth is not None else lw
         eff_ls_raw = linestyle if linestyle is not None else ls
-        if eff_ls_raw is None and "dashes" in extra_kwargs:
-            eff_ls_raw = (0, extra_kwargs["dashes"])
-        if eff_ls_raw is not None and not isinstance(eff_ls_raw, str):
-            from ._patches_coerce import _normalize_linestyle
-
-            eff_ls = _normalize_linestyle(eff_ls_raw)
-        else:
-            eff_ls = eff_ls_raw
+        eff_ls, eff_dp, eff_do = _normalize_linestyle_and_dashes(
+            eff_ls_raw, dashes=extra_kwargs.get("dashes")
+        )
         self._handle.add_vline(
             self._id,
             _mp_data.coerce_coord_scalar(x),
@@ -242,6 +235,8 @@ class _Axes1DRefsMixin(_MixinBase):
             alpha=float(alpha),
             label=label,
             zorder=_coerce_zorder(zorder),
+            dash_pattern=eff_dp,
+            dash_offset=eff_do,
         )
         self.lines.append(
             _ArtistHandle(

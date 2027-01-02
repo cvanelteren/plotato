@@ -370,6 +370,9 @@ fn spec_validation_catches_length_overflow_and_bounds_errors_across_all_series_t
             linewidth: 1.0,
             alpha: 1.0,
             label: None,
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         },
         "Line3D",
     );

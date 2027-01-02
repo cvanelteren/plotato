@@ -94,11 +94,11 @@ def test_axvline_axhline_and_gridlinestyle_tuple_dashes() -> None:
     svg = fig.to_svg()
     assert "stroke-dasharray=" in svg
     spec = json.loads(fig.to_json())
-    patch_ls = [
-        next(iter(p.values())).get("linestyle") for p in spec["axes"][0]["patches"]
+    patch_dp = [
+        next(iter(p.values())).get("dash_pattern") for p in spec["axes"][0]["patches"]
     ]
-    assert "Dashed" in patch_ls
-    assert "Dotted" in patch_ls
+    assert patch_dp == [[3.0, 2.0], [1.0, 1.0]]
+    assert spec["axes"][0]["config"]["grid_dash_pattern"] == [1.5, 3.0]
     plt.close(fig)
 
 
@@ -500,3 +500,233 @@ def test_connectionpatch_inset_transaxes_to_parent_transdata() -> None:
     assert lines[0]["y"][-1] == pytest.approx(0.5, abs=1e-6)
     assert len(fig.to_png(dpi=100)) > 500
     plt.close(fig)
+
+
+def test_scoped_sharex_sharey_isolates_unrelated_panel_and_syncs_both_directions() -> (
+    None
+):
+    """add_subplot(sharex/sharey) links only the named group without mutating figure-wide sharing."""
+    fig = plt.figure(figsize=(8.0, 3.0), share=False)
+    gs = plt.GridSpec(1, 3)
+    ax_a = fig.add_subplot(gs[0, 0])
+    ax_a.set_xlim(0.0, 4.0)
+    ax_a.set_ylim(0.0, 4.0)
+    ax_b = fig.add_subplot(gs[0, 1], sharex=ax_a, sharey=ax_a)
+    ax_c = fig.add_subplot(gs[0, 2])
+    x = np.arange(6.0)
+    ax_a.plot(x, x)
+    ax_b.plot(x, x)
+    ax_c.plot(x + 100.0, x + 100.0)
+    ax_a.set_xlim(1.0, 9.0)
+    ax_a.set_ylim(2.0, 8.0)
+    ax_a.format(xticks=[1.0, 4.0, 9.0], yticks=[2.0, 5.0, 8.0])
+
+    assert fig.get_axis_sharing() == (0, 0)
+    assert ax_b.get_xlim() == pytest.approx((1.0, 9.0))
+    assert ax_b.get_ylim() == pytest.approx((2.0, 8.0))
+    assert ax_b.get_xticks().tolist() == pytest.approx([1.0, 4.0, 9.0])
+    assert ax_b.get_yticks().tolist() == pytest.approx([2.0, 5.0, 8.0])
+    c_ylo, c_yhi = ax_c.get_ylim()
+    assert c_ylo > 99.0 and c_yhi > 105.0
+
+    # Reverse direction mutation (child -> parent) leaves unrelated panel c untouched
+    ax_b.set_xlim(0.5, 5.5)
+    assert ax_a.get_xlim() == pytest.approx((0.5, 5.5))
+    assert ax_c.get_xlim()[0] > 99.0
+    svg = fig.to_svg()
+    assert "100" in svg and "105" in svg
+    plt.close(fig)
+
+
+def test_streamplot_zero_linewidth_suppressed() -> None:
+    """streamplot() with 2D linewidth=0.0 suppresses strokes instead of falling back to base width."""
+    Y, X = np.mgrid[-1.0:1.0:20j, -1.0:1.0:20j]
+    fig, ax = plt.subplots(figsize=(4.0, 3.0))
+    ax.streamplot(
+        X,
+        Y,
+        np.ones_like(X),
+        np.zeros_like(X),
+        density=[0.25, 0.4],
+        linewidth=np.where(Y < 0.0, 0.0, 0.5),
+        color="red",
+    )
+    svg = fig.to_svg()
+    red_lines = [ln for ln in svg.splitlines() if 'stroke="#ff0000"' in ln.lower()]
+    assert red_lines
+    widths = set(re.findall(r'stroke-width="([0-9.]+)"', "\n".join(red_lines)))
+    assert widths == {"0.50"}
+    pb = json.loads(fig._handle.layout_json())["axes"][0]["plot_box"]
+    ymid = pb["y"] + 0.5 * pb["height"]
+    lower_strokes = [
+        ln
+        for ln in red_lines
+        if float(re.search(r'y1="([0-9.]+)"', ln).group(1)) > ymid + 2.0  # type: ignore[union-attr]
+    ]
+    assert len(lower_strokes) == 0
+    plt.close(fig)
+
+
+def test_scatter_edgecolors_preserves_input_order_and_set_offsets_sync() -> None:
+    """Per-point scatter edgecolors preserves input z-order and syncs set_offsets()."""
+    fig, ax = plt.subplots()
+    ax.scatter(
+        [2.0, 2.0, 2.0],
+        [1.0, 1.0, 1.0],
+        s=200.0,
+        facecolors="white",
+        edgecolors=["red", "green", "red"],
+        lw=3.0,
+    )
+    svg = fig.to_svg()
+    strokes = re.findall(r'<circle[^>]*stroke="([^"]+)"', svg)
+    assert strokes == ["#ff0000", "#008000", "#ff0000"]
+    plt.close(fig)
+
+    fig2, ax2 = plt.subplots()
+    h = ax2.scatter(
+        [1.0, 2.0, 3.0],
+        [1.0, 1.0, 1.0],
+        s=150.0,
+        facecolors="white",
+        edgecolors=["red", "green", "blue"],
+        lw=2.0,
+    )
+    h.set_offsets([[1.0, 0.5], [2.0, 0.5], [3.0, 0.5]])
+    spec = json.loads(fig2.to_json())
+    ys = [s["Scatter"]["y"] for s in spec["axes"][0]["series"] if "Scatter" in s]
+    assert ys == [[0.5], [0.5], [0.5]]
+    plt.close(fig2)
+
+
+def test_tuple_dash_lengths_and_phase_offset_on_reflines_and_grid() -> None:
+    """axvline, axhline, and gridlinestyle preserve custom dash arrays and phase offsets."""
+    svgs: list[str] = []
+    pdfs: list[bytes] = []
+    pngs: list[bytes] = []
+    for ls in [(0, (3, 2)), (2, (9, 5))]:
+        fig, ax = plt.subplots(figsize=(4.0, 3.0))
+        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=True, gridlinestyle=ls)
+        ax.axvline(0.4, color="red", lw=1.0, ls=ls)
+        ax.axhline(0.3, color="blue", lw=1.0, ls=ls)
+        svgs.append(fig.to_svg())
+        pdfs.append(fig.to_pdf())
+        pngs.append(fig.to_png(dpi=100))
+        plt.close(fig)
+
+    assert 'stroke-dasharray="3.00,2.00"' in svgs[0]
+    assert 'stroke-dasharray="9.00,5.00"' in svgs[1]
+    assert 'stroke-dashoffset="2.00"' in svgs[1]
+    assert svgs[0] != svgs[1]
+    assert pdfs[0] != pdfs[1]
+    assert pngs[0] != pngs[1]
+
+
+def test_3d_plot_format_string_preserves_linestyle() -> None:
+    """3D ax.plot(x, y, z, 'r--') preserves linestyle across SVG, PDF, and PNG."""
+    x = np.arange(6.0)
+    fig_d, ax_d = plt.subplots(projection="3d")
+    ax_d.plot(x, x[::-1] + 1.0, x * x, "r--")
+    svg_d = fig_d.to_svg()
+    red_lines = [ln for ln in svg_d.splitlines() if 'stroke="#ff0000"' in ln.lower()]
+    assert red_lines
+    assert all("stroke-dasharray=" in ln for ln in red_lines)
+
+    fig_s, ax_s = plt.subplots(projection="3d")
+    ax_s.plot(x, x[::-1] + 1.0, x * x, "r-")
+    assert svg_d != fig_s.to_svg()
+    assert fig_d.to_pdf() != fig_s.to_pdf()
+    assert fig_d.to_png(dpi=100) != fig_s.to_png(dpi=100)
+    plt.close(fig_d)
+    plt.close(fig_s)
+
+
+def test_diagonal_arrow_head_width_aspect_invariant() -> None:
+    """ax.arrow(..., head_width=...) preserves exact data-space head width on wide/inverted axes."""
+    for xlim, ylim in [((0.0, 1.0), (0.0, 1.0)), ((1.0, 0.0), (1.0, 0.0))]:
+        fig, ax = plt.subplots(figsize=(7.0, 3.0))
+        ax.format(xlim=xlim, ylim=ylim, grid=False)
+        ax.arrow(0.1, 0.4, 0.4, 0.4, head_width=0.1, lw=1.0, color="blue")
+        svg = fig.to_svg()
+        pb = json.loads(fig._handle.layout_json())["axes"][0]["plot_box"]
+        m = re.search(r'<polygon points="([^"]+)"', svg)
+        assert m is not None
+        pts = [tuple(map(float, pair.split(","))) for pair in m.group(1).split()]
+        hw = (
+            ((pts[2][0] - pts[1][0]) / pb["width"]) ** 2
+            + ((pts[2][1] - pts[1][1]) / pb["height"]) ** 2
+        ) ** 0.5
+        assert hw == pytest.approx(0.1, abs=1e-3)
+        plt.close(fig)
+
+
+def test_bar_rejects_invalid_hatch_strings() -> None:
+    """Public bar() rejects invalid scalar and list hatch patterns with ValueError."""
+    fig, ax = plt.subplots()
+    for bad in (["bad", "x?"], "bad", "/@", "x?"):
+        with pytest.raises(ValueError, match="Invalid hatch"):
+            ax.bar([1.0, 2.0], [1.0, 1.0], hatch=bad)
+    plt.close(fig)
+
+
+def test_deferred_annotate_offset_points_and_bar_label_padding() -> None:
+    """annotate(offset points) after format() and bar_label(padding=6) match exact pt offsets."""
+    for xscale, yscale, xlim, ylim in [
+        ("log", "log", (1.0, 100.0), (1.0, 100.0)),
+        ("linear", "linear", (0.0, 20.0), (0.0, 20.0)),
+        ("linear", "linear", (20.0, 0.0), (20.0, 0.0)),
+    ]:
+        fig, ax = plt.subplots(figsize=(4.0, 3.0))
+        ax.format(xscale=xscale, yscale=yscale, xlim=xlim, ylim=ylim)
+        for text, offset in [("A", (0, 0)), ("B", (12, 9))]:
+            ax.annotate(
+                text,
+                (10.0, 10.0),
+                xytext=offset,
+                textcoords="offset points",
+                va="center",
+            )
+        ax.format(ylabel="Response", xlabel="Time")
+        svg = fig.to_svg()
+        m_a = re.search(r'x="([0-9.]+)" y="([0-9.]+)"[^>]*>A<', svg)
+        m_b = re.search(r'x="([0-9.]+)" y="([0-9.]+)"[^>]*>B<', svg)
+        assert m_a is not None and m_b is not None
+        assert float(m_b.group(1)) - float(m_a.group(1)) == pytest.approx(
+            12.0, abs=0.05
+        )
+        assert float(m_a.group(2)) - float(m_b.group(2)) == pytest.approx(9.0, abs=0.05)
+        plt.close(fig)
+
+    def _bar_label_coords(
+        pad: float, *, horiz: bool = False, logy: bool = False
+    ) -> tuple[tuple[float, float], tuple[float, float]]:
+        fig_b, ax_b = plt.subplots(figsize=(4.0, 3.0))
+        if logy:
+            ax_b.format(yscale="log", ylim=(1.0, 100.0))
+        if horiz:
+            ax_b.barh([2.0, 4.0], [5.0, 7.0], height=0.5)
+        else:
+            ax_b.bar([2.0, 4.0], [5.0, 7.0], width=0.5)
+        ax_b.bar_label(
+            [2.0, 4.0], [5.0, 7.0], padding=pad, fmt="%.0f", horizontal=horiz
+        )
+        svg_b = fig_b.to_svg()
+        m5 = re.findall(r'x="([0-9.]+)" y="([0-9.]+)"[^>]*>5<', svg_b)[-1]
+        m7 = re.findall(r'x="([0-9.]+)" y="([0-9.]+)"[^>]*>7<', svg_b)[-1]
+        plt.close(fig_b)
+        return (float(m5[0]), float(m5[1])), (float(m7[0]), float(m7[1]))
+
+    p0_5, p0_7 = _bar_label_coords(0.0)
+    p6_5, p6_7 = _bar_label_coords(6.0)
+    assert (p0_5[1] - p6_5[1]) == pytest.approx(6.0, abs=0.05)
+    assert (p0_7[1] - p6_7[1]) == pytest.approx(6.0, abs=0.05)
+
+    h0_5, h0_7 = _bar_label_coords(0.0, horiz=True)
+    h6_5, h6_7 = _bar_label_coords(6.0, horiz=True)
+    assert (h6_5[0] - h0_5[0]) == pytest.approx(6.0, abs=0.05)
+    assert (h6_7[0] - h0_7[0]) == pytest.approx(6.0, abs=0.05)
+
+    l0_5, l0_7 = _bar_label_coords(0.0, logy=True)
+    l6_5, l6_7 = _bar_label_coords(6.0, logy=True)
+    assert (l0_5[1] - l6_5[1]) == pytest.approx(6.0, abs=0.05)
+    assert (l0_7[1] - l6_7[1]) == pytest.approx(6.0, abs=0.05)

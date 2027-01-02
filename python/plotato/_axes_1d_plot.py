@@ -296,12 +296,7 @@ class _Axes1DPlotMixin(_MixinBase):
                 x,
                 y,
                 extra_kwargs,
-                color,
-                c,
-                linewidth,
-                lw,
-                alpha,
-                eff_label,
+                (color, c, linewidth, lw, linestyle, ls, marker, alpha, eff_label),
                 (colorbar, colorbar_kw, legend, legend_kw),
             )
             if res_3d is not None:

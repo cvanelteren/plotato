@@ -488,6 +488,8 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         alpha: 1.0,
         label: None,
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
     fig_mesh.axes[0].annotations.push(AnnotationSpec {
         text: "Note".into(),
@@ -580,6 +582,8 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         alpha: 1.0,
         label: None,
         zorder: None,
+        dash_pattern: None,
+        dash_offset: None,
     });
     let lay_z3 = plotato_layout::solve_layout(&fig_mesh_z3).unwrap();
     let img_z3_cpu = render_rgba_cpu(&fig_mesh_z3, 100.0).unwrap();

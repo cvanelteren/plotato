@@ -356,6 +356,12 @@ pub enum SeriesSpec {
         linewidth: f64,
         alpha: f32,
         label: Option<String>,
+        #[serde(default)]
+        linestyle: LineStyle,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dash_pattern: Option<Vec<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dash_offset: Option<f64>,
     },
     Mesh3D {
         #[serde(deserialize_with = "deserialize_vec_f64_triple_null_as_nan")]

@@ -1,5 +1,7 @@
 use crate::SvgError;
-use crate::util::{SvgTextStyle, push_opacity_attr, push_svg_point_pair, push_text};
+use crate::util::{
+    SvgTextStyle, push_custom_dash_attr, push_opacity_attr, push_svg_point_pair, push_text,
+};
 use glam::Vec3;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::frame_draw::{
@@ -163,8 +165,13 @@ pub(crate) fn render_axes_3d(
                     color,
                     width,
                     alpha,
+                    linestyle,
+                    dash_pattern,
+                    dash_offset,
                 } => {
                     let sa = (color.a * alpha).clamp(0.0, 1.0);
+                    let is_dashed =
+                        *linestyle != plotato_style::LineStyle::Solid || dash_pattern.is_some();
                     out.push_str("<line x1=\"");
                     push_fixed2(out, p0[0]);
                     out.push_str("\" y1=\"");
@@ -177,8 +184,21 @@ pub(crate) fn render_axes_3d(
                     push_svg_rgb(out, *color);
                     out.push_str("\" stroke-width=\"");
                     push_fixed2(out, *width);
-                    out.push_str("\" stroke-linecap=\"round\"");
+                    out.push_str(if is_dashed {
+                        "\" stroke-linecap=\"butt\""
+                    } else {
+                        "\" stroke-linecap=\"round\""
+                    });
                     push_opacity_attr(out, "stroke-opacity", sa);
+                    if is_dashed {
+                        push_custom_dash_attr(
+                            out,
+                            *linestyle,
+                            *width,
+                            dash_pattern.as_deref(),
+                            *dash_offset,
+                        );
+                    }
                     out.push_str("/>\n");
                 }
                 Prim3dKind::Point {

@@ -236,6 +236,10 @@ class Axes(
         _lollipop_cycle_idx: int
         _sharex: object
         _sharey: object
+        _sharex_group: list[Axes] | None
+        _sharey_group: list[Axes] | None
+        _syncing_shared_x: bool
+        _syncing_shared_y: bool
 
     def __init__(
         self,

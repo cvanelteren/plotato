@@ -156,6 +156,12 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         let cfg = &h.spec.axes[0].config;
@@ -477,6 +483,12 @@ fn pyo3_multi_twin_spine_offsets_and_title_above() {
             None,
             None,
             Some(false), // title_above
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,

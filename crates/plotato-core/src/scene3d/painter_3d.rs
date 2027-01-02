@@ -12,7 +12,7 @@ pub use crate::scene3d::painter_profile::{
 };
 use crate::spec::{AxesSpec, FigureSpec, SeriesSpec};
 use glam::{Mat4, Vec3};
-use plotato_style::{Color, Theme};
+use plotato_style::{Color, LineStyle, Theme};
 
 /// Projected 2D primitive emitted by [`collect_sorted_3d_prims`].
 #[derive(Debug, Clone)]
@@ -35,6 +35,9 @@ pub enum Prim3dKind {
         color: Color,
         width: f64,
         alpha: f32,
+        linestyle: LineStyle,
+        dash_pattern: Option<Vec<f64>>,
+        dash_offset: Option<f64>,
     },
     Point {
         p: [f64; 2],
@@ -355,13 +358,19 @@ fn collect_line_prims(
         color,
         linewidth,
         alpha,
+        linestyle,
+        dash_pattern,
+        dash_offset,
         ..
     } = series
     else {
         return;
     };
     let n = x.len().min(y.len()).min(z.len());
-    if n < 2 || (ctx.profile.strict_colormap && *linewidth <= 0.0) {
+    if n < 2
+        || (ctx.profile.strict_colormap && *linewidth <= 0.0)
+        || (*linestyle == LineStyle::None && dash_pattern.is_none())
+    {
         return;
     }
     let out_col = if ctx.profile.bake_alpha_into_color {
@@ -369,6 +378,9 @@ fn collect_line_prims(
     } else {
         *color
     };
+    let is_dashed = *linestyle != LineStyle::Solid || dash_pattern.is_some();
+    let base_off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
+    let mut cum_len = 0.0_f64;
     let mut prev: Option<Vec3> = None;
     for i in 0..n {
         if let Some(cur) = ctx.frame.to_unit([x[i], y[i], z[i]]) {
@@ -377,6 +389,12 @@ fn collect_line_prims(
                     for (sa, sb) in sp.split(p0, cur) {
                         let pa = ctx.frame.project_pt_with_vp(ctx.vp, sa);
                         let pb = ctx.frame.project_pt_with_vp(ctx.vp, sb);
+                        let seg_len = (pb[0] - pa[0]).hypot(pb[1] - pa[1]);
+                        let seg_off = if is_dashed {
+                            Some(base_off + cum_len)
+                        } else {
+                            *dash_offset
+                        };
                         prims.push(Prim3d {
                             depth: 0.5 * (pa[2] + pb[2]),
                             kind: Prim3dKind::Line {
@@ -385,12 +403,24 @@ fn collect_line_prims(
                                 color: out_col,
                                 width: *linewidth,
                                 alpha: *alpha,
+                                linestyle: *linestyle,
+                                dash_pattern: dash_pattern.clone(),
+                                dash_offset: seg_off,
                             },
                         });
+                        if seg_len.is_finite() {
+                            cum_len += seg_len;
+                        }
                     }
                 } else {
                     let pa = ctx.frame.project_pt_with_vp(ctx.vp, p0);
                     let pb = ctx.frame.project_pt_with_vp(ctx.vp, cur);
+                    let seg_len = (pb[0] - pa[0]).hypot(pb[1] - pa[1]);
+                    let seg_off = if is_dashed {
+                        Some(base_off + cum_len)
+                    } else {
+                        *dash_offset
+                    };
                     prims.push(Prim3d {
                         depth: 0.5 * (pa[2] + pb[2]),
                         kind: Prim3dKind::Line {
@@ -399,13 +429,20 @@ fn collect_line_prims(
                             color: out_col,
                             width: *linewidth,
                             alpha: *alpha,
+                            linestyle: *linestyle,
+                            dash_pattern: dash_pattern.clone(),
+                            dash_offset: seg_off,
                         },
                     });
+                    if seg_len.is_finite() {
+                        cum_len += seg_len;
+                    }
                 }
             }
             prev = Some(cur);
         } else {
             prev = None;
+            cum_len = 0.0;
         }
     }
 }

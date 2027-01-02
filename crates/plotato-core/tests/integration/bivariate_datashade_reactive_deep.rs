@@ -165,6 +165,9 @@ fn reactive_eval_single_stop_discrete_key_all_deltas_and_validation_errors() {
         linewidth: 1.2,
         alpha: 1.0,
         label: None,
+        linestyle: plotato_style::LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
     });
 
     let mut cam_presets: BTreeMap<String, Camera3D> = BTreeMap::new();

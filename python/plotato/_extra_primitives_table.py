@@ -113,10 +113,8 @@ def arrow(
     """
     import math
 
-    from ._annotate_helpers_coords import _get_axes_bounds, _get_layout_metrics_pt
     from ._axes_helpers import _coerce_single_color, _coerce_zorder
 
-    _ = length_includes_head
     x0, y0 = float(x), float(y)
     dx_f, dy_f = float(dx), float(dy)
     x1, y1 = x0 + dx_f, y0 + dy_f
@@ -136,34 +134,77 @@ def arrow(
         if raw_col is not None
         else _pick_colors(1)[0]
     )
+    raw_fc = facecolor if facecolor is not None else fc
+    fc_col = (
+        (_coerce_single_color(raw_fc) or str(raw_fc)) if raw_fc is not None else col
+    )
+    raw_ec = edgecolor if edgecolor is not None else ec
+    ec_col = (
+        (_coerce_single_color(raw_ec) or str(raw_ec)) if raw_ec is not None else None
+    )
     eff_lw_raw = (
         lw if lw is not None else (linewidth if linewidth is not None else width)
     )
     eff_lw = float(eff_lw_raw) if eff_lw_raw is not None else 1.5
+    z_ord = _coerce_zorder(zorder)
+    eff_alpha = float(alpha)
 
     if head_width is not None or head_length is not None:
-        _, _, box_w_pt, box_h_pt, _, _, _ = _get_layout_metrics_pt(ax)
-        (xlo, xhi), (ylo, yhi) = _get_axes_bounds(ax)
-        sx = box_w_pt / max(abs(xhi - xlo), 1e-12)
-        sy = box_h_pt / max(abs(yhi - ylo), 1e-12)
-        dlen_data = math.hypot(dx_f, dy_f)
-        if dlen_data > 1e-12:
-            scale_along = math.hypot(dx_f * sx, dy_f * sy) / dlen_data
-            scale_perp = math.hypot(-dy_f * sx, dx_f * sy) / dlen_data
-        else:
-            scale_along = 0.5 * (sx + sy)
-            scale_perp = scale_along
         hw_data = (
             float(head_width)
             if head_width is not None
             else (float(head_length) / 1.5 if head_length is not None else 0.0)
         )
         hl_data = float(head_length) if head_length is not None else 1.5 * hw_data
-        hw = max(0.0, hw_data * scale_perp)
-        hl = max(0.0, hl_data * scale_along)
-    else:
-        hw = 4.5
-        hl = 6.5
+        dlen = math.hypot(dx_f, dy_f)
+        if dlen > 1e-12:
+            ux, uy = dx_f / dlen, dy_f / dlen
+            px, py = -uy, ux
+            if length_includes_head:
+                tip_x, tip_y = x1, y1
+                base_len = max(0.0, dlen - max(0.0, hl_data))
+                base_x, base_y = x0 + ux * base_len, y0 + uy * base_len
+            else:
+                base_x, base_y = x1, y1
+                tip_x = x1 + ux * max(0.0, hl_data)
+                tip_y = y1 + uy * max(0.0, hl_data)
+            if eff_lw > 0.0 and math.hypot(base_x - x0, base_y - y0) > 1e-12:
+                axes_bridge(ax).call_axes(
+                    "add_line",
+                    np.array([x0, base_x], dtype=np.float64),
+                    np.array([y0, base_y], dtype=np.float64),
+                    color=ec_col if ec_col is not None else col,
+                    linewidth=eff_lw,
+                    linestyle="-",
+                    alpha=eff_alpha,
+                    label=str(label) if label is not None else None,
+                    zorder=z_ord,
+                )
+            elif label is not None:
+                ax.plot(
+                    [x0, tip_x],
+                    [y0, tip_y],
+                    color=col,
+                    linewidth=eff_lw,
+                    alpha=eff_alpha,
+                    label=str(label),
+                )
+            if hw_data > 0.0 and hl_data > 0.0:
+                half_w = 0.5 * hw_data
+                tri = [
+                    [tip_x, tip_y],
+                    [base_x - px * half_w, base_y - py * half_w],
+                    [base_x + px * half_w, base_y + py * half_w],
+                ]
+                axes_bridge(ax).add_polygon(
+                    tri,
+                    facecolor=fc_col,
+                    edgecolor=ec_col,
+                    edgewidth=eff_lw if ec_col is not None else 0.0,
+                    alpha=eff_alpha,
+                    zorder=z_ord,
+                )
+        return ax
 
     axes_bridge(ax).add_arrow(
         x1,
@@ -172,10 +213,10 @@ def arrow(
         text=None,
         color=col,
         linewidth=eff_lw,
-        head_length=hl,
-        head_width=hw,
+        head_length=6.5,
+        head_width=4.5,
         font_size=None,
-        zorder=_coerce_zorder(zorder),
+        zorder=z_ord,
     )
     if label is not None:
         ax.plot(
@@ -183,7 +224,7 @@ def arrow(
             [y0, y1],
             color=col,
             linewidth=eff_lw,
-            alpha=float(alpha),
+            alpha=eff_alpha,
             label=str(label),
         )
     return ax

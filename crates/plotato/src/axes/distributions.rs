@@ -367,6 +367,9 @@ impl<'a> AxesHandle<'a> {
             linewidth: theme.line_width,
             alpha: 1.0,
             label: label.map(ToString::to_string),
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
         self
     }

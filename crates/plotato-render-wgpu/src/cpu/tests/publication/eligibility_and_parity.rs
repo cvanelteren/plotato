@@ -192,6 +192,8 @@ fn cpu_direct_publication_features_eligibility_and_parity() {
             alpha: 0.95,
             label: Some("Threshold".into()),
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::VLine {
             x: 5.0,
@@ -203,6 +205,8 @@ fn cpu_direct_publication_features_eligibility_and_parity() {
             alpha: 0.9,
             label: None,
             zorder: Some(3),
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::HSpan {
             ymin: 0.5,
@@ -455,6 +459,8 @@ fn cpu_direct_publication_features_eligibility_and_parity() {
             alpha: 1.0,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::VLine {
             x: f64::NAN,
@@ -466,6 +472,8 @@ fn cpu_direct_publication_features_eligibility_and_parity() {
             alpha: 1.0,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.add_patch(PatchSpec::HSpan {
             ymin: f64::NAN,

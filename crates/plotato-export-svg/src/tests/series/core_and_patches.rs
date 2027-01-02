@@ -503,6 +503,8 @@ fn hexbin_stem_pie_streamplot_and_all_eight_patches() {
             alpha: 0.8,
             label: Some("H".into()),
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax4.add_patch(PatchSpec::VLine {
             x: 2.5,
@@ -514,6 +516,8 @@ fn hexbin_stem_pie_streamplot_and_all_eight_patches() {
             alpha: 0.8,
             label: Some("V".into()),
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax4.add_patch(PatchSpec::HSpan {
             ymin: 1.0,

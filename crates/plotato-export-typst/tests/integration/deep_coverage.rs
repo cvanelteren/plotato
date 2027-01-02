@@ -226,6 +226,9 @@ fn typst_covers_taylor_quadrants_geo_edges_polar_twins_secondary_and_guides() {
             linewidth: 1.5,
             alpha: 1.0,
             label: Some("L3D".into()),
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
         });
     }
 

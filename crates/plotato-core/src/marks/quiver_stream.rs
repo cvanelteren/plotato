@@ -354,6 +354,9 @@ pub fn lower_streamplot<K: MarkSink>(
                     smax,
                     color_norm,
                 );
+                if seg_lw <= 0.0 {
+                    continue;
+                }
                 let col = if let Some(ref cm) = cmap {
                     cm.sample(color_norm.normalize(sp, smin, smax))
                 } else {
@@ -449,6 +452,15 @@ fn emit_stream_arrow<K: MarkSink>(
         }
         if accum + seg_len >= half_len || seg_idx == mapped.len() - 2 {
             let t = ((half_len - accum) / seg_len).clamp(0.0, 1.0);
+            let anchor_flw = match (p0.3, p1.3) {
+                (Some(a), Some(b)) => Some((1.0 - t) * a + t * b),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
+            if anchor_flw.is_some_and(|w| w.is_finite() && w <= 0.0) {
+                break;
+            }
             let mx = p0.0 + dx * t;
             let my = p0.1 + dy * t;
             let ux = dx / seg_len;

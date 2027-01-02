@@ -119,7 +119,7 @@ class _AxesStatsDistMixin(_MixinBase):
                         grouped_extra["split"] = bool(grouped_only_split)
                     if "hatch" in grouped_extra:
                         grouped_extra["hatch"] = _normalize_hatch(
-                            grouped_extra["hatch"]
+                            grouped_extra["hatch"], strict=True
                         )
                     native_grouped(
                         self._id,

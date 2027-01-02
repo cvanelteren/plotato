@@ -365,17 +365,31 @@ impl MarkSink for PdfSink<'_, '_, '_> {
     }
 
     fn ref_line(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink, style: LineStyle) {
-        if style == LineStyle::None || ink.width_pt <= 0.0 {
+        self.ref_line_custom(a, b, ink, style, None, None);
+    }
+
+    fn ref_line_custom(
+        &mut self,
+        a: (f64, f64),
+        b: (f64, f64),
+        ink: Ink,
+        style: LineStyle,
+        dash_pattern: Option<&[f64]>,
+        dash_offset: Option<f64>,
+    ) {
+        if (style == LineStyle::None && dash_pattern.is_none()) || ink.width_pt <= 0.0 {
             return;
         }
-        let dash = style.dash_array(ink.width_pt);
-        stroke_line(
+        let (dash, _) =
+            plotato_core::render_math::resolve_dashes_pt(style, ink.width_pt, dash_pattern);
+        let off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
+        stroke_line_with_offset(
             self.surface,
             [a.0, a.1],
             [b.0, b.1],
             eff(ink.color, ink.alpha),
             ink.width_pt,
-            &dash,
+            (&dash, off),
             LineCap::Butt,
         );
     }

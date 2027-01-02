@@ -408,9 +408,19 @@ pub(super) fn render_axes_3d(
                         p1,
                         color,
                         width,
+                        linestyle,
+                        dash_pattern,
+                        dash_offset,
                         ..
                     } => {
-                        stroke_line(surface, p0, p1, color, width, &[], LineCap::Round);
+                        let (dash, cap) = resolve_line_dash_and_cap(
+                            linestyle,
+                            width,
+                            dash_pattern.as_deref(),
+                            None,
+                        );
+                        let off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
+                        stroke_line_with_offset(surface, p0, p1, color, width, (&dash, off), cap);
                     }
                     Prim3dKind::Point {
                         p,

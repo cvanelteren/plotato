@@ -281,6 +281,19 @@ pub trait MarkSink {
         style: LineStyle,
     );
 
+    /// Draw a styled reference line segment with optional custom dash pattern and phase offset.
+    fn ref_line_custom(
+        &mut self,
+        a: (Self::S, Self::S),
+        b: (Self::S, Self::S),
+        ink: Ink,
+        style: LineStyle,
+        _dash_pattern: Option<&[f64]>,
+        _dash_offset: Option<f64>,
+    ) {
+        self.ref_line(a, b, ink, style);
+    }
+
     /// Open (`true`) or close (`false`) a crisp-edge rendering group (used by SVG).
     fn crisp_group(&mut self, _open: bool) {}
 

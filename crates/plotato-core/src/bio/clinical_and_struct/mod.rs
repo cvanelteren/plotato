@@ -236,6 +236,8 @@ pub(super) fn bio_push_hline(
         alpha,
         label: None,
         zorder: Some(zorder),
+        dash_pattern: None,
+        dash_offset: None,
     });
 }
 

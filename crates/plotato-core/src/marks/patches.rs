@@ -113,13 +113,15 @@ pub fn lower_patch<K: MarkSink>(
             linewidth,
             linestyle,
             alpha,
+            dash_pattern,
+            dash_offset,
             ..
         } => {
             if let Some(py) = k.map_y(*y) {
                 let x0 = k.axis_x(*xmin_frac);
                 let x1 = k.axis_x(*xmax_frac);
                 if x0.is_finite_scalar() && x1.is_finite_scalar() {
-                    k.ref_line(
+                    k.ref_line_custom(
                         (x0, py),
                         (x1, py),
                         Ink {
@@ -128,6 +130,8 @@ pub fn lower_patch<K: MarkSink>(
                             width_pt: *linewidth,
                         },
                         *linestyle,
+                        dash_pattern.as_deref(),
+                        *dash_offset,
                     );
                 }
             }
@@ -141,13 +145,15 @@ pub fn lower_patch<K: MarkSink>(
             linewidth,
             linestyle,
             alpha,
+            dash_pattern,
+            dash_offset,
             ..
         } => {
             if let Some(px) = k.map_x(*x) {
                 let y0 = k.axis_y(*ymin_frac);
                 let y1 = k.axis_y(*ymax_frac);
                 if y0.is_finite_scalar() && y1.is_finite_scalar() {
-                    k.ref_line(
+                    k.ref_line_custom(
                         (px, y0),
                         (px, y1),
                         Ink {
@@ -156,6 +162,8 @@ pub fn lower_patch<K: MarkSink>(
                             width_pt: *linewidth,
                         },
                         *linestyle,
+                        dash_pattern.as_deref(),
+                        *dash_offset,
                     );
                 }
             }
@@ -428,6 +436,8 @@ mod tests {
                 alpha: 0.8,
                 label: None,
                 zorder: None,
+                dash_pattern: None,
+                dash_offset: None,
             },
             PatchSpec::VLine {
                 x: 4.0,
@@ -439,6 +449,8 @@ mod tests {
                 alpha: 0.7,
                 label: None,
                 zorder: None,
+                dash_pattern: None,
+                dash_offset: None,
             },
             PatchSpec::HSpan {
                 ymin: 2.0,

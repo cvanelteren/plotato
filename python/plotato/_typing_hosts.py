@@ -60,6 +60,10 @@ if TYPE_CHECKING:
         _y_unit: object
         _data_insets: list[tuple[Axes, tuple[float, float, float, float]]]
         _datashade_layers: list[dict[str, Any]]
+        _sharex_group: list[Axes] | None
+        _sharey_group: list[Axes] | None
+        _syncing_shared_x: bool
+        _syncing_shared_y: bool
         _custom_arrows: list[dict[str, Any]]
         _fancy_arrows: list[dict[str, Any]]
         _blended_annotations: list[dict[str, Any]]

@@ -252,6 +252,24 @@ pub struct AxesConfig {
     /// Optional gridline dash style shared across both axes.
     #[serde(default)]
     pub grid_linestyle: Option<LineStyle>,
+    /// Optional custom gridline dash pattern in points shared across both axes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_dash_pattern: Option<Vec<f64>>,
+    /// Optional custom gridline dash phase offset in points shared across both axes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_dash_offset: Option<f64>,
+    /// Optional custom x-axis gridline dash pattern in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_dash_pattern_x: Option<Vec<f64>>,
+    /// Optional custom x-axis gridline dash phase offset in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_dash_offset_x: Option<f64>,
+    /// Optional custom y-axis gridline dash pattern in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_dash_pattern_y: Option<Vec<f64>>,
+    /// Optional custom y-axis gridline dash phase offset in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_dash_offset_y: Option<f64>,
     /// Optional gridline stroke width in points shared across both axes.
     #[serde(default)]
     pub grid_linewidth: Option<f64>,
@@ -458,6 +476,12 @@ impl Default for AxesConfig {
             inbounds: false,
             grid_color: None,
             grid_linestyle: None,
+            grid_dash_pattern: None,
+            grid_dash_offset: None,
+            grid_dash_pattern_x: None,
+            grid_dash_offset_x: None,
+            grid_dash_pattern_y: None,
+            grid_dash_offset_y: None,
             grid_linewidth: None,
             grid_alpha: None,
             title_weight: None,

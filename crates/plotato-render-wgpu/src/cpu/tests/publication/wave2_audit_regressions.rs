@@ -260,6 +260,8 @@ fn cpu_direct_wave2_audit_fixes_all_6_regressions() {
             alpha: 1.0,
             label: None,
             zorder: Some(5),
+            dash_pattern: None,
+            dash_offset: None,
         });
         tx.add_patch(PatchSpec::VSpan {
             xmin: 0.12,
@@ -342,6 +344,8 @@ fn cpu_direct_wave2_audit_fixes_all_6_regressions() {
             alpha: 1.0,
             label: None,
             zorder: None,
+            dash_pattern: None,
+            dash_offset: None,
         });
         fig_img.axes_mut(0).unwrap().twin_x = Some(Box::new(tx_img));
         let l_img = solve_layout(&fig_img).unwrap();

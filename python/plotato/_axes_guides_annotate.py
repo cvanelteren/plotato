@@ -305,6 +305,60 @@ class _AxesGuidesAnnotateMixin(_MixinBase):
                                 self, xytext, eff_textcoords, ref_xy=xy_resolved
                             )
                             eff_in_axes_frac = False
+                            from ._annotate_helpers_coords import (
+                                _normalize_coord_name,
+                            )
+
+                            if (
+                                isinstance(eff_textcoords, (tuple, list))
+                                and len(eff_textcoords) == 2
+                            ):
+                                xc_raw, yc_raw = eff_textcoords[0], eff_textcoords[1]
+                            else:
+                                xc_raw, yc_raw = eff_textcoords, eff_textcoords
+                            xc_norm = (
+                                _normalize_coord_name(xc_raw)
+                                if isinstance(xc_raw, str)
+                                else ""
+                            )
+                            yc_norm = (
+                                _normalize_coord_name(yc_raw)
+                                if isinstance(yc_raw, str)
+                                else ""
+                            )
+                            pt_coords = (
+                                "offset points",
+                                "offset pixels",
+                                "axes points",
+                                "axes pixels",
+                            )
+                            if (
+                                eff_xycoords == "data"
+                                and (xc_norm in pt_coords or yc_norm in pt_coords)
+                                and xc_norm
+                                in (*pt_coords, "data", "axes fraction", "axes")
+                                and yc_norm
+                                in (*pt_coords, "data", "axes fraction", "axes")
+                            ):
+                                blended_record = {
+                                    "owner_handle": self._handle,
+                                    "kind": "offset_points",
+                                    "ref_x": float(xy_resolved[0]),
+                                    "ref_y": float(xy_resolved[1]),
+                                    "raw_x": (
+                                        _mp_data.coerce_coord_scalar(xytext[0])
+                                        if xc_norm == "data"
+                                        else float(xytext[0])
+                                    ),
+                                    "raw_y": (
+                                        _mp_data.coerce_coord_scalar(xytext[1])
+                                        if yc_norm == "data"
+                                        else float(xytext[1])
+                                    ),
+                                    "x_coord": xc_norm,
+                                    "y_coord": yc_norm,
+                                    "layout_key": None,
+                                }
                     else:
                         xytext_resolved = None
             else:

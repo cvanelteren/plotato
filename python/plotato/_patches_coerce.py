@@ -202,7 +202,7 @@ def _normalize_marker(marker: object) -> str | None:
     return mapped
 
 
-def _normalize_hatch(hatch: object) -> str | None:
+def _normalize_hatch(hatch: object, *, strict: bool = False) -> str | None:
     """Normalize Matplotlib hatch strings (preserving repeated/combined density tokens)."""
     if hatch is None:
         return None
@@ -212,6 +212,13 @@ def _normalize_hatch(hatch: object) -> str | None:
     low = s.lower()
     if low in ("slash", "backslash", "cross", "plus", "horizontal", "vertical", "dots"):
         return low
+    if strict:
+        bad = [ch for ch in low if ch not in _SUPPORTED_HATCH_CHARS and ch != "*"]
+        if bad:
+            raise ValueError(
+                f"Invalid hatch pattern {hatch!r}: unsupported character(s) {''.join(bad)!r}; "
+                "allowed characters are / \\ | - + x X o O . *"
+            )
     kept = "".join(
         "+" if ch == "*" else ch
         for ch in low

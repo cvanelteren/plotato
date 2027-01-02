@@ -471,6 +471,22 @@ class _AxesFormatSettersMixin(_MixinBase):
             self._update_data_insets()
         if self._datashade_layers:
             self._refresh_datashade_layers()
+        share_grp_x = getattr(self, "_sharex_group", None)
+        if share_grp_x and not getattr(self, "_syncing_shared_x", False):
+            lim_x = self.get_xlim()
+            self._syncing_shared_x = True
+            try:
+                for peer in share_grp_x:
+                    if peer is not self and not getattr(
+                        peer, "_syncing_shared_x", False
+                    ):
+                        peer._syncing_shared_x = True
+                        try:
+                            peer.set_xlim(lim_x[0], lim_x[1], emit=False)
+                        finally:
+                            peer._syncing_shared_x = False
+            finally:
+                self._syncing_shared_x = False
         return cast("Axes", self)
 
     def get_xlim(self) -> tuple[float, float]:
@@ -586,6 +602,22 @@ class _AxesFormatSettersMixin(_MixinBase):
             self._update_data_insets()
         if self._datashade_layers:
             self._refresh_datashade_layers()
+        share_grp_y = getattr(self, "_sharey_group", None)
+        if share_grp_y and not getattr(self, "_syncing_shared_y", False):
+            lim_y = self.get_ylim()
+            self._syncing_shared_y = True
+            try:
+                for peer in share_grp_y:
+                    if peer is not self and not getattr(
+                        peer, "_syncing_shared_y", False
+                    ):
+                        peer._syncing_shared_y = True
+                        try:
+                            peer.set_ylim(lim_y[0], lim_y[1], emit=False)
+                        finally:
+                            peer._syncing_shared_y = False
+            finally:
+                self._syncing_shared_y = False
         return cast("Axes", self)
 
     def get_ylim(self) -> tuple[float, float]:

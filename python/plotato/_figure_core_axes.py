@@ -35,6 +35,63 @@ else:
 _LOGGER = logging.getLogger("plotato")
 
 
+def _link_shared_axes_pair(parent: object, child: Axes, axis: str) -> None:
+    """Link ``child`` and ``parent`` into a scoped bidirectional share group for ``axis``."""
+    setattr(child, f"_share{axis}", parent)
+    if not hasattr(parent, "_id") or parent is child:
+        return
+    group_attr = f"_share{axis}_group"
+    p_grp = getattr(parent, group_attr, None)
+    c_grp = getattr(child, group_attr, None)
+    merged: list[Any] = []
+    for item in (p_grp or [parent]) + (c_grp or [child]):
+        if not any(existing is item for existing in merged):
+            merged.append(item)
+    for member in merged:
+        setattr(member, group_attr, merged)
+    sync_flag = f"_syncing_shared_{axis}"
+    if axis == "x":
+        if getattr(parent, "_user_xlim", False):
+            setattr(child, sync_flag, True)
+            try:
+                child.set_xlim(*cast("Axes", parent).get_xlim())
+            finally:
+                setattr(child, sync_flag, False)
+        p_meta = getattr(parent, "_format_meta", None)
+        if isinstance(p_meta, dict):
+            sync_kw: dict[str, Any] = {}
+            if "xticks" in p_meta:
+                sync_kw["xticks"] = p_meta["xticks"]
+            if "xticklabels" in p_meta:
+                sync_kw["xticklabels"] = p_meta["xticklabels"]
+            if sync_kw:
+                setattr(child, sync_flag, True)
+                try:
+                    child.format(**sync_kw)
+                finally:
+                    setattr(child, sync_flag, False)
+    else:
+        if getattr(parent, "_user_ylim", False):
+            setattr(child, sync_flag, True)
+            try:
+                child.set_ylim(*cast("Axes", parent).get_ylim())
+            finally:
+                setattr(child, sync_flag, False)
+        p_meta = getattr(parent, "_format_meta", None)
+        if isinstance(p_meta, dict):
+            sync_kw = {}
+            if "yticks" in p_meta:
+                sync_kw["yticks"] = p_meta["yticks"]
+            if "yticklabels" in p_meta:
+                sync_kw["yticklabels"] = p_meta["yticklabels"]
+            if sync_kw:
+                setattr(child, sync_flag, True)
+                try:
+                    child.format(**sync_kw)
+                finally:
+                    setattr(child, sync_flag, False)
+
+
 class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
     """Sizing, journal presets, clearing, `add_subplot`, `add_patch`, `add_artist`, and `add_axes`."""
 
@@ -395,21 +452,9 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
                     _exc,
                 )
         if sharex is not None and sharex is not False:
-            ax._sharex = sharex
-            if hasattr(sharex, "_id") and sharex is not ax:
-                if getattr(sharex, "_user_xlim", False):
-                    ax.set_xlim(*sharex.get_xlim())
-                cur_sx, cur_sy = self.get_axis_sharing()
-                if cur_sx == 0:
-                    self._handle.set_share_levels(2, cur_sy)
+            _link_shared_axes_pair(sharex, ax, "x")
         if sharey is not None and sharey is not False:
-            ax._sharey = sharey
-            if hasattr(sharey, "_id") and sharey is not ax:
-                if getattr(sharey, "_user_ylim", False):
-                    ax.set_ylim(*sharey.get_ylim())
-                cur_sx, cur_sy = self.get_axis_sharing()
-                if cur_sy == 0:
-                    self._handle.set_share_levels(cur_sx, 2)
+            _link_shared_axes_pair(sharey, ax, "y")
         if kwargs:
             ax.format(**kwargs)
         if (
@@ -671,21 +716,9 @@ class _FigureCoreAxesMixin(_FigureMediaMixin, _MixinBase):
                 ax, self._handle, proj, proj_kw, None, None, None, None, None
             )
         if sharex is not None and sharex is not False:
-            ax._sharex = sharex
-            if hasattr(sharex, "_id") and sharex is not ax:
-                if getattr(sharex, "_user_xlim", False):
-                    ax.set_xlim(*sharex.get_xlim())
-                cur_sx, cur_sy = self.get_axis_sharing()
-                if cur_sx == 0:
-                    self._handle.set_share_levels(2, cur_sy)
+            _link_shared_axes_pair(sharex, ax, "x")
         if sharey is not None and sharey is not False:
-            ax._sharey = sharey
-            if hasattr(sharey, "_id") and sharey is not ax:
-                if getattr(sharey, "_user_ylim", False):
-                    ax.set_ylim(*sharey.get_ylim())
-                cur_sx, cur_sy = self.get_axis_sharing()
-                if cur_sy == 0:
-                    self._handle.set_share_levels(cur_sx, 2)
+            _link_shared_axes_pair(sharey, ax, "y")
         if kwargs:
             ax.format(**kwargs)
         if frameon is not None:

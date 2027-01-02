@@ -476,6 +476,8 @@ fn polar_axes_renders_all_patch_variants_to_pdf() {
             alpha: 0.9,
             label: Some("Ring".to_string()),
             zorder: Some(2),
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.patches.push(PatchSpec::VLine {
             x: std::f64::consts::FRAC_PI_4,
@@ -487,6 +489,8 @@ fn polar_axes_renders_all_patch_variants_to_pdf() {
             alpha: 0.85,
             label: Some("Ray".to_string()),
             zorder: Some(2),
+            dash_pattern: None,
+            dash_offset: None,
         });
         ax.patches.push(PatchSpec::HSpan {
             ymin: 0.2,

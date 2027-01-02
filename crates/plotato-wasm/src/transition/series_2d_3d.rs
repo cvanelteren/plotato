@@ -96,6 +96,9 @@ pub(super) fn interpolate_line3d(
                 linewidth: lw0,
                 alpha: a0,
                 label: lbl0,
+                linestyle: ls0,
+                dash_pattern: dp0,
+                dash_offset: do0,
             },
             SeriesSpec::Line3D {
                 x: x1,
@@ -105,6 +108,9 @@ pub(super) fn interpolate_line3d(
                 linewidth: lw1,
                 alpha: a1,
                 label: lbl1,
+                linestyle: ls1,
+                dash_pattern: dp1,
+                dash_offset: do1,
             },
         ) => Some({
             let n = x0
@@ -124,6 +130,13 @@ pub(super) fn interpolate_line3d(
                 } else {
                     lbl1.clone()
                 },
+                linestyle: if raw_t < 0.5 { *ls0 } else { *ls1 },
+                dash_pattern: if raw_t < 0.5 {
+                    dp0.clone()
+                } else {
+                    dp1.clone()
+                },
+                dash_offset: if raw_t < 0.5 { *do0 } else { *do1 },
             }
         }),
         _ => None,

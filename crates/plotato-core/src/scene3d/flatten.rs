@@ -612,25 +612,43 @@ pub fn lower_axes_3d_content(
                 color,
                 linewidth,
                 alpha,
+                linestyle,
+                dash_pattern,
+                dash_offset,
                 ..
             } => {
                 let n = x.len().min(y.len()).min(z.len());
-                if n < 2 || !linewidth.is_finite() || *linewidth <= 0.0 {
+                if n < 2
+                    || !linewidth.is_finite()
+                    || *linewidth <= 0.0
+                    || (*linestyle == plotato_style::LineStyle::None && dash_pattern.is_none())
+                {
                     continue;
                 }
                 let mut segments = Vec::new();
-                let mut prev: Option<[f32; 3]> = None;
+                let mut run: Vec<Vec3> = Vec::with_capacity(n);
+                let mut flush = |pts: &mut Vec<Vec3>| {
+                    if pts.len() >= 2 {
+                        for [p0, p1] in crate::scene3d::series_lower::dash_3d_polyline_segments(
+                            pts,
+                            *linestyle,
+                            *linewidth,
+                            dash_pattern.as_deref(),
+                            *dash_offset,
+                        ) {
+                            segments.push([p0.to_array(), p1.to_array()]);
+                        }
+                    }
+                    pts.clear();
+                };
                 for i in 0..n {
                     if let Some(u) = frame.to_unit([x[i], y[i], z[i]]) {
-                        let cur = u.to_array();
-                        if let Some(p0) = prev {
-                            segments.push([p0, cur]);
-                        }
-                        prev = Some(cur);
+                        run.push(u);
                     } else {
-                        prev = None;
+                        flush(&mut run);
                     }
                 }
+                flush(&mut run);
                 if !segments.is_empty() {
                     let a_mul = alpha.clamp(0.0, 1.0);
                     content.lines.push(SceneLines {

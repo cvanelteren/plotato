@@ -1,6 +1,6 @@
 //! Major and minor Cartesian grid rendering for SVG axes.
 
-use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr};
+use crate::util::{DataMapper2D, push_custom_dash_attr, push_dash_attr, push_opacity_attr};
 use plotato_core::{AxesProjection, AxesSpec};
 use plotato_layout::AxesLayout;
 use plotato_style::fmt_fast::{push_fixed2, push_svg_rgb};
@@ -13,10 +13,14 @@ pub(super) struct CartesianGrid {
     show_minor_grid_x: bool,
     show_minor_grid_y: bool,
     grid_ls_x: LineStyle,
+    grid_dash_x: Option<Vec<f64>>,
+    grid_dash_off_x: Option<f64>,
     grid_lw_x: f64,
     grid_alpha_x_val: f32,
     grid_color_x: Color,
     grid_ls_y: LineStyle,
+    grid_dash_y: Option<Vec<f64>>,
+    grid_dash_off_y: Option<f64>,
     grid_lw_y: f64,
     grid_alpha_y_val: f32,
     grid_color_y: Color,
@@ -90,12 +94,25 @@ impl CartesianGrid {
             .or(ax.config.grid_color_y)
             .unwrap_or(eff_grid_color_base);
 
+        let grid_dash_x = ax
+            .config
+            .grid_dash_pattern_x
+            .clone()
+            .or_else(|| ax.config.grid_dash_pattern.clone());
+        let grid_dash_off_x = ax.config.grid_dash_offset_x.or(ax.config.grid_dash_offset);
+        let grid_dash_y = ax
+            .config
+            .grid_dash_pattern_y
+            .clone()
+            .or_else(|| ax.config.grid_dash_pattern.clone());
+        let grid_dash_off_y = ax.config.grid_dash_offset_y.or(ax.config.grid_dash_offset);
+
         let draw_any_x_grid = (show_grid_x || show_minor_grid_x)
-            && grid_ls_x != LineStyle::None
+            && (grid_ls_x != LineStyle::None || grid_dash_x.is_some())
             && grid_alpha_x_val > 0.0
             && grid_lw_x > 0.0;
         let draw_any_y_grid = (show_grid_y || show_minor_grid_y)
-            && grid_ls_y != LineStyle::None
+            && (grid_ls_y != LineStyle::None || grid_dash_y.is_some())
             && grid_alpha_y_val > 0.0
             && grid_lw_y > 0.0;
 
@@ -105,10 +122,14 @@ impl CartesianGrid {
             show_minor_grid_x,
             show_minor_grid_y,
             grid_ls_x,
+            grid_dash_x,
+            grid_dash_off_x,
             grid_lw_x,
             grid_alpha_x_val,
             grid_color_x,
             grid_ls_y,
+            grid_dash_y,
+            grid_dash_off_y,
             grid_lw_y,
             grid_alpha_y_val,
             grid_color_y,
@@ -162,7 +183,17 @@ impl CartesianGrid {
                     push_fixed2(out, minor_lw_x);
                     out.push('"');
                     push_opacity_attr(out, "stroke-opacity", minor_alpha_x);
-                    push_dash_attr(out, self.grid_ls_x, minor_lw_x);
+                    if self.grid_dash_x.is_some() || self.grid_dash_off_x.is_some() {
+                        push_custom_dash_attr(
+                            out,
+                            self.grid_ls_x,
+                            minor_lw_x,
+                            self.grid_dash_x.as_deref(),
+                            self.grid_dash_off_x,
+                        );
+                    } else {
+                        push_dash_attr(out, self.grid_ls_x, minor_lw_x);
+                    }
                     out.push_str("/>\n");
                 }
             }
@@ -185,7 +216,17 @@ impl CartesianGrid {
                     push_fixed2(out, minor_lw_y);
                     out.push('"');
                     push_opacity_attr(out, "stroke-opacity", minor_alpha_y);
-                    push_dash_attr(out, self.grid_ls_y, minor_lw_y);
+                    if self.grid_dash_y.is_some() || self.grid_dash_off_y.is_some() {
+                        push_custom_dash_attr(
+                            out,
+                            self.grid_ls_y,
+                            minor_lw_y,
+                            self.grid_dash_y.as_deref(),
+                            self.grid_dash_off_y,
+                        );
+                    } else {
+                        push_dash_attr(out, self.grid_ls_y, minor_lw_y);
+                    }
                     out.push_str("/>\n");
                 }
             }
@@ -208,7 +249,17 @@ impl CartesianGrid {
                     push_fixed2(out, self.grid_lw_x);
                     out.push('"');
                     push_opacity_attr(out, "stroke-opacity", grid_alpha_x);
-                    push_dash_attr(out, self.grid_ls_x, self.grid_lw_x);
+                    if self.grid_dash_x.is_some() || self.grid_dash_off_x.is_some() {
+                        push_custom_dash_attr(
+                            out,
+                            self.grid_ls_x,
+                            self.grid_lw_x,
+                            self.grid_dash_x.as_deref(),
+                            self.grid_dash_off_x,
+                        );
+                    } else {
+                        push_dash_attr(out, self.grid_ls_x, self.grid_lw_x);
+                    }
                     out.push_str("/>\n");
                 }
             }
@@ -231,7 +282,17 @@ impl CartesianGrid {
                     push_fixed2(out, self.grid_lw_y);
                     out.push('"');
                     push_opacity_attr(out, "stroke-opacity", grid_alpha_y);
-                    push_dash_attr(out, self.grid_ls_y, self.grid_lw_y);
+                    if self.grid_dash_y.is_some() || self.grid_dash_off_y.is_some() {
+                        push_custom_dash_attr(
+                            out,
+                            self.grid_ls_y,
+                            self.grid_lw_y,
+                            self.grid_dash_y.as_deref(),
+                            self.grid_dash_off_y,
+                        );
+                    } else {
+                        push_dash_attr(out, self.grid_ls_y, self.grid_lw_y);
+                    }
                     out.push_str("/>\n");
                 }
             }
